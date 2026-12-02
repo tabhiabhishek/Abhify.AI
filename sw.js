@@ -10,10 +10,10 @@
 
    Bump CACHE_VERSION whenever shell files change, so users get the update.
    ===================================================================== */
-const CACHE_VERSION = 'abhify-v7.2.1';
+const CACHE_VERSION = 'abhify-v8.2.0';
 // 5.6 Neural UI (7.0: Synapse, fonts bundled): the shell changed within the same app version, so the cache name carries a shell revision too
 // (installed browsers drop the old cache and fetch the new shell). Bump SHELL_REV whenever shell files change.
-const SHELL_REV = 'ui72.5';
+const SHELL_REV = 'ui82.0';
 const CACHE_NAME = `${CACHE_VERSION}+${SHELL_REV}`;
 const SHELL = [
   './',
@@ -26,6 +26,22 @@ const SHELL = [
   './sync-core.js',
   './study-ui.js',          // 7.2 Study tab: courses, practice, interview plan, STAR stories
   './study-core.js',
+  './consent.js',          // 7.3 M1: Privacy Center rules (Web app / on-device)
+  './memory-core.js',       // 7.3.3: memory review rules (Web app)
+  './productivity-ui.js',   // 7.4: Calendar and Focus pages
+  './ics-core.js',          // 7.4: .ics parsing and repeats (Web app)
+  './focus-core.js',        // 7.4: Focus Mode rules (Web app)
+  './hub-ui.js',            // 7.5: Today with Abhi, Goals & habits, the Web briefing
+  './hub-core.js',          // 7.5: goal, habit, agenda and briefing rules (Web app)
+  './career-ui.js',         // 7.6: Skills & jobs (My skills, weekly report, saved jobs)
+  './skills-core.js',       // 7.6: skill mastery, weekly report and job match rules
+  './research-ui.js',       // 7.7: research notebooks
+  './research-core.js',     // 7.7: sources, citation check, freshness
+  './actions-ui.js',        // 7.8: Abhi actions (preview, confirm, activity log, undo)
+  './actions-core.js',      // 7.8: phrase patterns, permission and log rules
+  './os-ui.js',             // 8.0: Abhi overview, monthly review, habit reminders
+  './os-core.js',           // 8.0: voice-first, AI suggestions, plans, monthly review, reminder rules
+  './vision-ui.js',         // 7.9: Ask about an image (Windows app, local image model)
   './study-local.js',       // Study without a backend (Web app / on-device): this browser's storage only
   './study-tracks.json',
   './skills-taxonomy.json',
@@ -42,13 +58,25 @@ const SHELL = [
   './icons/maskable-512.png',
   './icons/apple-touch-icon.png',
 ];
+const OPTIONAL_SHELL = new Set(['./mock-data.js']);   // 8.0: not in the standalone Web package (see install)
 const API_PATHS = ['/health', '/ping', '/chat', '/news', '/generate-question', '/generate-mcq', '/transcribe', '/voice',
-                   '/knowledge', '/progress', '/memory', '/preferences', '/conversations', '/system', '/setup',
+                   '/knowledge', '/progress', '/memory', '/privacy', '/preferences', '/calendar', '/focus', '/goals', '/habits', '/hub', '/research', '/actions', '/os', '/vision', '/conversations', '/system', '/setup',
                    '/backup', '/companion', '/updates', '/models', '/tasks', '/projects', '/suggestions', '/discover', '/briefing', '/search', '/plan', '/skills', '/agent', '/eval', '/career', '/realtime', '/providers', '/identity', '/datasync', '/learn', '/docs', '/redoc', '/openapi.json'];
 
 self.addEventListener('install', (event) => {
   // cache: 'reload' bypasses the browser's HTTP cache, so a new service worker always stores the current app files
-  event.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  // 8.0 fix: the standalone Web package leaves out mock-data.js (desktop sample data). With addAll, that single 404 made the
+  // whole install fail ("redundant"), so the Web app had no offline cache. Optional files may be missing; any other missing
+  // file still fails the install, as before.
+  // Each file: fetch (bypassing the HTTP cache), require HTTP 200 unless optional, then put (put replaces an existing
+  // entry). If a put is rejected but the entry is in the cache anyway, that is enough. A missing required file still fails.
+  event.waitUntil(caches.open(CACHE_NAME).then((c) => Promise.all(SHELL.map((u) => {
+    const req = new Request(u, { cache: 'reload' });
+    return fetch(req).then((res) => {
+      if (!res.ok) throw new Error(`${u}: HTTP ${res.status}`);
+      return c.put(req, res).catch((e) => c.match(req).then((hit) => { if (!hit) throw e; }));
+    }).catch((e) => { if (!OPTIONAL_SHELL.has(u)) throw e; });
+  }))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -71,7 +99,9 @@ self.addEventListener('fetch', (event) => {
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
-        .then((res) => { caches.open(CACHE_NAME).then((c) => c.put('./index.html', res.clone())); return res; })
+        // 8.0 readiness fix: clone before the page reads the body (cloning later threw "Response body is already used", so the
+        // offline copy of the page never refreshed), and never store an error page as the offline shell
+        .then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE_NAME).then((c) => c.put('./index.html', copy)); } return res; })
         .catch(() => caches.match('./index.html'))
     );
     return;

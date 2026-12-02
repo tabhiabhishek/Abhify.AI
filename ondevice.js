@@ -179,7 +179,18 @@ async function tx(store, mode, fn) {
 export const local = {
   addMessage: (cid, role, content) => tx('messages', 'readwrite', (s) => s.add({ cid, role, content, at: Date.now() })),
   history: (cid) => tx('messages', 'readonly', (s) => s.index('cid').getAll(cid)),
-  addMemory: (content) => tx('memories', 'readwrite', (s) => s.add({ content, at: Date.now() })),
+  allMessages: () => tx('messages', 'readonly', (s) => s.getAll()),            // 7.3.4: local search in this browser
+  addMemory: (content, extra = {}) => { const now = Date.now();      // 7.3.3: details live in the record itself (no schema change)
+    return tx('memories', 'readwrite', (s) => s.add({ content, at: now, created_at: now, updated_at: now, category: 'general',
+      source_detail: 'saved from chat when you asked', ...extra })); },
   memories: () => tx('memories', 'readonly', (s) => s.getAll()),
+  updateMemory: async (id, fields) => {
+    const cur = await tx('memories', 'readonly', (s) => s.get(id));
+    if (!cur) return null;
+    const next = { ...cur, ...fields, updated_at: 'content' in fields || 'purpose' in fields || 'expires_at' in fields ? Date.now() : (cur.updated_at ?? cur.at) };
+    await tx('memories', 'readwrite', (s) => s.put(next));
+    return next;
+  },
+  deleteMemory: (id) => tx('memories', 'readwrite', (s) => s.delete(id)),
   clearAll: () => Promise.all([tx('messages', 'readwrite', (s) => s.clear()), tx('memories', 'readwrite', (s) => s.clear())]),
 };

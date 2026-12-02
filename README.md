@@ -71,7 +71,7 @@ flowchart TB
   PH["Paired phone browser (optional)"] -. "token, LAN opt-in" .-> W2
 ```
 
-There is no connection between the three installations. Encrypted Google Drive portability exists in the code but is **hidden and not connected** in 7.2.1. It is planned for 7.6, after the owner's check.
+There is no connection between the three installations. Encrypted Google Drive portability exists in the code but is **hidden and not connected** in 8.2.0. Turning it on needs the owner's approval.
 
 ## Privacy model
 
@@ -113,33 +113,33 @@ Deleting an upload removes it from search and moves the original to a Trash fold
 
 ## Personal AI Brain: status
 
-| Piece | Status in 7.2.1 |
+| Piece | Status in 8.2.0 |
 |---|---|
 | Intent and focus detection, live evidence with citation checks | Implemented |
 | Memory with switches, project scope, Study personal context (opt-in) | Implemented |
 | Cloud-prompt filtering | Implemented (7.2.1) |
 | Android memory review queue | Implemented |
-| Unified consent (Privacy Center: what Assistant, Study and Tasks may use; deny by default; grant/revoke audit log) | **7.3.0-dev.1 (in testing)** |
-| Memory review on Windows and Web, unified local search | **Planned: 7.3** |
+| Unified consent (Privacy Center: what Chat, Study and AI tasks may use; deny by default; grant/revoke audit log) | Implemented (7.3) |
+| Memory review on Windows and Web, semantic and unified local search | Implemented (7.3.3–7.3.4) |
 
 ## Install
 
 **Public availability:**
-- **Web** is public. Use it at [tabhiabhishek.github.io/Abhify.AI](https://tabhiabhishek.github.io/Abhify.AI/), or host it yourself with `Abhify.AI-7.2.1-Web.zip` from [Releases](../../releases).
+- **Web** is public. Use it at [tabhiabhishek.github.io/Abhify.AI](https://tabhiabhishek.github.io/Abhify.AI/), or host it yourself with `Abhify.AI-8.2.0-Web.zip` from [Releases](../../releases).
 - **The Windows and Android packages are not published.** They stay private until production code signing is in place.
 
 The steps below are for the owner's private builds.
 
 **Windows:**
-- Run `Abhify.AI-7.2.1-Setup.exe`. It installs per user, without admin rights.
+- Run `Abhify.AI-8.2.0-Setup.exe`. It installs per user, without admin rights.
 - The setup wizard checks your hardware, then offers to install Ollama and a recommended model. Every download is confirmed first.
-- Portable alternative: unzip `Abhify.AI-7.2.1-Portable.zip` and run `Start Abhify.AI.vbs`.
+- Portable alternative: unzip `Abhify.AI-8.2.0-Portable.zip` and run `Start Abhify.AI.vbs`.
 
 **Android:**
-- Install `Abhify.AI-7.2.1-debug.apk` (sideload).
+- Install `Abhify.AI-8.2.0-debug.apk` (sideload).
 - To upgrade, install over the existing app. Do **not** uninstall first.
 
-**Web (self-hosting):** serve the contents of `Abhify.AI-7.2.1-Web.zip` (the release folder's `web/standalone/`) over HTTPS or localhost. It is `frontend/` with `abhify-platform=web` and needs no backend. The first chat asks before downloading a model.
+**Web (self-hosting):** serve the contents of `Abhify.AI-8.2.0-Web.zip` (the release folder's `web/standalone/`) over HTTPS or localhost. It is `frontend/` with `abhify-platform=web` and needs no backend. The first chat asks before downloading a model.
 
 ```mermaid
 flowchart LR

@@ -31,6 +31,9 @@ def data_root(tmp_path, monkeypatch):
     monkeypatch.setattr(lfs, "LEGACY_DATA_DIR", tmp_path / "no-legacy-data")   # never adopt real dev data
     lfs.reset_cache()
     lfs.ensure_layout()
+    import json
+    import consent                      # 7.3 M1: tests start as an upgraded 7.2.1 install (new-install tests remove this file)
+    (lfs.config_dir() / "consent.json").write_text(json.dumps({"version": 1, "grants": consent.migrate("windows", True)}), encoding="utf-8")
     yield root
     lfs.reset_cache()
 

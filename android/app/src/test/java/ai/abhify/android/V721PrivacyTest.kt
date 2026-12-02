@@ -54,7 +54,9 @@ class V721PrivacyTest {
         assertNull(PrivacyDefaults.onlineHistoryToWrite(hasStoredValue = true, existingInstall = false))
         val vm = File("src/main/java/ai/abhify/android/ui/AppViewModel.kt").readText()
         assertFalse(vm.contains("getBoolean(\"online_history\", true)"))
-        assertEquals(4, Regex("getBoolean\\(\"online_history\", ai\\.abhify\\.android\\.settings\\.PrivacyDefaults\\.ONLINE_HISTORY_NEW_INSTALL\\)").findAll(vm).count())
+        // 7.3 M1: every read goes through the consent cell (migrated from this preference with the same new/existing rule)
+        assertFalse(vm.contains("getBoolean(\"online_history\""))
+        assertTrue(Regex("g\\.consent\\.allows\\(\"assistant\\.chat_history\\.online\"\\)").findAll(vm).count() >= 4)
         assertTrue(File("src/main/java/ai/abhify/android/AppGraph.kt").readText().contains("PrivacyDefaults.onlineHistoryToWrite("))
     }
 

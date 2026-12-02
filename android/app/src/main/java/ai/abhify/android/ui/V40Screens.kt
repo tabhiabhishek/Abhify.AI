@@ -57,6 +57,16 @@ fun UnifiedSearchScreen(vm: AppViewModel) {
         if (h.query.value.trim().length >= 2 && !h.searching.value && h.results.isEmpty() && h.extras.isEmpty()) EmptyState("🔍", "Nothing found",
             if (f.active) "Nothing matches with these filters. Try Any time, All projects or another type." else "Try fewer or different words, or another type filter.")
         if (h.query.value.isBlank() && h.recent.isEmpty()) Muted("Tip: search finds chats, documents, notes, to-dos, knowledge, study, career, projects, AI tasks, loaded news and today's briefing.")
+        if (h.query.value.isBlank()) {                                                   // 8.2: recent items before you type
+            val recentChats = vm.conversations.take(5)
+            if (recentChats.isNotEmpty()) { Text("Recent chats", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+                recentChats.forEach { c -> Glass(onClick = { vm.loadConversation(c.id); vm.home(); vm.tab.value = AppViewModel.Tab.CHAT }) {
+                    Text(c.title.ifBlank { "(untitled)" }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(ago(c.updatedAt), style = MaterialTheme.typography.labelMedium, color = LocalExtra.current.muted) } } }
+            if (projects.isNotEmpty()) { Text("Projects", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+                projects.take(3).forEach { w -> Glass(onClick = { vm.home(); vm.projects.openList(); vm.projects.openProject(w) }) {
+                    Text("🗂 ${w.name}", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) } } }
+        }
         val grouped = if (f.sort == UnifiedSearch.Sort.RECENT) h.results.toList() else h.results.sortedBy { it.type.ordinal }   // 5.5: grouped by type; 5.6: or newest first
         grouped.forEachIndexed { i, r -> if (f.sort != UnifiedSearch.Sort.RECENT && (i == 0 || grouped[i - 1].type != r.type)) Text("${r.type.icon} ${r.type.label} (${grouped.count { it.type == r.type }})",
             style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
@@ -76,6 +86,14 @@ fun UnifiedSearchScreen(vm: AppViewModel) {
             }
         } }
         h.lastMs.value?.let { if (h.results.isNotEmpty()) Muted("${h.results.size} results in $it ms.") }
+        // 7.3.4: search by meaning (local embedding model; only with Settings → Privacy → Local semantic search)
+        if (h.semantic.isNotEmpty()) Text("🧭 By meaning (${h.semantic.size})", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+        h.semantic.forEach { s -> Glass(onClick = { h.openSemantic(s); vm.home() }) {
+            Text(when (s.kind) { "chat" -> "💬 Chat"; "memory" -> "🧠 Memory"; else -> "📝 Note" } + " · match ${(s.score * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = LocalExtra.current.muted)
+            Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(s.preview, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        } }
+        h.semanticNote.value?.let { Muted(it) }
     }
     linking?.let { r -> WorkspacePicker(vm, "Add to a workspace", null, allowNone = false, note = "The workspace gets a link to this item; nothing is copied.",
         onDismiss = { linking = null }) { ws -> if (ws != null) h.link(ws, h.kindOf(r.type)!!, r.id, r.title.ifBlank { r.snippet }); linking = null } }

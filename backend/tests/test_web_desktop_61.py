@@ -256,7 +256,7 @@ def test_shell_guards_for_6_1():
     sw = (_ROOT / "frontend" / "sw.js").read_text(encoding="utf-8")
     html = (_ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
     css = (_ROOT / "frontend" / "styles.css").read_text(encoding="utf-8")
-    assert "const SHELL_REV = 'ui72.5';" in sw and "abhify-v7.2.1'" in sw   # 7.2.1 final
+    assert "const SHELL_REV = 'ui82.0';" in sw and "abhify-v8.2.0'" in sw   # 8.2.0
     for mode in ("quick", "deep", "planning", "creative"):
         assert f'<option value="{mode}"' in html                                  # the modes reuse the chat focus selector
     assert "bubble.onclick = (e) => { if (e.target.closest('.chat-stop')) ctrl.abort(); }" in app   # Stop works while streaming

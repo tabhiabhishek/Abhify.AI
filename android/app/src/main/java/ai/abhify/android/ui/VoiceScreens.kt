@@ -76,6 +76,12 @@ fun BoxScope.VoiceOverlay(vm: AppViewModel) {
             AiOrb(state, 88)
         }
         Text(state.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 44.dp)) {        // 8.2: voice-first as a switch
+            Text("Keep listening after each answer", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 10.dp))
+            androidx.compose.material3.Switch(v.firstMode.value, { v.firstMode.value = it }, modifier = Modifier.semantics { contentDescription = "Keep listening after each answer (voice-first mode)" })
+        }
+        if (v.firstMode.value) Text("Voice-first mode: I listen again after each answer. Say “stop” or “goodbye” to end.",   // 8.0
+            style = MaterialTheme.typography.labelMedium, color = x.muted)
         if (vm.listening.value) Waveform(v.level.floatValue)
         // 5.6: what was heard (the user's last turn) stays visible above the answer
         vm.messages.lastOrNull { it.role == "user" }?.takeIf { !vm.listening.value && v.actionReply.value == null }?.let {
@@ -231,6 +237,11 @@ fun VoiceSettingsGroup(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() 
             style = MaterialTheme.typography.bodySmall, color = x.muted)
         Text("Microphone and speaker: Android chooses them (a connected Bluetooth or wired headset is used automatically). " + vm.voice.description,
             style = MaterialTheme.typography.bodySmall, color = x.muted)
+        vm.consentVersion.value                                       // redraw after a change
+        if (vm.voice.mode != ai.abhify.android.voice.Voice.Mode.NONE)
+            SwitchRow("Online speech recognition", "Off by default. When this phone can't recognise speech itself, Android's standard recognizer (${vm.voice.provider}) may process your audio online. " +
+                "Off: voice stops with a clear message. Now: ${vm.voice.activeMethod}.",
+                vm.g.consent.allows("voice.recognition.online")) { vm.setConsent("voice.recognition.online", it) }
         Text("Privacy: Abhify never stores audio. What you say becomes a normal chat message on this phone; it goes to an online AI only under your AI mode and consent (see Online context in the chat).",
             style = MaterialTheme.typography.bodySmall, color = x.muted)
     }

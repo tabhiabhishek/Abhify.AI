@@ -139,7 +139,7 @@ class VoiceCompanionTest {
         val vm = src("ui/AppViewModel.kt")
         assertTrue(vm.contains("if (voiceTurn) voiceState.onAnswerDone(answer, status == null && failure == null && source != null)"))
         assertTrue(vm.contains("else if (status == null && failure == null && source != null && g.readAloud) voice.speak(answer)"))
-        assertTrue(vm.contains("if (voiceTurn) voiceSettings.value.conversationInstruction() else \"\""))
+        assertTrue(vm.contains("voiceInstruction = if (voiceTurn) voiceSettings.value.conversationInstruction() else null"))   // 7.3.2: passed to ChatPromptAssembler
         assertTrue(src("ui/VoiceState.kt").contains("vm.send(text)"))                              // questions go through the normal chat (routing, consent, local storage)
     }
 

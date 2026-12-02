@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()                 // the system splash with the Abhify mark (Theme.Abhify.Splash)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        runCatching { ai.abhify.android.hub.HabitReminders.schedule(this) }   // 8.0: only while a habit has a reminder time
         val coldStart = savedInstanceState == null
         setContent {
             // v4.3: the branded launch screen, once per cold start (not after rotation or when returning to the app)
@@ -85,6 +86,9 @@ class MainActivity : ComponentActivity() {
 
     /** 5.6: a to-do reminder's Snooze (1 hour) or tap (opens Home → Today). */
     private fun handleReminder(i: android.content.Intent?) {
+        if (i?.getBooleanExtra(ai.abhify.android.hub.HabitReminders.EXTRA_OPEN_GOALS, false) == true) {   // 8.0: a habit reminder was tapped
+            i.removeExtra(ai.abhify.android.hub.HabitReminders.EXTRA_OPEN_GOALS); vm.go(AppViewModel.Route.GOALS)
+        }
         val snooze = i?.getLongExtra(TaskReminders.EXTRA_SNOOZE, -1L) ?: -1L
         val open = i?.getLongExtra(TaskReminders.EXTRA_OPEN, -1L) ?: -1L
         if (snooze >= 0) { val at = TaskReminders.snooze(this, snooze)
@@ -137,6 +141,14 @@ private fun Router(vm: AppViewModel, askNotifications: () -> Unit, withMic: (() 
         AppViewModel.Route.SEARCH -> UnifiedSearchScreen(vm)
         AppViewModel.Route.CONNECTION -> ConnectionScreen(vm)
         AppViewModel.Route.TASKS -> TasksScreen(vm)
+        AppViewModel.Route.CALENDAR -> CalendarScreen(vm)
+        AppViewModel.Route.FOCUS -> FocusScreen(vm)
+        AppViewModel.Route.GOALS -> GoalsScreen(vm)
+        AppViewModel.Route.SKILLS -> SkillsScreen(vm)                // 7.6
+        AppViewModel.Route.RESEARCH -> ResearchScreen(vm)            // 7.7
+        AppViewModel.Route.ACTIONS -> ActionsScreen(vm)              // 7.8
+        AppViewModel.Route.OVERVIEW -> OverviewScreen(vm, withMic)   // 8.0
+        AppViewModel.Route.IMAGE_TEXT -> ImageTextScreen(vm)         // 7.9
         AppViewModel.Route.PROJECTS -> ProjectsScreen(vm)
     }
 }

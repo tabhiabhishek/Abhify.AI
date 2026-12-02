@@ -57,6 +57,10 @@ class MemoryState(private val vm: AppViewModel) {
         items.clear(); items.addAll(l); bytes.value = b
     }
     fun reviews() = ai.abhify.android.memory.MemoryReview.review(items, dismissed = dismissed.value, related = related)
+    /** 7.3.3 weekly "What Abhi learned about me" (at most once in 7 days; closing it records the time, nothing else). */
+    fun weekly() = ai.abhify.android.memory.MemoryReview.weekly(items, g.prefs.getLong("memory_weekly_closed_at", 0L), reviews().size)
+    val weeklyVersion = androidx.compose.runtime.mutableIntStateOf(0)
+    fun closeWeekly() { g.prefs.edit().putLong("memory_weekly_closed_at", System.currentTimeMillis()).apply(); weeklyVersion.intValue++ }
     fun dashboard() = ai.abhify.android.memory.MemoryReview.dashboard(items, reviews())
 
     /** "Keep both": remembered, not suggested again. */
@@ -349,6 +353,9 @@ class DriveState(private val vm: AppViewModel) {
      */
     suspend fun enqueue(kind: String, localRef: String, folder: String, name: String, mime: String, bytes: ByteArray): Long? {
         if (!connected.value) { message.value = "Connect Google Drive first."; return null }
+        // 7.3.2: every Drive upload needs the consent cell backup.cloud.online and a known account (checked here, the only queue entry)
+        if (!g.consent.allows("backup.cloud.online")) { message.value = "Backups to Google Drive are off in Settings → Privacy. Nothing was queued."; return null }
+        if (account.value?.id.isNullOrBlank()) { message.value = "Abhify can't tell which Google account would receive this, so nothing was queued. Connect Google Drive again."; return null }
         val id = withContext(Dispatchers.IO) { ai.abhify.android.drive.DriveUploadWorker.queue(g, kind, localRef, folder, name, mime, bytes) }
         message.value = "Queued \"$name\" for Abhify.AI/$folder. It uploads in the background" + (if (wifiOnly.value) " on Wi-Fi" else " when online") + ", even if you close the app."
         loadFiles(); return id
@@ -444,12 +451,28 @@ class BackupState(private val vm: AppViewModel) {
     fun record(location: String, categories: List<String>, bytes: ByteArray) = scope.launch {
         withContext(Dispatchers.IO) { g.db.addBackupRecord(location, categories.joinToString(", "), bytes.size.toLong(), Backup.sha256(bytes), passphrase.value.isNotEmpty()) }; loadHistory()
     }
-    fun toDrive(memoryOnly: Boolean = false) = scope.launch {
+    fun toDrive(memoryOnly: Boolean = false): kotlinx.coroutines.Job = scope.launch {
         val cats = if (memoryOnly) listOf("Personal memory") else selected.toList()
         if (cats.isEmpty()) { message.value = "Choose what to back up."; return@launch }
         // 7.2: a backup for Google Drive is always encrypted; an empty passphrase is refused, never uploaded as plaintext
         ai.abhify.android.backup.BackupPolicy.passphraseProblem(passphrase.value)?.let { message.value = it; return@launch }
         val (name, bytes) = try { create(cats) } catch (e: IllegalArgumentException) { message.value = e.message; return@launch }
+        // 7.3.2 (X2): name every destination, what is sent and what happens; ask once (remembered until revoked); unknown -> blocked
+        val who = vm.drive.account.value
+        val decision = ai.abhify.android.brain.Disclosure.backup(
+            listOf(ai.abhify.android.brain.Disclosure.BackupDestination("Google Drive", who?.label?.takeIf { who.id.isNotBlank() })),
+            cats, bytes.size.toLong(), encrypted = passphrase.value.isNotEmpty(),
+            granted = g.consent.load()?.get("backup.cloud.online"), readable = g.consent.ok())
+        when (decision) {
+            is ai.abhify.android.brain.Disclosure.BackupDecision.Blocked -> { message.value = decision.reason; return@launch }
+            is ai.abhify.android.brain.Disclosure.BackupDecision.Ask -> {
+                vm.privacyAsk.value = AppViewModel.PrivacyAsk(decision.title, decision.detail, "Allow and upload", "Don't allow",
+                    onAllow = { vm.setConsent("backup.cloud.online", true); toDrive(memoryOnly) },
+                    onDeny = { vm.setConsent("backup.cloud.online", false); message.value = "Nothing was uploaded. Backups stay on this phone." })
+                return@launch
+            }
+            ai.abhify.android.brain.Disclosure.BackupDecision.Allowed -> {}
+        }
         val qid = vm.drive.enqueue("backup", name, DriveApi.BACKUPS, if (memoryOnly) name.replace("abhify-backup", "abhify-memory") else name,
             "application/json", bytes) ?: return@launch
         withContext(Dispatchers.IO) { g.db.addBackupRecord("Google Drive", cats.joinToString(", "), bytes.size.toLong(), Backup.sha256(bytes), passphrase.value.isNotEmpty(),
@@ -507,7 +530,12 @@ class BackupState(private val vm: AppViewModel) {
             val tables = categories.flatMap { Backup.CATEGORIES[it].orEmpty() }.toSet()
             val r = withContext(Dispatchers.IO) { BackupIo.restore(AndroidRows(g.db.writableDatabase), p, tables) }
             val files = if ("App files" in categories) withContext(Dispatchers.IO) { ai.abhify.android.backup.restoreAppFiles(g, p) } else null
-            if (applySettings) r.settings.forEach { (k, v) -> g.prefs.edit().apply { when (v) { is Boolean -> putBoolean(k, v); is Number -> putLong(k, v.toLong()); null -> {}; else -> putString(k, v.toString()) } }.apply() }
+            if (applySettings) {
+                r.settings.filterKeys { it != "consent_v1" && it != "online_history" }.forEach { (k, v) -> g.prefs.edit().apply { when (v) { is Boolean -> putBoolean(k, v); is Number -> putLong(k, v.toLong()); null -> {}; else -> putString(k, v.toString()) } }.apply() }
+                // 7.3 M1: consent last; online permissions (incl. chat history) can only stay or turn off on restore
+                r.settings["consent_v1"]?.let { g.consent.restoreFrom(it.toString()) }
+                    ?: r.settings["online_history"]?.let { v -> if (v == false) runCatching { g.consent.set("assistant.chat_history.online", false) } }
+            }
             result.value = "Restored: " + r.inserted.filterValues { it > 0 }.entries.joinToString { "${it.value} ${it.key}" }.ifEmpty { "nothing new" } +
                 ". Already present (skipped): " + r.skipped.values.sum() + (if (applySettings && r.settings.isNotEmpty()) ". Settings applied (restart the app to see all of them)." else ".") +
                 (files?.let { " $it. Restart the app to load them." } ?: "")

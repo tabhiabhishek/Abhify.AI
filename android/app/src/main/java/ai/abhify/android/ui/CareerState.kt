@@ -134,7 +134,8 @@ class CareerState(private val vm: AppViewModel) {
         val prompt = "${Resume.RULES}\n\nThe candidate is applying for \"${j.title}\". Skills the job requires that the resume doesn't show: ${m.skills.missing.joinToString().ifBlank { "none" }}. " +
             "Skills shown: ${m.skills.matched.joinToString()}.\nSuggest 3 small practice projects the candidate COULD build to learn the missing skills " +
             "(label each \"Suggested project – not done yet\"), and a 4-week learning order. Do not claim the candidate has done anything new."
-        vm.aiTask("suggest learning projects", Studio.SYSTEM, prompt, null) { r ->
+        // 7.3.1 privacy: the skills come from the resume and the job description, so going online needs a yes first
+        vm.aiTask("suggest learning projects", Studio.SYSTEM, prompt, "the skills found in your resume and the job title") { r ->
             aiIdeas.value = StudioState.Result("AI suggestions (not part of your resume)", r.text, r.source, r.status, r.error)
         }
     }

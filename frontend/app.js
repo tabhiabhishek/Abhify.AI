@@ -21,6 +21,11 @@ const store = {
   json: (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } },
   setJson: (k, v) => store.set(k, JSON.stringify(v)),
 };
+/* 7.3 M1: did this browser hold Abhify.AI data before this start? Read before anything below writes storage, so the first
+   7.3 start can tell an upgraded browser (7.2.1 behaviour kept) from a new one (asked once about memories). */
+const PRE_EXISTING_DATA = (() => {
+  try { return Object.keys(localStorage).some((k) => k.startsWith('abhify_') && !k.startsWith('abhify_consent')); } catch { return false; }
+})();
 function newId() { return (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/-/g, ''); }
 
 /* ---------- 1. CONFIG & STATE ---------- */
@@ -144,18 +149,26 @@ function md(text) {
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
   // headings, tables, lists + paragraphs
-  const out = []; let list = null; const lines = s.split('\n');
+  const out = []; const lines = s.split('\n');
   const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+  // 8.0: nested lists (indented items go inside the item above), instead of one flat list
+  const stack = [];                                       // open lists: { type, indent }; each has one open <li>
+  const closeLists = (indent = -1) => { while (stack.length && stack[stack.length - 1].indent > indent) out.push(`</li></${stack.pop().type}>`); };
   for (let k = 0; k < lines.length; k++) {
     const line = lines[k];
-    const ul = line.match(/^\s*[-*•]\s+(.*)/), ol = line.match(/^\s*\d+[.)]\s+(.*)/), h = line.match(/^\s*(#{1,4})\s+(.*)/);
+    const ul = line.match(/^(\s*)[-*•]\s+(.*)/), ol = line.match(/^(\s*)\d+[.)]\s+(.*)/), h = line.match(/^\s*(#{1,4})\s+(.*)/);
     if (ul || ol) {
-      const type = ul ? 'ul' : 'ol';
-      if (list !== type) { if (list) out.push(`</${list}>`); out.push(`<${type}>`); list = type; }
-      out.push(`<li>${(ul || ol)[1]}</li>`);
+      const type = ul ? 'ul' : 'ol', m = ul || ol, indent = m[1].replace(/\t/g, '    ').length;
+      closeLists(indent);
+      const top = stack[stack.length - 1];
+      if (!top || top.indent < indent) { out.push(`<${type}>`); stack.push({ type, indent }); }
+      else if (top.type !== type) { out.push(`</li></${top.type}><${type}>`); top.type = type; }
+      else out.push('</li>');
+      out.push(`<li>${m[2]}`);
       continue;
     }
-    if (list) { out.push(`</${list}>`); list = null; }
+    if (stack.length && !line.trim() && /^\s+([-*•]|\d+[.)])\s/.test(lines[k + 1] || '')) continue;   // a blank line inside a nested list
+    closeLists();
     if (h) { out.push(`<h4 class="md-h">${h[2].replace(/#+\s*$/, '')}</h4>`); continue; }
     if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|?\s*:?-{2,}/.test(lines[k + 1] || '')) {          // | a | b | then |---|---|
       const head = cells(line); const rows = []; k += 2;
@@ -168,7 +181,7 @@ function md(text) {
     if (/^\u0000\d+\u0000$/.test(line.trim())) out.push(line.trim());   // a code block stands alone (no <p> around a <div>)
     else if (line.trim()) out.push(`<p>${line}</p>`);
   }
-  if (list) out.push(`</${list}>`);
+  closeLists();
   return out.join('').replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[i]);
 }
 
@@ -189,7 +202,7 @@ function toast(msg, ms = 2800) {
 function stars(diff) { const n = { easy: 2, medium: 3, hard: 5 }[diff] || 3; return '★'.repeat(n) + '☆'.repeat(5 - n); }
 /** 5.6: the configured name, or '' (then greetings stay neutral). */
 function displayName() { const n = (state.userName || '').trim(); return n && n !== 'there' ? n : ''; }
-function setNameUI() { const n = displayName(), el = document.getElementById('userName'); if (el) el.textContent = n ? `Hi, ${n}` : 'Your local AI workspace'; }
+function setNameUI() { const n = displayName(), el = document.getElementById('userName'); if (el) el.textContent = n ? `Hi, ${n}` : 'Personal AI Assistant'; }
 /** 5.6 shared empty / error state (one look everywhere). kind: 'empty' | 'error'. Text is escaped here. */
 function stateHtml(kind, title, text = '', compact = false) {
   return `<div class="state ${kind === 'error' ? 'error' : ''}${compact ? ' compact' : ''}" role="${kind === 'error' ? 'alert' : 'status'}">`
@@ -939,6 +952,7 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
   if (!text || state.busy.chat) return;
   switchTab('chat');
   if (!reuse) addMsg('user', esc(text));
+  if (!reuse && !regenerate && await abhiAction(text)) return;          // 7.8: Abhi actions (off unless you turned them on)
   if (state.engine === 'device') return deviceChat(text, { speakAnswer });
   $$('#chatLog .msg-regen').forEach((b) => b.remove());                 // 6.1: only the newest answer offers Regenerate
   if (!state.online) {
@@ -1120,8 +1134,21 @@ async function setupDevice() {
   return d.loading;
 }
 
+// 8.1.1: "change the model" with no model named is answered by the app (opens the model menu); same rule as
+// backend/model_switch.py PICK and Android ModelSwitchIntent. Questions about models are not matched.
+const MODEL_PICK_LEAD = String.raw`(?:(?:hi|hii|hai|hey|hello|ok|okay)[\s,!]+)?(?:\p{L}{2,24}[\s,!]+)?(?:(?:can|could|would|will)\s+you\s+|please\s+|pls\s+|i\s+(?:want|would\s+like|need)\s+to\s+|let\s+me\s+|let's\s+|how\s+(?:do|can)\s+i\s+)?`;
+const MODEL_PICK = [new RegExp(String.raw`^\W*` + MODEL_PICK_LEAD + String.raw`(?:change|switch|swap|select|choose|pick|use)\s+(?:to\s+)?(?:the\s+|my\s+|your\s+|a\s+|another\s+|other\s+|different\s+)*(?:ai\s+|llm\s+|language\s+)?models?(?:\s+(?:please|pls|now))?\s*[?.!]*$`, 'iu'),
+  new RegExp(String.raw`^\W*` + MODEL_PICK_LEAD + String.raw`(?:open|show)\s+(?:me\s+)?(?:the\s+)?(?:ai\s+)?model\s+(?:picker|list|choices|settings)\s*[?.!]*$`, 'iu')];
+function isModelPick(text) { const t = String(text || '').trim(); return t.length >= 6 && t.length <= 120 && MODEL_PICK.some((rx) => rx.test(t)); }
+window.isModelPick = isModelPick;
+
 async function deviceChat(text, { speakAnswer = false } = {}) {
   const d = state.device;
+  if (isModelPick(text)) {                                                   // 8.1.1: no model needed to open the model menu
+    addMsg('bot', 'Opening the model menu: pick the AI that answers your next message.');
+    try { openModelPop(); } catch (e) { /* the chip above the message box opens it too */ }
+    return;
+  }
   if (!d.support?.ok) { addMsg('bot', `📵 ${esc(d.support?.reason || 'The on-device AI isn\'t available on this device.')}`); return; }
   if (!d.ready && !d.downloaded && !d.loading) {
     addMsg('bot', '📲 The on-device AI isn\'t set up yet. Tap <b>Set up…</b> in the banner above (a one-time download), or switch to your computer in Settings.');
@@ -1135,13 +1162,20 @@ async function deviceChat(text, { speakAnswer = false } = {}) {
     let cid = store.get(LS.deviceThread);
     if (!cid) { cid = newId(); store.set(LS.deviceThread, cid); }
     const fact = od.memoryCommand(text);
-    if (fact) await od.local.addMemory(fact);
-    const [history, memories] = await Promise.all([od.local.history(cid), od.local.memories()]);
-    const answer = identityAnswer(text, state.assistantName)                // 7.1.0-dev.2: "what is your name?"
-      || await od.chat(od.buildMessages(text, history, memories, displayName(), state.assistantName));
+    if (fact) { const nid = await od.local.addMemory(fact); localMemEvent('created', nid, 'assistant'); }
+    const cm = await consentMod();                                          // 7.3 M1: read for this answer (a revoke applies now)
+    const useMem = cm.allows('assistant.memories.local'), useName = cm.allows('assistant.preferences.local');
+    const [history, allMemories] = await Promise.all([od.local.history(cid), useMem ? od.local.memories() : Promise.resolve([])]);
+    const memories = (allMemories || []).filter((m) => !(m.expires_at && m.expires_at < Date.now())).slice(-20);   // 7.3.3
+    memories.forEach((m) => { od.local.updateMemory(m.id, { last_used_at: Date.now(), use_count: (m.use_count || 0) + 1 }).catch(() => {}); localMemEvent('used', m.id, 'assistant'); });
+    let answer = identityAnswer(text, state.assistantName)                  // 7.1.0-dev.2: "what is your name?"
+      || await od.chat(od.buildMessages(text, history, memories, useName ? displayName() : '', state.assistantName));
+    try { osCoreModule ??= await import('./os-core.js'); answer = osCoreModule.honestAnswer(answer, [])[0]; } catch { /* the answer as written */ }   // 8.0
     await od.local.addMessage(cid, 'user', text);
     await od.local.addMessage(cid, 'assistant', answer);
-    typing.querySelector('.bubble').innerHTML = botHtml(answer)
+    const ctx = { used: memories.map((m) => 'Memory: ' + String(m.content || '').slice(0, 48)), consent: cm.load() ? 'ok' : 'unavailable',
+      undecided: cm.view().undecided, history: history.length };
+    typing.querySelector('.bubble').innerHTML = botHtml(answer, [], [], null, null, null, ctx)
       + (fact ? '<div class="sources">🧠 Saved to memory on this device</div>' : '');
     if (shouldSpeak(speakAnswer)) speak(answer);
   } catch (e) {
@@ -1197,7 +1231,7 @@ async function clearDeviceChats() {
    is hidden, or when the microphone disappears. The transcript is put in the message box to check, edit, send or discard;
    only Hands-free conversation (off by default) sends it directly and listens again after the answer has been read. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const CACHE_HINT = 'v7.2.1';                                      // 7.1.0: one reload per update
+const CACHE_HINT = 'v8.2.0';                                      // 7.1.0: one reload per update
 const voice = { rec: null, mediaRec: null, chunks: [], listening: false, starting: false, mode: 'command', stream: null, ctx: null, meter: 0, maxTimer: 0,
   status: null, statusAt: 0, poll: 0, conversation: false, pendingSpeak: false, discard: false };
 const VOICE_LS = { engine: 'abhify_voice_engine', mic: 'abhify_mic', speak: 'abhify_speak', ttsVoice: 'abhify_tts_voice', handsFree: 'abhify_handsfree',
@@ -1410,7 +1444,7 @@ async function startListening(mode) {
   if (plan.setup) { showVoiceSetup(plan); return; }
   if (plan.use === 'browser' && !srConsented()) { showVoiceSetup({ setup: 'consent' }); return; }
   if (plan.note) toast(plan.note, 6000);
-  if (state.handsFree) voice.conversation = true;
+  if (state.handsFree || voice.first) voice.conversation = true;
   warmForVoice(plan.use === 'local');                                // the model loads while you speak
   showVoiceUI(true, 'Listening…');
   if (plan.use === 'browser') return startWebSpeech();
@@ -1654,6 +1688,7 @@ function voiceCommand(raw) {
  *  message box to check, edit and send (or discard), and its answer is read aloud. */
 function deliverTranscript(raw) {
   const text = String(raw || '').trim();
+  if (voice.first) { voiceFirstTurn(text); return; }                  // 8.0 Voice-first mode (stop phrases, silence limit)
   if (!text) return;
   if (voice.mode === 'command' && voiceCommand(text)) { voice.conversation = false; return; }
   if (voice.conversation) return sendChat(text, { speakAnswer: true });
@@ -1681,7 +1716,7 @@ function onReaderChange() {
     b.classList.toggle('active', on); const l = b.querySelector('span'); if (l) l.textContent = on ? 'Stop' : 'Listen';
   });
   if (reader.state === 'error' && reader.owner !== 'news' && reader.error) toast(reader.error, 6000);
-  if (reader.state === 'ended' && reader.owner === 'voice' && voice.conversation && state.handsFree && !voice.listening)
+  if (reader.state === 'ended' && reader.owner === 'voice' && voice.conversation && (state.handsFree || voice.first) && !voice.listening)
     setTimeout(() => { if (voice.conversation && !voice.listening && reader.state !== 'playing') startListening(voice.mode); }, 350);
 }
 
@@ -2469,6 +2504,11 @@ function bindEvents() {
 function tickClock() { $('#clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 
 async function boot() {
+  $('#chatImage')?.classList.toggle('hidden', PLATFORM === 'web');                 // 7.9: local image model (Windows app only)
+  $('#chatImage')?.addEventListener('click', () => openVision());
+  $('.side-btn[data-go="vision"]')?.classList.toggle('hidden', PLATFORM === 'web');
+  $('.launch-item[data-go="vision"]')?.classList.toggle('hidden', PLATFORM === 'web');   // 8.2: the launcher lists every page
+  $('#voiceFirstEnd')?.addEventListener('click', () => endVoiceFirst(false));     // 8.0
   setNameUI();
   updateProgressPill();
   bindEvents();
@@ -2488,6 +2528,7 @@ async function boot() {
   }
 
   readPairingLink();
+  consentMod().then((m) => m.ensureInitialized(PRE_EXISTING_DATA)).catch(() => { /* storage blocked: everything stays denied */ });
   state.ready = checkConnection();
   readInviteLink();
   await state.ready;
@@ -2495,6 +2536,7 @@ async function boot() {
   loadIdentity(); loadVoiceProfile(); wakeLoop();                  // 7.1.0-dev.2 personalization (this installation only)
   newsOpen('foryou').then(() => current === 'home' && renderHome());   // News Center (falls back to the classic AI-summarized view)
   loadPreferences();
+  startOsReminders();                                              // 8.0: habit reminders while the app is open
   // Mode A vs Mode B: is the AI running on THIS device or on a paired computer? (/health says so;
   // /companion is the fallback for an older backend)
   if (state.health && typeof state.health.remote !== 'boolean') {
@@ -2502,6 +2544,7 @@ async function boot() {
     setOnline(state.online, state.health);
   }
   if (!state.remote && state.health && state.health.setup_completed === false) openSetup();   // first run on this computer
+  else setTimeout(maybeShowTour, 1200);                                                      // 8.2: three short cards, once
 
   // Deep links from manifest shortcuts, e.g. ./?tab=mcq; 6.1: also /assistant, /study, #news … and a refresh keeps the page
   const tab = tabFromUrl();
@@ -2627,6 +2670,16 @@ function toggleLiveDetail(btn) {
 function contextHtml(c) {
   if (!c) return '';
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const extra = (c.consent === 'unavailable'
+    ? '<div class="ctx-line ctx-warn" role="status">⚠️ Your privacy settings couldn\'t be read, so none of your personal data was used. <button type="button" class="btn btn-sm btn-ghost" data-open-privacy="1">Open Privacy Center</button></div>' : '')
+    + ((c.undecided || []).includes('assistant.memories.local')
+      ? '<div class="ctx-line ctx-ask" role="status">🧠 Should the Assistant use your saved memories in answers? Nothing is used until you choose. <button type="button" class="btn btn-sm btn-primary" data-open-privacy="1">Choose</button></div>' : '')
+    + ((c.web_queries || []).length                                // 7.3.1: every web query the model sent is shown
+      ? `<div class="ctx-line" title="Sent to DuckDuckGo by the AI for this answer">🔎 Searched the web for: ${c.web_queries.map((q) => `“${esc(q)}”`).join(', ')}</div>` : '');
+  if (Array.isArray(c.used)) {                                    // 7.3 M1 (BR-015): the exact items, not just counts
+    const parts = [...c.used, c.history ? `↺ ${plural(c.history, 'earlier message', 'earlier messages')}` : ''].filter(Boolean);
+    return `<div class="ctx-line" title="Personal context given to the model for this answer (never sent online)">${parts.length ? `Used: ${parts.map(esc).join(' · ')}` : 'Used: none of your data'}</div>` + extra;
+  }
   const parts = [c.project ? `🗂 project “${c.project}”` : '', c.memories ? `🧠 ${plural(c.memories, 'saved memory', 'saved memories')}` : '',
     c.documents ? `📚 ${plural(c.documents, 'document excerpt', 'document excerpts')}` : '', c.history ? `↺ ${plural(c.history, 'earlier message', 'earlier messages')}` : ''].filter(Boolean);
   return `<div class="ctx-line" title="Context given to the model for this answer (from this computer only)">${parts.length ? `Context: ${parts.map(esc).join(' · ')}` : 'Context: none of your data'}</div>`;
@@ -2825,14 +2878,17 @@ function renderSideModel() {
    no request), it only reads what the app already knows for the status line. */
 const LAUNCH = {
   home: () => switchTab('home'), chat: () => switchTab('chat'), interview: () => switchTab('interview'), mcq: () => switchTab('mcq'),
-  news: () => switchTab('news'), tasks: () => openTasks(), projects: () => openProjects(), documents: () => { closePages(); $('#openKnowledge').click(); },
+  news: () => switchTab('news'), study: () => switchTab('study'), tasks: () => openTasks(), projects: () => openProjects(),   // 8.2: study in the launcher
+  calendar: () => openCalendar(), focus: () => openFocus(), goals: () => openGoals(), skills: () => openSkills(), research: () => openResearch(), actions: () => openActions(),
+  overview: () => openOverview(), voicefirst: () => startVoiceFirst(), vision: () => openVision(),   // 8.0, 7.9 (7.4-7.8 entries above)
+  documents: () => { closePages(); $('#openKnowledge').click(); },   // 8.0 fix: this entry had been commented out by a trailing comment (Knowledge did nothing)
   memory: () => { closePages(); $('#openMemory').click(); }, models: () => openModelLib(),
   tools: () => openLauncher($('#brandLauncher')),
   performance: () => openPerf(), system: () => { closePages(); $('#openSystem').click(); }, settings: () => $('#settingsBtn').click(),
 };
 let launchOpener = null;
 function launcherCurrent() {
-  const pages = { tasksSheet: 'tasks', projectsSheet: 'projects', newsReaderSheet: 'news', knowledgeSheet: 'documents', memorySheet: 'memory', perfSheet: 'performance', systemSheet: 'system', setupSheet: 'models', modelLibSheet: 'models', settingsSheet: 'settings' };
+  const pages = { tasksSheet: 'tasks', calendarSheet: 'calendar', focusSheet: 'focus', hubSheet: 'goals', skillsSheet: 'skills', researchSheet: 'research', actionsSheet: 'actions', osSheet: 'overview', visionSheet: 'vision', projectsSheet: 'projects', newsReaderSheet: 'news', knowledgeSheet: 'documents', memorySheet: 'memory', perfSheet: 'performance', systemSheet: 'system', setupSheet: 'models', modelLibSheet: 'models', settingsSheet: 'settings' };
   const open = Object.keys(pages).find((id) => $('#' + id) && !$('#' + id).classList.contains('hidden'));
   return open ? pages[open] : current;
 }
@@ -3064,6 +3120,76 @@ function bindProjects() {
 /* ---------- 7k. AI TASK RUNNER (dev.8) ----------
    Templates and execution live in the backend (task_runner.py: /tasks…). The page picks a template, a source and a
    model, starts the task and follows its steps until it finishes. Saving to Knowledge always asks first. */
+/* 7.4 Calendar and Focus Mode (productivity-ui.js, loaded on first use): the backend on Windows, this browser's storage in the Web app. */
+let productivityModule = null;
+async function productivityUi() { productivityModule ??= await import('./productivity-ui.js'); return productivityModule; }
+async function openCalendar() { try { (await productivityUi()).openCalendar(); } catch (e) { toast(`Couldn't open the calendar: ${e.message}`); } }
+async function openFocus() { try { (await productivityUi()).openFocus(); } catch (e) { toast(`Couldn't open Focus: ${e.message}`); } }
+/* 7.5 Personal Intelligence Hub (hub-ui.js, loaded on first use): Today with Abhi on Home, Goals & habits, the Web app's briefing. */
+let hubModule = null;
+async function hubUi() { hubModule ??= await import('./hub-ui.js'); return hubModule; }
+async function openGoals() { try { (await hubUi()).openGoals(); } catch (e) { toast(`Couldn't open Goals & habits: ${e.message}`); } }
+let careerModule = null, researchModule = null, actionsModule = null;   // 7.6, 7.7, 7.8: loaded on first use
+async function openSkills(tab) { try { careerModule ??= await import('./career-ui.js'); careerModule.openSkills(tab); } catch (e) { toast(`Couldn't open Skills & jobs: ${e.message}`); } }
+async function openResearch() { try { researchModule ??= await import('./research-ui.js'); researchModule.openResearch(); } catch (e) { toast(`Couldn't open Research: ${e.message}`); } }
+async function openActions() { try { actionsModule ??= await import('./actions-ui.js'); actionsModule.openActions(); } catch (e) { toast(`Couldn't open Abhi actions: ${e.message}`); } }
+/** 7.8: a preview card instead of an AI answer, only when Abhi actions are allowed and your words match a fixed pattern. */
+let osModule = null, visionModule = null, osCoreModule = null;
+/** 8.0 Home: shortcuts (once) and the model recommendation (checked at most every 10 minutes; it reads the hardware). */
+let recCheckedAt = 0;
+async function renderHome80() {
+  try {
+    osModule ??= await import('./os-ui.js');
+    osModule.renderShortcuts();
+    if (Date.now() - recCheckedAt > 600000) { recCheckedAt = Date.now(); osModule.renderModelRec(); }
+  } catch { /* optional sections */ }
+}
+window.launchTo = (k) => LAUNCH[k]?.();
+async function openOverview() { try { osModule ??= await import('./os-ui.js'); osModule.openOverview(); } catch (e) { toast(`Couldn't open the overview: ${e.message}`); } }
+async function openVision() { try { visionModule ??= await import('./vision-ui.js'); visionModule.openVision(); } catch (e) { toast(`Couldn't open Ask about an image: ${e.message}`); } }
+/** 8.0: habit reminders while the app is open (each one once a day). */
+async function startOsReminders() { try { osModule ??= await import('./os-ui.js'); osModule.startReminders(); } catch { /* reminders are optional */ } }
+
+/* 8.0 Voice-first mode: one tap starts the existing hands-free conversation (listen -> answer aloud -> listen again) for this
+   session, whatever the Hands-free setting says. "stop", "goodbye" or "that's all" ends it, so do two silent turns in a row
+   and the End button. The same voice engines, privacy notes and consent as before. Proposed Abhi actions still need a tap. */
+function startVoiceFirst() {
+  voice.first = true; voice.silences = 0; voice.conversation = true;
+  $('#voiceFirstBar').classList.remove('hidden');
+  closePages(); switchTab('chat');
+  if (!voice.listening) startListening('dictate');
+}
+function endVoiceFirst(say = false) {
+  if (!voice.first) return;
+  voice.first = false; voice.silences = 0;
+  if (!state.handsFree) voice.conversation = false;
+  $('#voiceFirstBar').classList.add('hidden');
+  if (voice.listening) stopListening(true);
+  if (say) speak('Okay, voice mode is off.', 'voicefirst');
+}
+async function voiceFirstTurn(text) {
+  osCoreModule ??= await import('./os-core.js');
+  if (!text) {
+    voice.silences = (voice.silences || 0) + 1;
+    if (voice.silences >= osCoreModule.SILENCE_LIMIT) { toast('Voice-first mode ended: I didn\'t hear anything.'); endVoiceFirst(false); return; }
+    setTimeout(() => { if (voice.first && !voice.listening) startListening('dictate'); }, 400);
+    return;
+  }
+  voice.silences = 0;
+  if (osCoreModule.isStop(text)) { endVoiceFirst(true); return; }
+  sendChat(text, { speakAnswer: true });
+}
+
+async function abhiAction(text) {
+  try {
+    actionsModule ??= await import('./actions-ui.js');
+    const shown = await actionsModule.maybePropose(text);
+    if (shown && voice.first) speak('I can do that. Check the card on screen and press Do it.', 'action');   // 8.0: never confirmed by voice
+    return shown;
+  } catch { return false; }
+}
+async function renderHub() { try { await (await hubUi()).renderHub(); } catch (e) { const b = $('#homeHub'); if (b) b.innerHTML = stateHtml('error', "Couldn't show today's summary", e.message, true); } }
+
 const tasks = { templates: [], sources: null, tpl: null, srcKind: null, current: null, timer: null, preset: null };
 /** [preset] {template, project}: opened from a project page, with that project's documents as the source. */
 async function openTasks(preset = null) {
@@ -3241,11 +3367,11 @@ let palItems = [], palSel = 0, palConvs = null, palProjects = [], palTasks = [];
 function palCommands(q) {
   const go = (t) => () => switchTab(t), click = (id) => () => $('#' + id)?.click();
   const base = [
-    ['Home', 'Go to', go('home')], ['Assistant (chat)', 'Go to', go('chat')], ['Study · Discover', 'Go to', go('study')], ['News', 'Go to', go('news')], ['More', 'Go to', go('more')],
-    ['Interview practice (Question Bank)', 'Go to', go('interview')], ['Quiz (MCQ)', 'Go to', go('mcq')], ['New chat', 'Command', () => { newChat(); switchTab('chat'); }],
-    ['Knowledge folder', 'Open', click('openKnowledge')], ['Memory & history', 'Open', click('openMemory')], ['System & data', 'Open', click('openSystem')],
-    ['Performance', 'Open', () => openPerf()], ['AI Task Runner', 'Open', () => openTasks()], ['Projects (workspaces)', 'Open', () => openProjects()], ['AI Models (models & setup)', 'Open', () => LAUNCH.models()],
-    ['Documents & Knowledge folder', 'Open', () => LAUNCH.documents()], ['Open the Abhify navigation', 'Command', () => openLauncher($('#brandLauncher').offsetParent ? $('#brandLauncher') : $('#brandLauncherMobile'))],
+    ['Home', 'Go to', go('home')], ['Chat', 'Go to', go('chat')], ['Study · Discover', 'Go to', go('study')], ['News', 'Go to', go('news')], ['More', 'Go to', go('more')],
+    ['Question Bank (interview practice)', 'Go to', go('interview')], ['MCQs (quiz)', 'Go to', go('mcq')], ['New chat', 'Command', () => { newChat(); switchTab('chat'); }],
+    ['Knowledge (your documents)', 'Open', click('openKnowledge')], ['Memory (and chat history)', 'Open', click('openMemory')], ['System & data', 'Open', click('openSystem')],
+    ['Performance', 'Open', () => openPerf()], ['AI tasks', 'Open', () => openTasks()], ['Calendar (import .ics)', 'Open', () => openCalendar()], ['Focus (Pomodoro timer)', 'Open', () => openFocus()], ['Goals & habits', 'Open', () => openGoals()], ['Habits (check in)', 'Open', () => openGoals()], ['Skills & jobs', 'Open', () => openSkills()], ['Weekly learning report', 'Open', () => openSkills('week')], ['Saved jobs', 'Open', () => openSkills('jobs')], ['Research notebooks', 'Open', () => openResearch()], ['Abhi actions', 'Open', () => openActions()], ['Abhi overview (monthly review)', 'Open', () => openOverview()], ['Monthly review', 'Open', () => openOverview()], ['Voice-first mode', 'Start', () => startVoiceFirst()], ...(PLATFORM === 'web' ? [] : [['Ask about an image', 'Open', () => openVision()]]), ['Projects (workspaces)', 'Open', () => openProjects()], ['AI models', 'Open', () => LAUNCH.models()],
+    ['Open the Abhify navigation', 'Command', () => openLauncher($('#brandLauncher').offsetParent ? $('#brandLauncher') : $('#brandLauncherMobile'))],
     ...tasks.templates.map((t) => [`New task: ${t.title}`, 'Task', () => openTasks().then(() => pickTemplate(t.id))]), ['Settings', 'Open', click('settingsBtn')], ['News sources', 'Open', () => { switchTab('news'); newsSources(); }],
     ['Customize Home', 'Command', () => openHomeLayout()], ['Switch theme (system → light → dark)', 'Command', click('themeBtn')],
     ['Collapse or expand the sidebar', 'Command', click('sideCollapse')],
@@ -3265,7 +3391,9 @@ function palCommands(q) {
   }
   // next build / 5.6: universal search results, grouped by type with counts (memories only when memory is on)
   if (words.length) out.push(...palSearchItems(q));
-  else out.push(...palRecentItems());
+  else out.unshift(...(palConvs || []).slice(0, 5).map((c) => [c.title, 'Recent chat', () => openConversation(c.id)]),   // 8.2: recent items first
+    ...palProjects.filter((p) => !p.archived).slice(0, 3).map((p) => [p.name, 'Recent project', async () => { await openProjects(); showProject(p.id); }]),
+    ...palRecentItems());
   if (q.trim()) {
     out.push([`Search news for "${q.trim()}"`, 'News search', () => { switchTab('news'); $('#newsQ').value = q.trim(); newsSearch(q.trim()); }]);
     out.push([`Ask the AI: "${q.trim()}"`, 'Chat', () => sendChat(q.trim())]);
@@ -3312,19 +3440,62 @@ function bindPalette() {
 /* ---------- 7j. HOME LAYOUT (dev.8): show/hide/reorder cards, kept in this browser ---------- */
 const HOME_CARDS = [['homeContinue', 'Continue working'], ['homeToday', 'Today'], ['homeProjects', 'Active projects'], ['homeStatus', 'AI on this computer'],
   ['homeNewsCard', 'AI news'], ['homeQuiz', 'Quiz'], ['homeKnowledge', 'Your documents'], ['homeInterview', 'Interview practice']];
+/* 8.2 first-run tour: three short cards (the orb, Today, the model chip), shown once per browser and never over another
+   sheet. Skip or Done closes it for good; nothing else changes. */
+const TOUR_KEY = 'abhify_tour_v1';
+const TOUR = [
+  ['The orb is Abhi', 'It shows what Abhi is doing: calm when ready, faster while thinking, green while listening. Tap the mic or say the wake phrase to talk.'],
+  ['Today with Abhi', 'Your agenda, focus time, goals and habits for today sit on Home. Customize Home lets you hide sections and pin any page as a shortcut.'],
+  ['Choose your AI', 'The model chip above the message box shows which AI answers. Tap it, or just type "change the model", to pick another one.'],
+];
+function maybeShowTour() {
+  if (store.get(TOUR_KEY) || $('.sheet-backdrop:not(.hidden)') || !$('#tab-home')) return;
+  if (navigator.webdriver || /HeadlessChrome/.test(navigator.userAgent)) return;    // automated test browsers: never cover the page
+  let step = 0;
+  const box = document.createElement('div');
+  box.className = 'sheet-backdrop'; box.id = 'tourSheet';
+  const draw = () => {
+    const [t, d] = TOUR[step];
+    box.innerHTML = `<div class="sheet glass tour" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
+      <p class="eyebrow">${step + 1} of ${TOUR.length}</p><h2 id="tourTitle">${esc(t)}</h2><p class="muted">${esc(d)}</p>
+      <div class="row end"><button class="btn btn-ghost" data-tour="skip">Skip</button>
+      <button class="btn btn-primary" data-tour="next">${step === TOUR.length - 1 ? 'Done' : 'Next'}</button></div></div>`;
+    box.querySelector('[data-tour="next"]').focus();
+  };
+  const close = () => { store.set(TOUR_KEY, '1'); box.remove(); };
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tour]'); if (!b) return;
+    if (b.dataset.tour === 'skip' || step === TOUR.length - 1) close(); else { step++; draw(); }
+  });
+  box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  document.body.appendChild(box); draw();
+}
+window.maybeShowTour = maybeShowTour;
+
+// 8.2: whole Home sections can be hidden too, and the cards that only repeated a shortcut (Quiz, Your documents, Interview
+// practice) start hidden for a calmer Home. Everything can be shown again here; a saved layout is always kept as it is.
+const HOME_SECTIONS = [['homeShortcuts', 'Shortcuts'], ['homeHub', 'Today with Abhi'], ['homeDash', 'Cards'], ['homeBriefing', 'Your briefing']];
+const HOME_DEFAULT_HIDDEN = ['homeQuiz', 'homeKnowledge', 'homeInterview'];
 function homeLayout() {
   const saved = store.json('abhify_home_layout', null);
   const order = saved?.order?.filter((id) => HOME_CARDS.some(([c]) => c === id)) || [];
   HOME_CARDS.forEach(([id]) => { if (!order.includes(id)) order.push(id); });
-  return { order, hidden: saved?.hidden || [] };
+  return { order, hidden: saved ? (saved.hidden || []) : HOME_DEFAULT_HIDDEN.slice(), sections: saved?.sections || [] };
 }
 function applyHomeLayout() {
   const l = homeLayout();
   l.order.forEach((id, i) => { const el = $('#' + id); if (el) { el.style.order = String(i + 1); el.classList.toggle('hidden', l.hidden.includes(id)); } });
+  HOME_SECTIONS.forEach(([id]) => $('#' + id)?.classList.toggle('user-hidden', l.sections.includes(id)));
 }
-function openHomeLayout() {
+async function openHomeLayout() {
   const l = homeLayout();
-  $('#homeLayoutList').innerHTML = l.order.map((id, i) => `<div class="list-item" data-card="${id}">
+  let pinned = [], choices = [];
+  try { osModule ??= await import('./os-ui.js'); pinned = osModule.pinnedShortcuts(); choices = osModule.SHORTCUT_CHOICES; } catch { /* shortcuts unavailable */ }
+  $('#homeLayoutList').innerHTML = `<h3 class="set-h">Sections</h3>` + HOME_SECTIONS.map(([id, label]) => `<div class="list-item" data-section="${id}">
+      <label class="text"><input type="checkbox" ${l.sections.includes(id) ? '' : 'checked'} data-sec> ${esc(label)}</label></div>`).join('')
+    + (choices.length ? `<h3 class="set-h">Shortcuts <span class="muted small">(pin any page to Home)</span></h3><div class="row-tight sc-pick">` + choices.map(([k, label]) =>
+      `<label class="chip"><input type="checkbox" ${pinned.includes(k) ? 'checked' : ''} data-pin="${k}"> ${esc(label)}</label>`).join('') + '</div>' : '')
+    + `<h3 class="set-h">Cards</h3>` + l.order.map((id, i) => `<div class="list-item" data-card="${id}">
       <label class="text"><input type="checkbox" ${l.hidden.includes(id) ? '' : 'checked'} data-show> ${esc(HOME_CARDS.find(([c]) => c === id)[1])}</label>
       <span class="actions"><button class="mini-btn" data-move="-1" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>↑</button>
       <button class="mini-btn" data-move="1" aria-label="Move down" ${i === l.order.length - 1 ? 'disabled' : ''}>↓</button></span></div>`).join('');
@@ -3333,7 +3504,18 @@ function openHomeLayout() {
 function bindHomeLayout() {
   $('#homeCustomize').addEventListener('click', openHomeLayout);
   $('#homeLayoutDone').addEventListener('click', () => closeSheet('homeLayoutSheet'));
-  $('#homeLayoutReset').addEventListener('click', () => { store.set('abhify_home_layout', ''); applyHomeLayout(); openHomeLayout(); });
+  $('#homeLayoutReset').addEventListener('click', () => { store.set('abhify_home_layout', ''); store.set('abhify_home_shortcuts', ''); applyHomeLayout(); osModule?.renderShortcuts(true); openHomeLayout(); });
+  $('#homeLayoutList').addEventListener('change', (e) => {                       // 8.2: sections and pinned shortcuts
+    if (e.target.matches('[data-sec]')) {
+      const l = homeLayout(), id = e.target.closest('[data-section]').dataset.section;
+      l.sections = e.target.checked ? l.sections.filter((x) => x !== id) : [...l.sections, id];
+      store.setJson('abhify_home_layout', l); applyHomeLayout();
+    }
+    if (e.target.matches('[data-pin]') && osModule) {
+      const keys = [...$('#homeLayoutList').querySelectorAll('[data-pin]:checked')].map((x) => x.dataset.pin);
+      osModule.setPinnedShortcuts(keys.length ? keys : osModule.DEFAULT_SHORTCUTS);
+    }
+  });
   $('#homeLayoutList').addEventListener('click', (e) => {
     const row = e.target.closest('[data-card]'); if (!row) return; const l = homeLayout(), id = row.dataset.card;
     if (e.target.matches('[data-show]')) l.hidden = e.target.checked ? l.hidden.filter((x) => x !== id) : [...l.hidden, id];
@@ -3384,6 +3566,8 @@ async function renderHome() {
   const n = displayName();
   $('#homeGreet').textContent = n ? `${greeting()}, ${n}` : greeting();
   $('#homeDate').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  renderHub();                                                          // 7.5: Today with Abhi (desktop and Web)
+  renderHome80();                                                       // 8.0: shortcuts + model recommendation
   const p = state.progress;
   $('#homeQuizScore').textContent = `${p.mcq_correct || 0} / ${p.mcq_total || 0} correct`;
   $('#homeQuizMeta').textContent = p.streak_days > 1 ? `${p.streak_days}-day streak · start a new round` : 'Start a round of multiple-choice questions';
@@ -3412,7 +3596,8 @@ async function renderHome() {
   } else {
     const note = state.engine === 'device' ? 'Available with the Abhify.AI app on your computer.' : 'Connect to the Abhify.AI app on your computer.';
     ['#homeRecent', '#homeProjectsList', '#planOut'].forEach((id) => { $(id).innerHTML = stateHtml('empty', 'Not available offline', note, true); });
-    $('#briefingOut').innerHTML = stateHtml('empty', 'Not available offline', note, true);
+    if (PLATFORM === 'web') renderWebBriefing();                          // 7.5: the Web app's own briefing from this browser's records
+    else $('#briefingOut').innerHTML = stateHtml('empty', 'Not available offline', note, true);
   }
 }
 /* ---------- next build: Study → Discover, More, News language, briefing, universal search ---------- */
@@ -3432,13 +3617,23 @@ async function discoverSearch(topic) {
 }
 function renderMore() {
   const groups = [
-    ['Knowledge', [['Knowledge folder', 'Documents this computer indexes for answers', () => $('#openKnowledge').click(), 'docs'],
-      ['Memory & history', 'What Abhify remembers and your chat history', () => $('#openMemory').click(), 'chat']]],
+    ['Knowledge', [['Knowledge', 'Documents this computer indexes for answers', () => $('#openKnowledge').click(), 'docs'],
+      ['Memory', 'What Abhify remembers, and your chat history', () => $('#openMemory').click(), 'chat']]],
     ['Workspace', [['Projects', 'Instructions, documents, chats and status per project', () => openProjects(), 'chat'],
-      ['AI Task Runner', 'Multi-step AI tasks on documents, news or text', () => openTasks(), 'chat']]],
-    ['Career', [['Question Bank', 'Interview questions with model answers', () => switchTab('interview'), 'study'],
+      ['AI tasks', 'Multi-step AI tasks on documents, news or text', () => openTasks(), 'chat']]],
+    // 8.0 fix: the 7.4-8.0 pages were only in the sidebar, which phones don't show; More is how phones reach them
+    ['Plan & track', [['Abhi overview', 'Today, your monthly review, goals, skills and actions in one place', () => openOverview(), 'chat'],
+      ['Calendar', 'Import events from an .ics file and see your day', () => openCalendar(), 'study'],
+      ['Focus', 'Pomodoro and custom focus sessions with daily totals', () => openFocus(), 'study'],
+      ['Goals & habits', 'Goals with milestones, habits with check-ins and reminders', () => openGoals(), 'study'],
+      ['Skills & jobs', 'Your skills from practice, the weekly report and saved jobs', () => openSkills(), 'study'],
+      ['Research', 'Notebooks: pin your own sources, draft a cited brief', () => openResearch(), 'docs']]],
+    ['Abhi', [['Abhi actions', 'Let Abhi do simple things after a preview (off until you allow it)', () => openActions(), 'chat'],
+      ['Voice-first mode', 'Talk hands-free; say "stop" to end', () => startVoiceFirst(), 'chat'],
+      ...(PLATFORM === 'web' ? [] : [['Ask about an image', 'A local image model on this computer (optional download)', () => openVision(), 'docs']])]],
+    ['Study practice', [['Question Bank', 'Interview questions with model answers', () => switchTab('interview'), 'study'],
       ['MCQs', 'Practise from topics, your resume or any subject', () => switchTab('mcq'), 'study']]],
-    ['AI & System', [['AI models & setup', 'Installed models and what fits this computer', () => LAUNCH.models(), 'docs'],
+    ['AI & System', [['AI models', 'Installed models and what fits this computer', () => LAUNCH.models(), 'docs'],
       ['AI providers', 'Ollama (local) and optional cloud AI: Gemini, Groq, OpenRouter, custom', () => openProviders(), 'docs'],
       ['Performance', 'CPU, memory, GPU and answer speed, measured live', () => openPerf(), 'docs'],
       ['System & data', 'Backups, updates, companion access and data folder', () => $('#openSystem').click(), 'docs']]],
@@ -3476,16 +3671,27 @@ function skillsHtml(s) {
 async function renderBriefing() {
   const kind = $('#briefingKind')?.value || 'now';                // Today's plan has its own card (renderPlan)
   const out = $('#briefingOut'); if (!out) return;
-  let b; try { b = await api(kind === 'now' ? '/briefing' : `/briefing?kind=${encodeURIComponent(kind)}`, { timeout: 8000 }); } catch { out.innerHTML = stateHtml('error', "Couldn't make the briefing", 'Your records on this computer could not be read.', true); return; }
+  const off = `offset=${-new Date().getTimezoneOffset()}`;            // 7.5: today's agenda and habits in this computer's local time
+  let b; try { b = await api(kind === 'now' ? `/briefing?${off}` : `/briefing?kind=${encodeURIComponent(kind)}&${off}`, { timeout: 8000 }); } catch { out.innerHTML = stateHtml('error', "Couldn't make the briefing", 'Your records on this computer could not be read.', true); return; }
   $('#homeBriefing').classList.remove('hidden');
   const emptyText = { evening: 'Nothing changed in your records today.', weekly: 'Nothing in your records for the last 7 days.' }[kind] || 'Nothing in your records to brief you on yet.';
   out.innerHTML = b.empty ? stateHtml('empty', emptyText, '', true) : b.sections.map((s) => `<b>${esc(s.title)}</b><ul class="list small">${s.items.map((i) =>
     `<li>${esc(i.text)} <span class="muted">· ${esc(i.source)}</span></li>`).join('')}</ul>`).join('') + '<p class="muted small">From your records on this computer just now.</p>';
 }
+/* 7.5: the Web app's briefing, built in this browser from its own records (calendar, Focus, goals, habits, Study, goal memories
+   when that permission is on). Never calls the backend or the network. */
+async function renderWebBriefing() {
+  const out = $('#briefingOut'); if (!out) return;
+  let b; try { b = await (await hubUi()).webBriefing(); } catch (e) { out.innerHTML = stateHtml('error', "Couldn't make the briefing", e.message, true); return; }
+  $('#homeBriefing').classList.remove('hidden');
+  out.innerHTML = b.empty ? stateHtml('empty', 'Nothing in this browser to brief you on yet.', 'Import a calendar, add a goal or a habit, or start a focus session.', true)
+    : b.sections.map((s) => `<b>${esc(s.title)}</b><ul class="list small">${s.items.map((i) => `<li>${esc(i.text)} <span class="muted">· ${esc(i.source)}</span></li>`).join('')}</ul>`).join('')
+      + '<p class="muted small">From the records in this browser just now.</p>';
+}
 function bindStudyMore() {
   $('#discoverForm')?.addEventListener('submit', (e) => { e.preventDefault(); discoverSearch($('#discoverQ').value.trim()); });
   $$('[data-study-go]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.studyGo)));
-  $('#briefingRefresh')?.addEventListener('click', renderBriefing);
+  $('#briefingRefresh')?.addEventListener('click', () => (PLATFORM === 'web' ? renderWebBriefing() : renderBriefing()));
   const bk = $('#briefingKind');
   if (bk) {
     bk.value = store.get('abhify_briefing_kind') || 'now';
@@ -3526,8 +3732,42 @@ function palRemember(q) {
   const list = [q, ...store.json('abhify_recent_searches', []).filter((x) => x !== q)].slice(0, 6);
   store.setJson('abhify_recent_searches', list);
 }
+/* 7.3.4 local semantic search: an extra group after the keyword results (the keyword search above is unchanged). */
+const SEM_OPEN = {
+  conversation: (r) => openConversation(r.ref), memory: () => openMemory(), lesson: () => switchTab('study'), story: () => switchTab('study'),
+  project: async (r) => { await openProjects(); showProject(r.ref); }, document: () => $('#openKnowledge').click(),
+};
+const SEM_LABEL = { conversation: 'Chat', memory: 'Memory', lesson: 'Study lesson', story: 'STAR story', project: 'Project notes', document: 'Document' };
+let semSearch = null;
+function semItems(q) {
+  if (!semSearch || semSearch.q !== q.trim() || !(semSearch.results || []).length) return [];
+  const head = `${semSearch.local ? 'In this browser' : semSearch.method === 'keyword' ? 'Matching words (embedding model off)' : 'By meaning'} · ${semSearch.results.length}`;
+  return semSearch.results.map((r) => [`${r.title} — ${String(r.preview || '').slice(0, 80)}`, SEM_LABEL[r.kind] || r.kind,
+    () => { palRemember(q.trim()); (SEM_OPEN[r.kind] || (() => {}))(r); }, head]);
+}
+/** Web app: the browser's own chats, memories and Study, by matching words (no embedding model in the browser). */
+async function localPersonalSearch(q) {
+  const cm = await consentMod();
+  if (!cm.allows('search.semantic.local')) return null;
+  const od = await onDevice();
+  const words = q.toLowerCase().match(/[a-z0-9]{2,}/g) || [];
+  const score = (text) => { const t = String(text || '').toLowerCase(); return words.filter((w) => t.includes(w)).length / (words.length || 1); };
+  const prev = (text) => { const t = String(text || ''); const i = Math.max(0, t.toLowerCase().indexOf(words[0] || '') - 40); return (i ? '…' : '') + t.slice(i, i + 160); };
+  const out = [];
+  for (const m of (await od.local.allMessages()) || []) { const s = score(m.content); if (s > 0) out.push({ kind: 'conversation', ref: null, title: m.role === 'user' ? 'You said' : 'Abhi said', preview: prev(m.content), score: s }); }
+  if (cm.allows('assistant.memories.local')) for (const m of (await od.local.memories()) || []) {
+    if (m.expires_at && m.expires_at < Date.now()) continue;
+    const s = score(m.content); if (s > 0) out.push({ kind: 'memory', ref: m.id, title: 'Memory', preview: prev(m.content), score: s });
+  }
+  try {
+    const sd = JSON.parse(localStorage.getItem('abhify.study.v1') || '{}');
+    for (const [k, e] of Object.entries(sd.lessons || {})) { const s = score(`${e.title} ${e.markdown}`); if (s > 0) out.push({ kind: 'lesson', ref: k, title: e.title || 'Lesson', preview: prev(e.markdown), score: s }); }
+    for (const st of sd.stories || []) { const body = `${st.title} ${st.situation} ${st.task} ${st.action} ${st.result}`; const s = score(body); if (s > 0) out.push({ kind: 'story', ref: st.id, title: st.title || 'Story', preview: prev(body), score: s }); }
+  } catch { /* no Study data */ }
+  return out.sort((a, b) => b.score - a.score).slice(0, 10);
+}
 function palSearchItems(q) {
-  if (!palSearch || palSearch.q !== q.trim()) return [];
+  if (!palSearch || palSearch.q !== q.trim()) return semItems(q);
   const out = [];
   for (const g of palSearch.groups || []) {
     for (const r of g.results.slice(0, 6)) {
@@ -3535,7 +3775,7 @@ function palSearchItems(q) {
         () => { palRemember(q.trim()); (PAL_OPEN[r.type_key] || (() => {}))(r); }, `${g.type} · ${g.count}`]);
     }
   }
-  return out;
+  return out.concat(semItems(q));
 }
 function palRecentItems() {
   return store.json('abhify_recent_searches', []).map((q) => [q, 'Recent search', () => setTimeout(() => openPalette(q), 0), 'Recent searches']);
@@ -3549,12 +3789,31 @@ function palSearchEmptyHtml(q) {
 }
 function schedulePalSearch() {
   clearTimeout(palTimer); const q = $('#palQ').value.trim();
+  scheduleSemSearch(q);
   if (q.length < 2 || state.apiBase === null || state.remote || state.engine === 'device') { palSearch = null; return; }
   palTimer = setTimeout(async () => {
     let d; try { d = await api(palSearchQuery(q, palFilter), { timeout: 6000 }); } catch { d = { groups: [], total: 0 }; }
     palSearch = { q, groups: d.groups || [], total: d.total || 0 };
     if ($('#palQ').value.trim() === q) renderPalette();
   }, 250);
+}
+let semTimer = 0;
+function scheduleSemSearch(q) {
+  clearTimeout(semTimer);
+  if (q.length < 2) { semSearch = null; return; }
+  semTimer = setTimeout(async () => {
+    let d = null;
+    try {
+      if (consentIsLocal()) { const r = await localPersonalSearch(q); d = r ? { q, local: true, results: r } : null; }
+      else if (state.apiBase !== null && !state.remote) {
+        const t = palFilter.type ? `&types=${encodeURIComponent({ conversation: 'conversation', memory: 'memory', project: 'project', document: 'document' }[palFilter.type] || '')}` : '';
+        const j = await api(`/search/semantic?q=${encodeURIComponent(q)}${t}`, { timeout: 20000 });
+        d = j.allowed ? { q, local: false, method: j.method, results: j.results || [] } : null;
+      }
+    } catch { d = null; }
+    semSearch = d;
+    if ($('#palQ').value.trim() === q) renderPalette();
+  }, 400);
 }
 function bindPalFilters() {
   $('#palFilters')?.addEventListener('click', (e) => {
@@ -3668,7 +3927,7 @@ function bindHome() {
    as a bottom sheet (CSS .as-page). The same elements and IDs; phones keep the sheet. The sidebar shows which is open. */
 function closePages() { $$('.sheet-backdrop.as-page').forEach((p) => p.classList.add('hidden')); }
 function watchPages() {
-  const map = { memorySheet: 'openMemory', systemSheet: 'openSystem', knowledgeSheet: 'openKnowledge', perfSheet: 'openPerf', tasksSheet: 'openTasks', projectsSheet: 'openProjects' };
+  const map = { memorySheet: 'openMemory', systemSheet: 'openSystem', knowledgeSheet: 'openKnowledge', perfSheet: 'openPerf', tasksSheet: 'openTasks', projectsSheet: 'openProjects', calendarSheet: 'openCalendar', focusSheet: 'openFocus', hubSheet: 'openGoals', skillsSheet: 'openSkills', researchSheet: 'openResearch', actionsSheet: 'openActions', osSheet: 'openOverview', visionSheet: 'openVision' };   // 7.4, 7.5: full pages too
   const sync = () => {
     let any = false;
     for (const [sheet, btn] of Object.entries(map)) {
@@ -3707,6 +3966,7 @@ function setThreadModel(name) {
 }
 /** 7.0: the backend carried out a typed model command ("switch the model to llama3.2"): follow it here too. */
 function applyModelCommand(c) {
+  if (c && c.kind === 'pick') { try { openModelPop(); } catch (e) {} return; }   // 8.1.1: "change the model" opens the model menu
   if (!c || c.kind === 'which' || c.kind === 'identity') return;
   if (!c.ok) { toast(`Model not switched. Still using ${c.model || 'the previous model'}.`, 6000); return; }
   if (c.kind === 'default') { state.models.def = c.model; loadModels(); }
@@ -4246,47 +4506,220 @@ async function finishSetup() {
   state.apiBase = null; await checkConnection();
 }
 
+/* -- 7.3 M1: Privacy Center (unified consent) -- */
+let consentModule = null;
+async function consentMod() { consentModule ??= await import('./consent.js'); return consentModule; }
+/** The Web app and on-device mode keep their choices in this browser; the Windows app keeps them on the computer. */
+function consentIsLocal() { return PLATFORM === 'web' || state.engine === 'device'; }
+async function consentView() {
+  if (consentIsLocal()) return (await consentMod()).view();
+  return api('/privacy/consent');
+}
+async function openPrivacy() {
+  closeSheet('settingsSheet'); closePages(); openSheet('privacySheet');
+  $('#privacyWhere').textContent = consentIsLocal()
+    ? 'What each part of Abhify.AI may use. Saved in this browser only; changes apply to the next answer.'
+    : 'What each part of Abhify.AI may use. Saved on this computer; changes apply to the next answer.';
+  $('#privacyBody').innerHTML = skeleton(1);
+  try { renderPrivacy(await consentView()); }
+  catch (e) { $('#privacyBody').innerHTML = stateHtml('error', 'Privacy Center needs the Abhify.AI app', esc(e.message)); }
+}
+const CONSENT_MODULE_ICON = { Assistant: '💬', Study: '🎓', Tasks: '✅', 'Online AI': '🌐', Search: '🔍', Backups: '💾', Voice: '🎙' };
+/** 7.3.2: "Set by: you · 26 Nov 2026, 14:05" (who set the current value, and when). */
+function consentOrigin(c) {
+  const when = c.changed_at ? ' · ' + new Date(c.changed_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  return `Set by: ${c.set_by || 'kept from the previous version'}${when}`;
+}
+/** 7.3.2 permission review: on / off / sensitive / recent changes. Pure (from a consent view). */
+function privacyReviewHtml(v) {
+  const on = v.cells.filter((c) => c.value === true), off = v.cells.filter((c) => c.value === false), open = v.cells.filter((c) => c.value === null);
+  const sens = on.filter((c) => c.sensitive);
+  const title = (id) => { const c = v.cells.find((x) => x.id === id); return c ? `${c.module}: ${c.title}` : id; };
+  const recent = (v.recent_changes || []).map((e) => `<li>${esc(new Date(e.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}: ${e.action === 'grant' ? 'allowed' : 'turned off'} ${esc(title(e.cell))}</li>`).join('');
+  return `<div class="consent-review" role="region" aria-label="Review your permissions"><h3 class="set-h">🔎 Review your permissions</h3>
+    <p>On: ${on.length} · Off: ${off.length}${open.length ? ` · Not decided: ${open.length}` : ''}</p>
+    ${sens.length ? `<p class="muted small">Sensitive and on: ${sens.map((c) => esc(`${c.module}: ${c.title}`)).join(', ')}</p>` : ''}
+    ${recent ? `<ul class="consent-never">${recent}</ul>` : '<p class="muted small">No changes in the last 30 days.</p>'}</div>`;
+}
+/** Pure: the Privacy Center from a consent view ({status, cells, undecided, memory_on, never_online}). */
+function privacyHtml(v) {
+  if (v.status !== 'ok') return `<div class="ctx-line ctx-warn" role="alert">⚠️ Your privacy settings couldn't be read, so none of your personal data is used anywhere until you reset them.
+    <button type="button" class="btn btn-sm btn-primary" data-consent-reset="1">Reset to safe defaults</button></div>`;
+  const groups = {};
+  for (const c of v.cells) (groups[c.module] ||= []).push(c);
+  const rows = privacyReviewHtml(v) + Object.entries(groups).map(([mod, cells]) => `<h3 class="set-h">${CONSENT_MODULE_ICON[mod] || ''} ${esc(mod)}</h3>` + cells.map((c) => {
+    const off = (c.needs_memory_switch && !v.memory_on ? '<small class="muted"> · not used while long-term memory is off (Memory &amp; history)</small>' : '')
+      + `<br><small class="muted">${c.sensitive ? 'Sensitive · ' : ''}${esc(consentOrigin(c))}</small>`;
+    if (c.value === null) {
+      return `<div class="field consent-ask" role="group" aria-label="${esc(c.title)}"><span><strong>${esc(c.title)}</strong>: not decided yet, so it isn't used.<br><small class="muted">${esc(c.detail)}</small>${off}</span>
+        <div class="row"><button type="button" class="btn btn-sm btn-primary" data-consent-choose="${esc(c.id)}" data-value="1">Allow</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-consent-choose="${esc(c.id)}" data-value="0">Don't allow</button></div></div>`;
+    }
+    return `<label class="field check"><input type="checkbox" data-consent="${esc(c.id)}"${c.value ? ' checked' : ''}><span><strong>${esc(c.title)}</strong><br><small class="muted">${esc(c.detail)}</small>${off}</span></label>`;
+  }).join('')).join('');
+  const never = (v.never_online || []).map((x) => `<li>🔒 ${esc(x)}</li>`).join('');
+  const info = (v.info || []).map((r) => `<li>${CONSENT_MODULE_ICON[r.module] || 'ℹ'} <strong>${esc(r.title)}</strong>: ${esc(r.detail)}</li>`).join('');
+  return rows + (info ? `<h3 class="set-h">ℹ Not a switch</h3><ul class="consent-never">${info}</ul>` : '') + `<h3 class="set-h">🌐 Never sent online</h3><ul class="consent-never">${never}</ul>`
+    + (v.platform === 'web' ? '' : '<p class="muted small">Online AI providers (if you add one) receive only your question, earlier answers from online models and public live information (news, web, weather, exchange rates).</p>');
+}
+function renderPrivacy(v) { $('#privacyBody').innerHTML = privacyHtml(v); }
+async function changeConsent(cell, value) {
+  try {
+    const v = consentIsLocal() ? (await consentMod()).setGrant(cell, value)
+      : await api('/privacy/consent', { method: 'PUT', body: { cell, value } });
+    renderPrivacy(v);
+    toast(value ? '✅ Allowed. It applies to the next answer.' : '🔒 Not allowed any more. It applies to the next answer.');
+  } catch (e) { toast(adminError(e)); try { renderPrivacy(await consentView()); } catch { /* shown on next open */ } }
+}
+async function resetConsent() {
+  try {
+    const v = consentIsLocal() ? (await consentMod()).reset() : await api('/privacy/consent/reset?confirm=true', { method: 'POST' });
+    renderPrivacy(v); toast('Privacy choices reset to safe defaults.');
+  } catch (e) { toast(adminError(e)); }
+}
+
 /* -- memory & history manager -- */
 async function openMemory() {
   closeSheet('settingsSheet'); closePages(); openSheet('memorySheet');
   $('#memoryList').innerHTML = skeleton(1);
+  const local = consentIsLocal();
+  ['#prefMemory', '#prefHistory', '#prefRetention'].forEach((s) => { const l = $(s)?.closest('label'); if (l) l.hidden = local; });
   try {
-    const [prefs, m] = await Promise.all([api('/preferences'), api('/memory')]);
-    $('#prefMemory').checked = prefs.memory_enabled;
-    $('#prefHistory').checked = prefs.save_history;
-    $('#prefRetention').value = String(prefs.history_retention_days);
-    renderMemories(m.memories);
-  } catch (e) { $('#memoryList').innerHTML = `<p class="empty">Memory needs the backend (${esc(e.message)}).</p>`; }
+    if (!local) {
+      const prefs = await api('/preferences');
+      $('#prefMemory').checked = prefs.memory_enabled;
+      $('#prefHistory').checked = prefs.save_history;
+      $('#prefRetention').value = String(prefs.history_retention_days);
+    }
+    await refreshMemories();
+  } catch (e) { $('#memoryList').innerHTML = `<p class="empty">Memory couldn't be loaded (${esc(e.message)}).</p>`; }
 }
 
-function renderMemories(list) {
-  $('#memoryList').innerHTML = list.length ? list.map((m) => `
+/* -- 7.3.3 personal memory management: one adapter (the computer's API, or this browser's store for the Web app) -- */
+let memoryCoreModule = null;
+async function memCore() { memoryCoreModule ??= await import('./memory-core.js'); return memoryCoreModule; }
+const MEM_EVENTS = 'abhify_memory_events', MEM_REVIEW = 'abhify_memory_review_closed';
+function localMemEvent(action, id, module = 'settings') {
+  const list = store.json(MEM_EVENTS, []); list.push({ t: Date.now(), action, id, module }); store.setJson(MEM_EVENTS, list.slice(-500));
+}
+function localMemDetails(m) {
+  const created = m.created_at ?? m.at ?? 0;
+  return { id: m.id, content: m.content, category: m.category || 'general', pinned: false, purpose: m.purpose || '', expires_at: m.expires_at ?? null,
+    last_used_at: m.last_used_at ?? null, use_count: m.use_count || 0, source_detail: m.source_detail || 'saved from chat when you asked',
+    created_ms: created, updated_ms: m.updated_at ?? created };
+}
+async function memStore() {
+  if (!consentIsLocal()) return {
+    local: false,
+    list: async () => (await api('/memory')).memories,
+    add: (content, category) => api('/memory', { method: 'POST', body: { content, category } }),
+    update: (id, body) => api(`/memory/${id}`, { method: 'PATCH', body }),
+    remove: (id) => api(`/memory/${id}`, { method: 'DELETE' }),
+    review: () => api('/memory/review'),
+    closeReview: () => api('/memory/review/done', { method: 'POST' }),
+    history: async (id) => (await api(`/memory/${id}/history`)).events,
+  };
+  const od = await onDevice(), mc = await memCore();
+  const list = async () => ((await od.local.memories()) || []).map(localMemDetails);
+  return {
+    local: true, list,
+    add: async (content, category) => { const id = await od.local.addMemory(content, { category, source_detail: 'added by you' }); localMemEvent('created', id); },
+    update: async (id, body) => {
+      const f = {};
+      if (body.content !== undefined) f.content = body.content;
+      if (body.category !== undefined) f.category = body.category;
+      if (body.purpose !== undefined) f.purpose = String(body.purpose).trim().slice(0, 200);
+      if (body.keep_days !== undefined) { const cur = (await list()).find((m) => m.id === id); f.expires_at = mc.retention(cur?.expires_at ?? null, body.keep_days, Date.now()); }
+      await od.local.updateMemory(id, f); localMemEvent(body.content !== undefined ? 'edited' : 'details', id);
+    },
+    remove: async (id) => { await od.local.deleteMemory(id); localMemEvent('deleted', id); },
+    review: async () => {
+      const ms = await list();
+      const r = mc.review(ms.map((m) => ({ id: m.id, content: m.content, created_at: m.created_ms, updated_at: m.updated_ms, expires_at: m.expires_at, last_used_at: m.last_used_at })),
+        Number(store.get(MEM_REVIEW) || 0), Date.now());
+      const by = new Map(ms.map((m) => [m.id, m]));
+      const pick = (ids) => ids.map((i) => by.get(i)).filter(Boolean);
+      return { ...r, learned_items: pick(r.learned), expiring_items: pick(r.expiring), expired_items: pick(r.expired), stale_items: pick(r.stale), duplicate_items: r.duplicates.map(pick) };
+    },
+    closeReview: async () => store.set(MEM_REVIEW, String(Date.now())),
+    history: async (id) => store.json(MEM_EVENTS, []).filter((e) => e.id === id),
+  };
+}
+async function refreshMemories() {
+  const s = await memStore();
+  const [list, review] = await Promise.all([s.list(), s.review().catch(() => null)]);
+  renderMemoryReview(review); renderMemories(list, s.local);
+}
+function memWhen(ms) { return ms ? new Date(ms).toLocaleDateString([], { dateStyle: 'medium' }) : ''; }
+/** 7.3.3 weekly card: "What Abhi learned about you this week" (at most once in 7 days, only with something to show). */
+function renderMemoryReview(r) {
+  const box = $('#memoryReview'); if (!box) return;
+  if (!r || !r.due) { box.innerHTML = ''; return; }
+  const li = (m) => `<li>${esc(m.content)}</li>`;
+  const sec = (title, items) => items.length ? `<p class="muted small">${esc(title)}</p><ul class="consent-never">${items.map(li).join('')}</ul>` : '';
+  box.innerHTML = `<div class="consent-review" role="region" aria-label="What Abhi learned about you this week"><h3 class="set-h">🧠 What Abhi learned about you this week</h3>
+    ${r.learned_items.length ? `<ul class="consent-never">${r.learned_items.slice(0, 8).map(li).join('')}</ul>` : '<p class="muted small">Nothing new was saved.</p>'}
+    ${sec('Expiring within 14 days', r.expiring_items)}${sec('Expired (kept, but no longer used)', r.expired_items)}
+    ${sec('Not used for 90 days', r.stale_items.slice(0, 5))}${r.duplicate_items.length ? `<p class="muted small">${r.duplicate_items.length} possible duplicate(s): edit or delete one below.</p>` : ''}
+    <p class="muted small">Only what you asked Abhi to remember is here. Edit, change how long it is kept, or delete anything below.</p>
+    <button type="button" class="btn btn-sm btn-ghost" data-mem-review-done="1">Done for this week</button></div>`;
+}
+
+function renderMemories(list, local = false) {
+  const now = Date.now();
+  $('#memoryList').innerHTML = list.length ? list.map((m) => {
+    const kept = m.expires_at ? (m.expires_at < now ? `expired ${memWhen(m.expires_at)} (kept, not used)` : `kept until ${memWhen(m.expires_at)}`) : 'kept until you delete it';
+    const used = m.last_used_at ? `last used ${memWhen(m.last_used_at)} (${m.use_count}×)` : 'not used yet';
+    return `
     <div class="list-item" data-id="${m.id}">
-      <div class="text"><span class="mem-text">${esc(m.content)}</span><div class="meta">${esc(m.category.replace('_', ' '))} · ${m.source === 'assistant' ? 'saved from chat' : 'added by you'} · ${esc(m.updated_at)}</div></div>
+      <div class="text"><span class="mem-text">${esc(m.content)}</span>
+        <div class="meta">${esc(String(m.category || 'general').replace('_', ' '))} · ${local ? esc(m.source_detail || '') : (m.source === 'assistant' ? 'saved from chat' : 'added by you')} · ${esc(m.updated_at || memWhen(m.updated_ms))}</div>
+        <div class="meta">Added ${esc(memWhen(m.created_ms))} · ${esc(used)} · ${esc(kept)}</div>
+        ${m.purpose ? `<div class="meta">Purpose: ${esc(m.purpose)}</div>` : ''}
+        <div class="meta mem-history" hidden></div></div>
       <div class="actions">
-        <button class="mini-btn ${m.pinned ? 'on' : ''}" data-mem="pin" title="${m.pinned ? 'Unpin' : 'Pin: always use'}">📌</button>
-        <button class="mini-btn" data-mem="edit" title="Edit">✏️</button>
-        <button class="mini-btn" data-mem="delete" title="Delete">🗑️</button>
+        ${local ? '' : `<button class="mini-btn ${m.pinned ? 'on' : ''}" data-mem="pin" title="${m.pinned ? 'Unpin' : 'Pin: always use'}" aria-label="${m.pinned ? 'Unpin' : 'Pin'}">📌</button>`}
+        <button class="mini-btn" data-mem="edit" title="Edit" aria-label="Edit memory">✏️</button>
+        <button class="mini-btn" data-mem="purpose" title="Purpose: why it is kept" aria-label="Set purpose">🎯</button>
+        <select class="select mem-keep" data-mem-keep="1" aria-label="How long to keep this memory">
+          <option value="">Keep…</option><option value="0">Forever</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option></select>
+        <button class="mini-btn" data-mem="history" title="History" aria-label="Show history">🕘</button>
+        <button class="mini-btn" data-mem="delete" title="Delete" aria-label="Delete memory">🗑️</button>
       </div>
-    </div>`).join('') : '<p class="empty">No memories yet. Add one above, or say "remember that…" in chat.</p>';
+    </div>`; }).join('') : '<p class="empty">No memories yet. Add one above, or say "remember that…" in chat.</p>';
 }
 
 async function memoryAction(el) {
-  const item = el.closest('[data-id]'), id = item.dataset.id;
+  const item = el.closest('[data-id]'), s = await memStore(), id = s.local ? Number(item.dataset.id) : item.dataset.id;
   try {
     if (el.dataset.mem === 'delete') {
       if (!confirm('Delete this memory?')) return;
-      await api(`/memory/${id}`, { method: 'DELETE' });
+      await s.remove(id);
     } else if (el.dataset.mem === 'pin') {
-      await api(`/memory/${id}`, { method: 'PATCH', body: { pinned: !el.classList.contains('on') } });
+      await s.update(id, { pinned: !el.classList.contains('on') });
     } else if (el.dataset.mem === 'edit') {
       const cur = item.querySelector('.mem-text').textContent;
       const next = prompt('Edit memory', cur);
       if (!next || next === cur) return;
-      await api(`/memory/${id}`, { method: 'PATCH', body: { content: next } });
+      await s.update(id, { content: next });
+    } else if (el.dataset.mem === 'purpose') {
+      const next = prompt('Why should Abhi keep this? (optional, e.g. "for interview practice")', '');
+      if (next === null) return;
+      await s.update(id, { purpose: next });
+    } else if (el.dataset.mem === 'history') {
+      const box = item.querySelector('.mem-history');
+      const ev = await s.history(id);
+      box.textContent = ev.length ? 'History: ' + ev.slice(-8).map((e) => `${e.action} ${memWhen(e.t)}${e.module ? ` (${e.module})` : ''}`).join(' · ') : 'History: nothing recorded yet.';
+      box.hidden = false; return;
     }
-    renderMemories((await api('/memory')).memories);
+    await refreshMemories();
   } catch (e) { toast(e.message); }
+}
+async function memoryKeep(sel) {
+  if (sel.value === '') return;
+  const item = sel.closest('[data-id]'), s = await memStore(), id = s.local ? Number(item.dataset.id) : item.dataset.id;
+  try { await s.update(id, { keep_days: Number(sel.value) }); toast(sel.value === '0' ? 'Kept until you delete it.' : `Kept for ${sel.value} days.`); await refreshMemories(); }
+  catch (e) { toast(e.message); }
 }
 
 async function savePref(body) {
@@ -4357,9 +4790,16 @@ async function restoreBackup(file) {
 function bindV2Events() {
   $('#newChat').addEventListener('click', newChat);
   $('#openMemory').addEventListener('click', openMemory);
+  $('#openPrivacy').addEventListener('click', openPrivacy);
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-open-privacy]')) openPrivacy(); });
+  $('#privacyBody').addEventListener('change', (e) => { const el = e.target.closest('[data-consent]'); if (el) changeConsent(el.dataset.consent, el.checked); });
+  $('#privacyBody').addEventListener('click', (e) => {
+    const el = e.target.closest('[data-consent-choose]'); if (el) changeConsent(el.dataset.consentChoose, el.dataset.value === '1');
+    if (e.target.closest('[data-consent-reset]')) resetConsent();
+  });
   $('#openSystem').addEventListener('click', openSystem);
   $$('[data-close]').forEach((b) => b.addEventListener('click', () => closeSheet(b.dataset.close)));
-  ['memorySheet', 'systemSheet'].forEach((id) =>
+  ['memorySheet', 'systemSheet', 'privacySheet'].forEach((id) =>
     $(`#${id}`).addEventListener('click', (e) => { if (e.target.id === id) closeSheet(id); }));
 
   // setup wizard
@@ -4376,9 +4816,14 @@ function bindV2Events() {
     e.preventDefault();
     const content = $('#memoryText').value.trim(); if (!content) return;
     try {
-      await api('/memory', { method: 'POST', body: { content, category: $('#memoryCat').value } });
-      $('#memoryText').value = ''; renderMemories((await api('/memory')).memories);
+      await (await memStore()).add(content, $('#memoryCat').value);
+      $('#memoryText').value = ''; await refreshMemories();
     } catch (err) { toast(err.message); }
+  });
+  $('#memoryList').addEventListener('change', (e) => { const sel = e.target.closest('[data-mem-keep]'); if (sel) memoryKeep(sel); });
+  $('#memorySheet').addEventListener('click', async (e) => {
+    if (!e.target.closest('[data-mem-review-done]')) return;
+    try { await (await memStore()).closeReview(); renderMemoryReview(null); toast('See you next week.'); } catch (err) { toast(err.message); }
   });
   $('#prefMemory').addEventListener('change', (e) => savePref({ memory_enabled: e.target.checked }));
   [['#setDetail', 'answer_detail'], ['#setDepth', 'answer_depth'], ['#setStyle', 'answer_style']].forEach(([sel, key]) =>

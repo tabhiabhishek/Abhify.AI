@@ -645,6 +645,9 @@ def route(message: str, detection: dict[str, Any] | None) -> tuple[str | None, s
     r = router_settings()
     if not r["auto"]:
         return None, None
+    import consent
+    if not consent.allows("providers.access.online"):     # 7.3.2: online providers switched off in the Privacy Center -> stay local
+        return None, None
     focus = (detection or {}).get("focus")
     if focus == "coding" and r["coding"]:
         target, why = r["coding"], "coding question"

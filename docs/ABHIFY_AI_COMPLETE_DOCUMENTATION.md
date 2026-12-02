@@ -216,11 +216,14 @@ There is no arrow between the three installations. The phone companion is an opt
 - Agent tool typing: READ / REVERSIBLE / SENSITIVE refused.
 - Cloud-prompt filtering: since 7.2.1, local records, memories, documents, the user name and local-model history are never sent online.
 
-**Not implemented (planned for 7.3, not started):**
-- Unified ConsentPolicy and grants.
+**Added in 7.3.0-dev.1 (M1, in testing):**
+- Unified consent: one `ConsentPolicy` per platform (`backend/consent.py`, `frontend/consent.js`, `brain/ConsentPolicy.kt`), checked in the service layer before any personal data is retrieved. It is deny by default and read on every request, so a revoke applies to the next answer.
+- The Privacy Center screen on all three platforms, with a grant/revoke audit log that never records content.
+- "Used:" labels under Assistant answers list exactly which items were used.
+
+**Not implemented (planned for 7.3 M2–M4):**
 - Memory review on Windows and Web.
 - Unified local search.
-- Audit log.
 
 ```mermaid
 sequenceDiagram
@@ -366,6 +369,43 @@ stateDiagram-v2
 | Online | Memories, documents, local records and user name never sent; only cloud-answered history | `online_ai_allowed` (off), `online_ai_memories` (off), `online_history` (off for new installs since 7.2.1), `knowledge_online` (off) | none |
 
 Android also has a memory review queue (conflict, duplicate, expiring, stale) and approval of suggestions.
+
+### 16.1 Privacy Center: unified consent (7.3.0-dev.1)
+
+One policy decides what each module may use, and where. Its rules are shared: `backend/tests/data/consent_cases.json` is passed by the Python, JavaScript and Kotlin ports.
+
+| Permission (module · source · where) | Windows | Android | Web |
+|---|---|---|---|
+| Assistant · saved memories · on device | ✓ | ✓ | ✓ |
+| Assistant · your name · on device | ✓ | ✓ | ✓ |
+| Assistant · documents (Knowledge, project documents) · on device | ✓ | ✓ | — |
+| Assistant · projects, to-dos, notes · on device | ✓ | ✓ | — |
+| Study · memories ticked for a course | ✓ | ✓ | ✓ |
+| Study · projects ticked for a course | ✓ | ✓ | — |
+| Tasks · documents picked for the task | ✓ | ✓ | — |
+| Online AI · memories / your name / document excerpts / earlier chat messages | never | ✓ (the 7.2.1 switches, migrated) | never |
+
+**Rules:**
+- **Deny by default.** An undecided, missing, unknown or unavailable permission is denied. If the stored choices can't be read, nothing personal is used, chat still answers, and the app says why; Reset restores safe defaults.
+- **Read on every request.** A revoke applies to the next answer, with no restart.
+- **The memory switch still wins** for memories and Study. Per-project memory and per-course ticks still apply.
+- **Never used:** Study progress is never given to the Assistant, and Tasks never read documents the user didn't pick.
+
+**Migration** (first start of 7.3; it changes nothing for an existing install):
+- An existing install keeps its 7.2.1 behaviour. On Android, the online permissions take the current values of "Share memories with online AI", "Knowledge online" and "Send chat history online", and the name online stays as it was.
+- A new install is asked once whether the Assistant may use memories; nothing is used until the user answers. On a new Android install, nothing personal is sent online.
+
+**Storage:**
+
+| Platform | Choices | Audit log | Backups |
+|---|---|---|---|
+| Windows | `config/consent.json` | `config/consent_audit.jsonl` | Included (the whole `config` folder) |
+| Android | preference `consent_v1` | `consent_audit_v1` | Included; a restore can never turn an online permission on |
+| Web | localStorage `abhify_consent_v1` | `abhify_consent_audit_v1` | — |
+
+The audit log records time, grant/revoke and the permission, never content.
+
+**Changing choices:** a paired phone can't change consent; `/privacy/*` is local-only on Windows.
 
 ---
 
@@ -672,6 +712,9 @@ Total: 213 method+path entries in 35 groups.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET | `/memory` | this computer; paired phones only if allow-listed |  |
+| GET | `/memory/review` | this computer; paired phones only if allow-listed | 7.3.3 weekly "What Abhi learned about me" (new, expiring, expired, unused, duplicates) |
+| POST | `/memory/review/done` | this computer; paired phones only if allow-listed | Close the weekly review (it reappears after 7 days only if there is something new) |
+| GET | `/memory/{memory_id}/history` | this computer; paired phones only if allow-listed | Created / edited / used / deleted events for one memory (no content) |
 | POST | `/memory` | this computer; paired phones only if allow-listed |  |
 | PATCH | `/memory/{memory_id}` | this computer; paired phones only if allow-listed |  |
 | DELETE | `/memory/{memory_id}` | this computer; paired phones only if allow-listed |  |
@@ -716,6 +759,43 @@ Total: 213 method+path entries in 35 groups.
 |---|---|---|---|
 | GET | `/preferences` | this computer; paired phones only if allow-listed |  |
 | PUT | `/preferences` | this computer; paired phones only if allow-listed |  |
+
+#### `/privacy`
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/privacy/consent` | this computer only | 7.3 Privacy Center: what each module may use (unified consent) |
+| PUT | `/privacy/consent` | this computer only | Grant or revoke one permission; applies to the next answer; written to the audit log |
+| POST | `/privacy/consent/reset` | this computer only | Replace unreadable privacy choices with safe defaults (`?confirm=true`) |
+| GET | `/privacy/consent/audit` | this computer only | Grant/revoke events (time, action, permission; never content) |
+
+#### `/calendar`
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| POST | `/calendar/preview` | this computer only | 7.4: what an .ics file contains (events, duplicates, problems); nothing is saved |
+| POST | `/calendar/import` | this computer only | Import the chosen events (re-parsed on the computer; duplicates skipped) |
+| GET | `/calendar/events` | this computer only | Imported events with their next occurrences |
+| PATCH | `/calendar/events/{event_id}` | this computer only | Edit title, description, location, start, end |
+| DELETE | `/calendar/events/{event_id}` | this computer only | Delete one imported event |
+
+#### `/focus`
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/focus` | this computer only | 7.4 Focus Mode: current session (settled after a restart), next step, settings, daily/weekly statistics, history |
+| POST | `/focus/start` | this computer only | Start a focus session or break (custom minutes, label, optional task link) |
+| POST | `/focus/{action}` | this computer only | pause, resume or cancel the current session |
+| PUT | `/focus/settings` | this computer only | Pomodoro lengths and how often a long break comes |
+| GET | `/focus/tasks` | this computer only | Tasks a session can be linked to (projects' next actions, AI tasks; read-only) |
+
+#### `/search/semantic`
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/search/semantic/status` | this computer only | 7.3.4: whether local semantic search is allowed, which sources, how many items are indexed, the embedding model |
+| GET | `/search/semantic` | this computer only | Search by meaning over chats, memories, Study lessons, STAR stories, project notes and Knowledge documents (permission-aware; keyword fallback when the embedding model is unavailable) |
+| POST | `/search/semantic/reindex` | this computer only | Rebuild the local index from your data (derived data only) |
 
 #### `/progress`
 
@@ -986,7 +1066,7 @@ Serve the release folder's `web/standalone/` (the `frontend/` folder with `<meta
 1. **Not production-signed:** the Android APK is development-signed, and the Windows installer and portable are not Authenticode-signed.
 2. **Web standalone limits:** no Knowledge, Projects or live News; memory has no viewer.
 3. **Encrypted Drive portability is hidden.**
-4. **Unified consent, Windows/Web memory review and unified semantic search are not implemented** (7.3).
+4. **Windows/Web memory review and unified semantic search are not implemented** (7.3 M2–M3). Unified consent is in 7.3.0-dev.1 (in testing).
 5. **Windows has no to-dos with due dates** (7.4).
 6. **Large single files:** `main.py` and `AppViewModel.kt`. There are no Compose UI tests, and some web tests are static string checks.
 7. **Legacy duplicates remain:** news paths, MCQ generators, old Android Learn screens.
@@ -1022,3 +1102,339 @@ Each milestone gets its own specification, tests, version and release notes.
 | 7.6 | Encrypted Drive portability (after the owner's drive.file check), Piper offline voice, local plugins | `docs/ABHIFY_7_6_SYNC_SPEECH_PLUGINS_SPEC.md` |
 
 **Feature freeze:** 7.2.1 is a protected baseline. New work happens only in separate milestones.
+
+## 32. 7.4.0-dev.1: memory management, semantic search, calendar and Focus (development build)
+
+Everything below is additive. No database schema changed (Windows SQLite v7, Android ChatDb v17, Web IndexedDB v1); new data lives in separate files. Nothing here calls an online service.
+
+### 32.1 Personal memory management (7.3.3)
+- **What.** Each memory shows when it was added and last used, its purpose and its retention period. You can edit it, set a purpose, choose a retention period (30/90/365 days or forever) and view its history (actions only, never content).
+- **Weekly card.** "What Abhi learned about you this week" shows new, expiring, expired, unused (90 days) and duplicate memories, with a Done button. It appears on the memory page on all platforms and on the Android Home tab.
+- **Rules.** Expired memories are kept until you delete them but are never used in answers. On Windows the Assistant saves a memory only when your own message explicitly asks it to remember.
+- **Where.**
+  - Windows: `backend/memory_review.py` and the `memory_service` side file `data/memory/meta.json` + `events.jsonl`; API `GET /memory/review`, `POST /memory/review/done`, `GET /memory/{id}/history`, `PATCH /memory/{id}` (`purpose`, `keep_days`).
+  - Web: `frontend/memory-core.js` + `ondevice.js` (IndexedDB unchanged).
+  - Android: `memory/MemoryReview.kt` (`weekly`), `V34State`, `WeeklyMemoryCard`.
+- **Tests.** Shared cases in `backend/tests/data/memory_review_cases.json` (Python, JS, Kotlin): `test_memory_733.py`, `test_memory_js_733.py`, `MemoryWeekly733Test`.
+
+### 32.2 Local semantic search (7.3.4)
+- **What.** Ctrl+K on Windows/Web and Search on Android add a "By meaning" section next to the unchanged keyword results.
+- **Consent.** A new Privacy Center cell, `search.semantic.local`, which is off (undecided) until you turn it on, also after an upgrade. Each source is still checked against its own cell.
+- **How.**
+  - Windows: Chroma collection `abhify_personal_v1` with the existing Ollama embeddings. Only changed items are re-embedded (fingerprint of model + text). A damaged index is rebuilt, and deletions are removed at once. If embeddings fail, it falls back to keyword search with a note. API `GET /search/semantic`, `GET /search/semantic/status`, `POST /search/semantic/reindex`.
+  - Android: `workspace/PersonalSemantic.kt`, a JSON vector file built with the on-device embedder.
+  - Web: an on-device local search over IndexedDB chats/memories and Study data.
+- **Tests.** `test_semantic_734.py`, `PersonalSemantic734Test`, consent cases (61).
+
+### 32.3 Calendar (7.4)
+- **What.** Import an `.ics` file. A preview lists each event, with already-imported ones unticked and greyed. Only the ticked events are imported (re-parsed from the same text; duplicates skipped). You can edit the title, location and description, or delete an event.
+- **Rules.**
+  - RFC 5545 line unfolding and escaping; all-day, UTC, floating and TZID times.
+  - TZIDs are resolved from the file's VTIMEZONE; a missing one is flagged.
+  - DTEND or DURATION are both read.
+  - RRULE DAILY/WEEKLY(BYDAY)/MONTHLY/YEARLY with INTERVAL, COUNT and UNTIL; invalid month days are skipped.
+  - Changed occurrences (RECURRENCE-ID) and events without a start are reported, not guessed. The limit is 5000 events per file and 5 MB.
+  - Duplicate key: `uid:<UID>`, otherwise title|start|end.
+- **Where.**
+  - Windows: `backend/ics_core.py`, `backend/productivity.py` (`data/calendar.json`), API `/calendar…`.
+  - Web: `frontend/ics-core.js` + `productivity-ui.js` (localStorage `abhify.calendar.v1`).
+  - Android: `productivity/IcsCore.kt`, `ProductivityStore.kt` (`calendar.json`), `ui/ProductivityScreens.kt`.
+- **Navigation.** Windows/Web: sidebar Workspace → Calendar (after Tasks) and Ctrl+K "Calendar (import .ics)". Android: More → Workspace → Calendar.
+
+### 32.4 Focus Mode (7.4)
+- **What.**
+  - Focus, short break and long break sessions (default 25/5/15 minutes, a long break every 4 focus sessions; all adjustable), or any length from 1 to 240 minutes.
+  - Pause, resume and cancel; a suggested next session.
+  - Today and last-7-days minutes, plus history.
+- **Restarts.** A session is stored as timestamps, so it keeps time while the app is closed and completes at its real end time.
+- **Task link (read-only).** Android: project to-dos. Windows: projects' next actions and AI tasks. Web: Study courses. Free text everywhere. Linked items are never changed.
+- **Where.**
+  - Windows: `backend/focus_core.py`, `productivity.py` (`data/focus.json`), API `/focus…`.
+  - Web: `frontend/focus-core.js` (`abhify.focus.v1`).
+  - Android: `productivity/FocusCore.kt`, `ProductivityStore.kt` (`focus.json`).
+- **Tests.**
+  - Shared cases `ics_cases.json` (generated by `make_ics_cases.py` from hand-checked facts) and `focus_cases.json`, used by `test_productivity_74.py`, `test_productivity_js_74.py` (in three time zones) and `ProductivityCore74Test`;
+  - store/wiring: `Productivity74Test`, Web local store harness;
+  - browser E2E on desktop and Web.
+
+### 32.5 Backups
+Windows `BACKUP_INCLUDE` and Android `AppFiles.NAMES` now include `calendar.json` and `focus.json`. Restore writes only the files the device doesn't already have (unchanged behaviour). The Web app keeps its data in the browser (the existing Data & Sync screen).
+
+## 33. 7.5.0-dev.1: Personal Intelligence Hub (development build)
+
+Everything below is additive. No database schema changed (Windows SQLite v7, Android ChatDb v17, Web IndexedDB v1). Goals and habits live in separate files. Nothing here calls an online service. Specification: [ABHIFY_7_5_INTELLIGENCE_HUB_SPEC.md](ABHIFY_7_5_INTELLIGENCE_HUB_SPEC.md).
+
+### 33.1 Today with Abhi (Home)
+- **Placement.** A section between the Ask box and the existing Home cards on Windows, Web and Android. It has four cards:
+  - Agenda: today's imported events in local time;
+  - Focus: today and last 7 days;
+  - Goals: the three nearest by target date, with progress;
+  - Habits: the habits due or done today, each with a check-in button that announces "done today" or "not done today".
+- **Empty cards.** A card with nothing to show links to the feature (Import a calendar, Start a focus session, Add a goal or habit).
+- **Existing cards.** Every existing Home card is kept, unchanged and in the same order.
+- **No writes.** Building the section writes nothing.
+
+### 33.2 Goals
+- **Fields.**
+  - Title (up to 120 characters), "why" (optional) and target date (optional, YYYY-MM-DD).
+  - Milestones (up to 50).
+  - Read-only links (up to 10): Windows has Study courses, projects' next actions and AI tasks; Android has project to-dos; the Web app has Study courses. Free text works everywhere.
+  - Status: active, done or archived.
+- **Progress.** Milestones done ÷ milestones, rounded half up. A goal without milestones uses a manual 0–100 %.
+- **From a memory.** Creates a goal from a goal memory. The memory is not changed.
+- **API (Windows).**
+  - `GET /goals`, `POST /goals`, `PATCH /goals/{goal_id}`, `DELETE /goals/{goal_id}`;
+  - `POST /goals/from-memory/{memory_id}` (route `/goals/from-memory`);
+  - `GET /hub/links` (link targets);
+  - `GET /hub/today` (the Home section).
+
+### 33.3 Habits
+- **Schedules.** Every day, chosen weekdays (0 = Monday), or N times per ISO week.
+- **Check-ins.** Check-ins are local dates, at most one per day. Today and the previous 7 days can be checked or unchecked; the future never can.
+- **Statistics.**
+  - Current and best streak (in days, or in weeks for weekly habits).
+  - 7- and 30-day completion for daily and weekday habits.
+  - "This week N of M" for weekly habits.
+  - A due day that isn't checked yet never breaks a streak, and days before the habit was created don't count.
+- **No reminders, no guilt messages.**
+- **API (Windows).** `GET /habits`, `POST /habits`, `PATCH /habits/{habit_id}`, `POST /habits/{habit_id}/check` (body `{day}`, default today), `DELETE /habits/{habit_id}`. Every call takes an optional `offset` (the device's UTC offset in minutes); the default is this computer's offset.
+
+### 33.4 Briefing
+- **Existing briefings.** They keep every section in order (Windows `now/morning/evening/weekly`, Android MORNING/EVENING/WEEKLY/ON_DEMAND). New sections are appended when they have content: Today's agenda, Focus, Goals, Habits, Study (unfinished courses, most recently active first) and From your memories.
+- **Memories.** Goal memories appear only when `assistant.memories.local` is granted. The permission is read on every request.
+- **Skipping (Android).** Each new line can be skipped like any other briefing line.
+- **Windows API.** `GET /briefing` takes an optional `offset`.
+- **Web app.** It gets its first briefing, built only from this browser's records, and never calls a backend or the network. The desktop "Not available offline" message is unchanged.
+
+### 33.5 Where, storage and backups
+- **Shared rules.**
+  - The rules live in `backend/hub_core.py`, `frontend/hub-core.js` and `android/.../hub/HubCore.kt`.
+  - Shared cases are in `backend/tests/data/hub_cases.json`, generated by `make_hub_cases.py` with hand-checked facts asserted first.
+- **Windows.**
+  - `backend/hub.py`, with `data/goals.json` and `data/habits.json` (atomic writes; a damaged file is kept aside as `*.corrupt-<ts>.json`).
+  - Both files are in `BACKUP_INCLUDE`.
+- **Web.** `frontend/hub-ui.js`, with localStorage `abhify.goals.v1` and `abhify.habits.v1`.
+- **Android.**
+  - `hub/HubStore.kt`, with `goals.json` and `habits.json` in app files. Both are in `AppFiles.NAMES`.
+  - `ui/HubScreens.kt` (TodayWithAbhiCard, GoalsScreen); `StudyService.hubCourses()`.
+- **Navigation.**
+  - Windows/Web: sidebar → Goals (after Focus), and Ctrl+K "Goals & habits" / "Habits (check in)".
+  - Android: More → "Goals & habits" (after Focus).
+- **Tests.**
+  - `test_hub_75.py`, `test_hub_js_75.py` (Web rules in three time zones, Web local store);
+  - `HubCore75Test`, `Hub75Test`;
+  - browser E2E on desktop and Web.
+
+## 34. 7.8.0-dev.1: Learning & Career, Knowledge & Research, Abhi actions (development build)
+
+Everything below is additive. No database schema changed (Windows SQLite v7, Android ChatDb v17, Web IndexedDB v1). The new data lives in separate files, and nothing here calls an online service. Specification: [ABHIFY_7_6_7_8_INTELLIGENCE_SPEC.md](ABHIFY_7_6_7_8_INTELLIGENCE_SPEC.md).
+
+### 34.1 My skills and the weekly learning report (7.6, all platforms)
+- **Source.** Derived on request from records that already exist: Study MCQ answers per skill, career MCQ answers (their topic counts for every taxonomy skill it names), lessons done per skill, flashcards learned (done or remembered twice) and missed questions waiting. Nothing is written.
+- **Score.**
+  - Answers count 60 (full after 10), lessons 30 and flashcards 10. Parts without practice are left out and the others are re-weighted.
+  - Integers only, rounded half up.
+  - Levels: Needs work (under 40), Developing (40–69), Strong (70+). Evidence: low, medium or high.
+- **Weekly report.** This week (Monday to today) next to last week: active days, lessons finished, study minutes, practice answers and accuracy.
+- **API (Windows).** `GET /career/skills`, `GET /career/weekly` (optional `offset`).
+
+### 34.2 Saved jobs and the job match (7.6, Windows and Web)
+- **Fields.**
+  - Title, company and stage (saved, applied, interview, offer, rejected, withdrawn).
+  - Applied date, next step and next-step date.
+  - The description (up to 20,000 characters) and notes.
+- **Pipeline.** Counts per stage, active applications, overdue next steps, and next steps in the coming 7 days.
+- **Match.** Skills found by `study_core.extract_skills` are marked:
+  - "have": listed by you, or Strong in My skills;
+  - "weak": practised, but not yet Strong;
+  - "missing": no practice recorded.
+
+  The match percentage is the share of required skills you have.
+- **API (Windows).**
+  - `GET /career/jobs`, `POST /career/jobs`;
+  - `PATCH /career/jobs/{job_id}`, `DELETE /career/jobs/{job_id}`;
+  - `GET /career/jobs/{job_id}/match`;
+  - `PUT /career/declared` (the skills you list).
+- **Android.** The existing Career screens (resumes, jobs, match, tracker) are unchanged.
+
+### 34.3 Research notebooks (7.7, all platforms)
+- **Notebook.** A title, a question, up to 30 pinned sources (kind, reference, title, excerpt, date if known), notes, and one brief.
+- **Sources.** Found with the existing search, each kind behind its own permission:
+  - Windows: semantic search plus Knowledge documents;
+  - Android: chats, memories, notes and library documents;
+  - Web: this browser's chats, memories, lessons and STAR stories.
+- **Brief.**
+  - Drafted by the local model (Windows Ollama; on-device on Android and Web) from the pinned sources only, using the same prompt text on every platform.
+  - Every claim sentence must cite a source (`[S1]`, `[S1, S2]`). Uncited claims, invalid citations and unused sources are shown; the text is never rewritten.
+  - Removing a source marks the brief as stale.
+- **API (Windows).**
+  - `GET /research/notebooks`, `POST /research/notebooks`;
+  - `GET`, `PATCH` and `DELETE /research/notebooks/{nb_id}`;
+  - `POST /research/notebooks/{nb_id}/pins`, `DELETE /research/notebooks/{nb_id}/pins/{index}`;
+  - `POST /research/notebooks/{nb_id}/draft`;
+  - `GET /research/search`.
+
+### 34.4 Abhi actions (7.8, all platforms)
+- **Allowlist.**
+  - Create a goal, add a daily habit, check off a habit for today.
+  - Start a focus session, add a calendar event.
+  - Save a dictated memory ("save memory: …").
+  - Add a to-do (Android only).
+- **Proposals.** Fixed phrase patterns on your own words in chat. The AI model never proposes or runs an action. "Remember that …" keeps its existing behaviour.
+- **Permission.** The Privacy Center permission `actions.propose.local` (always undecided at first, so off) *and* the action type's own switch (off by default). Both are checked again on "Do it".
+- **Confirmation.** A preview card with Do it / Not now. On Windows the API needs `approved=true`. A proposal expires after 15 minutes.
+- **Activity log.** Action, status (done, declined, undone, failed), time and the created item's id, without any content. The last 500 entries are kept, and you can clear the list. Undo works for 7 days.
+- **API (Windows)**, all under `/actions`:
+  - `GET /actions/settings`, `PUT /actions/settings`;
+  - `POST /actions/propose`;
+  - `POST /actions/{pid}/apply`, `POST /actions/{pid}/decline`;
+  - `GET /actions/log`, `DELETE /actions/log`;
+  - `POST /actions/log/{entry_id}/undo`.
+
+### 34.5 Where, storage, backups and tests
+- **Shared rules.**
+  - `skills_core`, `research_core` and `actions_core`, each in Python, JavaScript and Kotlin.
+  - Cases: `skills_cases.json`, `research_cases.json` and `actions_cases.json`.
+- **Storage.**
+  - Windows: `data/jobs.json`, `data/notebooks.json`, `data/actions.json` (in `BACKUP_INCLUDE`).
+  - Web: `abhify.jobs.v1`, `abhify.notebooks.v1`, `abhify.actions.v1`.
+  - Android: `notebooks.json`, `actions.json` (in `AppFiles.NAMES`).
+- **Navigation.**
+  - Windows/Web: sidebar Skills & jobs, Research and Abhi actions after Goals; Ctrl+K entries.
+  - Android: More → My skills, Research, Abhi actions after Goals & habits.
+- **Tests.**
+  - `test_intel_78.py` and `test_intel_js_78.py`;
+  - `SkillsCore76Test`, `ResearchCore77Test`, `ActionsCore78Test` and `Intel78Test`;
+  - the Sandbox consent steps.
+
+## 35. 8.0.0: Multimodal (7.9) and Personal AI OS (8.0)
+
+The owner asked for 7.9 and 8.0 together and named the build **8.0.0**.
+
+| Item | Value |
+|---|---|
+| Android | versionCode 8000099 |
+| Web/desktop shell | SHELL_REV `ui80.0`, cache `abhify-v8.0.0` |
+| Databases | Unchanged (Windows SQLite v7, Android ChatDb v17, Web IndexedDB v1) |
+| Specification | `docs/ABHIFY_7_9_8_0_PERSONAL_AI_OS_SPEC.md` |
+| Report | `docs/ABHIFY_8_0_0_FINAL_REPORT.md` |
+| APK signing | Development certificate (the same as every 7.x build) |
+| Windows installer | Not signed |
+| Physical validation | Pending |
+
+**Shared rules.** `backend/os_core.py`, `frontend/os-core.js` and Android `agent/OsCore.kt` follow the same rules. They are checked against `backend/tests/data/os_cases.json`, which `make_os_cases.py` generates with hand-checked assertions. The rules cover:
+- voice-first stop phrases;
+- which messages may be checked for an AI suggestion, the suggestion prompt and the strict validation of the model's reply;
+- multi-step plans;
+- the monthly review;
+- habit reminder times and which reminders are due.
+
+**7.9 Ask about an image (Windows app).**
+- `backend/vision.py` sends the image to a local Ollama image model.
+- It checks the image by content (JPEG, PNG or WebP), allows up to 8 MB and stores nothing.
+- No model is installed by default. The panel (`frontend/vision-ui.js`) lists `moondream:1.8b`, `granite3.2-vision:2b`, `qwen2.5vl:3b` and `gemma3:4b`, with their registry sizes and digests. They download through the existing `/setup/models/pull` with confirm=true.
+- The Web app says it isn't available there.
+
+**7.9 Text from an image (Android).**
+- The "Text from an image" screen reads a picked image with the existing `DocumentReader` and ML Kit text recognition. Recognition asks first through the existing OCR dialog.
+- You can correct the text, ask about it in chat (as an attachment), save it as a note, add it to a research notebook (a "note" source) or copy it.
+- No camera permission.
+
+**8.0 Voice-first mode.**
+- Windows/Web: `startVoiceFirst()` turns on the existing hands-free conversation for the session (`voice.first`), and a banner shows how to end it. Saying "stop", "goodbye" or "that's all" ends it, so do two silent turns in a row and the End button.
+- Android: `VoiceState.startFirst()` keeps listening after each answer even when auto-listen is off. The stop phrases end it.
+- On every platform, when a proposed action appears instead of an answer, Abhi says so and waits for a tap.
+
+**8.0 Plans and AI suggestions.** Both are part of Abhi actions.
+- Plans:
+  - `os_core.plan` recognises "plan my week", "prepare for interview as <role> on <date>" and "plan study for <topic> by <date>".
+  - Each allowed step is registered as an ordinary pending proposal, so it is approved, logged and undone on its own.
+- Suggestions (`os_core.from_model`):
+  - They need the new permission `actions.suggest.local` on top of `actions.propose.local` and the action type's own switch.
+  - Only messages that start like a request and match no fixed phrase or plan are checked, and only by the local model.
+  - The reply is validated strictly: a switched-on type, a title from the user's own words, real dates and times. Memories are never suggested.
+- When the permissions are off, nothing reaches the model.
+
+**8.0 Abhi overview, monthly review and habit reminders.**
+- The overview (`frontend/os-ui.js`, Android `OverviewScreen`) is read-only. It shows Today, the monthly review (last 30 days vs the 30 before), goals, skills, research and actions.
+- Habits gain an optional `remind` time ("HH:MM").
+- Android reminders: `hub/HabitReminders.kt` runs a 15-minute WorkManager check while any habit has a reminder. It posts one notification per due habit and day, using the existing notification permission.
+- Windows/Web reminders: shown in the app while it is open, through `/os/reminders/check` or the browser's local store.
+
+**API (Windows):**
+- `POST /actions/plan`, `POST /actions/suggest`;
+- `GET /os/overview`, `GET /os/monthly`, `POST /os/reminders/check` (all under `/os`);
+- `GET /vision/status`, `POST /vision/ask` (all under `/vision`).
+
+**Storage (additive):**
+- Habits: optional `remind` field.
+- Windows: `data/reminders.json` (today's reminder keys only).
+- Web: `abhify.reminders.v1`.
+- Android: preferences `habit_reminders`.
+
+Nothing is removed, and no database changes.
+
+**Tests:**
+- `test_os_80.py` and `test_os_js_80.py`;
+- the JS harnesses `os_harness.js` and `os_local_harness.js`;
+- Android `OsCore80Test` and `Intel80Test`.
+
+## 36. 8.0 UI/UX and reliability pass (same 8.0.0 workspace, no new version)
+
+Reports: `docs/ABHIFY_8_0_*.md` (UI/UX audit, feature audit, design system, cross-platform plan, model-switching and
+command-execution bug reports, model compatibility, performance, regression, final implementation report).
+
+- **Honest answers (all platforms).** When a chat answer claims an app action (for example "Task created: …" or "I've
+  scheduled …") and no tool ran, a note says nothing was created and how to use Abhi actions. Shared rule
+  `os_core.honest_answer` / `honestAnswer` / `OsCore.honestAnswer`, applied in `agent._finish` (Windows), `deviceChat`
+  (Web) and the answer's final step in `AppViewModel` (Android).
+- **Android model routing.** Auto now tries the provider selected in the picker or in AI Providers first (as the picker
+  says), the Auto chip names who answers first ("Auto · Groq"), and changing a provider's model refreshes the chip.
+- **Model recommendation on Home (Part 9).** `GET /setup/recommendation` (Windows; read-only): a better catalog model that
+  is compatible and comfortable on this computer, not installed, and a higher tier than the current default, or null, with
+  the excluded models and reasons. The Web app checks the browser's own report; Android uses `ModelSelector.upgrade`.
+  Dismiss and Remind me later are remembered per device. Installing always asks first and never changes the current model.
+- **UI fixes.** Chat answers no longer get clipped on phones (code and tables scroll inside their box); nested Markdown
+  lists; Home shortcuts and the identity line; a compact Workspace sidebar on desktops; the sidebar's Knowledge entry works
+  again (its launcher entry had been commented out since 7.4.0-dev.1).
+
+## 37. 8.0 stabilization cycle (same 8.0.0 workspace, no new version)
+
+Reports: `docs/ABHIFY_8_0_COMPLETE_FEATURE_VERIFICATION.md`, `ABHIFY_8_0_CROSS_PLATFORM_UI_UX_AUDIT.md`,
+`ABHIFY_8_0_BUG_FIX_AND_REGRESSION_REPORT.md`, `ABHIFY_8_0_MODEL_AND_TOOL_RELIABILITY_REPORT.md`,
+`ABHIFY_8_0_FINAL_STABILIZATION_REPORT.md`.
+
+- **Web offline fixed:** the service worker caches each shell file on its own; `mock-data.js` (left out of the standalone Web
+  package) is optional, any other missing file still fails the install. Before, the one 404 made every install fail.
+- **Phones reach every page:** More now has "Plan & track" (overview, Calendar, Focus, Goals & habits, Skills & jobs,
+  Research) and "Abhi" (Abhi actions, Voice-first mode, Ask about an image on Windows).
+- Navigation labels are at least 11 px.
+
+## 38. 8.1–8.2: the Abhify logo look and the UI audit (8.2.0 = stable baseline)
+
+Reports: `docs/ABHIFY_8_1_0_FINAL_REPORT.md`, `ABHIFY_8_1_1_FINAL_REPORT.md`, `ABHIFY_8_2_0_FINAL_REPORT.md`,
+`ABHIFY_8_2_0_STABLE_BASELINE.md`, `ABHIFY_8_2_0_STABLE_RELEASE_COMPLETION_REPORT.md`.
+
+- **8.1.0, look:** the design tokens keep their names (`--violet`, `--cyan`, `Brand.Synapse`, `Brand.Cyan`) and carry the
+  logo palette: navy, logo blue `#2F6BFF`, logo green `#7ED957`. Light mode uses the deepened `#2456E0` / `#3E9B1F`,
+  because the logo green is only 1.8:1 on white. The orb is a particle halo (three dotted rings) around a navy disc with
+  the logo's A (blue left leg, green right leg) and a travelling swoosh. The Web/Windows background is a slow aurora with
+  a faint field of data points. All of it is still with reduce motion.
+- **8.1.1:**
+  - Android Home has a calm hero card and a compact Today with Abhi.
+  - Answer actions are one row plus a ⋯ sheet.
+  - A typed "change the model" is answered by the app on all platforms: `ModelSwitchIntent` (Android), `model_switch`
+    kind `pick` (Windows) and `isModelPick` (Web). It opens the model picker.
+- **8.2.0, audit fixes:**
+  - **One name per thing:** Chat, AI tasks, Knowledge, AI models, Memory, Projects. "Personal memory" stays only as
+    the backup category inside backup files.
+  - **Web Home:** one shortcut row, and you can pin any page (`abhify_home_shortcuts`). Customize hides sections
+    (`.user-hidden`).
+  - **Android Home:** 8 space tiles, and shortcuts you can pin (pref `home_shortcuts`).
+  - **Launcher:** lists every page once.
+  - **Web:** the sidebar "Tools" and chat "Agent" buttons are gone.
+  - **Android:** Knowledge has Saved, Projects and Documents sections; Talk has a "Keep listening" switch.
+  - **Search:** recent items come first.
+  - **Tour:** three cards, shown once (`abhify_tour_v1` on Web, pref `tour_v1_done` on Android).
+- **8.2.0 is the stable baseline** (owner physical validation, 2026-12-02, tag `v8.2.0`). The rules for future work are in
+  `docs/ABHIFY_DEVELOPMENT_BASELINE.md`, and the proposed next milestones in `docs/ABHIFY_POST_8_2_0_ROADMAP.md`.

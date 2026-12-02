@@ -11,7 +11,7 @@ a code release does not always change the schema.
 """
 APP_NAME = "Abhify.AI"
 APP_ID = "AbhifyAI"            # used for the per-user data directory name
-__version__ = "7.2.1"
+__version__ = "8.2.0"
 
 # Oldest application version whose user data this release can upgrade in place.
 MIN_UPGRADABLE_VERSION = "1.0.0"

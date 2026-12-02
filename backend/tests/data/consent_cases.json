@@ -1,0 +1,837 @@
+{
+  "spec": "docs/ABHIFY_AI_7_3_ARCHITECTURE.md §2 (7.3 unified consent; 7.3.2 adds providers/voice/backup cells, extend, sensitive). Every port (Python backend/consent.py, JS frontend/consent.js, Kotlin brain/ConsentPolicy.kt) must pass every case; 7.8 adds actions.propose.local (always undecided until the user turns it on); 8.0 adds actions.suggest.local (always undecided until the user turns it on).",
+  "cells": {
+    "assistant.memories.local": [
+      "windows",
+      "android",
+      "web"
+    ],
+    "assistant.preferences.local": [
+      "windows",
+      "android",
+      "web"
+    ],
+    "assistant.documents.local": [
+      "windows",
+      "android"
+    ],
+    "assistant.records.local": [
+      "windows",
+      "android"
+    ],
+    "study.memories.local": [
+      "windows",
+      "android",
+      "web"
+    ],
+    "study.projects.local": [
+      "windows",
+      "android"
+    ],
+    "tasks.documents.local": [
+      "windows",
+      "android"
+    ],
+    "assistant.memories.online": [
+      "android"
+    ],
+    "assistant.preferences.online": [
+      "android"
+    ],
+    "assistant.documents.online": [
+      "android"
+    ],
+    "assistant.chat_history.online": [
+      "android"
+    ],
+    "providers.access.online": [
+      "windows",
+      "android"
+    ],
+    "voice.recognition.online": [
+      "android"
+    ],
+    "backup.cloud.online": [
+      "android"
+    ],
+    "search.semantic.local": [
+      "windows",
+      "android",
+      "web"
+    ],
+    "actions.propose.local": [
+      "windows",
+      "android",
+      "web"
+    ],
+    "actions.suggest.local": [
+      "windows",
+      "android",
+      "web"
+    ]
+  },
+  "memory_gated": "a cell whose source is 'memories' or whose module is 'study' is allowed only while the memory switch is on (7.2.1: the global memory switch wins)",
+  "migrate": [
+    {
+      "name": "windows existing install, memory on: mirrors 7.2.1",
+      "platform": "windows",
+      "existing": true,
+      "legacy": {},
+      "grants": {
+        "assistant.memories.local": true,
+        "assistant.preferences.local": true,
+        "assistant.documents.local": true,
+        "assistant.records.local": true,
+        "study.memories.local": true,
+        "study.projects.local": true,
+        "tasks.documents.local": true,
+        "providers.access.online": true,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    },
+    {
+      "name": "windows new install: memories undecided (asked once), the rest as before",
+      "platform": "windows",
+      "existing": false,
+      "legacy": {},
+      "grants": {
+        "assistant.memories.local": null,
+        "assistant.preferences.local": true,
+        "assistant.documents.local": true,
+        "assistant.records.local": true,
+        "study.memories.local": true,
+        "study.projects.local": true,
+        "tasks.documents.local": true,
+        "providers.access.online": null,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    },
+    {
+      "name": "web existing install",
+      "platform": "web",
+      "existing": true,
+      "legacy": {},
+      "grants": {
+        "assistant.memories.local": true,
+        "assistant.preferences.local": true,
+        "study.memories.local": true,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    },
+    {
+      "name": "web new install",
+      "platform": "web",
+      "existing": false,
+      "legacy": {},
+      "grants": {
+        "assistant.memories.local": null,
+        "assistant.preferences.local": true,
+        "study.memories.local": true,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    },
+    {
+      "name": "android existing install, default online switches (online history stored on by 7.2.1)",
+      "platform": "android",
+      "existing": true,
+      "legacy": {
+        "online_ai_memories": false,
+        "knowledge_online": false,
+        "online_history": true
+      },
+      "grants": {
+        "assistant.memories.local": true,
+        "assistant.preferences.local": true,
+        "assistant.documents.local": true,
+        "assistant.records.local": true,
+        "study.memories.local": true,
+        "study.projects.local": true,
+        "tasks.documents.local": true,
+        "assistant.memories.online": false,
+        "assistant.preferences.online": true,
+        "assistant.documents.online": false,
+        "assistant.chat_history.online": true,
+        "providers.access.online": false,
+        "voice.recognition.online": null,
+        "backup.cloud.online": false,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    },
+    {
+      "name": "android existing install that opted in to everything online keeps it",
+      "platform": "android",
+      "existing": true,
+      "legacy": {
+        "online_ai_memories": true,
+        "knowledge_online": true,
+        "online_history": true
+      },
+      "grants": {
+        "assistant.memories.local": true,
+        "assistant.preferences.local": true,
+        "assistant.documents.local": true,
+        "assistant.records.local": true,
+        "study.memories.local": true,
+        "study.projects.local": true,
+        "tasks.documents.local": true,
+        "assistant.memories.online": true,
+        "assistant.preferences.online": true,
+        "assistant.documents.online": true,
+        "assistant.chat_history.online": true,
+        "providers.access.online": false,
+        "voice.recognition.online": null,
+        "backup.cloud.online": false,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    },
+    {
+      "name": "android existing install that turned online history off keeps it off; a missing value falls back to the 7.2.1 rule",
+      "platform": "android",
+      "existing": true,
+      "legacy": {
+        "online_history": false
+      },
+      "grants": {
+        "assistant.memories.local": true,
+        "assistant.preferences.local": true,
+        "assistant.documents.local": true,
+        "assistant.records.local": true,
+        "study.memories.local": true,
+        "study.projects.local": true,
+        "tasks.documents.local": true,
+        "assistant.memories.online": false,
+        "assistant.preferences.online": true,
+        "assistant.documents.online": false,
+        "assistant.chat_history.online": false,
+        "providers.access.online": false,
+        "voice.recognition.online": null,
+        "backup.cloud.online": false,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    },
+    {
+      "name": "android existing install with no stored online history: on (7.2.1 existing-install default)",
+      "platform": "android",
+      "existing": true,
+      "legacy": {},
+      "grants": {
+        "assistant.memories.local": true,
+        "assistant.preferences.local": true,
+        "assistant.documents.local": true,
+        "assistant.records.local": true,
+        "study.memories.local": true,
+        "study.projects.local": true,
+        "tasks.documents.local": true,
+        "assistant.memories.online": false,
+        "assistant.preferences.online": true,
+        "assistant.documents.online": false,
+        "assistant.chat_history.online": true,
+        "providers.access.online": false,
+        "voice.recognition.online": null,
+        "backup.cloud.online": false,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    },
+    {
+      "name": "android new install: memories undecided, nothing personal online",
+      "platform": "android",
+      "existing": false,
+      "legacy": {},
+      "grants": {
+        "assistant.memories.local": null,
+        "assistant.preferences.local": true,
+        "assistant.documents.local": true,
+        "assistant.records.local": true,
+        "study.memories.local": true,
+        "study.projects.local": true,
+        "tasks.documents.local": true,
+        "assistant.memories.online": false,
+        "assistant.preferences.online": false,
+        "assistant.documents.online": false,
+        "assistant.chat_history.online": false,
+        "providers.access.online": false,
+        "voice.recognition.online": null,
+        "backup.cloud.online": false,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    },
+    {
+      "name": "android existing install with online AI allowed and Drive connected keeps both; online speech still needs an explicit yes",
+      "platform": "android",
+      "existing": true,
+      "legacy": {
+        "online_ai_allowed": true,
+        "drive_connected": true,
+        "online_history": true
+      },
+      "grants": {
+        "assistant.memories.local": true,
+        "assistant.preferences.local": true,
+        "assistant.documents.local": true,
+        "assistant.records.local": true,
+        "study.memories.local": true,
+        "study.projects.local": true,
+        "tasks.documents.local": true,
+        "assistant.memories.online": false,
+        "assistant.preferences.online": true,
+        "assistant.documents.online": false,
+        "assistant.chat_history.online": true,
+        "providers.access.online": true,
+        "voice.recognition.online": null,
+        "backup.cloud.online": true,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    },
+    {
+      "name": "android new install with a Drive flag set is still not allowed to upload backups (new = off)",
+      "platform": "android",
+      "existing": false,
+      "legacy": {
+        "drive_connected": true
+      },
+      "grants": {
+        "assistant.memories.local": null,
+        "assistant.preferences.local": true,
+        "assistant.documents.local": true,
+        "assistant.records.local": true,
+        "study.memories.local": true,
+        "study.projects.local": true,
+        "tasks.documents.local": true,
+        "assistant.memories.online": false,
+        "assistant.preferences.online": false,
+        "assistant.documents.online": false,
+        "assistant.chat_history.online": false,
+        "providers.access.online": false,
+        "voice.recognition.online": null,
+        "backup.cloud.online": false,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    }
+  ],
+  "allows": [
+    {
+      "name": "granted local cell",
+      "platform": "windows",
+      "grants": {
+        "assistant.documents.local": true
+      },
+      "cell": "assistant.documents.local",
+      "memory_on": true,
+      "expect": true
+    },
+    {
+      "name": "revoked cell",
+      "platform": "windows",
+      "grants": {
+        "assistant.documents.local": false
+      },
+      "cell": "assistant.documents.local",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "undecided (null) is denied",
+      "platform": "windows",
+      "grants": {
+        "assistant.memories.local": null
+      },
+      "cell": "assistant.memories.local",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "missing grant is denied (deny by default)",
+      "platform": "windows",
+      "grants": {},
+      "cell": "assistant.records.local",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "memory switch off wins over a memories grant",
+      "platform": "windows",
+      "grants": {
+        "assistant.memories.local": true
+      },
+      "cell": "assistant.memories.local",
+      "memory_on": false,
+      "expect": false
+    },
+    {
+      "name": "memory switch off wins over study grants (7.2.1 rule)",
+      "platform": "windows",
+      "grants": {
+        "study.projects.local": true
+      },
+      "cell": "study.projects.local",
+      "memory_on": false,
+      "expect": false
+    },
+    {
+      "name": "memory switch does not affect documents",
+      "platform": "windows",
+      "grants": {
+        "assistant.documents.local": true
+      },
+      "cell": "assistant.documents.local",
+      "memory_on": false,
+      "expect": true
+    },
+    {
+      "name": "online cells are never offered on windows, even if a file says true",
+      "platform": "windows",
+      "grants": {
+        "assistant.memories.online": true
+      },
+      "cell": "assistant.memories.online",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "online cells are never offered on web",
+      "platform": "web",
+      "grants": {
+        "assistant.preferences.online": true
+      },
+      "cell": "assistant.preferences.online",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "documents are not a web cell",
+      "platform": "web",
+      "grants": {
+        "assistant.documents.local": true
+      },
+      "cell": "assistant.documents.local",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "android online memories need the grant and the memory switch",
+      "platform": "android",
+      "grants": {
+        "assistant.memories.online": true
+      },
+      "cell": "assistant.memories.online",
+      "memory_on": false,
+      "expect": false
+    },
+    {
+      "name": "android online memories granted",
+      "platform": "android",
+      "grants": {
+        "assistant.memories.online": true
+      },
+      "cell": "assistant.memories.online",
+      "memory_on": true,
+      "expect": true
+    },
+    {
+      "name": "unknown cell is denied",
+      "platform": "android",
+      "grants": {
+        "assistant.secrets.online": true
+      },
+      "cell": "assistant.secrets.online",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "unreadable consent (null state) denies everything",
+      "platform": "windows",
+      "grants": null,
+      "cell": "assistant.preferences.local",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "online speech undecided = denied",
+      "platform": "android",
+      "grants": {
+        "voice.recognition.online": null
+      },
+      "cell": "voice.recognition.online",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "online speech granted (independent of the memory switch)",
+      "platform": "android",
+      "grants": {
+        "voice.recognition.online": true
+      },
+      "cell": "voice.recognition.online",
+      "memory_on": false,
+      "expect": true
+    },
+    {
+      "name": "online speech is not a windows cell",
+      "platform": "windows",
+      "grants": {
+        "voice.recognition.online": true
+      },
+      "cell": "voice.recognition.online",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "backup upload granted",
+      "platform": "android",
+      "grants": {
+        "backup.cloud.online": true
+      },
+      "cell": "backup.cloud.online",
+      "memory_on": false,
+      "expect": true
+    },
+    {
+      "name": "provider access is a windows cell",
+      "platform": "windows",
+      "grants": {
+        "providers.access.online": true
+      },
+      "cell": "providers.access.online",
+      "memory_on": true,
+      "expect": true
+    },
+    {
+      "name": "provider access is not a web cell",
+      "platform": "web",
+      "grants": {
+        "providers.access.online": true
+      },
+      "cell": "providers.access.online",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "semantic search undecided = denied",
+      "platform": "web",
+      "grants": {
+        "search.semantic.local": null
+      },
+      "cell": "search.semantic.local",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "semantic search granted (not memory-gated)",
+      "platform": "windows",
+      "grants": {
+        "search.semantic.local": true
+      },
+      "cell": "search.semantic.local",
+      "memory_on": false,
+      "expect": true
+    },
+    {
+      "name": "7.8: actions are off until granted",
+      "platform": "web",
+      "grants": {
+        "actions.propose.local": null
+      },
+      "cell": "actions.propose.local",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "7.8: actions granted",
+      "platform": "windows",
+      "grants": {
+        "actions.propose.local": true
+      },
+      "cell": "actions.propose.local",
+      "memory_on": false,
+      "expect": true
+    },
+    {
+      "name": "8.0: AI suggestions are off until granted",
+      "platform": "android",
+      "grants": {
+        "actions.suggest.local": null
+      },
+      "cell": "actions.suggest.local",
+      "memory_on": true,
+      "expect": false
+    },
+    {
+      "name": "8.0: AI suggestions granted",
+      "platform": "web",
+      "grants": {
+        "actions.suggest.local": true
+      },
+      "cell": "actions.suggest.local",
+      "memory_on": false,
+      "expect": true
+    }
+  ],
+  "set": [
+    {
+      "name": "grant writes an audit event without content",
+      "platform": "windows",
+      "grants": {
+        "assistant.memories.local": null
+      },
+      "cell": "assistant.memories.local",
+      "value": true,
+      "now": 1764000000000,
+      "expect_grants": {
+        "assistant.memories.local": true
+      },
+      "expect_event": {
+        "t": 1764000000000,
+        "action": "grant",
+        "cell": "assistant.memories.local"
+      }
+    },
+    {
+      "name": "revoke",
+      "platform": "android",
+      "grants": {
+        "assistant.chat_history.online": true
+      },
+      "cell": "assistant.chat_history.online",
+      "value": false,
+      "now": 1764000000001,
+      "expect_grants": {
+        "assistant.chat_history.online": false
+      },
+      "expect_event": {
+        "t": 1764000000001,
+        "action": "revoke",
+        "cell": "assistant.chat_history.online"
+      }
+    },
+    {
+      "name": "a cell that isn't offered can't be granted",
+      "platform": "windows",
+      "grants": {},
+      "cell": "assistant.memories.online",
+      "value": true,
+      "now": 1764000000002,
+      "expect_error": true
+    },
+    {
+      "name": "unknown cell can't be granted",
+      "platform": "web",
+      "grants": {},
+      "cell": "tasks.documents.local",
+      "value": true,
+      "now": 1764000000003,
+      "expect_error": true
+    }
+  ],
+  "parse": [
+    {
+      "name": "valid file",
+      "text": "{\"version\": 1, \"grants\": {\"assistant.memories.local\": true, \"assistant.records.local\": null}}",
+      "expect_grants": {
+        "assistant.memories.local": true,
+        "assistant.records.local": null
+      }
+    },
+    {
+      "name": "not JSON",
+      "text": "{not json",
+      "expect_grants": null
+    },
+    {
+      "name": "wrong version",
+      "text": "{\"version\": 2, \"grants\": {}}",
+      "expect_grants": null
+    },
+    {
+      "name": "grants not an object",
+      "text": "{\"version\": 1, \"grants\": [true]}",
+      "expect_grants": null
+    },
+    {
+      "name": "a grant that isn't true/false/null makes the file unreadable",
+      "text": "{\"version\": 1, \"grants\": {\"assistant.memories.local\": \"yes\"}}",
+      "expect_grants": null
+    },
+    {
+      "name": "unknown cells are kept but never allowed",
+      "text": "{\"version\": 1, \"grants\": {\"assistant.secrets.online\": true}}",
+      "expect_grants": {
+        "assistant.secrets.online": true
+      }
+    }
+  ],
+  "sensitive": "sensitive(cell): every .online cell, assistant.memories.local and assistant.documents.local",
+  "extend": [
+    {
+      "name": "a 7.3.0-dev.1 android store gains the new cells with upgrade rules; existing choices untouched",
+      "platform": "android",
+      "existing": true,
+      "legacy": {
+        "online_ai_allowed": true
+      },
+      "grants": {
+        "assistant.memories.local": false,
+        "assistant.chat_history.online": true
+      },
+      "expect": {
+        "assistant.memories.local": false,
+        "assistant.chat_history.online": true,
+        "assistant.preferences.local": true,
+        "assistant.documents.local": true,
+        "assistant.records.local": true,
+        "study.memories.local": true,
+        "study.projects.local": true,
+        "tasks.documents.local": true,
+        "assistant.memories.online": false,
+        "assistant.preferences.online": true,
+        "assistant.documents.online": false,
+        "providers.access.online": true,
+        "voice.recognition.online": null,
+        "backup.cloud.online": false,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    },
+    {
+      "name": "a windows store gains providers.access.online (existing install keeps online models usable)",
+      "platform": "windows",
+      "existing": true,
+      "legacy": {},
+      "grants": {
+        "assistant.memories.local": true,
+        "assistant.preferences.local": false,
+        "assistant.documents.local": true,
+        "assistant.records.local": true,
+        "study.memories.local": true,
+        "study.projects.local": true,
+        "tasks.documents.local": true
+      },
+      "expect": {
+        "assistant.memories.local": true,
+        "assistant.preferences.local": false,
+        "assistant.documents.local": true,
+        "assistant.records.local": true,
+        "study.memories.local": true,
+        "study.projects.local": true,
+        "tasks.documents.local": true,
+        "providers.access.online": true,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    },
+    {
+      "name": "unknown cells are kept, nothing is added that isn't offered",
+      "platform": "web",
+      "existing": true,
+      "legacy": {},
+      "grants": {
+        "assistant.memories.local": true,
+        "assistant.preferences.local": true,
+        "study.memories.local": true,
+        "x.y.z": true
+      },
+      "expect": {
+        "assistant.memories.local": true,
+        "assistant.preferences.local": true,
+        "study.memories.local": true,
+        "x.y.z": true,
+        "search.semantic.local": null,
+        "actions.propose.local": null,
+        "actions.suggest.local": null
+      }
+    }
+  ],
+  "sensitive_cases": [
+    {
+      "cell": "assistant.memories.local",
+      "expect": true
+    },
+    {
+      "cell": "assistant.preferences.local",
+      "expect": false
+    },
+    {
+      "cell": "assistant.documents.local",
+      "expect": true
+    },
+    {
+      "cell": "assistant.records.local",
+      "expect": false
+    },
+    {
+      "cell": "study.memories.local",
+      "expect": false
+    },
+    {
+      "cell": "study.projects.local",
+      "expect": false
+    },
+    {
+      "cell": "tasks.documents.local",
+      "expect": false
+    },
+    {
+      "cell": "assistant.memories.online",
+      "expect": true
+    },
+    {
+      "cell": "assistant.preferences.online",
+      "expect": true
+    },
+    {
+      "cell": "assistant.documents.online",
+      "expect": true
+    },
+    {
+      "cell": "assistant.chat_history.online",
+      "expect": true
+    },
+    {
+      "cell": "providers.access.online",
+      "expect": true
+    },
+    {
+      "cell": "voice.recognition.online",
+      "expect": true
+    },
+    {
+      "cell": "backup.cloud.online",
+      "expect": true
+    },
+    {
+      "cell": "search.semantic.local",
+      "expect": false
+    },
+    {
+      "cell": "actions.propose.local",
+      "expect": false
+    },
+    {
+      "cell": "actions.suggest.local",
+      "expect": false
+    }
+  ]
+}

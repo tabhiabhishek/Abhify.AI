@@ -110,7 +110,7 @@ class KnowledgePrivacyTest {
     private val vm = src("ui/AppViewModel.kt")
 
     @Test fun knowledgeGoesOnlineOnlyWithTheSwitchAndConsent() {
-        assertTrue(vm.contains("getBoolean(\"knowledge_online\", false)"))                                    // off by default
+        assertTrue(vm.contains("g.consent.allows(\"assistant.documents.online\")"))                                    // 7.3 M1: a consent cell, off by default (shared cases)
         assertTrue(vm.contains("contextKey(knowledge) in docConsent"))
         assertTrue(vm.contains("Send knowledge passages online?"))
         assertTrue(vm.contains("docConsent.removeAll { it.endsWith(\"|knowledge\") }"))                       // turning it off withdraws consent

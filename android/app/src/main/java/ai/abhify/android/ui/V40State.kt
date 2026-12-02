@@ -4,6 +4,8 @@ import ai.abhify.android.chat.Workspace
 import ai.abhify.android.chat.WorkspaceLink
 import ai.abhify.android.chat.addWorkspace
 import ai.abhify.android.chat.linkToWorkspace
+import ai.abhify.android.chat.memoryItems
+import ai.abhify.android.chat.notes
 import ai.abhify.android.chat.unifiedSearch
 import ai.abhify.android.chat.unlink
 import ai.abhify.android.chat.workspaceDocIds
@@ -37,6 +39,38 @@ class WorkspaceHub(private val vm: AppViewModel) {
     /** Next build: projects (recorded status) and AI task history, which live in JSON stores beside the database. */
     data class Extra(val kind: String, val title: String, val snippet: String, val at: Long, val open: () -> Unit)
     val extras = mutableStateListOf<Extra>()
+    // 7.3.4 local semantic search: an extra "By meaning" section (the keyword results above are unchanged)
+    val semantic = mutableStateListOf<ai.abhify.android.workspace.PersonalSemantic.Hit>()
+    val semanticNote = mutableStateOf<String?>(null)
+    private val semanticIndex by lazy { ai.abhify.android.workspace.PersonalSemantic(java.io.File(g.context.filesDir, "semantic_index.json")) }
+
+    /** What may be indexed now: each source behind its own permission (read on every search). */
+    private fun semanticItems(): List<ai.abhify.android.workspace.PersonalSemantic.Item> {
+        val out = ArrayList<ai.abhify.android.workspace.PersonalSemantic.Item>()
+        g.db.conversations().take(40).forEach { c -> g.db.messages(c.id).takeLast(30).forEach { m ->
+            out += ai.abhify.android.workspace.PersonalSemantic.Item("chat:${m.id}", "chat", c.id, c.title.ifBlank { "Chat" }, (if (m.role == "user") "You: " else "Abhi: ") + m.content) } }
+        if (g.consent.allows("assistant.memories.local")) g.db.memoryItems().filter { it.confirmed && !it.expired() }.forEach { m ->
+            out += ai.abhify.android.workspace.PersonalSemantic.Item("memory:${m.id}", "memory", m.id, "Memory (${m.category})", m.content) }
+        if (g.consent.allows("assistant.records.local")) g.db.workspaces().forEach { w -> g.db.notes(w.id).forEach { n ->
+            out += ai.abhify.android.workspace.PersonalSemantic.Item("note:${n.id}", "note", w.id, n.title.ifBlank { "Note" }, n.title + ". " + n.body) } }
+        return out.filter { it.text.isNotBlank() }
+    }
+
+    private fun searchByMeaning(q: String) = scope.launch {
+        semantic.clear(); semanticNote.value = null
+        if (!g.consent.allows("search.semantic.local")) return@launch
+        val emb = g.embedder() ?: run { semanticNote.value = "Search by meaning needs the embedding model (AI models → Semantic search). Keyword results are shown above."; return@launch }
+        val hits = withContext(Dispatchers.IO) { runCatching { val items = semanticItems(); semanticIndex.sync(items, emb); semanticIndex.search(q, items, emb) }.getOrNull() }
+        if (q == query.value) { if (hits == null) semanticNote.value = "Search by meaning isn't available right now."; else semantic.addAll(hits) }
+    }
+
+    fun openSemantic(h: ai.abhify.android.workspace.PersonalSemantic.Hit) {
+        when (h.kind) {
+            "chat" -> { h.ref?.let { vm.loadConversation(it) }; vm.tab.value = AppViewModel.Tab.CHAT }
+            "memory" -> vm.go(AppViewModel.Route.MEMORIES)
+            "note" -> openWorkspace(h.ref)
+        }
+    }
     val recent = mutableStateListOf<String>().apply { addAll(g.prefs.getString("recent_searches", "").orEmpty().split('\n').filter { it.isNotBlank() }) }
     private fun remember(q: String) {
         val t = q.trim(); if (t.length < 2) return
@@ -79,6 +113,7 @@ class WorkspaceHub(private val vm: AppViewModel) {
         lastMs.value = System.currentTimeMillis() - t0
         if (q == query.value) { results.clear(); results.addAll(r); extras.clear(); extras.addAll(ex); if (r.isNotEmpty() || ex.isNotEmpty()) remember(q) }
         searching.value = false
+        searchByMeaning(q)                                            // 7.3.4: only with the permission and the embedding model
     }
 
     /** Opens the item where it lives. */

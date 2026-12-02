@@ -74,9 +74,11 @@ class BrainTest {
     @Test fun wiringKeepsPrivacyRules() {
         val vm = main6("ui/AppViewModel.kt")
         assertTrue(vm.contains("val brainPlan = ai.abhify.android.intel.Brain.plan(question, history, focus.value"))
-        assertTrue(vm.contains("val personal = if (!brainPlan.contextFinder) emptyList()"))
+        assertTrue(vm.contains("val personal = if (!brainPlan.contextFinder || !allowRecords) emptyList()"))
         assertTrue(vm.contains("val wsOnline = ai.abhify.android.workspace.ContextOrchestrator.build(wsParts, 4000)"))     // personal records never online
-        assertTrue(vm.contains("(if (docsConsented) ragDoc(onlineCtx, wsOnline) else null)"))                                // private docs only after consent
+        assertTrue(vm.contains("docsConsented = docsConsented"))                                                             // 7.3.2: decided in the view model,
+        assertTrue(java.io.File("src/main/java/ai/abhify/android/chat/ChatPromptAssembler.kt").readText()
+            .contains("(if (i.grants.docsConsented) ragDoc(i.docs, i.docs.onlineRagText, i.docs.workspaceOnlineText) else null)"))   // applied by the assembler   // private docs only after consent
         assertTrue(vm.contains("val webItems = if (!brainPlan.web) emptyList()"))                                            // Google News only in Research
         assertTrue(vm.contains("g.hybrid.tuneNext(") && vm.contains("g.hybrid.generate(local, onlinePrompt, routeInputs())"))
         val hy = main6("ai/HybridAi.kt")

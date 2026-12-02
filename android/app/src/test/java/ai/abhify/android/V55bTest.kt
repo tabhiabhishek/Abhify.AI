@@ -85,7 +85,7 @@ class FiftyFiveIntegrationTest {
 
     @Test fun chatUsesTheContextFinderLocallyAndShowsWhy() {
         val vm = src("ui/AppViewModel.kt")
-        assertTrue(vm.contains("val personal = if (!brainPlan.contextFinder) emptyList()"))      // only for own-material questions (6.0: Brain.plan decides; tested in BrainTest)
+        assertTrue(vm.contains("val personal = if (!brainPlan.contextFinder || !allowRecords) emptyList()"))      // only for own-material questions (6.0: Brain.plan decides; tested in BrainTest)
         assertTrue(vm.contains("it.record.source in CHAT_CONTEXT_SOURCES"))
         assertFalse(vm.substringAfter("private val CHAT_CONTEXT_SOURCES").substringBefore(")\n").contains("MEMORY"))   // memories keep their own consent path
         assertTrue(vm.contains("(if (e.source.cloud) emptyList() else personal.map { \"🧭 "))                // listed under local answers

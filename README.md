@@ -6,7 +6,7 @@
 
 There's nothing to install. The AI runs inside your browser on your own device, and your data never leaves it. Use a recent Chrome or Edge with WebGPU. The first chat asks before a one-time model download (about 869 MB).
 
-**Release `7.2.1`** is stable and has been validated on a real laptop and phone (see [Release status](#release-status)).
+**Release `8.2.0`** is the stable baseline: validated by the owner on a real Android phone and Windows laptop (2026-12-02), tagged `v8.2.0` (see [Release status](#release-status) and the [8.2.0 stable baseline](docs/ABHIFY_8_2_0_STABLE_BASELINE.md)). It brings the Abhify logo look (logo blue and green, a particle-halo orb with the A-mark), a calmer Home with pinnable shortcuts, one name per thing, every page one tap away, "change the model" that opens the model picker, and a short first-run tour, on top of 8.0 (Abhi overview, voice-first mode, multi-step plans, AI-suggested actions, habit reminders, image questions). The previous public release is `7.2.1`; the 8.2.0 packages are development-signed (Android) and unsigned (Windows) and are not yet published on GitHub Releases.
 
 <p align="center">
   <img src="docs/images/desktop-home-dark.png" alt="Abhify.AI home screen, desktop, dark theme" width="49%">
@@ -28,6 +28,12 @@ Abhify.AI is a **local-first, privacy-first personal AI workspace**. It covers c
 - **Knowledge base (RAG).** Upload documents or watch a folder, then ask questions. Answers come with sources, and everything stays in a local index.
 - **Memory with consent.** It remembers only what you ask it to. Memory can be switched off globally or per project, and it is never sent to online providers.
 - **Projects and Task Runner.** Project-scoped chats, documents and memory, plus multi-step tasks run by a local agent.
+- **My skills, weekly report and saved jobs** (7.6, in development). One score per skill from your own practice, this week next to last week, and job descriptions with an application stage and a have/weak/missing skill match. Everything stays on the device.
+- **Research notebooks** (7.7, in development). Pin sources from your own documents, chats, memories and lessons; the local AI drafts a short brief in which every claim must cite a source.
+- **Abhi actions** (7.8, in development). Say "add goal …", "start focus 25 min" or "add event … tomorrow at 9am" and Abhi shows a preview to confirm; every action can be undone. Off until you allow it in the Privacy Center.
+- **Today with Abhi, goals and habits** (7.5, in development). Home shows today's agenda, focus minutes, your nearest goals and today's habits. Goals have milestones; habits have daily check-ins and streaks. The briefing adds these sections, and the Web app gets its own briefing. Everything stays on the device.
+- **Calendar and Focus Mode** (7.4, in development). Import `.ics` calendars with a preview, and run Pomodoro or custom focus sessions with daily and weekly totals. Everything stays on the device.
+- **Search by meaning** (7.3.4, in development). Find chats, memories, lessons and notes by meaning, on your device only. It is off until you turn it on in the Privacy Center.
 - **Live news and real-time answers.** News, web, weather and currency rates, with citation checks.
 - **Phone companion (optional).** Pair a phone browser with the desktop over your LAN, using a token and invite-only membership.
 - **Backups and safe upgrades.** One-click backups. The installer backs up your data before every upgrade and never deletes Ollama models or your files.
@@ -113,7 +119,8 @@ Deleting an upload removes it from search and moves the original to a Trash fold
 | Memory with switches, project scope, Study personal context (opt-in) | Implemented |
 | Cloud-prompt filtering | Implemented (7.2.1) |
 | Android memory review queue | Implemented |
-| Unified consent policy, memory review on Windows and Web, unified local search, audit log | **Planned: 7.3** |
+| Unified consent (Privacy Center: what Assistant, Study and Tasks may use; deny by default; grant/revoke audit log) | **7.3.0-dev.1 (in testing)** |
+| Memory review on Windows and Web, unified local search | **Planned: 7.3** |
 
 ## Install
 
@@ -161,16 +168,17 @@ Full steps: [docs/INSTALL.md](docs/INSTALL.md).
 
 | Item | State |
 |---|---|
-| Automated tests | Backend, JS harnesses, Android unit tests and lint, browser E2E, privacy captures, Windows Sandbox install and upgrade. Results: [final release report](docs/ABHIFY_7_2_1_FINAL_RELEASE_REPORT.md) |
-| Physical validation | **Passed** (owner-reported, 2026-11-26): laptop checklist W1–W14, phone checklist A1–A8 |
+| Automated tests | Backend, JS harnesses, Android unit tests and lint, Web screenshot sweep, Windows Sandbox install and upgrade. Results: [8.2.0 stable release completion report](docs/ABHIFY_8_2_0_STABLE_RELEASE_COMPLETION_REPORT.md) (7.2.1: [final release report](docs/ABHIFY_7_2_1_FINAL_RELEASE_REPORT.md)) |
+| Physical validation | **8.2.0: passed** (owner-reported, 2026-12-02, Android phone and Windows laptop). 7.2.1: passed (owner-reported, 2026-11-26) |
 | Signing | Android: development certificate. Windows: unsigned. See [signing guide](docs/SIGNING_GUIDE.md) |
-| Feature freeze | 7.2.1 is the protected baseline. New work goes into 7.3+ milestones |
+| Baseline | **8.2.0 is the mandatory development baseline** ([rules](docs/ABHIFY_DEVELOPMENT_BASELINE.md)). Next: [post-8.2.0 roadmap](docs/ABHIFY_POST_8_2_0_ROADMAP.md) (proposal only) |
 
 ## Documentation
 
 - **[Complete documentation](docs/ABHIFY_AI_COMPLETE_DOCUMENTATION.md)**: the canonical reference. It covers architecture, every feature with its status, data locations, database, the full API route list, security, backup, configuration, testing, limitations and the roadmap.
 - [Changelog](CHANGELOG.md)
-- [Roadmap](docs/ABHIFY_ROADMAP.md): recommended next enhancements and the 7.3–7.6 plan.
+- [Post-8.2.0 roadmap](docs/ABHIFY_POST_8_2_0_ROADMAP.md): proposed 8.3–8.8 milestones (not implemented).
+- [Earlier roadmap](docs/ABHIFY_ROADMAP.md): the 7.3–7.6 plan (history).
 - [Documentation index](docs/README.md): every document in `docs/`.
 - Roadmap specs: [7.3](docs/ABHIFY_7_3_PERSONAL_AI_BRAIN_SPEC.md), [7.4](docs/ABHIFY_7_4_PRODUCTIVITY_SPEC.md), [7.5](docs/ABHIFY_7_5_QUALITY_AND_TRUST_SPEC.md), [7.6](docs/ABHIFY_7_6_SYNC_SPEECH_PLUGINS_SPEC.md).
 

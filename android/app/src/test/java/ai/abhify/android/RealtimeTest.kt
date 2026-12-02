@@ -188,7 +188,7 @@ class RealtimeTest {
         assertTrue(vm.contains("g.hybrid.generate(local, onlinePrompt, routeInputs())"))                // which AI answers is unchanged
         assertFalse(rt.contains("HybridAi") || rt.contains("Provider") || rt.contains("ModelStore"))   // the engine can't pick a model
         assertTrue(vm.contains("assemble(r.copy(items = r.external), liveNow, max)"))                // online: public evidence only
-        assertTrue(vm.contains("(if (docsConsented) ragDoc(onlineCtx, wsOnline) else null)"))          // private documents: consent, unchanged
+        assertTrue(vm.contains("docsConsented = docsConsented") && java.io.File("src/main/java/ai/abhify/android/chat/ChatPromptAssembler.kt").readText().contains("(if (i.grants.docsConsented) ragDoc(i.docs, i.docs.onlineRagText, i.docs.workspaceOnlineText) else null)"))          // private documents: consent, unchanged (7.3.2: in the assembler)
         assertTrue(vm.contains("require(u.protocol == \"https\" && u.host in realtimeHosts)"))      // fixed hosts only (no SSRF)
         assertTrue(vm.contains("g.prefs.getBoolean(\"rt_weather\", true), g.prefs.getBoolean(\"rt_fx\", false)"))   // weather when asked; fx off
         assertTrue(vm.contains("e.onPlaceLearned = { p -> setRealtime(\"rt_place\", p) }"))                       // the city the user told is kept

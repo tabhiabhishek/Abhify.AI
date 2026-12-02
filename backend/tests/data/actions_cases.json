@@ -1,0 +1,625 @@
+{
+ "today": 20789,
+ "parse": [
+  {
+   "text": "add goal Learn Spanish by 2027-03-01",
+   "platform": "windows",
+   "expect": {
+    "action": "goal.create",
+    "params": {
+     "title": "Learn Spanish",
+     "target_date": "2027-03-01"
+    },
+    "preview": "Create the goal \"Learn Spanish\" with target date 2027-03-01",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "Abhi, please create a new goal: run a 10k.",
+   "platform": "web",
+   "expect": {
+    "action": "goal.create",
+    "params": {
+     "title": "run a 10k",
+     "target_date": null
+    },
+    "preview": "Create the goal \"run a 10k\"",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "set goal finish thesis by tomorrow",
+   "platform": "android",
+   "expect": {
+    "action": "goal.create",
+    "params": {
+     "title": "finish thesis",
+     "target_date": "2026-12-03"
+    },
+    "preview": "Create the goal \"finish thesis\" with target date 2026-12-03",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "add habit read 20 minutes",
+   "platform": "windows",
+   "expect": {
+    "action": "habit.create",
+    "params": {
+     "title": "read 20 minutes",
+     "schedule": {
+      "type": "daily"
+     }
+    },
+    "preview": "Add the daily habit \"read 20 minutes\"",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "check off habit Read",
+   "platform": "android",
+   "expect": {
+    "action": "habit.check",
+    "params": {
+     "title": "Read",
+     "day": "2026-12-02"
+    },
+    "preview": "Check off the habit \"Read\" for today (2026-12-02)",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "mark my habit walk as done",
+   "platform": "web",
+   "expect": {
+    "action": "habit.check",
+    "params": {
+     "title": "walk",
+     "day": "2026-12-02"
+    },
+    "preview": "Check off the habit \"walk\" for today (2026-12-02)",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "start focus",
+   "platform": "windows",
+   "expect": {
+    "action": "focus.start",
+    "params": {
+     "minutes": 25,
+     "label": ""
+    },
+    "preview": "Start a 25-minute focus session",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "focus 45 min on the report",
+   "platform": "android",
+   "expect": {
+    "action": "focus.start",
+    "params": {
+     "minutes": 45,
+     "label": "the report"
+    },
+    "preview": "Start a 45-minute focus session on \"the report\"",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "start a focus session for 50 minutes",
+   "platform": "web",
+   "expect": {
+    "action": "focus.start",
+    "params": {
+     "minutes": 50,
+     "label": ""
+    },
+    "preview": "Start a 50-minute focus session",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "focus",
+   "platform": "windows",
+   "expect": null
+  },
+  {
+   "text": "focus 500 min",
+   "platform": "windows",
+   "expect": null
+  },
+  {
+   "text": "add event Dentist on 2026-12-05 at 9:30am for 45 min",
+   "platform": "windows",
+   "expect": {
+    "action": "calendar.add",
+    "params": {
+     "title": "Dentist",
+     "date": "2026-12-05",
+     "start_min": 570,
+     "minutes": 45
+    },
+    "preview": "Add the event \"Dentist\" on 2026-12-05 at 09:30 for 45 min",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "schedule a meeting Team sync tomorrow at 14:00",
+   "platform": "android",
+   "expect": {
+    "action": "calendar.add",
+    "params": {
+     "title": "Team sync",
+     "date": "2026-12-03",
+     "start_min": 840,
+     "minutes": 60
+    },
+    "preview": "Add the event \"Team sync\" on 2026-12-03 at 14:00 for 60 min",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "add event Holiday 2026-12-24",
+   "platform": "web",
+   "expect": {
+    "action": "calendar.add",
+    "params": {
+     "title": "Holiday",
+     "date": "2026-12-24",
+     "start_min": null,
+     "minutes": null
+    },
+    "preview": "Add the event \"Holiday\" on 2026-12-24 (all day)",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "add event Late call today at 23:30 for 2 hours",
+   "platform": "windows",
+   "expect": {
+    "action": "calendar.add",
+    "params": {
+     "title": "Late call",
+     "date": "2026-12-02",
+     "start_min": 1410,
+     "minutes": 120
+    },
+    "preview": "Add the event \"Late call\" on 2026-12-02 at 23:30 for 120 min",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "add event Party today at 12am",
+   "platform": "windows",
+   "expect": {
+    "action": "calendar.add",
+    "params": {
+     "title": "Party",
+     "date": "2026-12-02",
+     "start_min": 0,
+     "minutes": 60
+    },
+    "preview": "Add the event \"Party\" on 2026-12-02 at 00:00 for 60 min",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "add event Bad today at 25:00",
+   "platform": "windows",
+   "expect": null
+  },
+  {
+   "text": "add event Nope on 2026-02-30",
+   "platform": "windows",
+   "expect": null
+  },
+  {
+   "text": "add to-do buy milk due tomorrow",
+   "platform": "android",
+   "expect": {
+    "action": "task.create",
+    "params": {
+     "title": "buy milk",
+     "due": "2026-12-03"
+    },
+    "preview": "Add the to-do \"buy milk\" due 2026-12-03",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "add task buy milk",
+   "platform": "windows",
+   "expect": null
+  },
+  {
+   "text": "save memory: my locker code is in the blue notebook",
+   "platform": "windows",
+   "expect": {
+    "action": "memory.save",
+    "params": {
+     "text": "my locker code is in the blue notebook"
+    },
+    "preview": "Save this memory: \"my locker code is in the blue notebook\"",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "remember that I like tea",
+   "platform": "windows",
+   "expect": null
+  },
+  {
+   "text": "what is my goal for this week?",
+   "platform": "windows",
+   "expect": null
+  },
+  {
+   "text": "add goal",
+   "platform": "windows",
+   "expect": null
+  },
+  {
+   "text": "",
+   "platform": "web",
+   "expect": null
+  }
+ ],
+ "parse_enabled": [
+  {
+   "text": "add goal x",
+   "platform": "windows",
+   "enabled": [],
+   "expect": null
+  },
+  {
+   "text": "add goal x",
+   "platform": "windows",
+   "enabled": [
+    "goal.create"
+   ],
+   "expect": {
+    "action": "goal.create",
+    "params": {
+     "title": "x",
+     "target_date": null
+    },
+    "preview": "Create the goal \"x\"",
+    "risk": "reversible"
+   }
+  },
+  {
+   "text": "add habit x",
+   "platform": "web",
+   "enabled": [
+    "goal.create"
+   ],
+   "expect": null
+  }
+ ],
+ "normalize": [
+  {
+   "text": "  Hey Abhi, please add goal X!!",
+   "expect": "add goal X"
+  },
+  {
+   "text": "ok abhi: start focus.",
+   "expect": "start focus"
+  },
+  {
+   "text": "Please   do it",
+   "expect": "do it"
+  }
+ ],
+ "resolve": {
+  "habits": [
+   {
+    "id": "h1",
+    "title": "Read"
+   },
+   {
+    "id": "h2",
+    "title": "Read the news"
+   },
+   {
+    "id": "h3",
+    "title": "Walk",
+    "archived": false
+   },
+   {
+    "id": "h4",
+    "title": "Stretch",
+    "archived": true
+   }
+  ],
+  "cases": [
+   {
+    "q": "read",
+    "expect": {
+     "id": "h1",
+     "candidates": [
+      "Read"
+     ]
+    }
+   },
+   {
+    "q": "walk",
+    "expect": {
+     "id": "h3",
+     "candidates": [
+      "Walk"
+     ]
+    }
+   },
+   {
+    "q": "news",
+    "expect": {
+     "id": "h2",
+     "candidates": [
+      "Read the news"
+     ]
+    }
+   },
+   {
+    "q": "re",
+    "expect": {
+     "id": null,
+     "candidates": [
+      "Read",
+      "Read the news"
+     ]
+    }
+   },
+   {
+    "q": "stretch",
+    "expect": {
+     "id": null,
+     "candidates": []
+    }
+   },
+   {
+    "q": "swim",
+    "expect": {
+     "id": null,
+     "candidates": []
+    }
+   }
+  ]
+ },
+ "ics": [
+  {
+   "params": {
+    "title": "Dentist; check, ok",
+    "date": "2026-12-05",
+    "start_min": 570,
+    "minutes": 45
+   },
+   "uid": "abhi-1",
+   "expect": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Abhify.AI//Abhi actions//EN\r\nBEGIN:VEVENT\r\nUID:abhi-1\r\nSUMMARY:Dentist\\; check\\, ok\r\nDTSTART:20261205T093000\r\nDTEND:20261205T101500\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+   "params": {
+    "title": "Holiday",
+    "date": "2026-12-31",
+    "start_min": null,
+    "minutes": null
+   },
+   "uid": "abhi-2",
+   "expect": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Abhify.AI//Abhi actions//EN\r\nBEGIN:VEVENT\r\nUID:abhi-2\r\nSUMMARY:Holiday\r\nDTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+   "params": {
+    "title": "Late call",
+    "date": "2026-12-02",
+    "start_min": 1410,
+    "minutes": 120
+   },
+   "uid": "abhi-3",
+   "expect": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Abhify.AI//Abhi actions//EN\r\nBEGIN:VEVENT\r\nUID:abhi-3\r\nSUMMARY:Late call\r\nDTSTART:20261202T233000\r\nDTEND:20261203T013000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  }
+ ],
+ "enabled": [
+  {
+   "settings": {
+    "schema": 1,
+    "enabled": {
+     "goal.create": false,
+     "habit.create": false,
+     "habit.check": false,
+     "focus.start": false,
+     "calendar.add": false,
+     "task.create": false,
+     "memory.save": false
+    }
+   },
+   "platform": "windows",
+   "permission": true,
+   "expect": []
+  },
+  {
+   "settings": {
+    "enabled": {
+     "goal.create": true,
+     "habit.create": true,
+     "habit.check": true,
+     "focus.start": true,
+     "calendar.add": true,
+     "task.create": true,
+     "memory.save": true
+    }
+   },
+   "platform": "windows",
+   "permission": false,
+   "expect": []
+  },
+  {
+   "settings": {
+    "enabled": {
+     "goal.create": true,
+     "habit.create": true,
+     "habit.check": true,
+     "focus.start": true,
+     "calendar.add": true,
+     "task.create": true,
+     "memory.save": true
+    }
+   },
+   "platform": "web",
+   "permission": true,
+   "expect": [
+    "goal.create",
+    "habit.create",
+    "habit.check",
+    "focus.start",
+    "calendar.add",
+    "memory.save"
+   ]
+  },
+  {
+   "settings": {
+    "enabled": {
+     "goal.create": true,
+     "habit.create": true,
+     "habit.check": true,
+     "focus.start": true,
+     "calendar.add": true,
+     "task.create": true,
+     "memory.save": true
+    }
+   },
+   "platform": "android",
+   "permission": true,
+   "expect": [
+    "goal.create",
+    "habit.create",
+    "habit.check",
+    "focus.start",
+    "calendar.add",
+    "task.create",
+    "memory.save"
+   ]
+  },
+  {
+   "settings": {
+    "enabled": {
+     "goal.create": "yes",
+     "focus.start": true
+    }
+   },
+   "platform": "windows",
+   "permission": true,
+   "expect": [
+    "focus.start"
+   ]
+  },
+  {
+   "settings": null,
+   "platform": "web",
+   "permission": true,
+   "expect": []
+  }
+ ],
+ "can_undo": [
+  {
+   "entry": {
+    "id": "a1",
+    "action": "goal.create",
+    "status": "done",
+    "at": 1000,
+    "ref": "g-1"
+   },
+   "now": 604801000,
+   "expect": true
+  },
+  {
+   "entry": {
+    "id": "a1",
+    "action": "goal.create",
+    "status": "done",
+    "at": 1000,
+    "ref": "g-1"
+   },
+   "now": 604801001,
+   "expect": false
+  },
+  {
+   "entry": {
+    "id": "a1",
+    "action": "goal.create",
+    "status": "undone",
+    "at": 1000,
+    "ref": "g-1"
+   },
+   "now": 1000,
+   "expect": false
+  },
+  {
+   "entry": {
+    "id": "a1",
+    "action": "goal.create",
+    "status": "done",
+    "at": 1000,
+    "ref": null
+   },
+   "now": 1000,
+   "expect": false
+  }
+ ],
+ "actions": {
+  "goal.create": {
+   "platforms": [
+    "windows",
+    "android",
+    "web"
+   ],
+   "undo": "goal.delete"
+  },
+  "habit.create": {
+   "platforms": [
+    "windows",
+    "android",
+    "web"
+   ],
+   "undo": "habit.delete"
+  },
+  "habit.check": {
+   "platforms": [
+    "windows",
+    "android",
+    "web"
+   ],
+   "undo": "habit.uncheck"
+  },
+  "focus.start": {
+   "platforms": [
+    "windows",
+    "android",
+    "web"
+   ],
+   "undo": "focus.cancel"
+  },
+  "calendar.add": {
+   "platforms": [
+    "windows",
+    "android",
+    "web"
+   ],
+   "undo": "calendar.delete"
+  },
+  "task.create": {
+   "platforms": [
+    "android"
+   ],
+   "undo": "task.delete"
+  },
+  "memory.save": {
+   "platforms": [
+    "windows",
+    "android",
+    "web"
+   ],
+   "undo": "memory.delete"
+  }
+ }
+}

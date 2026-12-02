@@ -55,7 +55,8 @@ class V61Test {
         val home = ui61("V45Screens.kt")
         assertTrue(home.contains("if (data.loaded) sub else \"Loading…\""))
         assertTrue(home.contains("lastHomeData = data") && home.contains("mutableStateOf(lastHomeData ?: HomeData())"))
-        assertTrue(home.contains("if (data.recent.isNotEmpty()) BentoCard(\"🕘\", \"Recent chats\""))
+        // 8.2: the last chat is on the Chat tile and in Continue working (the separate Recent chats card repeated them)
+        assertTrue(home.contains("val last = data.recent.firstOrNull()") && home.contains("BentoCard(\"🕘\", \"Continue working\""))
     }
 
     @Test fun oneAgoHelperWithFriendlyOlderDates() {

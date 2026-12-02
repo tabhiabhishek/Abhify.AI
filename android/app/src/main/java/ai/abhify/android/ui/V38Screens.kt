@@ -31,6 +31,29 @@ internal fun MemoryOverview(vm: AppViewModel) {
 
 /** v3.8: the review queue. Every action is the user's; nothing is merged, replaced or deleted automatically. */
 @Composable
+internal fun WeeklyMemoryCard(vm: AppViewModel, onOpen: (() -> Unit)? = null) {
+    val m = vm.memory
+    m.weeklyVersion.intValue
+    if (!vm.memoriesEnabled.value) return
+    val w = m.weekly()
+    if (!w.due) return
+    Glass {
+        Text("🧠 What Abhi learned about you this week", style = MaterialTheme.typography.titleSmall)
+        if (w.learned.isEmpty()) Text("Nothing new was saved.", style = MaterialTheme.typography.bodySmall)
+        w.learned.take(5).forEach { Text("• ${it.content}", style = MaterialTheme.typography.bodyMedium) }
+        if (w.learned.size > 5) Text("…and ${w.learned.size - 5} more", style = MaterialTheme.typography.bodySmall)
+        val notes = listOfNotNull(w.expiring.takeIf { it > 0 }?.let { "$it expiring soon" }, w.expired.takeIf { it > 0 }?.let { "$it expired (not used)" },
+            w.needsReview.takeIf { it > 0 }?.let { "$it to review" })
+        if (notes.isNotEmpty()) Text(notes.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        Text("Only what you asked Abhi to remember, or approved, is here. Edit or delete anything below.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        androidx.compose.foundation.layout.FlowRow {
+            if (onOpen != null) TextButton(onOpen) { Text("Review") }
+            TextButton({ m.closeWeekly() }) { Text("Done for this week") }
+        }
+    }
+}
+
+@Composable
 internal fun MemoryReviewCard(vm: AppViewModel, onMerge: (List<MemoryItem>) -> Unit) {
     val m = vm.memory
     val reviews = m.reviews()

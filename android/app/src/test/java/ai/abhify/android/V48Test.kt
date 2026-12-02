@@ -17,7 +17,7 @@ class BrandLauncherTest {
         for (r in listOf("TASKS", "MEMORIES", "MODELS", "SETTINGS", "ACCOUNT", "ABOUT")) assertTrue("route $r", sheet.contains("route = AppViewModel.Route.$r"))
         for (g in listOf("\"Workspace\"", "\"AI System\"", "\"Application\"")) assertTrue(g, sheet.contains(g))
         // only existing destinations: every referenced route/tab really exists
-        Regex("Route\\.([A-Z]+)").findAll(sheet).forEach { assertTrue(it.value, AppViewModel.Route.entries.any { r -> r.name == it.groupValues[1] }) }
+        Regex("Route\\.([A-Z_]+)").findAll(sheet).forEach { assertTrue(it.value, AppViewModel.Route.entries.any { r -> r.name == it.groupValues[1] }) }
         Regex("Tab\\.([A-Z]+)").findAll(sheet).forEach { assertTrue(it.value, AppViewModel.Tab.entries.any { t -> t.name == it.groupValues[1] }) }
     }
 
@@ -30,6 +30,6 @@ class BrandLauncherTest {
     @Test fun reachedFromTheHeaderLogoAndTheBottomBarStays() {
         val home = File("src/main/java/ai/abhify/android/ui/HomeScreens.kt").readText()
         assertTrue(home.contains("onClickLabel = \"Open navigation\") { launcherOpen = true }") && home.contains("BrandLauncherSheet(vm) { launcherOpen = false }"))
-        assertEquals(listOf("Home", "Assistant", "Study", "News", "More"), AppViewModel.Tab.entries.filter { it.inBar }.map { it.label })
+        assertEquals(listOf("Home", "Chat", "Study", "News", "More"), AppViewModel.Tab.entries.filter { it.inBar }.map { it.label })
     }
 }

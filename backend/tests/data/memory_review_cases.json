@@ -1,0 +1,39 @@
+{
+ "spec": "docs/ABHIFY_AI_7_3_ARCHITECTURE.md §3 (7.3.3). Shared by backend/memory_review.py (Windows) and frontend/memory-core.js (Web). Times are milliseconds; DAY = 86400000. A memory: {id, content, created_at, updated_at, expires_at|null, last_used_at|null}.",
+ "now": 1764100000000,
+ "review": [
+  {"name": "nothing due before 7 days since the last close", "last_closed": 1763900000000,
+   "memories": [{"id": 1, "content": "I prefer PyTorch", "created_at": 1764000000000, "updated_at": 1764000000000, "expires_at": null, "last_used_at": null}],
+   "expect": {"due": false, "learned": [1], "expiring": [], "expired": [], "stale": [], "duplicates": []}},
+  {"name": "due after 7 days with something new", "last_closed": 1763400000000,
+   "memories": [{"id": 1, "content": "I prefer PyTorch", "created_at": 1764000000000, "updated_at": 1764000000000, "expires_at": null, "last_used_at": null},
+                {"id": 2, "content": "My goal is MLOps", "created_at": 1760000000000, "updated_at": 1760000000000, "expires_at": null, "last_used_at": 1764000000000}],
+   "expect": {"due": true, "learned": [1], "expiring": [], "expired": [], "stale": [], "duplicates": []}},
+  {"name": "never closed and nothing to show: not due", "last_closed": 0,
+   "memories": [{"id": 2, "content": "My goal is MLOps", "created_at": 1760000000000, "updated_at": 1760000000000, "expires_at": null, "last_used_at": 1764000000000}],
+   "expect": {"due": false, "learned": [], "expiring": [], "expired": [], "stale": [], "duplicates": []}},
+  {"name": "expired, expiring within 14 days and stale (unused 90 days) are listed; expired is not stale", "last_closed": 0,
+   "memories": [{"id": 3, "content": "Trip to Goa in May", "created_at": 1750000000000, "updated_at": 1750000000000, "expires_at": 1764000000000, "last_used_at": null},
+                {"id": 4, "content": "Exam on the 5th", "created_at": 1756000000000, "updated_at": 1756000000000, "expires_at": 1764500000000, "last_used_at": 1763000000000},
+                {"id": 5, "content": "I like dark mode", "created_at": 1750000000000, "updated_at": 1750000000000, "expires_at": null, "last_used_at": null}],
+   "expect": {"due": true, "learned": [], "expiring": [4], "expired": [3], "stale": [5], "duplicates": []}},
+  {"name": "duplicates ignore case, spaces and punctuation", "last_closed": 0,
+   "memories": [{"id": 6, "content": "I prefer PyTorch.", "created_at": 1763000000000, "updated_at": 1763000000000, "expires_at": null, "last_used_at": 1764000000000},
+                {"id": 7, "content": "  i prefer   pytorch ", "created_at": 1763400000000, "updated_at": 1763400000000, "expires_at": null, "last_used_at": 1764000000000}],
+   "expect": {"due": true, "learned": [], "expiring": [], "expired": [], "stale": [], "duplicates": [[6, 7]]}}
+ ],
+ "retention": [
+  {"name": "unchanged", "current": 1765000000000, "days": null, "expect": 1765000000000},
+  {"name": "keep forever clears", "current": 1765000000000, "days": 0, "expect": null},
+  {"name": "N days from now", "current": null, "days": 30, "expect": 1766692000000}
+ ],
+ "remember": [
+  {"text": "Remember that I prefer PyTorch examples", "expect": true},
+  {"text": "please remember: my exam is on 5 May", "expect": true},
+  {"text": "Don't forget I'm vegetarian", "expect": true},
+  {"text": "Note that I work night shifts", "expect": true},
+  {"text": "What do you remember about me?", "expect": false},
+  {"text": "Explain gradient descent", "expect": false},
+  {"text": "Do you remember the capital of France?", "expect": false}
+ ]
+}

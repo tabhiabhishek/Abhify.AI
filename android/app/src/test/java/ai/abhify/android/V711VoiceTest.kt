@@ -113,7 +113,8 @@ class V711VoiceTest {
         assertTrue(act.contains("override fun onStop() { super.onStop(); vm.releaseMicrophone() }"))
         // the recogniser: stale callbacks ignored, on-device fallback, never throws
         val v = src("voice/Voice.kt")
-        assertTrue(v.contains("if (my != session || finished) return") && v.contains("ON_DEVICE_FALLBACK") && v.contains("EXTRA_BIASING_STRINGS"))
+        // 7.3.1: the on-device fallback decision is VoiceErrors.onDeviceFailure (standard recognizer only if the user allowed it)
+        assertTrue(v.contains("if (my != session || finished) return") && v.contains("VoiceErrors.failureDecision(") && v.contains("EXTRA_BIASING_STRINGS"))
     }
 
     @Test fun noNewPermissions() {

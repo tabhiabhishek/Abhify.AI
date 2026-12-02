@@ -88,6 +88,8 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : CoroutineW
         val store = DbQueueStore(g)
         if (store.pending().isEmpty()) return Result.success()
         if (!g.prefs.getBoolean("drive_connected", false)) { markAll(store, DriveQueue.NEEDS_SIGN_IN); return Result.success() }
+        // 7.3.2: a revoke stops queued uploads before anything is sent (they stay queued, nothing is deleted)
+        if (!g.consent.allows("backup.cloud.online")) { markAll(store, "Backups to Google Drive are off in Settings → Privacy. Waiting uploads are kept."); return Result.success() }
         DriveAuth.unavailable(applicationContext)?.let { markAll(store, it); return Result.success() }
         val token = when (val a = DriveAuth.authorize(applicationContext, DriveIdentity.current(g)?.email)) {
             is DriveAuth.Result.Token -> a.token

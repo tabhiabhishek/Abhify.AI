@@ -128,7 +128,7 @@ class NewsCenterTest {
 /** 4.6.2 navigation and the Qwen 0.5B GPU fix. */
 class NavigationAndGpuTest {
     @Test fun newsTakesTheDocumentsSlotAndDocumentsMovesToMore() {
-        assertEquals(listOf("Home", "Assistant", "Study", "News", "More"), AppViewModel.Tab.entries.filter { it.inBar }.map { it.label })
+        assertEquals(listOf("Home", "Chat", "Study", "News", "More"), AppViewModel.Tab.entries.filter { it.inBar }.map { it.label })
         assertEquals(AppViewModel.Tab.MORE, AppViewModel.Tab.DOCS.barParent)
         val more = File("src/main/java/ai/abhify/android/ui/V3Screens.kt").readText().substringAfter("fun SettingsTab(")
         assertTrue(more.contains("vm.tab.value = AppViewModel.Tab.DOCS"))

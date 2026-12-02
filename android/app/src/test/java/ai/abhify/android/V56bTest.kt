@@ -45,7 +45,10 @@ class CompanionTest {
         assertTrue(vm.contains("RagIndex.retrieve(g.db, docIds, rq, 8") && vm.contains("brain.resolve(rq,"))
         // online prompts get the earlier-turn summary only when chat history may go online
         // 7.2.1: the default is PrivacyDefaults.ONLINE_HISTORY_NEW_INSTALL (off for new installs; existing installs keep theirs)
-        assertTrue(vm.contains("Companion.turn(question, if (g.prefs.getBoolean(\"online_history\", ai.abhify.android.settings.PrivacyDefaults.ONLINE_HISTORY_NEW_INSTALL)) history else emptyList(), win)"))
+        // 7.3.2: the online companion is built without the history unless chat history online is allowed (ChatPromptAssembler.companion)
+        assertTrue(vm.contains("historyOnline = g.consent.allows(\"assistant.chat_history.online\")"))
+        assertTrue(java.io.File("src/main/java/ai/abhify/android/chat/ChatPromptAssembler.kt").readText().let {
+            it.contains("Companion.turn(i.question, if (withHistory) i.history else emptyList(), i.historyWindow)") && it.contains("companion(i, withHistory = i.grants.historyOnline)") })
     }
 }
 
@@ -83,12 +86,13 @@ class SpeechStreamTest {
     }
 }
 
-/** Brand tokens (shared with the web's :root). 7.0 replaced the 5.6 "Neural" values with the approved "Synapse" set. */
+/** Brand tokens (shared with the web's :root). 7.0 replaced the 5.6 "Neural" values with the approved "Synapse" set;
+ *  8.1 (owner-approved) recoloured the same tokens with the Abhify logo palette (navy, logo blue, logo green). */
 class NeuralTokensTest {
-    @Test fun charcoalVioletAndElectricCyan() {
-        assertEquals(Color(0xFF06070D), Brand.Bg1); assertEquals(Color(0xFF0E1020), Brand.Surface); assertEquals(Color(0xFF3DE0FF), Brand.Cyan)
-        assertEquals(Color(0xFF7350F5), Brand.Violet); assertEquals(Color(0xFF9D7BFF), Brand.Synapse)
-        assertTrue(srcOf("ui/Aurora.kt").contains("Triple(Color(0xFFF1ECFF), Brand.Synapse, Color(0xFF1B1450))"))   // the Synapse core
+    @Test fun navyLogoBlueAndLogoGreen() {
+        assertEquals(Color(0xFF060A14), Brand.Bg1); assertEquals(Color(0xFF0D1426), Brand.Surface); assertEquals(Color(0xFF7ED957), Brand.Cyan)
+        assertEquals(Color(0xFF2A62F0), Brand.Violet); assertEquals(Color(0xFF2F6BFF), Brand.Synapse)
+        assertTrue(srcOf("ui/Aurora.kt").contains("else -> if (darkTheme) Brand.Synapse else Brand.LogoBlueLight"))   // the logo orb
     }
 }
 

@@ -3,6 +3,336 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [8.2.0]: one name per thing, a calmer Home, every page one tap away (2026-12-01) · STABLE BASELINE
+
+**Stable baseline (2026-12-02):** the owner validated 8.2.0 on a real Android phone and Windows laptop. It is tagged `v8.2.0` and is the mandatory starting point for all further development ([stable baseline](docs/ABHIFY_8_2_0_STABLE_BASELINE.md), [development rules](docs/ABHIFY_DEVELOPMENT_BASELINE.md)).
+
+Android 8.2.0 = versionCode **8020099**. It uses the same development certificate, so it installs over 8.1.x and keeps your data. The Windows installer is not signed. SHELL_REV `ui82.0`. Database schemas and Android permissions are unchanged. No page or feature was removed; what changed are names, repeated buttons and repeated cards.
+
+Owner-approved from the UI audit: A (mistakes), B (names), C (Home), D (duplicate buttons) and E (new conveniences).
+
+- **A. Mistakes fixed:**
+  - **Web:** the System page button "Models & setup" ran the setup wizard; it is now "Run setup again".
+  - **Android:**
+    - The Documents page said semantic search wasn't available, while Knowledge Center offers it.
+    - The chat chip "Memory on" read like a switch but opened a page; it is now "Memory (on) ›".
+    - The second Settings group called "Performance" is now "Document processing".
+- **B. One name per thing (all platforms):** **Chat** (was Assistant / AI Assistant), **AI tasks** (was AI Task Runner / Tasks), **Knowledge** (was Knowledge folder / Documents & Knowledge / Knowledge & collections), **AI models**, **Memory** (was Memory & history / Personal memory) and **Projects** (was Workspaces / Workspace). "Personal memory" stays as the backup-category name inside backup files.
+- **C. Calmer Home:**
+  - **Web:**
+    - **One row of shortcuts.** The header chips Tasks/Projects and the hero chips Chat/New AI task/Practise MCQs/Today's news repeated it.
+    - **Pin any page.** Customize Home > Shortcuts lists 18 pages; the default is 8.
+    - **Customize Home** can now also hide whole sections: Shortcuts, Today with Abhi, Cards, Your briefing.
+    - **Cards hidden by default.** The Quiz, Your documents and Interview practice cards repeated a shortcut. They start hidden on a fresh Home and can be shown again; a saved layout is kept exactly.
+    - The project to-do card is now called "Today's plan".
+  - **Android:**
+    - **One tile grid.** "Your spaces" has 8 tiles: Chat, Study (with the quiz score), Documents, Knowledge (with corrections to review), Memory, Projects, AI tasks, Career. It replaces the Active projects, Learning, Knowledge, AI Task Runner, Recent chats, Quiz score, Saved prompts and Drive cards.
+    - The Phone AI card is a single line.
+    - **Shortcuts have Edit**, so you can pin any of 14 pages.
+- **D. Fewer duplicate buttons:**
+  - **Launcher:** it now lists every page once.
+    - **Web:** it adds Study and the 7.4–8.0 pages. Question Bank and MCQs sit under "Study practice".
+    - **Android:** it adds Career and a "Plan & Abhi" group. The duplicate "System (in Settings)" and "Performance (in AI models)" items are gone, and AI providers was added.
+  - **Web:**
+    - The sidebar "Tools" button only reopened the launcher, so it is gone.
+    - The chat "Agent" button repeated AI tasks, so it is gone.
+  - **Android chat:**
+    - **Talk** is the one voice chip. Voice-first is the **"Keep listening after each answer"** switch inside the Talk panel, and it stays in Abhi overview.
+    - The empty chat shows one provider prompt, not three.
+- **E. New conveniences:**
+  - **Knowledge is one home (Android):** Saved, Projects and Documents, with Knowledge Center one tap away.
+  - **Recent items first in Search:**
+    - **Web:** Ctrl+K lists your last 5 chats and projects.
+    - **Android:** the search page lists recent chats and projects.
+  - **Pin to Home:** see C.
+  - **A three-card first-run tour on both apps** covers the orb, Today and the model chip. It shows once and is skipped in automated test browsers.
+- **Not changed:**
+  - **Android Career** still opens the shared Question Bank and MCQ screens. They are the same screens as in Study, by design, and tests pin that.
+  - **Web Overview** keeps its short "Today" summary next to the monthly review.
+- **Tests:** `test_ui_82.py` (Web) and `Ui82Test` (Android). Pinned names and orders were updated to the approved design, and the contrast and safety checks are unchanged.
+
+## [8.1.1]: calmer Home, quieter chat, "change the model" works (2026-12-01)
+
+Android 8.1.1 = versionCode **8010199**. It uses the same development certificate as 8.1.0, so it installs over it and keeps your data. The Windows installer is not signed. SHELL_REV `ui81.1`. Database schemas and Android permissions are unchanged.
+
+What changed, from the owner's phone test of 8.1.0. Nothing was removed.
+
+- **Android Home:**
+  - The solid blue hero card is now a calm glass card from the preview: the halo orb, the greeting, one Ask box, three quick chips (Summarise my day, Start a focus, Quiz me) and the model chip.
+  - "Today with Abhi" is compact, with one line per section (Agenda, Focus, Goals, Habits) and its action. Agenda items, goal progress bars and the habit check chips are all kept.
+- **Android chat answers:**
+  - One quiet row: Copy · Read · 👍 · 👎 · **⋯**.
+  - The **⋯** sheet holds Actions, Share, Save to Knowledge, Save as a note, Regenerate and Correct.
+  - Continue, Retry after a failure and Open AI Providers stay visible.
+- **Android composer:** the model chip, Talk and Voice-first sit on one scrollable line, and chip labels never wrap. Before, "Voice-first" broke into "Voice-firs / t".
+- **"Change the model" (all platforms):** a typed request like "hai abhi can you change the model", "switch model" or "use a different model" is now answered by the app, not by the model. Before, the small phone model replied "I can't assist with that".
+  - **Android and the Web app:** the model picker opens.
+  - **Desktop:** the installed models are listed and the model menu opens.
+  - "Switch to <name>" still switches directly. Questions about models ("what is a model?") still go to the AI.
+- **Web/Windows:** the chat avatar is now a small blue and green A-mark.
+- **Tests:** `Ui811Test` (Android), and new cases in `test_model_switching.py`.
+
+## [8.1.0]: the Abhify logo look (2026-12-01)
+
+Android 8.1.0 = versionCode **8010099**. It is signed with the same development certificate as 8.0.x, so it installs over them and keeps your data. The Windows installer is not signed. SHELL_REV `ui81.0`. Database schemas are unchanged. No feature was added, removed or hidden, and navigation is unchanged.
+
+Owner-approved from the Synapse 2.0 preview: the particle-halo orb with the A-mark, logo colours in style 1 (dark) and style 5 (light). The look and feel was the owner's "you decide".
+
+- **Logo palette, all platforms.** The design tokens keep their names but now use the logo's colours:
+  - **Dark theme:** navy backgrounds, logo blue for actions and highlights, logo green for live data.
+  - **Light theme:** deepened blue `#2456E0` and green `#3E9B1F`. The logo green `#7ED957` is only 1.8:1 on white, so it is not used there.
+  - All text still meets 4.5:1 contrast in both themes.
+- **New orb, all platforms.** The orb on Home, Chat, the briefing, voice, News and the launcher is redrawn:
+  - three rings of data points turning at different speeds;
+  - a navy disc with a blue-to-green rim, carrying the logo's A: a blue left leg and a green right leg;
+  - a light swoosh that travels along the curve.
+  - **States:**
+    - Thinking speeds everything up.
+    - Listening turns the rings green and adds a ripple.
+    - Errors and offline turn the orb grey or coral and still.
+  - Small and still orbs keep one ring so the A stays sharp. The chat avatar is a small A-mark.
+- **Background and motion (Web/Windows):**
+  - a slow navy aurora and a faint field of data points behind the content;
+  - Home cards rise in with a short stagger;
+  - controls press in when clicked or tapped;
+  - brand-coloured text selection, focus rings and scrollbars;
+  - all motion stops with the system's "reduce motion" setting.
+- **Android:**
+  - the same palette in the dark and light colour schemes;
+  - the logo-blue chat bubble, hero card and navigation pill;
+  - the orb is drawn natively.
+- **Tests:**
+  - Pinned design values were updated to the approved palette, and the contrast checks stay as strict as before.
+  - New tests: `test_8_1_orb_is_the_particle_halo_around_the_logo_a_mark` and Android `Brand81Test`.
+
+## [8.0.1-dev.1]: stabilization fixes, development build for physical validation (2026-12-01)
+
+Android 8.0.1-dev.1 = versionCode **8000101**, signed with the same development certificate as 8.0.0 (installs over it and keeps data). The Windows installer is not signed. SHELL_REV `ui80.1`. Database schemas unchanged. No new features. Report: [docs/ABHIFY_8_0_1_DEV1_BUILD_REPORT.md](docs/ABHIFY_8_0_1_DEV1_BUILD_REPORT.md); review: [docs/ABHIFY_8_0_RELEASE_READINESS_REVIEW.md](docs/ABHIFY_8_0_RELEASE_READINESS_REVIEW.md).
+
+- **Fixes since 8.0.0:**
+  - The desktop sidebar's Knowledge entry works again; it had been broken since 7.4.0-dev.1.
+  - An answer that claims an action ("Task created", "I've scheduled …") while no tool ran gets a note saying nothing was done (all platforms).
+  - Android Auto tries the provider you selected first. The Auto chip names who answers next, and changing a provider's model refreshes it.
+  - Long chat answers no longer get clipped on phones; nested lists render.
+  - Home has shortcuts and an identity line, and a model recommendation that appears only for a verified, comfortable upgrade.
+- **Fixes from the stabilization cycle:**
+  - The Web app's offline cache installs again. It never did in standalone packages, because one optional file was missing.
+  - On online page loads, the offline copy of the page now refreshes.
+  - At phone width, More reaches every page: Calendar, Focus, Goals, Skills, Research, Abhi actions, Overview, Voice-first, Image.
+  - Navigation labels are at least 11 px.
+- **Tests:** backend 1,157 passed / 0 failed / 3 skipped; Android 669 / 0 / 4; lint 0 errors.
+
+## [8.0.0]: Multimodal (7.9) and Personal AI OS (8.0) (2026-11-27)
+
+Android 8.0.0 = versionCode **8000099**. SHELL_REV `ui80.0`. Database schemas unchanged (Windows SQLite v7, Android ChatDb v17, Web IndexedDB v1). Specification: [docs/ABHIFY_7_9_8_0_PERSONAL_AI_OS_SPEC.md](docs/ABHIFY_7_9_8_0_PERSONAL_AI_OS_SPEC.md); report: [docs/ABHIFY_8_0_0_FINAL_REPORT.md](docs/ABHIFY_8_0_0_FINAL_REPORT.md).
+
+The owner chose to call this build 8.0.0. Release status:
+- The APK is signed with the development certificate. The Windows installer is not signed.
+- It has not been tested on a real phone or laptop yet (checklist in the report).
+
+Owner decisions:
+- **Images:** Android reads text from a picked image on the phone. Windows can use an optional local image model, downloaded only when you press Download. The Web app doesn't offer images. No camera permission.
+- **AI-suggested actions:** allowed with a new permission, off by default.
+- **8.0 scope:** voice-first mode, multi-step plans, Abhi overview with a monthly review, and habit reminders.
+
+- **7.9 Ask about an image (Windows app).**
+  - An image model on this computer (Ollama) answers questions about a picture or screenshot.
+  - No image model is installed by default. The panel lists four models with their real download size, memory need and licence, read from the Ollama registry on 2026-11-27: `moondream:1.8b` (1.6 GB), `granite3.2-vision:2b` (2.3 GB), `qwen2.5vl:3b` (3.0 GB) and `gemma3:4b` (3.1 GB).
+  - A model downloads only when you press Download, through the existing model download and its disk check.
+  - The image is checked by content (JPEG, PNG or WebP, up to 8 MB). It is not stored, and it is never sent to an online provider.
+  - Open it from the image button next to the chat microphone, the sidebar or Ctrl+K.
+- **7.9 Text from an image (Android).**
+  - Pick a photo or screenshot. Its text is read on the phone with the existing text recognition, which asks first as for documents.
+  - You can correct the text, ask about it in chat, save it as a note, add it to a research notebook or copy it.
+  - No camera permission; the image isn't kept.
+- **8.0 Voice-first mode (all platforms).**
+  - One tap starts the existing hands-free conversation: Abhi listens, answers aloud and listens again, even when Hands-free or auto-listen is off.
+  - Saying "stop", "goodbye" or "that's all" ends it. On Windows/Web, so do two silent turns in a row.
+  - When a proposed action appears instead of an answer, Abhi says so and waits: actions are never confirmed by voice.
+  - The same voice engines, privacy notes and consent as before.
+- **8.0 Multi-step plans (all platforms, part of Abhi actions).**
+  - The phrases "plan my week", "prepare for interview as <role> on <date>" and "plan study for <topic> by <date>" become a list of steps.
+  - Steps are goals, habits and calendar events. Each one is an ordinary proposal, approved, logged and undone on its own.
+  - Steps whose action type is switched off are shown but can't be done.
+- **8.0 AI-suggested actions (all platforms).**
+  - New Privacy Center permission **`actions.suggest.local`** ("Abhi's AI may suggest actions"). It is undecided (off) on every install and upgrade, and works only together with `actions.propose.local` and the action type's own switch.
+  - Only messages that start like a request ("remind me …", "schedule …") and match no fixed phrase or plan are checked.
+  - The check uses the local model only: Ollama on Windows, the already-loaded on-device model on Web, the phone's own model on Android. It is never an online provider.
+  - The model's reply must name a switched-on action type, use the user's own words in its title, and give a real date (today or later) and time. Memories can never be suggested.
+  - A suggestion appears as the same preview card, labelled "Suggested by the AI on this device".
+- **8.0 Abhi overview and monthly review (all platforms).**
+  - One read-only page across Today (agenda, habits still due, focus), the monthly review, goals, skills, research and Abhi actions, with shortcuts to each.
+  - The monthly review covers the last 30 days next to the 30 before: study days, lessons, practice accuracy, focus minutes and sessions, goals completed and overdue, each habit's 30-day rate, and Abhi actions done.
+- **8.0 Habit reminders (all platforms).**
+  - Each habit can have a reminder time ("HH:MM"). It fires once a day, only when the habit is due and not checked off yet.
+  - Android: a notification from a WorkManager check every 15 minutes (Android may delay it). It uses the existing notification permission and runs only while some habit has a reminder.
+  - Windows/Web: a reminder appears in the app while it is open.
+- **Shared rules:** `backend/os_core.py` = `frontend/os-core.js` = Android `agent/OsCore.kt`, checked against `backend/tests/data/os_cases.json` (generated with hand-checked assertions by `make_os_cases.py`).
+- **Navigation:**
+  - Windows/Web: sidebar Abhi overview (first in Workspace), Voice-first mode and Ask about an image (Windows app only), after Abhi actions; Ctrl+K entries; an image button in chat (Windows app).
+  - Android: More rows "Abhi overview" and "Text from an image" (after Abhi actions); a "🎙 Voice-first" chip next to "🗣 Talk".
+- **API (Windows):**
+  - `POST /actions/plan`, `POST /actions/suggest`;
+  - `GET /os/overview`, `GET /os/monthly`, `POST /os/reminders/check`;
+  - `GET /vision/status`, `POST /vision/ask`.
+- **Storage (additive):**
+  - Habits gain an optional `remind` field.
+  - Windows `data/reminders.json` holds only today's reminder keys, never content. Web: `abhify.reminders.v1`. Android: the `habit_reminders` preferences.
+- **Tests updated, not weakened:**
+  - The exact "undecided" consent lists now include `actions.suggest.local`.
+  - The three Android tests that pin the exact screen list include `OVERVIEW, IMAGE_TEXT`.
+  - The 7.8 Web harness copies `os-core.js`, which `actions-ui.js` now imports.
+  - The version pins say 8.0.0.
+
+## [7.8.0-dev.1]: Learning & Career, Knowledge & Research, Abhi actions (development build, 2026-11-27)
+
+Android 7.8.0-dev.1 = versionCode **7080001**. SHELL_REV `ui78.0`. Database schemas unchanged (Windows SQLite v7, Android ChatDb v17, Web IndexedDB v1): the new data is in separate files. Specification: [docs/ABHIFY_7_6_7_8_INTELLIGENCE_SPEC.md](docs/ABHIFY_7_6_7_8_INTELLIGENCE_SPEC.md). Owner decisions: jobs and gap match on Windows/Web (Android's career screens unchanged); research evidence local only; actions from fixed phrase patterns only; a new permission plus a switch per action type, all off by default.
+
+- **7.6 My skills (all platforms).**
+  - One score per skill, derived from practice already recorded: Study answers, career practice answers, lessons done, flashcards learned and missed questions waiting.
+  - Nothing new is stored, and building the view writes nothing.
+  - Answers count 60% (fully after 10), lessons 30%, flashcards 10%; parts without practice are left out.
+  - Levels: Strong, Developing or Needs work, with how much evidence there is.
+  - "Focus next" names up to 3 skills.
+- **7.6 Weekly learning report (all platforms).** This week next to last week: active days, lessons finished, study minutes, practice answers and accuracy.
+- **7.6 Saved jobs and job match (Windows, Web).**
+  - Save a job description with its application stage, dates, next step and notes. The page shows a pipeline count and overdue next steps.
+  - The match marks each required or nice-to-have skill as have, weak or missing, from My skills and the skills you list. It uses the same skill rules as the Study interview plan.
+  - Android keeps its existing Career screens.
+- **7.7 Research notebooks (all platforms).**
+  - Ask a question, pin up to 30 sources from your own material, add notes, and let the **local** model draft a short brief from the pinned sources only.
+  - Sources are found with the existing search, each kind behind its own permission.
+  - Every claim must cite a source, like [S1]. Uncited claims and citations to sources that don't exist are shown; nothing is rewritten.
+  - Each source shows how old it is ("date unknown" when there is no date).
+  - Removing a source marks the brief as out of date.
+  - Briefs use Windows local Ollama only: a cloud chat model choice falls back to the local default. Android and Web use the on-device model.
+- **7.8 Abhi actions (all platforms).**
+  - When your own words match a fixed pattern, chat shows a preview card ("Do it" / "Not now") instead of sending the message to the AI. Examples: "add goal … by 2027-03-01", "add habit …", "check off habit …", "start focus 25 min on …", "add event … tomorrow at 9:30am for 45 min", "save memory: …", and "add to-do …" (Android).
+  - Proposals need the new Privacy Center permission **`actions.propose.local`** *and* that action type's own switch. Every switch is off by default, also after an upgrade, and both are checked again on "Do it".
+  - Each action runs through the feature's own code.
+  - The activity log records only the action, status, time and the id of what was created, never any content.
+  - Undo works for 7 days.
+  - "Remember that …", Android voice actions and the project agent are unchanged.
+- **Navigation:**
+  - Windows/Web: sidebar Skills & jobs, Research and Abhi actions (after Goals); Ctrl+K entries.
+  - Android: More rows "My skills", "Research" and "Abhi actions" (after Goals & habits).
+- **Storage:**
+  - Windows: `data/jobs.json`, `data/notebooks.json`, `data/actions.json` (all in backups).
+  - Web: `abhify.jobs.v1`, `abhify.notebooks.v1`, `abhify.actions.v1`.
+  - Android: `notebooks.json`, `actions.json` (in `AppFiles.NAMES`).
+  - A damaged file is kept aside as `*.corrupt-<ts>.json`.
+- **Shared rules:**
+  - `skills_core.py` / `skills-core.js` / `learn/SkillsCore.kt`;
+  - `research_core.py` / `research-core.js` / `workspace/ResearchCore.kt`;
+  - `actions_core.py` / `actions-core.js` / `agent/ActionsCore.kt`;
+  - cases in `skills_cases.json`, `research_cases.json` and `actions_cases.json` (generated with hand-checked asserts).
+- **Tests updated (expectations only, never weakened):**
+  - The consent "undecided" lists now include the new cell (backend, JS, Android, Sandbox script).
+  - The two Android tests that pin the exact route list now pin the new exact list.
+
+## [7.5.0-dev.1]: Personal Intelligence Hub (development build, 2026-11-27)
+
+Android 7.5.0-dev.1 = versionCode **7050001**. SHELL_REV `ui75.0`. Database schemas unchanged (Windows SQLite v7, Android ChatDb v17, Web IndexedDB v1): goals and habits are in separate files.
+- **Today with Abhi (all platforms).** A new section on Home, between the Ask box and the existing cards, with four cards:
+  - **Agenda:** today's imported calendar events, in local time.
+  - **Focus:** focus minutes today and for the last 7 days.
+  - **Goals:** the three nearest goals, with progress.
+  - **Habits:** today's habits, with a one-tap check-in.
+
+  Empty cards link to the feature instead. Every existing Home card is unchanged and in the same order.
+- **Goals (all platforms).** A goal has a title, an optional "why" and target date, and milestones; progress is milestones done ÷ total, or set by hand when there are none.
+  - Read-only links: Study courses, project next actions and AI tasks (Windows), project to-dos (Android), Study courses (Web).
+  - Mark done, archive, reactivate or delete (deleting asks first).
+  - "From a memory…" makes a goal from a goal memory. The memory itself is not changed.
+- **Habits (all platforms).**
+  - Schedules: every day, chosen weekdays, or N times a week.
+  - One check-in a day; the last 7 days can be corrected, never the future.
+  - Shows the current and best streak and 7- and 30-day completion.
+  - A day that is due but not yet checked doesn't break a streak. A missed day is shown neutrally, with no reminders.
+- **Briefing (extended, all platforms).**
+  - The existing briefings keep every section. New sections are appended when there is something to show: Today's agenda, Focus, Goals, Habits, Study (unfinished courses) and **From your memories**.
+  - Goal memories appear only when the `assistant.memories.local` permission is on.
+  - The **Web app** gets its first briefing, built only from this browser's records. It never calls a backend or the network.
+- **Shared rules:**
+  - `hub_core.py`, `hub-core.js` and `HubCore.kt` produce identical results.
+  - Shared cases are in `tests/data/hub_cases.json`, generated by `make_hub_cases.py` from hand-checked facts.
+- **Navigation (additive):**
+  - Windows/Web: Goals in the sidebar after Focus, plus "Goals & habits" and "Habits (check in)" in Ctrl+K.
+  - Android: a "Goals & habits" row after Focus in More.
+  - Nothing was moved or removed.
+- **API (local-only):**
+  - `GET /hub/today`, `GET /hub/links`;
+  - `GET/POST /goals`, `PATCH/DELETE /goals/{id}`, `POST /goals/from-memory/{memory_id}`;
+  - `GET/POST /habits`, `PATCH/DELETE /habits/{id}`, `POST /habits/{id}/check`;
+  - `GET /briefing` accepts `offset` (the device's UTC offset in minutes).
+- **Backups** include `goals.json` and `habits.json` (Windows and Android). The Web app keeps `abhify.goals.v1` and `abhify.habits.v1` in this browser.
+
+## [7.4.0-dev.1]: personal memory, semantic search, calendar and Focus Mode (development build, 2026-11-26)
+
+Android 7.4.0-dev.1 = versionCode **7040001**. SHELL_REV `ui74.0`. Database schemas unchanged (Windows SQLite v7, Android ChatDb v17, Web IndexedDB v1): new data is in separate files.
+- **7.3.3 Personal memory management (all platforms).**
+  - Each memory shows when it was added and last used, with its purpose and how long it is kept.
+  - Edit, set a purpose, choose a retention period and see its change history (actions only, never content).
+  - Expired memories are kept but never used in answers.
+  - A weekly card, "What Abhi learned about you this week", lists new, expiring, unused and duplicate memories.
+  - The Windows Assistant saves a memory only when you explicitly ask it to remember something. Windows memory details live in a side file (`data/memory/meta.json`).
+- **7.3.4 Local semantic search (all platforms).**
+  - Search by meaning across chats, memories, lessons, stories, projects and notes, on your device only.
+  - It is behind a new Privacy Center switch, **Search → search.semantic.local**, which is off until you turn it on (also for existing installs).
+  - Deleted or no-longer-permitted items are never returned.
+  - If embeddings are unavailable, Windows falls back to keyword search and says so.
+  - The existing keyword search is unchanged.
+- **7.4 Calendar (all platforms).**
+  - Import an `.ics` file: you see a preview first, choose the events, and duplicates are skipped.
+  - Repeating events are supported: daily, weekly, monthly and yearly, with interval, count and until.
+  - Time zones are read from the file's own VTIMEZONE; a missing one is shown.
+  - Edit or delete events. Events stay on the device; nothing is synced.
+- **7.4 Focus Mode (all platforms).**
+  - Pomodoro (25/5/15, a long break every 4) or custom sessions, with pause, resume and cancel.
+  - Sessions keep time across restarts.
+  - Link a session to a task, read-only: project to-dos (Android), projects' next actions and AI tasks (Windows), Study courses (Web), or free text.
+  - Today and last-7-days totals, plus history.
+- **Navigation (additive):** Calendar and Focus in the Windows/Web sidebar after Tasks and in Ctrl+K; two rows after "AI Task Runner" in Android's More screen. Nothing was moved or removed.
+- **API (local-only):**
+  - `GET /memory/review`, `POST /memory/review/done`, `GET /memory/{id}/history`, plus `purpose`/`keep_days` on `PATCH /memory/{id}`;
+  - `GET /search/semantic`, `GET /search/semantic/status`, `POST /search/semantic/reindex`;
+  - `POST /calendar/preview`, `POST /calendar/import`, `GET/PATCH/DELETE /calendar/events…`;
+  - `GET /focus`, `POST /focus/start|pause|resume|cancel`, `PUT /focus/settings`, `GET /focus/tasks`.
+- **Backups** include `calendar.json` and `focus.json` (Windows and Android).
+
+## [7.3.2-dev.1]: privacy hardening (7.3.1) and consent completion (7.3.2) (development build, 2026-11-26)
+
+Android 7.3.2-dev.1 = versionCode **7030201**. SHELL_REV `ui73.2`. Database schemas unchanged.
+- **7.3.1 privacy fixes:**
+  - Android voice no longer switches silently to an online recognizer.
+  - A Windows web search written by the AI can't carry your personal details, and is shown under the answer.
+  - Android Career suggestions ask before resume data goes online.
+  - The project-chat consent names the project's instructions.
+- **7.3.2 Privacy Center completion:**
+  - **Online speech recognition** (Android): asked before first use, provider named, never a silent fallback.
+  - **Online AI providers** switch (Windows and Android): off means zero requests.
+  - **Encrypted Drive backups** permission (Android), with the account and contents named; unknown accounts are blocked and a revoke stops queued uploads.
+  - Every fallback AI provider is named before data is sent.
+  - Permission review: on/off, sensitive, who set what and when, recent changes.
+- **Android prompt assembly** moved into a tested component; prompts are byte-identical (20 captured cases) and a final check refuses online prompts with denied material.
+- **Windows build:** `av` 18.1.0 (yanked) → 18.1.1.
+
+## [7.3.0-dev.1]: Privacy Center, unified consent (7.3 M1; development build, 2026-11-26)
+
+Android 7.3.0-dev.1 = versionCode **7030001**. SHELL_REV `ui73.1`. Database schemas unchanged: Windows SQLite v7, Android ChatDb v17.
+- **Privacy Center on all three platforms.** One place shows what the Assistant, Study and AI Tasks may use: memories, your name, documents, projects and to-dos, and (Android only) what an online AI may receive.
+- **One consent policy, checked before any personal data is retrieved.**
+  - Deny by default.
+  - Read on every request, so a revoke applies to the next answer.
+  - An unreadable state uses nothing personal and says so.
+  - The same rules on Windows (`consent.py`), Web (`consent.js`) and Android (`ConsentPolicy.kt`), verified by one shared case file.
+- **Nothing changes for an existing install.** The first start migrates the 7.2.1 settings, including Android's online switches. A **new install is asked once** whether the Assistant may use memories.
+- **"Used:" labels.** Assistant answers now list exactly what they used: each memory, document and project record.
+- **Tasks read only the documents you pick** (now also behind a permission). **Study progress never reaches the Assistant.**
+- **Audit log** of grant and revoke events, with no content.
+- **Backups include consent.** On Android, a restore can never turn an online permission on.
+- **API:** `GET/PUT /privacy/consent`, `POST /privacy/consent/reset`, `GET /privacy/consent/audit`. All are local-only; a paired phone can't change consent.
+
 ## [7.2.1]: final stable release (2026-11-25; physical validation passed 2026-11-26, owner-reported; not production-signed)
 
 **Note:** links in older entries to per-version reports in `docs/` refer to files removed at the 7.2.1 consolidation. Tracked ones remain in Git history.

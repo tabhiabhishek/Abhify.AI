@@ -102,7 +102,9 @@ class UnifiedWorkspaceTest {
         val main = File("src/main/java/ai/abhify/android")
         val vm = File(main, "ui/AppViewModel.kt").readText()
         assertTrue(vm.contains("if ((chatDocs.isNotEmpty() || chatWorkspace.value != null) && nextIsOnline() && contextKey() !in docConsent)"))
-        assertTrue(vm.contains("(if (docsConsented) ragDoc(onlineCtx, wsOnline) else null)"))                                // online only after consent
+        assertTrue(vm.contains("docsConsented = docsConsented"))                                                             // 7.3.2: decided in the view model,
+        assertTrue(java.io.File("src/main/java/ai/abhify/android/chat/ChatPromptAssembler.kt").readText()
+            .contains("(if (i.grants.docsConsented) ragDoc(i.docs, i.docs.onlineRagText, i.docs.workspaceOnlineText) else null)"))   // applied by the assembler   // online only after consent
         val studio = File(main, "chat/StudioDb.kt").readText()
         assertTrue(studio.contains("delete(\"workspace_links\", \"workspace_id = ?\"") && studio.contains("deleteChunks(d.id); deleteVectors(d.id)"))
         for (f in listOf("workspace/UnifiedSearch.kt", "workspace/ContextOrchestrator.kt", "chat/V40Db.kt", "ui/V40State.kt"))

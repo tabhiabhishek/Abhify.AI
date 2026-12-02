@@ -39,6 +39,14 @@ DEFAULT = re.compile(r"\b(?:default|new chats|all chats|globally|every chat)\b",
 WHICH = re.compile(r"^\s*(?:which|what)\s+(?:ai\s+)?(?:model|llm)\s+(?:are\s+you|is\s+this|is\s+(?:answering|responding|running|being\s+used)|am\s+i\s+(?:using|talking\s+to)"
                    r"|are\s+you\s+using|do\s+you\s+use)\b.*$", re.I)
 _DROP = {"the", "model", "llm", "please", "a", "an"}
+# 8.1.1: "change the model" with no model named ("hai abhi can you change the model", "switch model", "use a different model"):
+# the app lists the installed models and opens the model menu, instead of the model answering (small models refused or
+# pretended to switch). Same rule as Android's ModelSwitchIntent.
+_LEAD = (r"(?:(?:hi|hii|hai|hey|hello|ok|okay)[\s,!]+)?(?:[^\W\d_]{2,24}[\s,!]+)?"
+         r"(?:(?:can|could|would|will)\s+you\s+|please\s+|pls\s+|i\s+(?:want|would\s+like|need)\s+to\s+|let\s+me\s+|let's\s+|how\s+(?:do|can)\s+i\s+)?")
+PICK = [re.compile(r"^\W*" + _LEAD + r"(?:change|switch|swap|select|choose|pick|use)\s+(?:to\s+)?(?:the\s+|my\s+|your\s+|a\s+|another\s+|other\s+|different\s+)*"
+                   r"(?:ai\s+|llm\s+|language\s+)?models?(?:\s+(?:please|pls|now))?\s*[?.!]*$", re.I),
+        re.compile(r"^\W*" + _LEAD + r"(?:open|show)\s+(?:me\s+)?(?:the\s+)?(?:ai\s+)?model\s+(?:picker|list|choices|settings)\s*[?.!]*$", re.I)]
 
 
 def parse(text: str) -> dict[str, Any] | None:
@@ -48,6 +56,8 @@ def parse(text: str) -> dict[str, Any] | None:
         return None
     if WHICH.match(t):
         return {"kind": "which"}
+    if 6 <= len(t) <= 120 and any(rx.match(t) for rx in PICK):
+        return {"kind": "pick"}
     for strict, rxs in ((True, STRICT), (False, LOOSE)):
         for rx in rxs:
             m = rx.match(t)
@@ -93,6 +103,12 @@ async def handle(message: str, conversation_id: str | None, requested: str | Non
         scope = "chosen for this conversation" if (requested or mem.conversation_model(cid)) else "the default for new chats"
         answer = f"This conversation is using **{current}** ({scope}), running locally in Ollama. The default for new chats is **{default}**."
         out = _result(answer, cid, current, {"kind": "which", "ok": True, "model": current, "default": default})
+    elif cmd["kind"] == "pick":
+        cid = mem.ensure_conversation(conversation_id, message)
+        listed = ", ".join(f"`{n}`" for n in names) if info.get("ollama") and names else "none found (is Ollama running?)"
+        answer = (f"Right now **{current}** answers. Installed chat models: {listed}. Pick one in the model menu (opened for you), "
+                  f"or say for example \"switch to {names[0] if names else 'llama3.2'}\".")
+        out = _result(answer, cid, current, {"kind": "pick", "ok": True, "model": current, "default": default, "installed": names})
     else:
         hits = match(cmd["name"], names) if info.get("ollama") else []
         if not cmd["strict"] and len(hits) != 1:

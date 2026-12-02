@@ -98,6 +98,13 @@ class TaskState(private val vm: AppViewModel) {
     /** Existing sources only; every reference is the real item it came from. */
     private suspend fun loadSource(s: TaskSource): Pair<String, List<SourceRef>> = when (s.type) {
         "text" -> if (s.text.isBlank()) throw TaskError("The pasted text is empty.") else s.text to listOf(SourceRef("text", s.label.ifBlank { "Pasted text" }))
+        "document", "project", "knowledge" -> if (!g.consent.allows("tasks.documents.local"))     // 7.3 M1: checked when the task runs
+            throw TaskError("AI tasks aren't allowed to read your documents. Turn it on in Settings → Privacy Center, or paste the text instead.")
+            else loadPicked(s)
+        else -> loadPicked(s)                                   // news (public stories)
+    }
+
+    private suspend fun loadPicked(s: TaskSource): Pair<String, List<SourceRef>> = when (s.type) {
         "document" -> withContext(Dispatchers.IO) {
             val d = s.id?.let { g.db.docById(it) } ?: throw TaskError("That document isn't in your library any more.")   // top-level or in a workspace
             val text = g.db.docText(d.id) ?: ""

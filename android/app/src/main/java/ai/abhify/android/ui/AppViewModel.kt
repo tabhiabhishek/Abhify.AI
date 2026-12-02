@@ -73,12 +73,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ navigation
     enum class Route { WELCOME, PROFILE, LOGIN, REGISTER, FORGOT, LINK, HOME, HISTORY, MEMORIES, MODELS, PROVIDERS, SETTINGS, ACCOUNT, SYNC, PRIVACY, ABOUT, SETUP, RESUME,
-        DRIVE, STORAGE, BACKUP, SEMANTIC, SEARCH, CONNECTION, TASKS, PROJECTS }
+        DRIVE, STORAGE, BACKUP, SEMANTIC, SEARCH, CONNECTION, TASKS, PROJECTS, CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT }   // CALENDAR, FOCUS: 7.4; GOALS: 7.5; SKILLS, RESEARCH, ACTIONS: 7.6-7.8; OVERVIEW, IMAGE_TEXT: 8.0/7.9 (appended)
     /** The five main areas (v3). News moved into Learn. */
     /** v3.2 main areas; Settings opens from the header ⚙ (not in the bottom bar). Work tools live in My Knowledge. */
     /** 4.6.2 navigation: Home · Chat · Study · News · More in the bar; Documents (moved from the bar), Career, Knowledge and Settings open from More/Home. */
     enum class Tab(val label: String, val icon: String, val inBar: Boolean = true) {
-        HOME("Home", "🏠"), CHAT("Assistant", "💬"), STUDY("Study", "🎓"), NEWS("News", "📰"), MORE("More", "⋯"),
+        HOME("Home", "🏠"), CHAT("Chat", "💬"), STUDY("Study", "🎓"), NEWS("News", "📰"), MORE("More", "⋯"),
         DOCS("Documents", "📚", false), CAREER("Career", "💼", false), KNOWLEDGE("Knowledge", "🗂", false), SETTINGS("Settings", "⚙", false);
         /** The bar item that is highlighted while this tab is open (Career, Knowledge and Settings live under More). */
         val barParent get() = if (inBar) this else MORE
@@ -96,6 +96,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val drive = DriveState(this)
     val tasks by lazy { TaskState(this) }
     val projects by lazy { ProjectState(this) }
+    /** 7.4: imported calendar events and Focus Mode (JSON files in the app folder; nothing synced). */
+    val productivity by lazy { ai.abhify.android.productivity.ProductivityStore(getApplication<Application>().filesDir) }
+    val personalHub by lazy { ai.abhify.android.hub.HubStore(getApplication<Application>().filesDir) }      // 7.5 goals and habits
+    val research by lazy { ai.abhify.android.workspace.ResearchStore(getApplication<Application>().filesDir) }   // 7.7 research notebooks
+    /** 7.8 Abhi actions: nothing is proposed without the permission actions.propose.local and the action type's switch (all off). */
+    val actions by lazy { ai.abhify.android.agent.ActionsStore(getApplication<Application>().filesDir, AndroidActionOps(this), { g.consent.allows("actions.propose.local") },
+        suggestPermission = { g.consent.allows("actions.suggest.local") }) }                         // 8.0: AI suggestions need their own permission
+    val actionProposal = mutableStateOf<Map<String, Any?>?>(null)
+    /** 8.0: a multi-step plan shown for approval (each step its own proposal) and the result lines after "Do the selected steps". */
+    val actionPlan = mutableStateOf<Map<String, Any?>?>(null)
+    val planResult = mutableStateOf<List<String>?>(null)
+    /** 8.0: true while the phone's model checks whether a request is an action (only with actions.suggest.local). */
+    val actionChecking = mutableStateOf(false)
+    private var suggestJob: kotlinx.coroutines.Job? = null
+    private var suggestText: String? = null
+    val actionResult = mutableStateOf<String?>(null)
+    val actionUndo = mutableStateOf<String?>(null)
     val mcq by lazy { McqState(this) }
     val newsCenter by lazy { NewsState(this) }
     val knowledge by lazy { KnowledgeCenterState(this) }
@@ -281,7 +298,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val onlineAllowed = mutableStateOf(g.onlineAllowed)
     val shareMemories = mutableStateOf(g.shareMemoriesOnline)
     fun setOnlineAllowed(on: Boolean) { g.onlineAllowed = on; onlineAllowed.value = on; if (!on) { g.shareMemoriesOnline = false; shareMemories.value = false } }
-    fun setShareMemories(on: Boolean) { g.shareMemoriesOnline = on; shareMemories.value = on }
+    fun setShareMemories(on: Boolean) { g.shareMemoriesOnline = on; shareMemories.value = g.shareMemoriesOnline; consentVersion.value++ }
+
+    // 7.3 M1 Privacy Center: one consent policy; the screens read it through consentVersion so they redraw after a change
+    val consentVersion = mutableStateOf(0)
+    val privacyMessage = mutableStateOf<String?>(null)
+    fun setConsent(cell: String, on: Boolean) {
+        val r = runCatching { g.consent.set(cell, on) }
+        shareMemories.value = g.shareMemoriesOnline
+        knowledgeOnline.value = g.consent.allows("assistant.documents.online")
+        onlineHistory.value = g.consent.allows("assistant.chat_history.online")
+        consentVersion.value++
+        privacyMessage.value = r.exceptionOrNull()?.let { it.message ?: "Couldn't change that permission." }
+            ?: if (on) "Allowed. It applies to the next answer." else "Not allowed any more. It applies to the next answer."
+    }
+    fun resetConsent() { g.consent.reset(); consentVersion.value++; privacyMessage.value = "Privacy choices reset to safe defaults." }
     val syncOn = mutableStateOf(g.syncEnabled)
     val wifiOnly = mutableStateOf(g.wifiOnly)
     val conflicts = mutableStateListOf<ChatDb.Conflict>()
@@ -500,14 +531,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (ok) { attachment.value?.let { docConsent += docKey(it) }; send(q) }
     }
 
-    fun send(textIn: String) {
+    /** 8.1.1: set when a typed "change the model" asks for the model picker; the main screen opens it and clears this. */
+    val openModelPicker = mutableStateOf(false)
+    fun send(textIn: String) { send(textIn, skipActions = false) }
+    /** [skipActions]: 8.0, after an AI-suggestion check found nothing (or was skipped), the chat answers as usual. */
+    fun send(textIn: String, skipActions: Boolean) {
         val text = textIn.trim()
         if (text.isEmpty() || generating.value) return
+        if (attachment.value == null && !skipActions && proposeAction(text)) return   // 7.8: Abhi actions (off unless you turned them on)
         if (attachment.value == null) ai.abhify.android.chat.Identity.answer(text, g.assistantName)?.let { answerByApp(text, it); return }   // 7.1.0-dev.2
+        if (attachment.value == null && ai.abhify.android.chat.ModelSwitchIntent.matches(text)) {     // 8.1.1: "change the model" opens the picker
+            answerByApp(text, ai.abhify.android.chat.ModelSwitchIntent.reply(ai.abhify.android.ai.ModelChoices.chipLabel(modelInputs())))
+            openModelPicker.value = true; return
+        }
         attachment.value?.let { d -> if (nextIsOnline() && docKey(d) !in docConsent) { consentAsk.value = text; return } }
         if ((chatDocs.isNotEmpty() || chatWorkspace.value != null) && nextIsOnline() && contextKey() !in docConsent) {
             val what = listOfNotNull(if (chatDocs.isNotEmpty()) "the best-matching sections of ${chatDocs.size} selected document(s)" else null,
-                chatWorkspace.value?.let { "the relevant notes, open tasks and linked documents of the workspace \"${it.name}\" (bounded)" }).joinToString(" and ")
+                chatWorkspace.value?.let { "the project's name and instructions and the relevant notes, open tasks and linked documents of the workspace \"${it.name}\" (bounded)" }).joinToString(" and ")
             consent.value = Consent(if (chatWorkspace.value != null) "Send workspace context online?" else "Send document passages online?",
                 "To answer, $what (up to about 24,000 characters) will be sent with your question to " +
                     "${onlineDestination() ?: "the online AI"}. \"This phone\" answers with the local model instead; Cancel sends nothing.", onlineDestination() ?: "online AI") { dec ->
@@ -537,6 +577,77 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val shownText = attachment.value?.let { "📎 ${it.name}\n\n$text" } ?: text
         messages += UiMsg(null, "user", shownText)
         answer(shownText, regenerate = false, question = text)
+    }
+
+    /** 7.8: a preview of one action from your own words, only when allowed (permission + that action's switch). Nothing is done yet. */
+    private fun proposeAction(text: String): Boolean {
+        if (!g.consent.allows("actions.propose.local")) return false                    // cheap check first: nothing to do when off
+        val p = runCatching { actions.propose(text) }.getOrNull()
+        if (p != null) { actionResult.value = null; actionUndo.value = null; actionProposal.value = p; return true }
+        // 8.0: a multi-step plan ("plan my week", …): each allowed step is an ordinary proposal
+        runCatching { actions.plan(text) }.getOrNull()?.let { pl -> planResult.value = null; actionPlan.value = pl; return true }
+        // 8.0: one action suggested by the phone's own model (extra permission; request-like messages only). The chat continues
+        // as usual when there is no suggestion, the model is busy or missing, or the user taps Skip.
+        if (!runCatching { actions.wantsSuggestion(text) }.getOrDefault(false)) return false
+        actionChecking.value = true; suggestText = text
+        suggestJob = viewModelScope.launch {
+            val s = withContext(Dispatchers.IO) {
+                runCatching { actions.suggest(text) { prompt -> ai.abhify.android.learn.StudyAndroid.backgroundAi(g).complete(prompt, true, 160) } }.getOrNull()
+            }
+            if (!actionChecking.value) return@launch                                           // skipped meanwhile: the chat already answers
+            actionChecking.value = false
+            if (s != null) { actionResult.value = null; actionUndo.value = null; actionProposal.value = s } else send(text, skipActions = true)
+        }
+        return true
+    }
+    /** 8.0: stop waiting for a suggestion and let the chat answer as usual. */
+    fun skipSuggestion() {
+        if (!actionChecking.value) return
+        actionChecking.value = false; suggestJob?.cancel(); suggestJob = null
+        suggestText?.let { send(it, skipActions = true) }
+    }
+    /** 8.0: does the selected plan steps one by one (each logged and undoable on its own); unselected steps are declined. */
+    @Suppress("UNCHECKED_CAST")
+    fun applyPlan(selected: Set<Int>) {
+        val pl = actionPlan.value ?: return
+        val steps = pl["steps"] as List<Map<String, Any?>>
+        viewModelScope.launch {
+            val lines = withContext(Dispatchers.IO) {
+                steps.mapIndexedNotNull { i, st ->
+                    val id = st["id"] as? String ?: return@mapIndexedNotNull null
+                    if (i !in selected) { runCatching { actions.decline(id) }; return@mapIndexedNotNull null }
+                    runCatching { actions.apply(id, approved = true) }.fold({ "✓ ${st["preview"]}" }, { "✗ ${st["preview"]}: ${it.message ?: "failed"}" })
+                }
+            }
+            planResult.value = lines.ifEmpty { listOf("No steps were selected. Nothing was changed.") }
+        }
+    }
+    @Suppress("UNCHECKED_CAST")
+    fun declinePlan() {
+        val pl = actionPlan.value ?: return
+        if (planResult.value == null) (pl["steps"] as List<Map<String, Any?>>).forEach { st -> (st["id"] as? String)?.let { runCatching { actions.decline(it) } } }
+        actionPlan.value = null; planResult.value = null
+    }
+    fun applyAction() {
+        val id = actionProposal.value?.get("id") as? String ?: return
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { actions.apply(id, approved = true) } }
+            r.onSuccess { @Suppress("UNCHECKED_CAST") val e = it["entry"] as Map<String, Any?>; actionResult.value = "✓ Done."; actionUndo.value = e["id"] as String }
+                .onFailure { actionResult.value = "Not done: ${it.message ?: "unknown error"}" }
+        }
+    }
+    fun declineAction() {
+        val p = actionProposal.value ?: return
+        if (actionResult.value == null) (p["id"] as? String)?.let { id -> runCatching { actions.decline(id) } }
+        closeAction()
+    }
+    fun closeAction() { actionProposal.value = null; actionResult.value = null; actionUndo.value = null }
+    fun undoLastAction() {
+        val id = actionUndo.value ?: return
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { actions.undo(id) } }
+            actionUndo.value = null; actionResult.value = r.fold({ "Undone." }, { "Couldn't undo: ${it.message}" })
+        }
     }
 
     /** 7.1.0-dev.2: "what is your name?" answered by the app with the current name (no model), shown, saved and spoken like an answer. */
@@ -641,7 +752,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val (c, history, memories, f) = if (privateChat.value) withContext(Dispatchers.IO) {
                     // private: the history is what is on screen; nothing is stored
                     Quad(-1L, messages.take(if (regenerate) idx - 1 else idx - 1).filter { it.text.isNotBlank() && !it.text.startsWith("⚠️") }
-                        .map { PromptBuilder.Msg(it.role, it.text) }, if (g.memoriesEnabled) relevantMemories(question, recentContext(), mark = false) else emptyList(), null as String?)
+                        .map { PromptBuilder.Msg(it.role, it.text) }, if (g.consent.allows("assistant.memories.local")) relevantMemories(question, recentContext(), mark = false) else emptyList(), null as String?)
                 } else withContext(Dispatchers.IO) {
                     val c = conversationId.value ?: g.db.newConversation(text.take(60))
                     val cmd = if (regenerate || !g.memoriesEnabled) null else PromptBuilder.memoryCommand(question)
@@ -653,7 +764,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val all = g.db.messages(c)
                     val history = (if (regenerate) all.dropLast(1) else all).map { PromptBuilder.Msg(it.role, it.content) }
                     if (!regenerate) g.db.addMessage(c, "user", text)
-                    Quad(c, history, if (g.memoriesEnabled) relevantMemories(question, history.takeLast(4).joinToString("\n") { it.content.take(400) }) else emptyList(), f)
+                    Quad(c, history, if (g.consent.allows("assistant.memories.local")) relevantMemories(question, history.takeLast(4).joinToString("\n") { it.content.take(400) }) else emptyList(), f)
                 }
                 conv = c; fact = f
                 if (c > 0) {
@@ -668,17 +779,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // v4.0: a workspace chosen as context adds its documents (imported or linked) to retrieval and its relevant notes/open tasks (bounded)
                 val ws = chatWorkspace.value
                 // Knowledge Chat: all documents + saved Knowledge items, when nothing more specific was chosen and the mode asks for it
-                val knowledge = knowledgeWanted(question, d != null)
+                // 7.3 M1: consent for this answer (read now: a revoke applies at once)
+                val allowDocs = g.consent.allows("assistant.documents.local"); val allowRecords = g.consent.allows("assistant.records.local")
+                val knowledge = knowledgeWanted(question, d != null) && allowDocs
                 // 5.6 My Friendly AI: a follow-up ("why?", "and the second one?") retrieves for the active topic, not just its own words
                 val rq = ai.abhify.android.chat.Companion.retrievalQuery(question, history)
-                val docIds = (chatDocs.toList() + (ws?.let { w -> withContext(Dispatchers.IO) { g.db.workspaceDocIds(w.id) } } ?: emptyList()) +
+                val docIds = (chatDocs.toList() + (ws?.takeIf { allowDocs }?.let { w -> withContext(Dispatchers.IO) { g.db.workspaceDocIds(w.id) } } ?: emptyList()) +
                     (if (knowledge) withContext(Dispatchers.IO) { g.db.allDocs().map { it.id } } else emptyList())).distinct()
                 // 5.1 Personal Intelligence: the project's recorded status (never inferred); 6.0: focus comes from the Brain plan below
                 val wsParts = ws?.let { w -> withContext(Dispatchers.IO) {
                     val tasks = g.db.tasks(w.id)
                     listOfNotNull(projectBriefPart(w, tasks)) + ai.abhify.android.workspace.ContextOrchestrator.workspaceParts(w.name, g.db.notes(w.id), tasks, question) } } ?: emptyList()
                 // Auto Intelligence: a question naming one of your projects gets that project's recorded status, on this phone only
-                val mentioned = if (ws != null || knowledgeMode.value == ai.abhify.android.docs.KnowledgeChat.Mode.NORMAL) null else withContext(Dispatchers.IO) {
+                val mentioned = if (ws != null || !allowRecords || knowledgeMode.value == ai.abhify.android.docs.KnowledgeChat.Mode.NORMAL) null else withContext(Dispatchers.IO) {
                     ai.abhify.android.intel.ProjectBrief.mentioned(question, g.db.workspaces().filter { !projects.isArchived(it.id) }.map { it to it.name })
                         ?.let { w -> projectBriefPart(w, g.db.tasks(w.id)) } }
                 // 5.5 Personal AI context finder in chat: for questions about your own material (Knowledge Auto rules) or a named
@@ -692,7 +805,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val brainPlan = ai.abhify.android.intel.Brain.plan(question, history, focus.value, knowledge, mentioned != null, ws != null,
                     g.onlineAllowed && online.value)
                 val detection = brainPlan.detection
-                val personal = if (!brainPlan.contextFinder) emptyList() else withContext(Dispatchers.IO) { runCatching {
+                val personal = if (!brainPlan.contextFinder || !allowRecords) emptyList() else withContext(Dispatchers.IO) { runCatching {
                     brain.resolve(rq, ai.abhify.android.intel.ContextResolver.chatMinShared(question)).items.filter { it.record.source in CHAT_CONTEXT_SOURCES }.take(5) }.getOrDefault(emptyList()) }
                 val personalPart = personal.takeIf { it.isNotEmpty() }?.let { ai.abhify.android.workspace.ContextOrchestrator.Part(
                     "your records (context finder: sources with dates; use only if relevant)", ai.abhify.android.intel.ContextResolver.block(it, 900)) }
@@ -709,6 +822,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 6.2 Real-Time Intelligence: the live categories this question needs (same for typed and spoken questions), retrieved
                 // through approved connectors whatever model answers; Research's own news evidence is kept and numbered first
                 val liveNeeds = ai.abhify.android.intel.Realtime.resolve(question, brainPlan.detection.focus == ai.abhify.android.intel.Intelligence.Focus.RESEARCH)
+                    .filter { allowRecords || it.external || it == ai.abhify.android.intel.Realtime.Category.SYSTEM }.toSet()   // 7.3 M1
                 val live = if (liveNeeds.isEmpty()) null else {
                     messages[idx] = UiMsg(null, "assistant", "", streaming = true, live = if (liveNeeds.any { it.external }) "🌐 Checking current information…" else "🗂 Reading your records…")
                     searching.value = true
@@ -756,23 +870,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val localCtx = ai.abhify.android.docs.Library.context(hits, maxOf(600, g.memoryProfile().first.localDocChars - wsLocal.text.length))
                 val onlineCtx = ai.abhify.android.docs.Library.context(hits, 20_000)
                 // knowledge goes online only when allowed in the Knowledge Center, and then after consent (as documents always did)
-                val docsConsented = contextKey(knowledge) in docConsent && (!knowledge || g.prefs.getBoolean("knowledge_online", false))
-                fun ragDoc(c: ai.abhify.android.docs.Library.Context, w: ai.abhify.android.workspace.ContextOrchestrator.Built) =
-                    if (!useRag && w.text.isBlank()) null else PromptBuilder.Doc(if (ws != null) "your workspace \"${ws.name}\"" else if (knowledge) "your knowledge (documents and saved items)" else "your selected documents",
-                        w.text.let { if (it.isBlank()) "" else it + "\n\n" } + (if (!useRag) "" else
-                            ai.abhify.android.docs.Library.CITE + "\n\n" + c.text.ifBlank { if (knowledge) "(Nothing in the user's knowledge matches this question. Say that " +
-                                "their documents and saved knowledge don't contain it, then answer from general knowledge only if that is clearly marked.)"
-                                else "(No section of the selected documents matches this question.)" }), false)
+                val docsConsented = contextKey(knowledge) in docConsent && (!knowledge || g.consent.allows("assistant.documents.online"))
                 // a project (workspace) chat: its instructions are added; personal memories only if the project allows them
                 val project = ws?.let { projects.meta(it.id) }
-                val mems = if (project?.useMemory == false) emptyList() else memories
-                // 5.4: a turn of a voice conversation is answered in spoken style, in the chosen tone and reply language
-                val custom = listOf(g.effectiveInstructions(), ai.abhify.android.intel.Intelligence.instructions(detection, responsePrefs.value),
-                    if (voiceTurn) voiceSettings.value.conversationInstruction() else "",
-                    ws?.let { ai.abhify.android.workspace.ProjectStore.instructionBlock(it.name, project!!.instructions) }.orEmpty())
-                    .filter { it.isNotBlank() }.joinToString("\n\n")
                 ai.abhify.android.intel.Intelligence.trace(detection)?.let { t -> notice = listOfNotNull(t, notice).joinToString(" · ") }
-                memUsed = mems
+                // 7.3 M1: a new install hasn't decided about memories yet: say so once per answer, with where to choose
+                if (g.consent.undecided().contains("assistant.memories.local"))
+                    notice = listOfNotNull(notice, "🧠 Your saved memories weren't used: choose in Settings → Privacy").joinToString(" · ")
+                if (!g.consent.ok()) notice = listOfNotNull(notice, "⚠️ Privacy settings couldn't be read: none of your personal data was used (Settings → Privacy)").joinToString(" · ")
                 // 5.6 companion layer: personality, earlier-turn summary, follow-up context (online: only with chat history allowed)
                 val win = brainPlan.profile.historyMessages
                 val stale = if (brainPlan.intent == ai.abhify.android.intel.Brain.Intent.FRESH_INFO && webItems.isEmpty() && liveExternal.isEmpty()) ai.abhify.android.intel.Brain.STALE_WARNING else ""
@@ -781,24 +886,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     live?.let { r -> if (online) ai.abhify.android.intel.Realtime.assemble(r.copy(items = r.external), liveNow, max) +
                         (if (r.local.isNotEmpty()) "(The user's own records and phone status were used on the phone only and are not shown here.)" else "")
                         else ai.abhify.android.intel.Realtime.assemble(r, liveNow, max) }?.ifBlank { null }).joinToString("\n\n").ifBlank { null }
-                val companionLocal = listOf(ai.abhify.android.chat.Companion.turn(question, history, win), stale).filter { it.isNotBlank() }.joinToString("\n")
-                val companionOnline = listOf(ai.abhify.android.chat.Companion.turn(question, if (g.prefs.getBoolean("online_history", ai.abhify.android.settings.PrivacyDefaults.ONLINE_HISTORY_NEW_INSTALL)) history else emptyList(), win), stale)
-                    .filter { it.isNotBlank() }.joinToString("\n")
-                val local = PromptBuilder.buildNamed(g.assistantName, question, history, mems, g.userName, custom = listOf(custom, companionLocal).filter { it.isNotBlank() }.joinToString("\n\n"),
-                    doc = withWeb(ragDoc(localCtx, wsLocal) ?: doc(g.memoryProfile().first.localDocChars), evidenceCtx(900, online = false)), historyMessages = win)
-                // what may leave the phone: recent chat only if allowed, memories only if allowed, documents only after consent
-                val onlinePrompt = PromptBuilder.buildNamed(g.assistantName, question, if (g.prefs.getBoolean("online_history", ai.abhify.android.settings.PrivacyDefaults.ONLINE_HISTORY_NEW_INSTALL)) history else emptyList(),
-                    if (g.shareMemoriesOnline) mems else emptyList(), g.userName, onDevice = false,
-                    custom = listOf(custom, companionOnline).filter { it.isNotBlank() }.joinToString("\n\n"),
-                    // private material only after consent (unchanged); the public web evidence is added on top
-                    doc = withWeb(if (useRag || wsParts.isNotEmpty()) (if (docsConsented) ragDoc(onlineCtx, wsOnline) else null) else if (consented) doc(24_000) else null, evidenceCtx(2400, online = true)),
-                    historyMessages = win)
+                // 7.3.2: the prompts come from ChatPromptAssembler (pure, unit-tested, byte-identical to the 7.3.1 composition)
+                val promptInputs = ai.abhify.android.chat.ChatPromptAssembler.Inputs(
+                    assistantName = g.assistantName, question = question, history = history, memories = memories, userName = g.userName,
+                    grants = ai.abhify.android.chat.ChatPromptAssembler.Grants(
+                        nameLocal = g.consent.allows("assistant.preferences.local"), nameOnline = g.consent.allows("assistant.preferences.online"),
+                        historyOnline = g.consent.allows("assistant.chat_history.online"), memoriesOnline = g.shareMemoriesOnline,
+                        docsConsented = docsConsented, attachmentConsented = consented),
+                    effectiveInstructions = g.effectiveInstructions(),
+                    intelligenceInstructions = ai.abhify.android.intel.Intelligence.instructions(detection, responsePrefs.value),
+                    voiceInstruction = if (voiceTurn) voiceSettings.value.conversationInstruction() else null,
+                    project = ws?.let { w -> ai.abhify.android.chat.ChatPromptAssembler.Project(w.name, project!!.instructions, project.useMemory) },
+                    historyWindow = win, staleWarning = stale,
+                    docs = ai.abhify.android.chat.ChatPromptAssembler.Docs(useRag = useRag, knowledge = knowledge, workspaceName = ws?.name,
+                        workspacePartsPresent = wsParts.isNotEmpty(), localRagText = localCtx.text, onlineRagText = onlineCtx.text,
+                        workspaceLocalText = wsLocal.text, workspaceOnlineText = wsOnline.text,
+                        attachedLocal = doc(g.memoryProfile().first.localDocChars), attachedOnline = doc(24_000)),
+                    evidenceLocal = evidenceCtx(900, online = false), evidenceOnline = evidenceCtx(2400, online = true))
+                val assembled = ai.abhify.android.chat.ChatPromptAssembler.assemble(promptInputs)
+                val mems = assembled.memoriesUsed
+                memUsed = mems
+                val local = assembled.local
+                val onlinePrompt = assembled.online
+                // final check before anything can leave the phone: a problem here is a bug upstream, so nothing is sent online
+                val onlineProblems = ai.abhify.android.chat.ChatPromptAssembler.validateOnline(promptInputs, onlinePrompt)
+                if (onlineProblems.isNotEmpty()) android.util.Log.w("AbhifyPrivacy", "online prompt refused: ${onlineProblems.joinToString()}")
                 if (knowledge && nextIsOnline() && !docsConsented && force != ai.abhify.android.ai.Route.Device)
                     notice = listOfNotNull(notice, "🔒 Your knowledge stayed on this phone (online answers can't use it: Knowledge Center)").joinToString(" · ")
                 // 6.0: the mode's settings for the phone's model (length, creativity); which AI answers is unchanged
                 g.hybrid.tuneNext(ai.abhify.android.ai.HybridAi.Tuning(brainPlan.profile.deviceMaxTokens, brainPlan.profile.temperature))
                 ai.abhify.android.device.VoiceLog.add("model", "generate (route ${if (force != null) force.javaClass.simpleName else "auto"})")
-                val flow = if (force != null) g.hybrid.generateOn(force, local, onlinePrompt) else g.hybrid.generate(local, onlinePrompt, routeInputs())
+                val flow = if (onlineProblems.isNotEmpty()) g.hybrid.generateOn(ai.abhify.android.ai.Route.Device, local, local)   // 7.3.2: never sent online
+                    else if (force != null) g.hybrid.generateOn(force, local, onlinePrompt) else g.hybrid.generate(local, onlinePrompt, routeInputs())
                 flow.collect { e ->
                     when (e) {
                         is ChatEvent.Attempt -> { attempt = e.source; messages[idx] = UiMsg(null, "assistant", sb.toString(), e.source, notice, streaming = true, live = liveLine) }
@@ -831,8 +950,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val (checked, cite) = runCatching { if (citeSources.isNotEmpty() || ai.abhify.android.intel.Citations.MARK.containsMatchIn(raw))
                     ai.abhify.android.intel.Citations.check(raw, citeSources) else raw to null }.getOrElse { raw to null }
                 cite?.summary()?.let { s -> notice = listOfNotNull(notice, s).joinToString(" · ") }
-                val (answer, unverified) = runCatching { if (citeSources.isEmpty()) ai.abhify.android.intel.Citations.labelUnverified(checked) else checked to emptyList() }
+                val (answer0, unverified) = runCatching { if (citeSources.isEmpty()) ai.abhify.android.intel.Citations.labelUnverified(checked) else checked to emptyList() }
                     .getOrElse { checked to emptyList() }
+                // 8.0: an answer that claims "Task created" / "I've scheduled …" (no tool runs in chat) gets an honest note
+                val answer = runCatching { ai.abhify.android.agent.OsCore.honestAnswer(answer0, emptyList()).first }.getOrElse { answer0 }
                 if (unverified.isNotEmpty()) notice = listOfNotNull(notice, "🔎 ${unverified.size} source link${if (unverified.size > 1) "s" else ""} from the model's memory marked unverified").joinToString(" · ")
                 val status = ai.abhify.android.chat.Continuation.statusOf(answer.isEmpty(), failure != null, finished, finish)
                 val by = source ?: attempt
@@ -964,8 +1085,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val knowledgeMode = mutableStateOf(runCatching { ai.abhify.android.docs.KnowledgeChat.Mode.valueOf(g.prefs.getString("knowledge_mode", "AUTO")!!) }
         .getOrDefault(ai.abhify.android.docs.KnowledgeChat.Mode.AUTO))
     fun setKnowledgeMode(m: ai.abhify.android.docs.KnowledgeChat.Mode) { knowledgeMode.value = m; g.prefs.edit().putString("knowledge_mode", m.name).apply() }
-    val knowledgeOnline = mutableStateOf(g.prefs.getBoolean("knowledge_online", false))
-    fun setKnowledgeOnline(on: Boolean) { knowledgeOnline.value = on; g.prefs.edit().putBoolean("knowledge_online", on).apply(); if (!on) docConsent.removeAll { it.endsWith("|knowledge") } }
+    val knowledgeOnline = mutableStateOf(g.consent.allows("assistant.documents.online"))
+    fun setKnowledgeOnline(on: Boolean) { runCatching { g.consent.set("assistant.documents.online", on) }; knowledgeOnline.value = g.consent.allows("assistant.documents.online"); if (!on) docConsent.removeAll { it.endsWith("|knowledge") } }
     /** Should this question search all your knowledge? Only when nothing more specific (ticked documents, a project, a file) is in use. */
     private fun knowledgeWanted(question: String, hasAttachment: Boolean) = chatWorkspace.value == null && chatDocs.isEmpty() && !hasAttachment &&
         (ai.abhify.android.docs.KnowledgeChat.wants(knowledgeMode.value, question, studio.docs.map { it.name }) ||
@@ -1002,7 +1123,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     /** Where the next answer goes and what goes with it (shown in chat; reads the unchanged routing rules). */
     fun routeExplanation() = ai.abhify.android.intel.RouteExplain.explain(routeInputs(), focus.value, g.shareMemoriesOnline && g.memoriesEnabled,
-        knowledgeOnline.value, g.prefs.getBoolean("online_history", ai.abhify.android.settings.PrivacyDefaults.ONLINE_HISTORY_NEW_INSTALL))
+        knowledgeOnline.value, g.consent.allows("assistant.chat_history.online"))
     /** A project's recorded status as a context part (null when nothing was recorded). */
     private fun projectBriefPart(w: ai.abhify.android.chat.Workspace, tasks: List<ai.abhify.android.chat.Task>): ai.abhify.android.workspace.ContextOrchestrator.Part? {
         val now = System.currentTimeMillis(); val open = tasks.filter { !it.done }
@@ -1021,8 +1142,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             studio.message.value = "Saved as a note in \"${ws.name}\" (Knowledge → Workspaces → Notes)."
         }
     }
-    val onlineHistory = mutableStateOf(g.prefs.getBoolean("online_history", ai.abhify.android.settings.PrivacyDefaults.ONLINE_HISTORY_NEW_INSTALL))
-    fun setOnlineHistory(on: Boolean) { g.prefs.edit().putBoolean("online_history", on).apply(); onlineHistory.value = on }
+    val onlineHistory = mutableStateOf(g.consent.allows("assistant.chat_history.online"))
+    fun setOnlineHistory(on: Boolean) { runCatching { g.consent.set("assistant.chat_history.online", on) }; onlineHistory.value = g.consent.allows("assistant.chat_history.online") }
 
     /** The provider a failed local answer could be retried with (only when online AI is allowed and a key is ready). */
     fun onlineAlternative(): Provider? = if (!g.onlineAllowed || !online.value) null else
@@ -1072,12 +1193,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val rows = withContext(Dispatchers.IO) { g.db.messages(conv) }
                 val history = rows.takeWhile { it.id != m.dbId }.map { PromptBuilder.Msg(it.role, it.content) }
-                val memories = if (g.memoriesEnabled) withContext(Dispatchers.IO) { relevantMemories(history.lastOrNull { it.role == "user" }?.content.orEmpty()) } else emptyList()
+                val memories = if (g.consent.allows("assistant.memories.local")) withContext(Dispatchers.IO) { relevantMemories(history.lastOrNull { it.role == "user" }?.content.orEmpty()) } else emptyList()
                 val instr = ai.abhify.android.chat.Continuation.INSTRUCTION
                 val local = PromptBuilder.buildNamed(g.assistantName, instr, history + PromptBuilder.Msg("assistant", ai.abhify.android.chat.Continuation.tail(m.text, 1500)),
-                    memories, g.userName, custom = g.effectiveInstructions())
+                    memories, if (g.consent.allows("assistant.preferences.local")) g.userName else "", custom = g.effectiveInstructions())
                 val onlinePrompt = PromptBuilder.buildNamed(g.assistantName, instr, history + PromptBuilder.Msg("assistant", m.text),
-                    if (g.shareMemoriesOnline) memories else emptyList(), g.userName, onDevice = false, custom = g.effectiveInstructions())
+                    if (g.shareMemoriesOnline) memories else emptyList(), if (g.consent.allows("assistant.preferences.online")) g.userName else "", onDevice = false, custom = g.effectiveInstructions())
                 messages[idx] = m.copy(streaming = true)
                 g.hybrid.generateOn(route, local, onlinePrompt).collect { e ->
                     when (e) {
@@ -1293,7 +1414,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun removeKey(p: Provider) { g.providerStore.removeKey(p); if (g.onlineTargetSetting == p.id) setOnlineTarget(null); providerResult.value = p to "Key removed from this phone."; loadProviders() }
     fun setProviderEnabled(p: Provider, on: Boolean) { g.providerStore.setEnabled(p, on); loadProviders() }
-    fun setProviderModel(p: Provider, model: String) { g.providerStore.setModel(p, model); loadProviders() }
+    fun setProviderModel(p: Provider, model: String) { g.providerStore.setModel(p, model); loadProviders(); modelRev.intValue++ }   // 8.0: the chip shows the new model at once
     fun setAllowCharged(p: Provider, on: Boolean) { g.providerStore.setAllowCharged(p, on); loadProviders() }
     fun setMaxTokens(p: Provider, n: Int) { g.providerStore.setMaxTokens(p, n); loadProviders() }
     /** Removes everything in Documents, Learn (plans, flashcards) and Work from this phone. */
@@ -1352,14 +1473,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun resetProviders() { g.providerStore.resetAll(); setOnlineTarget(null); loadProviders() }
     /** Where Online / Auto would send the next question (for the chat header and the disclosure). */
-    fun onlineDestination(): String? = when (val t = g.onlineTarget()) {
-        is OnlineTarget.Personal -> "${t.provider.title} (${g.providerStore.config(t.provider).model}) with this phone's own key"
-        OnlineTarget.Shared -> "your Abhify server (shared access)"
-        null -> null
-    }
+    fun onlineDestination(): String? = onlineDestinations().takeIf { it.isNotEmpty() }?.let { ai.abhify.android.brain.Disclosure.onlineProviders(it) }
+
+    /** 7.3.2 (X2): every online destination this answer may reach, in the order tried (fallback providers included). */
+    fun onlineDestinations(): List<String> = ai.abhify.android.ai.RoutePolicy.plan(routeInputs()).mapNotNull { r ->
+        when (r) {
+            is ai.abhify.android.ai.Route.Personal -> "${r.provider.title} (${g.providerStore.config(r.provider).model}) with this phone's own key"
+            ai.abhify.android.ai.Route.Server -> "your Abhify server (shared access)"
+            else -> null
+        }
+    }.ifEmpty { when (val t = g.onlineTarget()) {                         // a selected provider that isn't ready yet: still named
+        is OnlineTarget.Personal -> listOf("${t.provider.title} (${g.providerStore.config(t.provider).model}) with this phone's own key")
+        OnlineTarget.Shared -> listOf("your Abhify server (shared access)")
+        null -> emptyList()
+    } }
 
     // ------------------------------------------------------------------ voice
-    val voice = Voice(app)
+    /** 7.3.2 (A4): online speech recognition is the consent cell voice.recognition.online, read on every request. */
+    val voice = Voice(app).also { v -> v.onlineGrant = { g.consent.load().let { gr -> (gr != null) to gr?.get("voice.recognition.online") } } }
+
+    /** 7.3.2: privacy questions that are not about the online AI (speech, backups): their own dialog and wording. */
+    data class PrivacyAsk(val title: String, val detail: String, val allow: String, val deny: String, val onAllow: () -> Unit, val onDeny: () -> Unit = {}, val onCancel: () -> Unit = {})
+    val privacyAsk = mutableStateOf<PrivacyAsk?>(null)
+    fun answerPrivacyAsk(choice: Boolean?) { val a = privacyAsk.value ?: return; privacyAsk.value = null; when (choice) { true -> a.onAllow(); false -> a.onDeny(); null -> a.onCancel() } }
+
+    private fun askOnlineSpeech(retry: () -> Unit) {
+        privacyAsk.value = PrivacyAsk("Use online speech recognition?",
+            "This phone can't recognise speech by itself right now. Android's standard recognizer would handle it instead: ${voice.provider}. " +
+                "Your audio may leave the phone and be processed by that provider. Abhify never stores the audio. " +
+                "You can turn this off any time in Settings → Privacy (Online speech recognition). This is separate from online AI.",
+            "Allow", "Don't allow",
+            onAllow = { setConsent("voice.recognition.online", true); retry() },
+            onDeny = { setConsent("voice.recognition.online", false); voiceError.value = ai.abhify.android.voice.VoiceErrors.ONLINE_SPEECH_OFF })
+    }
     val listening = mutableStateOf(false)
     val heard = mutableStateOf("")
     val voiceError = mutableStateOf<String?>(null)
@@ -1384,7 +1530,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (!voiceState.active.value) resumeWakeSoon()
                     if (text.isNotBlank()) runCatching { onText(text) }.onFailure { voiceError.value = "Something went wrong with what was heard. Your words: \"${text.take(200)}\""; pendingInput.value = text }
                     else { voiceError.value = ai.abhify.android.voice.VoiceErrors.NOT_HEARD; if (voiceState.active.value) voiceState.onSpeechFinished() } },
-                onError = { listening.value = false; voiceError.value = it; voiceState.level.floatValue = 0f; ai.abhify.android.device.VoiceLog.add("recognizer", "error"); if (!voiceState.active.value) resumeWakeSoon() },
+                onError = { listening.value = false; voiceState.level.floatValue = 0f; ai.abhify.android.device.VoiceLog.add("recognizer", "error")
+                    if (it == ai.abhify.android.voice.VoiceErrors.NEEDS_ONLINE_CONSENT) askOnlineSpeech { startVoice(languageTag, onText) }   // 7.3.2: ask, nothing started
+                    else voiceError.value = it
+                    if (!voiceState.active.value) resumeWakeSoon() },
                 languageTag = languageTag)
         } catch (e: Exception) {
             listening.value = false; voiceError.value = ai.abhify.android.voice.VoiceErrors.START_FAILED

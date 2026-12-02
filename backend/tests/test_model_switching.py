@@ -3,6 +3,7 @@ keeps its own model on the backend (one source of truth), the next answer really
 failures keep the previous model, and the Model Library removes/cancels through Ollama's API. Ollama is faked here;
 test_model_switch_live.py checks a real Ollama when ABHIFY_LIVE_OLLAMA=1."""
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -263,3 +264,27 @@ def test_populated_v5_database_upgrades_to_v6_with_a_backup_and_every_row_kept(d
     assert (r["from"], r["to"]) == (5, 6) and r["backup"] and "pre-schema-v6" in r["backup"]
     assert [m["content"] for m in mem.recent_messages(cid)] == ["kept", "kept too"]
     assert mem.conversation_model(cid) is None and all(m["model"] is None for m in mem.recent_messages(cid))
+
+
+# --------------------------------------------------------------------------- 8.1.1: "change the model" with no name
+@pytest.mark.parametrize("text", ["hai abhi can you change the model", "change the model", "Switch model", "can you switch to another model?",
+                                  "please use a different model", "I want to change the AI model", "open the model picker"])
+def test_a_request_to_change_the_model_without_a_name_is_answered_by_the_app(text):
+    import model_switch as ms
+    assert ms.parse(text) == {"kind": "pick"}
+
+
+@pytest.mark.parametrize("text", ["what is a model?", "change the tone of this email", "which model is best for coding", "model"])
+def test_questions_about_models_are_still_ordinary_messages(text):
+    import model_switch as ms
+    assert ms.parse(text) is None
+
+
+def test_pick_lists_installed_models_and_never_asks_the_model(client, agent_calls):
+    r = client.post("/chat", json={"message": "hai abhi can you change the model"}).json()
+    assert agent_calls == []                                          # the model was not asked (it used to refuse or pretend)
+    assert r["model_command"]["kind"] == "pick" and r["model_command"]["ok"] is True
+    assert "llama3.2:latest" in r["answer"] and "model menu" in r["answer"]
+    app = (Path(__file__).resolve().parents[2] / "frontend" / "app.js").read_text(encoding="utf-8")
+    assert "if (c && c.kind === 'pick') { try { openModelPop(); } catch (e) {} return; }" in app
+    assert "if (isModelPick(text)) {" in app[app.index("async function deviceChat("):]           # the Web app (no backend) does the same

@@ -73,7 +73,16 @@ object ModelChoices {
         return when (i.mode) {
             AiMode.DEVICE -> device ?: "No phone model"
             AiMode.ONLINE -> choices.firstOrNull { it.key == selectedKey(i) }?.title ?: "No online provider"
-            AiMode.AUTO -> "Auto"
+            // 8.0: name who answers first in Auto (the selected ready provider, else the first ready one, else this phone)
+            AiMode.AUTO -> {
+                val ready = if (i.onlineAllowed) i.providers.filter { it.configured && it.problem == null } else emptyList()
+                val first = ready.firstOrNull { it.provider.id == i.onlineTarget } ?: ready.firstOrNull()
+                when {
+                    first != null -> "Auto · ${first.provider.title}"
+                    device != null && i.activeDeviceId in i.installedIds -> "Auto · $device"
+                    else -> "Auto"
+                }
+            }
         }
     }
 }

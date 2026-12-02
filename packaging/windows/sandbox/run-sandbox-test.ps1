@@ -7,7 +7,7 @@
 #   build\sandbox-results\result.json  (+ log.txt, app logs)
 # Installers are looked up in dist\windows\<version>\ (2.0.0-dev.3+) or dist\windows\ (dev.2).
 # =====================================================================
-param([int]$TimeoutMinutes = 25, [switch]$KeepOpen, [string]$Version = "", [string]$UpgradeFrom = "")
+param([int]$TimeoutMinutes = 25, [switch]$KeepOpen, [string]$Version = "", [string]$UpgradeFrom = "", [string]$InstallerPath = "")   # InstallerPath (7.4.0): test a specific build of $Version
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path "$PSScriptRoot\..\..\.."
 $dist = Join-Path $root "dist\windows"
@@ -23,7 +23,7 @@ function Find-Installer($ver) {
 if (-not $Version) {
     $Version = [regex]::Match((Get-Content "$root\backend\version.py" -Raw), '__version__\s*=\s*"([^"]+)"').Groups[1].Value
 }
-$current = Find-Installer $Version
+$current = if ($InstallerPath) { (Resolve-Path $InstallerPath).Path } else { Find-Installer $Version }
 $previous = if ($UpgradeFrom) { Find-Installer $UpgradeFrom } else { $null }
 
 if (Test-Path $results) { Remove-Item -Recurse -Force $results }

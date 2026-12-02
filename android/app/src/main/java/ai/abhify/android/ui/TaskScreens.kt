@@ -75,7 +75,7 @@ fun TasksScreen(vm: AppViewModel) {
     var deletingTask by remember { mutableStateOf<ai.abhify.android.task.Task?>(null) }
     androidx.activity.compose.BackHandler(enabled = ts.current.value != null && !ts.running) { ts.open(null) }   // 6.1: system Back closes the open task first
     Column(Modifier.fillMaxSize().imePadding()) {
-        ScreenTitle("AI Task Runner", { if (ts.current.value != null && !ts.running) ts.open(null) else vm.back() })
+        ScreenTitle("AI tasks", { if (ts.current.value != null && !ts.running) ts.open(null) else vm.back() })
         PageBody(gap = Dimens.gap) {
             val cur = ts.current.value
             ts.message.value?.let { ErrorBanner(it, onDismiss = { ts.message.value = null }) }

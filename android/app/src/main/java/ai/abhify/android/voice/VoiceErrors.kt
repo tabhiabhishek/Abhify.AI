@@ -17,6 +17,51 @@ object VoiceErrors {
     const val NO_RECOGNIZER = "This phone has no speech recognizer. Install or enable \"Speech Recognition & Synthesis from Google\" (or another recognizer) in Android settings, or type your question."
     const val START_FAILED = "The microphone couldn't be started. Another app may be using it; close it and tap the microphone again."
     const val NOT_HEARD = "I didn't catch that. Tap the microphone and try again."
+    /** 7.3.1/7.3.2 privacy: speech can't be recognised on the phone and online recognition is not allowed. */
+    const val ON_DEVICE_FAILED = "On-device speech recognition isn't working on this phone (an offline language pack may be missing), so nothing was sent anywhere. " +
+        "Install the offline language in Android speech settings, type your question, or turn on Online speech recognition in Settings → Privacy (audio may then go to the recognizer's provider)."
+    const val ONLINE_SPEECH_OFF = "This phone can't recognise speech by itself and Online speech recognition is off, so nothing was sent. " +
+        "Type your question, install an offline speech language in Android settings, or turn it on in Settings → Privacy."
+    const val CONSENT_UNREADABLE = "Your privacy settings couldn't be read, so the microphone wasn't used online. Open Settings → Privacy to reset them."
+    /** Not shown: tells the view model to ask for the online-speech permission (nothing was started). */
+    const val NEEDS_ONLINE_CONSENT = "__abhify_needs_online_speech_consent__"
+
+    /** 7.3.2 (A4): what the recogniser may do. Online use only with an explicit yes; anything unclear stops (never a silent fallback). */
+    enum class Start { ON_DEVICE, STANDARD, ASK, REFUSE, UNREADABLE, NO_RECOGNIZER }
+
+    /** Before listening. [mode]: "ON_DEVICE" (the phone has an on-device recogniser), "PREFER_OFFLINE" (only the standard one), "NONE". */
+    fun startDecision(mode: String, onDeviceBroken: Boolean, grant: Boolean?, readable: Boolean): Start = when {
+        mode == "NONE" -> Start.NO_RECOGNIZER
+        mode == "ON_DEVICE" && !onDeviceBroken -> Start.ON_DEVICE
+        else -> online(grant, readable)
+    }
+
+    /** After the on-device recogniser failed ([error] null = it couldn't even be created). Null = an ordinary error (no switch at all). */
+    fun failureDecision(error: Int?, grant: Boolean?, readable: Boolean): Start? =
+        if (error != null && error !in ON_DEVICE_FALLBACK) null else online(grant, readable)
+
+    private fun online(grant: Boolean?, readable: Boolean): Start = when {
+        !readable -> Start.UNREADABLE
+        grant == true -> Start.STANDARD
+        grant == null -> Start.ASK
+        else -> Start.REFUSE
+    }
+
+    fun message(s: Start, onDeviceFailed: Boolean): String? = when (s) {
+        Start.ASK -> NEEDS_ONLINE_CONSENT
+        Start.REFUSE -> if (onDeviceFailed) ON_DEVICE_FAILED else ONLINE_SPEECH_OFF
+        Start.UNREADABLE -> CONSENT_UNREADABLE
+        Start.NO_RECOGNIZER -> NO_RECOGNIZER
+        else -> null
+    }
+
+    /** "com.google.android.tts/…" -> "Google"; unknown -> a plain description. */
+    fun providerLabel(serviceComponent: String?): String = when {
+        serviceComponent.isNullOrBlank() -> "Android's default speech service (on most phones, Google)"
+        serviceComponent.contains("google", ignoreCase = true) -> "Google (Android's speech service)"
+        serviceComponent.contains("samsung", ignoreCase = true) -> "Samsung (Android's speech service)"
+        else -> serviceComponent.substringBefore('/')
+    }
 
     fun message(code: Int): String = when (code) {
         NO_MATCH, SPEECH_TIMEOUT -> NOT_HEARD

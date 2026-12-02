@@ -137,7 +137,7 @@ class VoiceReaderTest {
 class V32StructureTest {
     @Test fun fiveMainAreasAndSettingsStillReachable() {
         // 4.6.2: Home · Chat · Study · News · More; Documents, Career, Knowledge and Settings open from More
-        assertEquals(listOf("Home", "Assistant", "Study", "News", "More"), AppViewModel.Tab.entries.filter { it.inBar }.map { it.label })
+        assertEquals(listOf("Home", "Chat", "Study", "News", "More"), AppViewModel.Tab.entries.filter { it.inBar }.map { it.label })
         assertFalse(AppViewModel.Tab.SETTINGS.inBar)
         val home = File("src/main/java/ai/abhify/android/ui/HomeScreens.kt").readText()
         assertTrue(home.contains("AppViewModel.Tab.MORE, AppViewModel.Tab.SETTINGS -> SettingsTab(vm)"))

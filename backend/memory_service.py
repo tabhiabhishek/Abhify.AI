@@ -32,6 +32,147 @@ who why will with would you your about explain give know show""".split())
 CATEGORIES = ("general", "preference", "goal", "weak_topic", "fact")
 
 
+# --------------------------------------------------------------------------- 7.3.3 memory details (side file; schema unchanged)
+# purpose, retention (expires_at), usage (last_used_at, use_count) and where it came from live in data/memory/meta.json next to
+# the database, so the SQLite schema stays v7 and 7.2.1 can still open the database (rollback = reinstall 7.2.1). The history
+# (data/memory/events.jsonl) records time, action, memory id and module, never the memory's content.
+import threading
+import time as _time
+from pathlib import Path as _Path
+
+_meta_lock = threading.RLock()
+
+
+def _now_ms() -> int:
+    return int(_time.time() * 1000)
+
+
+def _meta_path() -> _Path:
+    import local_file_service as lfs
+    return lfs.memory_dir() / "meta.json"
+
+
+def _events_path() -> _Path:
+    import local_file_service as lfs
+    return lfs.memory_dir() / "events.jsonl"
+
+
+def _load_meta() -> dict[str, Any]:
+    try:
+        d = json.loads(_meta_path().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}                                  # missing or unreadable: no details, memories still work
+
+
+def _save_meta(d: dict[str, Any]) -> None:
+    pth = _meta_path()
+    pth.parent.mkdir(parents=True, exist_ok=True)
+    tmp = pth.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d), encoding="utf-8")
+    tmp.replace(pth)
+
+
+def _event(action: str, memory_id: int | None, module: str = "") -> None:
+    try:
+        _events_path().parent.mkdir(parents=True, exist_ok=True)
+        with _events_path().open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": _now_ms(), "action": action, "id": memory_id, "module": module}) + "\n")
+    except OSError:
+        pass                                       # the history never blocks a memory operation
+
+
+def meta_of(memory_id: int, d: dict[str, Any] | None = None) -> dict[str, Any]:
+    d = _load_meta() if d is None else d
+    return dict(d.get(str(memory_id)) or {})
+
+
+def set_meta(memory_id: int, **fields: Any) -> dict[str, Any]:
+    with _meta_lock:
+        d = _load_meta()
+        cur = dict(d.get(str(memory_id)) or {})
+        cur.update({k: v for k, v in fields.items()})
+        d[str(memory_id)] = cur
+        _save_meta(d)
+        return cur
+
+
+def _ms(sqlite_utc: str | None) -> int:
+    from datetime import datetime, timezone
+    try:
+        return int(datetime.strptime(sqlite_utc or "", "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp() * 1000)
+    except ValueError:
+        return 0
+
+
+def with_details(m: dict[str, Any], d: dict[str, Any] | None = None) -> dict[str, Any]:
+    """A memory row plus its 7.3.3 details (times in ms for the review rules)."""
+    meta = meta_of(m["id"], d)
+    return {**m, "purpose": meta.get("purpose", ""), "expires_at": meta.get("expires_at"), "last_used_at": meta.get("last_used_at"),
+            "use_count": int(meta.get("use_count", 0)), "source_detail": meta.get("source_detail") or
+            ("added by you" if m.get("source") == "user" else "saved from chat when you asked"),
+            "created_ms": _ms(m.get("created_at")), "updated_ms": _ms(m.get("updated_at"))}
+
+
+def is_expired(m: dict[str, Any], now: int | None = None) -> bool:
+    e = m.get("expires_at")
+    return e is not None and e < (now or _now_ms())
+
+
+def record_use(ids: list[int], module: str) -> None:
+    """The memories given to a model for one answer: last used time and count (no content)."""
+    if not ids:
+        return
+    with _meta_lock:
+        d = _load_meta()
+        now = _now_ms()
+        for i in ids:
+            cur = dict(d.get(str(i)) or {})
+            cur["last_used_at"] = now
+            cur["use_count"] = int(cur.get("use_count", 0)) + 1
+            d[str(i)] = cur
+        _save_meta(d)
+    for i in ids:
+        _event("used", i, module)
+
+
+def history(memory_id: int) -> list[dict[str, Any]]:
+    try:
+        lines = _events_path().read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get("id") == memory_id:
+            out.append(e)
+    return out[-100:]
+
+
+def review_state() -> dict[str, Any]:
+    """The weekly "What Abhi learned about me" card (memory_review.review over every memory)."""
+    import memory_review
+    d = _load_meta()
+    mems = [with_details(m, d) for m in list_memories()]
+    rows = [{"id": m["id"], "content": m["content"], "created_at": m["created_ms"], "updated_at": m["updated_ms"],
+             "expires_at": m["expires_at"], "last_used_at": m["last_used_at"]} for m in mems]
+    r = memory_review.review(rows, int(d.get("_review_closed_at", 0)), _now_ms())
+    by_id = {m["id"]: m for m in mems}
+    pick = lambda ids: [by_id[i] for i in ids if i in by_id]                    # noqa: E731
+    return {**r, "learned_items": pick(r["learned"]), "expiring_items": pick(r["expiring"]), "expired_items": pick(r["expired"]),
+            "stale_items": pick(r["stale"]), "duplicate_items": [pick(g) for g in r["duplicates"]]}
+
+
+def close_review() -> None:
+    with _meta_lock:
+        d = _load_meta()
+        d["_review_closed_at"] = _now_ms()
+        _save_meta(d)
+
+
 # --------------------------------------------------------------------------- conversations
 def ensure_conversation(conversation_id: str | None, first_message: str = "") -> str:
     cid = conversation_id or uuid.uuid4().hex
@@ -100,6 +241,11 @@ def list_conversations(limit: int = 50) -> list[dict[str, Any]]:
 
 
 def delete_conversation(conversation_id: str) -> bool:
+    _forget_in_search("conversation_all", conversation_id)          # 7.3.4: its messages leave the semantic index
+    return _delete_conversation(conversation_id)
+
+
+def _delete_conversation(conversation_id: str) -> bool:
     with db.connect() as c:
         return c.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,)).rowcount > 0
 
@@ -138,6 +284,7 @@ def add_memory(content: str, category: str = "general", source: str = "user", pi
             return get_memory(dup["id"])
         mid = c.execute("INSERT INTO memories (content, category, source, pinned) VALUES (?, ?, ?, ?)",
                         (content, category, source, int(pinned))).lastrowid
+    _event("created", mid, "settings" if source == "user" else "assistant")          # 7.3.3 history (no content)
     return get_memory(mid)
 
 
@@ -166,17 +313,64 @@ def update_memory(memory_id: int, content: str | None = None, category: str | No
     with db.connect() as c:
         n = c.execute(f"UPDATE memories SET {', '.join(sets)}, updated_at = datetime('now') WHERE id = ?",
                       (*args, memory_id)).rowcount
+    if n:
+        _event("edited", memory_id, "settings")
     return get_memory(memory_id) if n else None
+
+
+def set_details(memory_id: int, purpose: str | None = None, keep_days: int | None = None) -> dict[str, Any] | None:
+    """7.3.3: the purpose (why it is kept) and retention (None = unchanged, 0 = keep forever, N = N days from now)."""
+    import memory_review
+    if get_memory(memory_id) is None:
+        return None
+    fields: dict[str, Any] = {}
+    if purpose is not None:
+        fields["purpose"] = " ".join(purpose.split())[:200]
+    if keep_days is not None:
+        fields["expires_at"] = memory_review.retention(meta_of(memory_id).get("expires_at"), int(keep_days), _now_ms())
+    if fields:
+        set_meta(memory_id, **fields)
+        _event("details", memory_id, "settings")
+    return with_details(get_memory(memory_id))
 
 
 def delete_memory(memory_id: int) -> bool:
     with db.connect() as c:
-        return c.execute("DELETE FROM memories WHERE id = ?", (memory_id,)).rowcount > 0
+        gone = c.execute("DELETE FROM memories WHERE id = ?", (memory_id,)).rowcount > 0
+    if gone:                                     # 7.3.3: details dropped, history keeps only "deleted" (no content)
+        with _meta_lock:
+            d = _load_meta()
+            if d.pop(str(memory_id), None) is not None:
+                _save_meta(d)
+        _event("deleted", memory_id, "settings")
+        _forget_in_search("memory", memory_id)
+    return gone
+
+
+def _forget_in_search(kind: str, item_id: Any) -> None:
+    """7.3.4: a deleted item leaves the local semantic index at once. Nothing happens (the vector store isn't even opened)
+    while semantic search isn't permitted; if it is turned on again later, the next sync drops items deleted meanwhile."""
+    try:
+        import consent
+        if not consent.allows("search.semantic.local"):
+            return
+        import semantic_search
+        semantic_search.remove(kind, str(item_id))
+    except Exception:                            # noqa: BLE001 - search must never block a delete
+        pass
 
 
 def delete_all_memories() -> int:
     with db.connect() as c:
-        return c.execute("DELETE FROM memories").rowcount
+        ids = [r[0] for r in c.execute("SELECT id FROM memories")]
+        n = c.execute("DELETE FROM memories").rowcount
+    with _meta_lock:
+        d = _load_meta()
+        _save_meta({k: v for k, v in d.items() if k.startswith("_")})
+    for i in ids:
+        _event("deleted", i, "settings")
+        _forget_in_search("memory", i)
+    return n
 
 
 def _fts_query(text: str) -> str | None:
@@ -222,7 +416,10 @@ def memory_context(text: str) -> str:
         return ""
     # Few memories: include them all (cheap, and recall never misses). Many: only relevant ones.
     mems = list_memories() if count_memories() <= SMALL_MEMORY else search_memories(text)
+    d = _load_meta()
+    mems = [m for m in mems if not is_expired(with_details(m, d))]        # 7.3.3: an expired memory is kept but not used
     if not mems:
         return ""
+    record_use([m["id"] for m in mems], "assistant")
     lines = "\n".join(f"- ({m['category']}) {m['content']}" for m in mems)
     return ("\n\nThings the user asked you to remember (use only when relevant; never invent new ones):\n" + lines)

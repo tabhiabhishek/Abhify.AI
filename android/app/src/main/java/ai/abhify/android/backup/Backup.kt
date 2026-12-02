@@ -39,7 +39,8 @@ object Backup {
      * a fresh choice on each phone, so a restore can never turn online sending on.
      */
     val SETTINGS_WHITELIST = setOf("ai_mode", "theme", "memories_enabled", "read_aloud", "memory_profile", "ocr_allowed",
-        "personality", "system_prompt", "system_prompt_enabled", "fallback_device", "fallback_providers", "online_history", "creativity", "text_size", "doc_sort")
+        "personality", "system_prompt", "system_prompt_enabled", "fallback_device", "fallback_providers", "online_history", "creativity", "text_size", "doc_sort",
+        "consent_v1")      // 7.3 M1: restored through ConsentStore.restoreFrom (online permissions can't be turned on by a restore)
 
     data class Parsed(val createdAt: Long, val appVersion: String, val tables: Map<String, JSONArray>, val integrity: Map<String, Boolean>, val categories: List<String>) {
         val intact get() = integrity.values.all { it }
@@ -101,7 +102,7 @@ class BackupException(message: String) : Exception(message)
 object AppFiles {
     const val TABLE = "app_files"
     const val PROJECTS = "projects.json"
-    val NAMES = listOf("tasks.json", PROJECTS, "career_mcq.json", "career_questions.json")
+    val NAMES = listOf("tasks.json", PROJECTS, "career_mcq.json", "career_questions.json", "calendar.json", "focus.json", "goals.json", "habits.json", "notebooks.json", "actions.json")
 
     fun export(dir: java.io.File, workspaceKey: (Long) -> String?): JSONArray = JSONArray().apply {
         for (n in NAMES) {

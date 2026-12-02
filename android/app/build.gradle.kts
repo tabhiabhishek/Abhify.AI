@@ -19,8 +19,8 @@ android {
         applicationId = "ai.abhify.android"      // permanent once released: updates need the same id and signing key
         minSdk = 29                              // Android 10, see docs/ANDROID_APP.md "Minimum Android version"
         targetSdk = 36
-        versionCode = 7020199                    // major*1000000 + minor*10000 + patch*100 + stage (dev.N = N, rc.N = 50+N, final = 99)
-        versionName = "7.2.1"                    // 7.2.1 final, 2026-11-25; 7.2.1-dev.2 = 7020102, 7.2.1-dev.1 = 7020101
+        versionCode = 8020099                    // major*1000000 + minor*10000 + patch*100 + stage (dev.N = N, rc.N = 50+N, final = 99)
+        versionName = "8.2.0"                    // 8.2.0 (audit: one name per thing, calmer Home, pinnable shortcuts, launcher = every page, tour), 2026-12-01; 8.1.1 = 8010199; 8.1.0 = 8010099 (logo look); 8.0.1-dev.1 = 8000101; 8.0.0 = 8000099 (7.9 Multimodal, 8.0 Personal AI OS); 7.8.0-dev.1 = 7080001; 7.5.0-dev.1 = 7050001; 7.4.0-dev.1 = 7040001; 7.3.2-dev.1 = 7030201; 7.3.0-dev.1 = 7030001; 7.2.1 final = 7020199
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Signed-update source and trusted public key(s) "keyId=base64,...". Empty = updates not configured
         // (the owner decides the host and creates the production key; nothing is preset here).

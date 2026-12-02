@@ -72,6 +72,19 @@ object ModelSelector {
     fun comfortable(m: CatalogModel, d: DeviceInfo): Boolean =
         d.totalRamMb - m.estimatedRuntimeMb >= STABLE_RESERVE_MB && d.availRamMb >= m.estimatedRuntimeMb + OS_MEMORY_MARGIN_MB && d.thermalStatus < 3
 
+    /**
+     * 8.0 Home notification: a BETTER catalog model for this phone, or null. Only one that passes every [check], is
+     * [comfortable] right now, is not installed, and is larger (more capable) than the active model, which must itself be in
+     * the verified catalog. Nothing is downloaded here.
+     */
+    fun upgrade(catalog: ModelCatalog, d: DeviceInfo, installedIds: Set<String>, activeId: String?): CatalogModel? {
+        val current = catalog.models.firstOrNull { it.id == activeId } ?: return null
+        return catalog.models.asSequence()
+            .filter { it.id !in installedIds && it.minTotalRamMb > current.minTotalRamMb }
+            .filter { check(it, d) is Compatibility.Ok && comfortable(it, d) }
+            .maxByOrNull { it.minTotalRamMb }
+    }
+
     fun recommend(catalog: ModelCatalog, d: DeviceInfo): Compatibility? {
         val ok = catalog.models.map { check(it, d) }.filterIsInstance<Compatibility.Ok>()
         return ok.filter { comfortable(it.model, d) }.maxByOrNull { it.model.minTotalRamMb } ?: ok.minByOrNull { it.model.minTotalRamMb }

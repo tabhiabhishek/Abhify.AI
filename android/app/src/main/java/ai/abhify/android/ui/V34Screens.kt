@@ -67,7 +67,7 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
     var mergeGroup by remember { mutableStateOf<List<MemoryItem>?>(null) }
     var pendingMerge by remember { mutableStateOf(false) }
     val save = rememberSaver { vm.studio.message.value = it }
-    Screen(vm, "Personal memory") {
+    Screen(vm, "Memory") {
         Glass {
             Text("Personal memory stores selected information that helps Abhify.AI personalize responses. It is separate from your complete chat history and learning documents.",
                 style = MaterialTheme.typography.bodyMedium)
@@ -77,6 +77,7 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
                 style = MaterialTheme.typography.labelLarge)
         }
         if (m.items.isNotEmpty()) MemoryOverview(vm)
+        WeeklyMemoryCard(vm)                                          // 7.3.3
         MemoryReviewCard(vm) { mergeGroup = it }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Button({ adding = true }) { Text("＋ Add") }
@@ -95,7 +96,8 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
         list.forEach { it2 ->
             Glass(onClick = { editing = it2 }) {
                 Text(it2.content, style = MaterialTheme.typography.bodyLarge)
-                Text("${it2.category} · " + listOf("low", "normal", "high")[(it2.importance - 1).coerceIn(0, 2)] + " importance · updated " + when_(it2.updatedAt) +
+                Text("${it2.category} · " + listOf("low", "normal", "high")[(it2.importance - 1).coerceIn(0, 2)] + " importance · added " + when_(it2.createdAt) + " · updated " + when_(it2.updatedAt) +
+                    (it2.lastUsedAt?.let { " · last used " + when_(it) + " (${it2.useCount}×)" } ?: " · not used yet") +
                     (it2.expiresAt?.let { e -> if (it2.expired()) " · expired" else " · expires " + DateFormat.getDateInstance().format(Date(e)) } ?: ""),
                     style = MaterialTheme.typography.bodySmall, color = if (it2.expired()) LocalExtra.current.warn else LocalExtra.current.muted)
                 MemoryProvenance(vm, it2)

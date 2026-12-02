@@ -51,15 +51,17 @@ def brain_context(c: dict) -> tuple[str, list[str]]:
     import database as db
     if not db.get_prefs().get("memory_enabled", True):          # 7.2.1: the global memory switch wins (choices are kept)
         return "", []
+    import consent
     import memory_service as mem
     import projects
     lines, used = [], []
-    for mid in b.get("memories", []):
+    allow_mem, allow_proj = consent.allows("study.memories.local"), consent.allows("study.projects.local")   # 7.3 M1
+    for mid in (b.get("memories", []) if allow_mem else []):
         m = mem.get_memory(mid)
         if m:
             lines.append(f"- {'Goal' if m.get('category') == 'goal' else 'About me'}: {m['content'][:200]}")
             used.append(("Goal: " if m.get("category") == "goal" else "Note: ") + m["content"][:60])
-    for pid in b.get("projects", []):
+    for pid in (b.get("projects", []) if allow_proj else []):
         p = projects.get(pid)
         if p:
             lines.append(f"- Project {p['name']}: {(p.get('instructions') or '')[:200]}")

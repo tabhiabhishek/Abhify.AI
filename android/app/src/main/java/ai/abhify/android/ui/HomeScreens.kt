@@ -135,6 +135,7 @@ fun HomeScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit) {
         // 4.6: the aurora bar: each tab's pill takes its feature colour (animated); bar parent highlighted for Career/Knowledge/Settings
         if (!WindowInsets.isImeVisible) AuroraNavBar(tab.barParent, AppViewModel.Tab.entries.filter { it.inBar }, ::tabIcon) { t -> if (tab != t) vm.tab.value = t }
     }
+    LaunchedEffect(vm.openModelPicker.value) { if (vm.openModelPicker.value) { modelsOpen = true; vm.openModelPicker.value = false } }   // 8.1.1
     if (modelsOpen) ModelSheet(vm) { modelsOpen = false }
     if (launcherOpen) BrandLauncherSheet(vm) { launcherOpen = false }
 }
@@ -208,7 +209,7 @@ fun ChatTab(vm: AppViewModel, withMic: (() -> Unit) -> Unit, onModels: () -> Uni
                         Text(ai.abhify.android.ai.RoutePolicy.NO_PROVIDER, style = MaterialTheme.typography.bodyMedium)
                         GradientButton("Open AI Providers", { vm.go(AppViewModel.Route.PROVIDERS) }, Modifier.fillMaxWidth())
                     }
-                    if (!vm.g.providerStore.anyConfigured() && !vm.g.prefs.getBoolean("providers_card_dismissed", false)) Glass {
+                    if (!(vm.aiMode.value != AiMode.DEVICE && vm.g.onlineTarget() == null) && !vm.g.providerStore.anyConfigured() && !vm.g.prefs.getBoolean("providers_card_dismissed", false)) Glass {
                         Text("Want stronger answers online?", style = MaterialTheme.typography.titleSmall)
                         Text("Add your own free Gemini, Groq or OpenRouter key. It stays on this phone. The AI on this phone keeps working offline either way.",
                             style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
@@ -271,12 +272,14 @@ fun ChatTab(vm: AppViewModel, withMic: (() -> Unit) -> Unit, onModels: () -> Uni
         DocumentBar(vm)
         ChatContextBar(vm)
         Column(Modifier.fillMaxWidth().background(LocalExtra.current.glassStrong)) {
-        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 8.1.1: one scrollable line, labels never wrap (the Voice-first chip used to break into "Voice-firs / t" on phones)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ModelChip(vm, onOpen = onModels)                                     // 4.5: the model that answers next; tap to switch
-            Spacer(Modifier.weight(1f))
             // 5.4 Personal Voice Companion: a hands-free conversation (tap-to-talk; the panel shows when the mic is on)
             if (vm.voiceSettings.value.enabled) androidx.compose.material3.AssistChip({ withMic { vm.voiceState.start() } },
-                { Text("🗣 Talk", style = MaterialTheme.typography.labelLarge) }, enabled = !vm.voiceState.active.value)
+                { Text("🗣 Talk", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) }, enabled = !vm.voiceState.active.value)
+            // 8.2: voice-first is the "Keep listening" switch inside the Talk panel (and Abhi overview); one voice chip here
         }
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Bottom) {
             // voice fills the message box; the user reviews/edits and taps Send (never auto-submitted)
@@ -380,8 +383,8 @@ private fun ChatContextBar(vm: AppViewModel) {
         // 5.0 Knowledge Chat: a tap cycles Normal → Auto → Knowledge (details in More → Knowledge Center)
         AssistChipLike("📖 Knowledge: ${vm.knowledgeMode.value.label}") {
             val modes = ai.abhify.android.docs.KnowledgeChat.Mode.entries; vm.setKnowledgeMode(modes[(vm.knowledgeMode.value.ordinal + 1) % modes.size]) }
-        AssistChipLike(if (vm.memoriesEnabled.value) "🧠 Memory on" else "🧠 Memory off") { vm.go(AppViewModel.Route.MEMORIES) }
-        AssistChipLike(vm.chatWorkspace.value?.let { "🗂 ${it.name.take(18)}" } ?: "🗂 Workspace") { pickingWs = true }
+        AssistChipLike(if (vm.memoriesEnabled.value) "🧠 Memory (on) ›" else "🧠 Memory (off) ›") { vm.go(AppViewModel.Route.MEMORIES) }
+        AssistChipLike(vm.chatWorkspace.value?.let { "🗂 ${it.name.take(18)}" } ?: "🗂 Project") { pickingWs = true }
         // 5.1 chat focus: a tap opens the choice (Auto detects coding, learning, career, research per message)
         AssistChipLike("${vm.focus.value.glyph} ${vm.focus.value.label}") { focusOpen = true }
         AssistChipLike("📋 Prompts") { promptsOpen = true }
@@ -421,7 +424,7 @@ private fun ChatContextBar(vm: AppViewModel) {
 
 @Composable
 private fun AssistChipLike(label: String, onClick: () -> Unit) =
-    androidx.compose.material3.AssistChip(onClick, { Text(label, style = MaterialTheme.typography.labelMedium) })
+    androidx.compose.material3.AssistChip(onClick, { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) })
 
 /** Where the next answer will come from, so online use is never a surprise. */
 @Composable
@@ -520,33 +523,41 @@ private fun Bubble(m: AppViewModel.UiMsg, isLast: Boolean, generating: Boolean, 
                     }
                     onOnline?.let { (label, act) -> OutlinedButton(act) { Text(label) } }
                     val failed = m.source == null && m.text.startsWith("⚠️")
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        onContinue?.let { TextButton(it, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("▶ Continue", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary) } }
+                    // 8.1.1 (owner-approved): one quiet row (Copy, Read, 👍, 👎, ⋯). Every other action is still here, in the ⋯ sheet;
+                    // Continue, Retry after a failure and Open AI Providers stay visible because they fix the answer itself.
+                    var moreOpen by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
+                        onContinue?.let { TextButton(it, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("▶ Continue", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary) } }
+                        if (failed && "AI Providers" in m.text) TextButton(onProviders, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("🔑 Open AI Providers", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                        if (isLast && !generating && (failed || m.status != null)) TextButton(onRegenerate, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Text("↻ Retry", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                        TextButton(onCopy, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Copy", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                        TextButton(onSpeak, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("🔊 Read", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                        if (m.dbId != null) {
+                            TextButton({ onFeedback(1) }, contentPadding = PaddingValues(horizontal = 6.dp), modifier = Modifier.semantics { contentDescription = if (m.feedback == 1) "Helpful, selected" else "Helpful" }) {
+                                Text(if (m.feedback == 1) "👍 ✓" else "👍", style = MaterialTheme.typography.labelMedium) }
+                            TextButton({ onFeedback(-1) }, contentPadding = PaddingValues(horizontal = 6.dp), modifier = Modifier.semantics { contentDescription = if (m.feedback == -1) "Not helpful, selected" else "Not helpful" }) {
+                                Text(if (m.feedback == -1) "👎 ✓" else "👎", style = MaterialTheme.typography.labelMedium) }
+                        }
+                        TextButton({ moreOpen = true }, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.semantics { contentDescription = "More actions for this answer" }) {
+                            Text("⋯", style = MaterialTheme.typography.titleMedium) }
+                    }
+                    if (moreOpen) ActionSheet("This answer", null, listOf(null to buildList {
                         // 4.6 AI Action Center: follow-ups on this answer through the normal chat
-                        if (onAction != null && !failed && !generating) TextButton({ actionsOpen = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            Text("✨ Actions", style = MaterialTheme.typography.labelLarge, color = Accent.CHAT.text) }
-                        if (failed && "AI Providers" in m.text) TextButton(onProviders, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("🔑 Open AI Providers", style = MaterialTheme.typography.labelMedium) }
-                        TextButton(onCopy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Copy", style = MaterialTheme.typography.labelMedium) }
-                        TextButton(onSpeak, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("🔊 Read", style = MaterialTheme.typography.labelMedium) }
-                        TextButton(onShare, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Share", style = MaterialTheme.typography.labelMedium) }
-                        if (m.dbId != null) TextButton(onSave, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("⭳ Save", style = MaterialTheme.typography.labelMedium) }
-                        if (m.dbId != null && onNote != null) TextButton(onNote, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("📒 Note", style = MaterialTheme.typography.labelMedium) }
-                        if (isLast && !generating) TextButton(onRegenerate, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            Text(if (failed || m.status != null) "↻ Retry" else "↻ Regenerate", style = MaterialTheme.typography.labelMedium) }
+                        if (onAction != null && !failed && !generating) add(SheetAction("✨", "Actions: summarise, explain, translate…") { actionsOpen = true })
+                        add(SheetAction("📤", "Share", onClick = onShare))
+                        if (m.dbId != null) add(SheetAction("🔖", "Save to Knowledge", onClick = onSave))
+                        if (m.dbId != null && onNote != null) add(SheetAction("📝", "Save as a note", onClick = onNote))
+                        if (isLast && !generating && !(failed || m.status != null)) add(SheetAction("⟳", "Regenerate", onClick = onRegenerate))
+                        if (onCorrect != null && !failed && !generating) add(SheetAction("✏", "Correct this answer") { correcting = true })
+                    })) { moreOpen = false }
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (actionsOpen && onAction != null) ActionSheet("Do more with this answer", "Sent as a follow-up in this chat, with the same model",
                             listOf(null to ai.abhify.android.chat.AiActions.Action.entries.map { a -> SheetAction(a.glyph, a.label + if (a == ai.abhify.android.chat.AiActions.Action.TRANSLATE) "…" else "") {
                                 if (a == ai.abhify.android.chat.AiActions.Action.TRANSLATE) translateOpen = true else onAction(ai.abhify.android.chat.AiActions.prompt(a, m.text)) } })) { actionsOpen = false }
                         if (translateOpen && onAction != null) ActionSheet("Translate into", null,
                             listOf(null to ai.abhify.android.chat.AiActions.LANGUAGES.map { lang -> SheetAction("🔀", lang) {
                                 onAction(ai.abhify.android.chat.AiActions.prompt(ai.abhify.android.chat.AiActions.Action.TRANSLATE, m.text, lang)) } })) { translateOpen = false }
-                        if (m.dbId != null) {
-                            TextButton({ onFeedback(1) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                                Text(if (m.feedback == 1) "👍 ✓" else "👍", style = MaterialTheme.typography.labelMedium) }
-                            TextButton({ onFeedback(-1) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                                Text(if (m.feedback == -1) "👎 ✓" else "👎", style = MaterialTheme.typography.labelMedium) }
-                        }
-                        if (onCorrect != null && !failed && !generating) TextButton({ correcting = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            Text("✎ Correct", style = MaterialTheme.typography.labelMedium) }
                     }
                     if (correcting && onCorrect != null) {
                         var fix by remember { mutableStateOf("") }

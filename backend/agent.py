@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import json
 import logging
 import re
 from functools import lru_cache
@@ -37,6 +38,7 @@ from langchain_ollama import ChatOllama
 from langgraph.prebuilt import create_react_agent
 
 import citations
+import consent
 import identity
 import companion_ai
 import database as db
@@ -53,6 +55,38 @@ LIVE_TURN: contextvars.ContextVar[dict | None] = contextvars.ContextVar("abhify_
 # 7.2.1: the project this turn runs in (None = general chat). The memory tools check it, so a project with memory turned off
 # can't read or store memories even if a model calls the tool anyway (enforced here, not only by the tool list).
 PROJECT_SCOPE: contextvars.ContextVar[str | None] = contextvars.ContextVar("abhify_project_scope", default=None)
+# 7.3.1 privacy: the personal text given to the local model this turn (memories, documents, project and records, the name) and
+# the web queries the model sent. A model-written web query must not carry that text to an external search service.
+PERSONAL_TURN: contextvars.ContextVar[tuple[str, ...]] = contextvars.ContextVar("abhify_personal_turn", default=())
+# 7.3.3: the user's own message for this turn (save_memory needs an explicit "remember that ..." in it; no silent memories)
+USER_TURN: contextvars.ContextVar[str] = contextvars.ContextVar("abhify_user_turn", default="")
+WEB_QUERIES: contextvars.ContextVar[list | None] = contextvars.ContextVar("abhify_web_queries", default=None)
+
+_WORD = re.compile(r"[a-z0-9][a-z0-9\-]*")
+_STOP = {"the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "is", "are", "my", "me", "i", "with", "at", "by", "from", "this", "that",
+         "it", "be", "as", "about", "what", "how", "who", "you", "your", "user", "user's", "project", "memory", "note"}
+
+
+def carries_personal(query: str, personal: tuple[str, ...]) -> bool:
+    """True when [query] repeats the user's personal text from this turn: the name (first item, if any), a distinctive token
+    (6+ characters with a digit, e.g. an ID or code) or three consecutive non-trivial words of a memory, document or record."""
+    q = (query or "").lower()
+    qw = _WORD.findall(q)
+    if not qw or not personal:
+        return False
+    name = (personal[0] or "").strip().lower()
+    if len(name) >= 3 and all(w in qw for w in _WORD.findall(name)):
+        return True
+    joined = " " + " ".join(qw) + " "
+    for text in personal[1:]:
+        words = _WORD.findall((text or "").lower())
+        if any(len(w) >= 6 and any(c.isdigit() for c in w) and w in qw for w in words):
+            return True
+        for i in range(len(words) - 2):
+            tri = words[i:i + 3]
+            if sum(w not in _STOP for w in tri) >= 2 and f" {' '.join(tri)} " in joined:
+                return True
+    return False
 
 
 def _project_memory_off() -> bool:
@@ -108,6 +142,8 @@ def _search_documents(query: str) -> tuple[str, list[str]]:
 @tool
 def knowledge_base_search(query: str) -> str:
     """Search the user's uploaded documents and notes (local knowledge base)."""
+    if not consent.allows("assistant.documents.local"):                 # 7.3 M1: read on every call
+        return "The user hasn't allowed the Assistant to use their documents (Privacy Center)."
     return _search_documents(query)[0]
 
 
@@ -122,7 +158,7 @@ DOC_INTENT = re.compile(
 def document_context(message: str) -> tuple[str, list[str]]:
     """Excerpts added to the system prompt when the user asks about their own documents, so the answer
     doesn't depend on a small model deciding to call the tool. ('', []) otherwise."""
-    if not DOC_INTENT.search(message) or knowledge.count() == 0:
+    if not DOC_INTENT.search(message) or knowledge.count() == 0 or not consent.allows("assistant.documents.local"):
         return "", []
     text, sources = _search_documents(message)
     if not sources:
@@ -138,6 +174,8 @@ def search_memory(query: str) -> str:
         return "Long-term memory is turned off by the user."
     if _project_memory_off():
         return "Memory is off for this project."
+    if not consent.allows("assistant.memories.local"):                  # 7.3 M1
+        return "The user hasn't allowed the Assistant to use their memories (Privacy Center)."
     found = mem.search_memories(query, limit=6, fallback_recent=True)
     return "\n".join(f"- ({m['category']}) {m['content']}" for m in found) or "No saved memories match."
 
@@ -150,13 +188,25 @@ def save_memory(content: str, category: str = "general") -> str:
         return "Not saved: long-term memory is turned off. The user can enable it in Settings > Memory."
     if _project_memory_off():
         return "Not saved: Memory is off for this project. The user can turn it on in the project's settings."
+    import memory_review
+    if not memory_review.is_remember_request(USER_TURN.get()):           # 7.3.3: only when the user asked in this turn
+        return ("Not saved: memories are saved only when the user explicitly asks (\"remember that ...\"). "
+                "Offer to remember it instead of saving it.")
     m = mem.add_memory(content, category=category, source="assistant")
+    mem.set_meta(m["id"], source_detail="saved from chat when you asked")
     return f"Saved memory #{m['id']}: {m['content']}"
 
 
 @tool
 def web_search(query: str) -> str:
     """Search the live web with DuckDuckGo for recent news, releases and time-sensitive facts."""
+    if carries_personal(query, PERSONAL_TURN.get()):                  # 7.3.1: never send the user's personal text to a search service
+        log.info("web search refused: the query repeated personal context")
+        return ("NOT SEARCHED: that query repeated the user's personal details (name, memories, documents or project records), which are "
+                "never sent to a web search service. Search with general terms only, or answer without searching.")
+    sent = WEB_QUERIES.get()
+    if sent is not None:
+        sent.append(query[:200])                                     # 7.3.1: shown under the answer
     already = realtime.evidence_text(LIVE_TURN.get(), "web") or realtime.evidence_text(LIVE_TURN.get(), "news")
     if already:                                     # the engine already searched for this turn: no second search
         return already
@@ -251,6 +301,19 @@ def self_solvable(message: str, detection: dict | None = None) -> bool:
 async def _live(message: str, focus: str = "auto", guest: bool = False, refresh: bool = False, external_only: bool = False) -> dict:
     """The engine's result for this turn; a failure of the engine itself is reported, never a crash or a silent fallback.
     [external_only] (cloud turns, 7.2.1): only news/web/weather/FX are retrieved; projects, tasks and system status are not."""
+    if not guest and not external_only and not consent.allows("assistant.records.local"):
+        # 7.3 M1: no projects/tasks records; news, web, weather, FX and this computer's status (not personal data) still work
+        need = [c for c in realtime.resolve(message, focus) if c in realtime.EXTERNAL or c == "system"]
+        if not need:
+            return {**realtime.public(None), "block": ""}
+        try:
+            return await realtime.lookup(message, focus, refresh=refresh, needed=need)
+        except Exception as e:                                             # noqa: BLE001 - reported, never a crash
+            log.warning("live lookup failed: %s", type(e).__name__)
+            problem = f"The live information engine failed ({type(e).__name__})."
+            live = {"needed": need, "state": "unavailable", "sources": [], "notes": [problem], "problems": [problem], "retrieved_at": None}
+            live["block"] = realtime.EvidenceAssembler.block(live, realtime._now_ms())
+            return live
     try:
         if external_only and not guest:
             need = [c for c in realtime.resolve(message, focus) if c in realtime.EXTERNAL]
@@ -335,7 +398,7 @@ OWN_MATERIAL = re.compile(r"\b(?:my|mine|about me|i told you|remember(?:ed)?)\b"
 
 def forced_document_context(message: str) -> tuple[str, list[str]]:
     """Research / Planning modes: matching excerpts from the user's documents even without "my notes" in the question."""
-    if knowledge.count() == 0:
+    if knowledge.count() == 0 or not consent.allows("assistant.documents.local"):
         return "", []
     text, sources = _search_documents(message)
     if not sources:
@@ -346,6 +409,18 @@ def forced_document_context(message: str) -> tuple[str, list[str]]:
 
 def _memory_lines(block: str) -> int:
     return sum(1 for line in block.splitlines() if line.startswith("- ("))
+
+
+def _used_labels(memory_block: str, doc_sources: list, project: dict | None, live: dict | None) -> list[str]:
+    """7.3 M1 (BR-015): exactly which personal items this answer was given, as short labels (shown under the answer)."""
+    out = [f"Project: {project['name']}"] if project else []
+    for line in memory_block.splitlines():
+        if line.startswith("- ("):
+            text = line.split(") ", 1)[-1].strip()
+            out.append("Memory: " + (text[:48] + "…" if len(text) > 48 else text))
+    out += [f"Document: {s}" for s in dict.fromkeys(doc_sources)]
+    out += [str(e.get("title") or "Your records") for e in (live or {}).get("sources") or [] if e.get("kind") in ("project", "task")]
+    return out
 
 
 async def _prepare(message: str, conversation_id: str | None, model: str | None, project_id: str | None, focus: str = "auto",
@@ -375,6 +450,8 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
     rq = companion_ai.retrieval_query(message, saved)        # local retrieval only (memory, documents); never sent online
     ctx_rule = (prof or {}).get("context")
     minimal = ctx_rule is False and not OWN_MATERIAL.search(message) and not DOC_INTENT.search(message)
+    # 7.3 M1: consent read for this request (a revoke applies now); unreadable consent = no personal context
+    allow_mem, allow_docs = consent.allows("assistant.memories.local"), consent.allows("assistant.documents.local")
     project = None
     if project_id:
         import projects
@@ -382,9 +459,9 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
         if not project:
             raise ValueError("That project doesn't exist any more.")
     if project:                                               # only this project's documents, its instructions, memory if allowed
-        docs_text, doc_sources = await asyncio.to_thread(projects.context, project, rq)
+        docs_text, doc_sources = (await asyncio.to_thread(projects.context, project, rq)) if allow_docs else ("", [])
         use_memory = project.get("use_memory", True)
-        memory_block = mem.memory_context(rq) if use_memory and not minimal else ""
+        memory_block = mem.memory_context(rq) if use_memory and not minimal and allow_mem else ""
         system = (identity.named(SYSTEM_PROMPT, identity.current(prefs)) + PROJECT_RULES.format(name=project["name"]) + projects.instruction_block(project)
                   + intelligence.brief_block(project["name"], project.get("status"), len(project.get("documents") or []))
                   + memory_block + docs_text)
@@ -396,12 +473,12 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
             docs_text, doc_sources = await asyncio.to_thread(forced_document_context, rq)
         else:
             docs_text, doc_sources = await asyncio.to_thread(document_context, rq)
-        memory_block = "" if minimal else mem.memory_context(rq)
+        memory_block = "" if minimal or not allow_mem else mem.memory_context(rq)
         system = identity.named(SYSTEM_PROMPT, identity.current(prefs)) + memory_block + docs_text
         agent_ = get_agent(False, model) if model else get_agent()
         if prof and (prof["temperature"] is not None or prof["num_predict"]):
             agent_ = _mode_agent(model, prof["temperature"], prof["num_predict"])
-    if prefs.get("user_name"):
+    if prefs.get("user_name") and consent.allows("assistant.preferences.local"):
         system += f"\n\nThe user's name is {prefs['user_name']}."
     live = await _live(message, focus, refresh=refresh_live)            # deterministic, not left to the model's tool choice
     system += live.get("block", "")
@@ -413,6 +490,12 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
         agent_ = _live_agent(model, (prof or {}).get("temperature"), (prof or {}).get("num_predict"))
     LIVE_TURN.set(live)
     PROJECT_SCOPE.set(project["id"] if project else None)
+    # 7.3.1: what a model-written web query may not repeat (the name even when it isn't in the prompt)
+    PERSONAL_TURN.set((str(prefs.get("user_name") or ""), memory_block or "", docs_text or "",
+                       (project.get("instructions") or "") + " " + json.dumps(project.get("status") or {}) if project else "",
+                       live.get("block", "") if any(e.get("kind") in ("project", "task", "system") for e in (live or {}).get("sources") or []) else ""))
+    WEB_QUERIES.set([])
+    USER_TURN.set(message)
     system += intelligence.instructions(detection) + intelligence.prefs_instruction(prefs)
     if prof:
         system += "\n\n" + companion_ai.turn(message, saved, window)
@@ -423,7 +506,8 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
                      "project": project["name"] if project else None, "history": len(history),
                      "mode": detection["focus"] if prof else None, "replace": replace,
                      "sampling": ((prof or {}).get("temperature"), (prof or {}).get("num_predict")),   # internal (not returned)
-                     "live": live}
+                     "live": live, "consent": consent.status(), "undecided": consent.undecided(),
+                     "used": _used_labels(memory_block or "", doc_sources, project, live)}
     return prefs, cid, inputs, agent_, doc_sources, project
 
 
@@ -472,6 +556,8 @@ def _finish(message: str, new_msgs: list, prefs: dict, cid: str, doc_sources: li
             prefs.setdefault("_ctx", {})["live"] = live
     sources += [e["url"] for e in (live or {}).get("sources") or [] if e.get("url") and e["id"].startswith("W")]   # kept in history
     tools_used, sources = list(dict.fromkeys(tools_used)), list(dict.fromkeys(sources))[:6]
+    import os_core                                            # 8.0: "Task created" with no tool run gets an honest note
+    answer, _claimed = os_core.honest_answer(answer, tools_used)
     stats = record_inference(getattr(final, "response_metadata", None), model or active_models()["llm"])   # Ollama's own numbers
     served_by = (getattr(final, "response_metadata", None) or {}).get("model")    # 7.0: the model Ollama says wrote it
 
@@ -487,7 +573,8 @@ def _finish(message: str, new_msgs: list, prefs: dict, cid: str, doc_sources: li
     return {"answer": answer, "conversation_id": cid, "tools_used": tools_used, "sources": sources,
             "model": model or active_models()["llm"], "served_by": served_by, "stats": stats, "project_id": project["id"] if project else None, "focus": focus_label,
             # 6.1 context indicator: what personal context this answer could use (counts only, no content)
-            "context": {k: ctx[k] for k in ("memories", "documents", "project", "history", "mode") if k in ctx},
+            "context": {**{k: ctx[k] for k in ("memories", "documents", "project", "history", "mode", "used", "consent", "undecided") if k in ctx},
+                        **({"web_queries": list(WEB_QUERIES.get())} if WEB_QUERIES.get() else {})},
             # real-time: what was retrieved for this answer ({needed, state, sources, notes}); state "none" when nothing was needed
             "live": realtime.public(live)}
 
@@ -502,6 +589,8 @@ async def run_agent(message: str, conversation_id: str | None, guest: bool = Fal
     if providers.is_cloud(model):                                          # 7.1: a cloud model the owner chose
         if project_id:
             raise ValueError("Project chats use your local models (project documents are never sent to a cloud provider).")
+        if not consent.allows("providers.access.online"):             # 7.3.2: the Privacy Center switch for online AI providers
+            raise ValueError("Online AI providers are off in Settings → Privacy Center. Turn on \"Use online AI providers\" there, or pick a model on this computer.")
         return await run_cloud(message, conversation_id, model, focus=focus, regenerate=regenerate, refresh_live=refresh_live)
     import intelligence
     label = intelligence.trace(intelligence.detect(message, focus))   # the label shown under the answer (microseconds)
@@ -527,6 +616,8 @@ async def stream_agent(message: str, conversation_id: str | None, model: str | N
     if providers.is_cloud(model):                                          # 7.1: a cloud model the owner chose
         if project_id:
             raise ValueError("Project chats use your local models (project documents are never sent to a cloud provider).")
+        if not consent.allows("providers.access.online"):             # 7.3.2: the Privacy Center switch for online AI providers
+            raise ValueError("Online AI providers are off in Settings → Privacy Center. Turn on \"Use online AI providers\" there, or pick a model on this computer.")
         async for ev in stream_cloud(message, conversation_id, model, focus, regenerate, refresh_live):
             yield ev
         return

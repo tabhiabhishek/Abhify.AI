@@ -161,12 +161,14 @@ class AppGraph(val context: Context) {
     }
 
     /** Privacy: messages may go to the online AI only after the user allows it; memories need a second, separate permission. */
-    var onlineAllowed: Boolean
-        get() = prefs.getBoolean("online_ai_allowed", false)
-        set(v) { prefs.edit().putBoolean("online_ai_allowed", v).apply() }
+    var onlineAllowed: Boolean                                    // 7.3.2: a view of the consent cell providers.access.online
+        get() = consent.allows("providers.access.online")
+        set(v) { runCatching { consent.set("providers.access.online", v) } }
+    // 7.3 M1: one consent policy for every module (Privacy Center); the 7.2.1 switches below are views of its cells
+    val consent by lazy { ai.abhify.android.brain.ConsentStore(prefs, { memoriesEnabled }) }
     var shareMemoriesOnline: Boolean
-        get() = prefs.getBoolean("online_ai_memories", false)
-        set(v) { prefs.edit().putBoolean("online_ai_memories", v).apply() }
+        get() = consent.allows("assistant.memories.online")
+        set(v) { runCatching { consent.set("assistant.memories.online", v) } }
     // ------------------------------------------------------------------ personal provider keys (this device only)
     private val providerKv = object : KeyValue {
         private val p = context.getSharedPreferences("abhify_providers", Context.MODE_PRIVATE)    // app-private; backups disabled app-wide
@@ -244,6 +246,8 @@ class AppGraph(val context: Context) {
         // 7.2.1: online chat history is off for new installs; an existing install keeps the old default (on) until changed
         ai.abhify.android.settings.PrivacyDefaults.onlineHistoryToWrite(prefs.contains(ai.abhify.android.settings.PrivacyDefaults.ONLINE_HISTORY),
             prefs.getBoolean("onboarded", false))?.let { prefs.edit().putBoolean(ai.abhify.android.settings.PrivacyDefaults.ONLINE_HISTORY, it).apply() }
+        // 7.3 M1: first start decides once (an onboarded install keeps its 7.2.1 behaviour; a new one is asked about memories)
+        runCatching { consent.ensureInitialized(prefs.getBoolean("onboarded", false)) }
         // documents imported before v3.4 get their retrieval index in the background (text only, small, sequential)
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             kotlinx.coroutines.delay(8_000)

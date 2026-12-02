@@ -1,0 +1,1297 @@
+{
+ "spec": "7.5 Hub rules, shared by backend/hub_core.py, frontend/hub-core.js and Android hub/HubCore.kt. Today = 2026-12-02 (epoch day 20789). Hand-checked facts are asserted in make_hub_cases.py; values are the Python reference output.",
+ "today": "2026-12-02",
+ "habits": [
+  {
+   "name": "daily, today still open",
+   "habit": {
+    "id": "h1",
+    "title": "Read",
+    "schedule": {
+     "type": "daily"
+    },
+    "created": "2026-11-25",
+    "checkins": [
+     "2026-11-28",
+     "2026-11-29",
+     "2026-11-30",
+     "2026-12-01"
+    ]
+   },
+   "hand": {
+    "current": 4,
+    "best": 4,
+    "rate_7": 67,
+    "rate_30": 57,
+    "due_today": true,
+    "done_today": false
+   },
+   "expect": {
+    "unit": "days",
+    "current": 4,
+    "best": 4,
+    "done_today": false,
+    "due_today": true,
+    "week_done": null,
+    "week_target": null,
+    "rate_7": 67,
+    "rate_30": 57
+   }
+  },
+  {
+   "name": "daily, done today",
+   "habit": {
+    "id": "h2",
+    "title": "Walk",
+    "schedule": {
+     "type": "daily"
+    },
+    "created": "2026-11-30",
+    "checkins": [
+     "2026-12-01",
+     "2026-12-02"
+    ]
+   },
+   "hand": {
+    "current": 2,
+    "best": 2,
+    "rate_7": 67,
+    "due_today": false,
+    "done_today": true
+   },
+   "expect": {
+    "unit": "days",
+    "current": 2,
+    "best": 2,
+    "done_today": true,
+    "due_today": false,
+    "week_done": null,
+    "week_target": null,
+    "rate_7": 67,
+    "rate_30": 67
+   }
+  },
+  {
+   "name": "Mon/Wed/Fri skips other days",
+   "habit": {
+    "id": "h3",
+    "title": "Gym",
+    "schedule": {
+     "type": "weekdays",
+     "days": [
+      0,
+      2,
+      4
+     ]
+    },
+    "created": "2026-11-23",
+    "checkins": [
+     "2026-11-23",
+     "2026-11-25",
+     "2026-11-27",
+     "2026-11-30",
+     "2026-12-02"
+    ]
+   },
+   "hand": {
+    "current": 5,
+    "best": 5,
+    "rate_7": 100,
+    "due_today": false
+   },
+   "expect": {
+    "unit": "days",
+    "current": 5,
+    "best": 5,
+    "done_today": true,
+    "due_today": false,
+    "week_done": null,
+    "week_target": null,
+    "rate_7": 100,
+    "rate_30": 100
+   }
+  },
+  {
+   "name": "a missed day ends the run, best kept",
+   "habit": {
+    "id": "h4",
+    "title": "Journal",
+    "schedule": {
+     "type": "daily"
+    },
+    "created": "2026-11-10",
+    "checkins": [
+     "2026-11-10",
+     "2026-11-11",
+     "2026-11-12",
+     "2026-11-13",
+     "2026-11-14",
+     "2026-11-15",
+     "2026-11-16",
+     "2026-11-17",
+     "2026-11-18",
+     "2026-11-19",
+     "2026-11-20",
+     "2026-11-30",
+     "2026-12-01"
+    ]
+   },
+   "hand": {
+    "current": 2,
+    "best": 11
+   },
+   "expect": {
+    "unit": "days",
+    "current": 2,
+    "best": 11,
+    "done_today": false,
+    "due_today": true,
+    "week_done": null,
+    "week_target": null,
+    "rate_7": 33,
+    "rate_30": 59
+   }
+  },
+  {
+   "name": "3 times a week, three weeks met",
+   "habit": {
+    "id": "h5",
+    "title": "Run",
+    "schedule": {
+     "type": "weekly",
+     "times": 3
+    },
+    "created": "2026-11-16",
+    "checkins": [
+     "2026-11-16",
+     "2026-11-18",
+     "2026-11-20",
+     "2026-11-23",
+     "2026-11-24",
+     "2026-11-26",
+     "2026-11-30",
+     "2026-12-01",
+     "2026-12-02"
+    ]
+   },
+   "hand": {
+    "unit": "weeks",
+    "current": 3,
+    "best": 3,
+    "week_done": 3,
+    "due_today": false,
+    "done_today": true
+   },
+   "expect": {
+    "unit": "weeks",
+    "current": 3,
+    "best": 3,
+    "done_today": true,
+    "due_today": false,
+    "week_done": 3,
+    "week_target": 3,
+    "rate_7": null,
+    "rate_30": null
+   }
+  },
+  {
+   "name": "3 times a week, this week still open",
+   "habit": {
+    "id": "h6",
+    "title": "Swim",
+    "schedule": {
+     "type": "weekly",
+     "times": 3
+    },
+    "created": "2026-11-16",
+    "checkins": [
+     "2026-11-16",
+     "2026-11-18",
+     "2026-11-20",
+     "2026-11-23",
+     "2026-11-24",
+     "2026-11-26",
+     "2026-11-30"
+    ]
+   },
+   "hand": {
+    "current": 2,
+    "best": 2,
+    "week_done": 1,
+    "week_target": 3,
+    "due_today": true
+   },
+   "expect": {
+    "unit": "weeks",
+    "current": 2,
+    "best": 2,
+    "done_today": false,
+    "due_today": true,
+    "week_done": 1,
+    "week_target": 3,
+    "rate_7": null,
+    "rate_30": null
+   }
+  },
+  {
+   "name": "new habit, nothing yet",
+   "habit": {
+    "id": "h7",
+    "title": "Stretch",
+    "schedule": {
+     "type": "daily"
+    },
+    "created": "2026-12-02",
+    "checkins": []
+   },
+   "hand": {
+    "current": 0,
+    "best": 0,
+    "rate_7": null,
+    "rate_30": null,
+    "due_today": true
+   },
+   "expect": {
+    "unit": "days",
+    "current": 0,
+    "best": 0,
+    "done_today": false,
+    "due_today": true,
+    "week_done": null,
+    "week_target": null,
+    "rate_7": null,
+    "rate_30": null
+   }
+  },
+  {
+   "name": "check-in before the created date counts from that day",
+   "habit": {
+    "id": "h8",
+    "title": "Water",
+    "schedule": {
+     "type": "daily"
+    },
+    "created": "2026-12-01",
+    "checkins": [
+     "2026-11-29",
+     "2026-11-30",
+     "2026-12-01"
+    ]
+   },
+   "hand": {
+    "current": 3,
+    "best": 3
+   },
+   "expect": {
+    "unit": "days",
+    "current": 3,
+    "best": 3,
+    "done_today": false,
+    "due_today": true,
+    "week_done": null,
+    "week_target": null,
+    "rate_7": 100,
+    "rate_30": 100
+   }
+  }
+ ],
+ "toggle": [
+  {
+   "name": "check today",
+   "checkins": [
+    "2026-12-01"
+   ],
+   "day": "2026-12-02",
+   "expect": [
+    "2026-12-01",
+    "2026-12-02"
+   ]
+  },
+  {
+   "name": "uncheck",
+   "checkins": [
+    "2026-12-01",
+    "2026-12-02"
+   ],
+   "day": "2026-12-01",
+   "expect": [
+    "2026-12-02"
+   ]
+  },
+  {
+   "name": "seven days ago is allowed",
+   "checkins": [],
+   "day": "2026-11-25",
+   "expect": [
+    "2026-11-25"
+   ]
+  },
+  {
+   "name": "eight days ago is refused",
+   "checkins": [],
+   "day": "2026-11-24",
+   "expect": "error"
+  },
+  {
+   "name": "the future is refused",
+   "checkins": [],
+   "day": "2026-12-03",
+   "expect": "error"
+  }
+ ],
+ "goals": [
+  {
+   "name": "1 of 3",
+   "goal": {
+    "milestones": [
+     {
+      "done": true
+     },
+     {
+      "done": false
+     },
+     {
+      "done": false
+     }
+    ]
+   },
+   "expect": 33
+  },
+  {
+   "name": "2 of 3 rounds up",
+   "goal": {
+    "milestones": [
+     {
+      "done": true
+     },
+     {
+      "done": true
+     },
+     {
+      "done": false
+     }
+    ]
+   },
+   "expect": 67
+  },
+  {
+   "name": "1 of 2",
+   "goal": {
+    "milestones": [
+     {
+      "done": true
+     },
+     {
+      "done": false
+     }
+    ]
+   },
+   "expect": 50
+  },
+  {
+   "name": "all done",
+   "goal": {
+    "milestones": [
+     {
+      "done": true
+     },
+     {
+      "done": true
+     },
+     {
+      "done": true
+     }
+    ]
+   },
+   "expect": 100
+  },
+  {
+   "name": "manual",
+   "goal": {
+    "milestones": [],
+    "progress": 45
+   },
+   "expect": 45
+  },
+  {
+   "name": "manual is capped",
+   "goal": {
+    "progress": 150
+   },
+   "expect": 100
+  },
+  {
+   "name": "nothing yet",
+   "goal": {},
+   "expect": 0
+  }
+ ],
+ "agenda": {
+  "now": 1796191200000,
+  "offset_min": 330,
+  "events": [
+   {
+    "title": "UTC meeting",
+    "all_day": false,
+    "start": "2026-12-02T04:00:00",
+    "end": "2026-12-02T05:00:00",
+    "offset": 0,
+    "rrule": null,
+    "location": "Room 1"
+   },
+   {
+    "title": "Lunch",
+    "all_day": false,
+    "start": "2026-12-02T14:00:00",
+    "end": "2026-12-02T15:00:00",
+    "offset": 330,
+    "rrule": null
+   },
+   {
+    "title": "Floating",
+    "all_day": false,
+    "start": "2026-12-02T08:00:00",
+    "end": "2026-12-02T08:30:00",
+    "offset": null,
+    "rrule": null
+   },
+   {
+    "title": "Holiday",
+    "all_day": true,
+    "start": "2026-12-02",
+    "end": "2026-12-03",
+    "rrule": null
+   },
+   {
+    "title": "Conference",
+    "all_day": true,
+    "start": "2026-11-30",
+    "end": "2026-12-05",
+    "rrule": null
+   },
+   {
+    "title": "Weekly sync",
+    "all_day": false,
+    "start": "2026-11-04T07:00:00",
+    "end": "2026-11-04T07:15:00",
+    "offset": 330,
+    "rrule": "FREQ=WEEKLY;BYDAY=WE"
+   },
+   {
+    "title": "Tomorrow",
+    "all_day": false,
+    "start": "2026-12-03T10:00:00",
+    "end": "2026-12-03T11:00:00",
+    "offset": 330,
+    "rrule": null
+   },
+   {
+    "title": "Late call",
+    "all_day": false,
+    "start": "2026-12-01T20:00:00",
+    "end": "2026-12-01T20:45:00",
+    "offset": 0,
+    "rrule": null
+   },
+   {
+    "title": "After midnight",
+    "all_day": false,
+    "start": "2026-12-02T19:00:00",
+    "end": "2026-12-02T20:00:00",
+    "offset": 0,
+    "rrule": null
+   },
+   {
+    "title": "Old daily",
+    "all_day": false,
+    "start": "2026-11-01T06:00:00",
+    "end": "2026-11-01T06:10:00",
+    "offset": 330,
+    "rrule": "FREQ=DAILY;COUNT=5"
+   }
+  ],
+  "expect": [
+   {
+    "title": "Conference",
+    "all_day": true,
+    "start": null,
+    "end": null,
+    "location": ""
+   },
+   {
+    "title": "Holiday",
+    "all_day": true,
+    "start": null,
+    "end": null,
+    "location": ""
+   },
+   {
+    "title": "Late call",
+    "all_day": false,
+    "start": "01:30",
+    "end": "02:15",
+    "location": ""
+   },
+   {
+    "title": "Weekly sync",
+    "all_day": false,
+    "start": "07:00",
+    "end": "07:15",
+    "location": ""
+   },
+   {
+    "title": "Floating",
+    "all_day": false,
+    "start": "08:00",
+    "end": "08:30",
+    "location": ""
+   },
+   {
+    "title": "UTC meeting",
+    "all_day": false,
+    "start": "09:30",
+    "end": "10:30",
+    "location": "Room 1"
+   },
+   {
+    "title": "Lunch",
+    "all_day": false,
+    "start": "14:00",
+    "end": "15:00",
+    "location": ""
+   }
+  ]
+ },
+ "sections": [
+  {
+   "name": "everything",
+   "input": {
+    "now": 1796191200000,
+    "offset_min": 330,
+    "events": [
+     {
+      "title": "UTC meeting",
+      "all_day": false,
+      "start": "2026-12-02T04:00:00",
+      "end": "2026-12-02T05:00:00",
+      "offset": 0,
+      "rrule": null,
+      "location": "Room 1"
+     },
+     {
+      "title": "Lunch",
+      "all_day": false,
+      "start": "2026-12-02T14:00:00",
+      "end": "2026-12-02T15:00:00",
+      "offset": 330,
+      "rrule": null
+     },
+     {
+      "title": "Floating",
+      "all_day": false,
+      "start": "2026-12-02T08:00:00",
+      "end": "2026-12-02T08:30:00",
+      "offset": null,
+      "rrule": null
+     },
+     {
+      "title": "Holiday",
+      "all_day": true,
+      "start": "2026-12-02",
+      "end": "2026-12-03",
+      "rrule": null
+     },
+     {
+      "title": "Conference",
+      "all_day": true,
+      "start": "2026-11-30",
+      "end": "2026-12-05",
+      "rrule": null
+     },
+     {
+      "title": "Weekly sync",
+      "all_day": false,
+      "start": "2026-11-04T07:00:00",
+      "end": "2026-11-04T07:15:00",
+      "offset": 330,
+      "rrule": "FREQ=WEEKLY;BYDAY=WE"
+     },
+     {
+      "title": "Tomorrow",
+      "all_day": false,
+      "start": "2026-12-03T10:00:00",
+      "end": "2026-12-03T11:00:00",
+      "offset": 330,
+      "rrule": null
+     },
+     {
+      "title": "Late call",
+      "all_day": false,
+      "start": "2026-12-01T20:00:00",
+      "end": "2026-12-01T20:45:00",
+      "offset": 0,
+      "rrule": null
+     },
+     {
+      "title": "After midnight",
+      "all_day": false,
+      "start": "2026-12-02T19:00:00",
+      "end": "2026-12-02T20:00:00",
+      "offset": 0,
+      "rrule": null
+     },
+     {
+      "title": "Old daily",
+      "all_day": false,
+      "start": "2026-11-01T06:00:00",
+      "end": "2026-11-01T06:10:00",
+      "offset": 330,
+      "rrule": "FREQ=DAILY;COUNT=5"
+     }
+    ],
+    "focus": {
+     "today_minutes": 50,
+     "today_sessions": 2,
+     "week_minutes": 180,
+     "week_sessions": 7,
+     "week": [
+      0,
+      25,
+      30,
+      25,
+      0,
+      50,
+      50
+     ]
+    },
+    "goals": [
+     {
+      "id": "g1",
+      "title": "Learn Spanish",
+      "status": "active",
+      "target_date": "2027-03-01",
+      "milestones": [
+       {
+        "id": "m1",
+        "title": "A1",
+        "done": true
+       },
+       {
+        "id": "m2",
+        "title": "A2",
+        "done": false
+       }
+      ]
+     },
+     {
+      "id": "g2",
+      "title": "Ship 7.5",
+      "status": "active",
+      "target_date": "2026-11-30",
+      "milestones": [],
+      "progress": 80
+     },
+     {
+      "id": "g3",
+      "title": "Read 12 books",
+      "status": "active",
+      "milestones": [],
+      "progress": 25
+     },
+     {
+      "id": "g4",
+      "title": "Emergency fund",
+      "status": "active",
+      "target_date": "2026-12-20",
+      "milestones": [
+       {
+        "id": "m",
+        "title": "x",
+        "done": false
+       }
+      ]
+     },
+     {
+      "id": "g5",
+      "title": "Old goal",
+      "status": "done",
+      "milestones": []
+     }
+    ],
+    "habits": [
+     {
+      "id": "h1",
+      "title": "Read",
+      "schedule": {
+       "type": "daily"
+      },
+      "created": "2026-11-25",
+      "checkins": [
+       "2026-11-28",
+       "2026-11-29",
+       "2026-11-30",
+       "2026-12-01"
+      ]
+     },
+     {
+      "id": "h3",
+      "title": "Gym",
+      "schedule": {
+       "type": "weekdays",
+       "days": [
+        0,
+        2,
+        4
+       ]
+      },
+      "created": "2026-11-23",
+      "checkins": [
+       "2026-11-23",
+       "2026-11-25",
+       "2026-11-27",
+       "2026-11-30",
+       "2026-12-02"
+      ]
+     },
+     {
+      "id": "h5",
+      "title": "Run",
+      "schedule": {
+       "type": "weekly",
+       "times": 3
+      },
+      "created": "2026-11-16",
+      "checkins": [
+       "2026-11-16",
+       "2026-11-18",
+       "2026-11-20",
+       "2026-11-23",
+       "2026-11-24",
+       "2026-11-26",
+       "2026-11-30",
+       "2026-12-01",
+       "2026-12-02"
+      ]
+     },
+     {
+      "id": "h2",
+      "title": "Walk",
+      "schedule": {
+       "type": "daily"
+      },
+      "created": "2026-11-30",
+      "checkins": [
+       "2026-12-01",
+       "2026-12-02"
+      ],
+      "archived": true
+     }
+    ],
+    "study": [
+     {
+      "title": "Python",
+      "done": 3,
+      "total": 10,
+      "streak": 4
+     },
+     {
+      "title": "Empty",
+      "done": 0,
+      "total": 0,
+      "streak": 0
+     }
+    ],
+    "memories": [
+     {
+      "text": "I want to run a marathon next year"
+     },
+     {
+      "text": "learn spanish"
+     },
+     {
+      "text": "  "
+     }
+    ]
+   },
+   "expect": [
+    {
+     "id": "agenda",
+     "title": "Today's agenda",
+     "items": [
+      {
+       "text": "All day · Conference",
+       "source": "your imported calendar"
+      },
+      {
+       "text": "All day · Holiday",
+       "source": "your imported calendar"
+      },
+      {
+       "text": "01:30–02:15 · Late call",
+       "source": "your imported calendar"
+      },
+      {
+       "text": "07:00–07:15 · Weekly sync",
+       "source": "your imported calendar"
+      },
+      {
+       "text": "08:00–08:30 · Floating",
+       "source": "your imported calendar"
+      },
+      {
+       "text": "09:30–10:30 · UTC meeting",
+       "source": "your imported calendar"
+      },
+      {
+       "text": "+1 more",
+       "source": "your imported calendar"
+      }
+     ]
+    },
+    {
+     "id": "focus",
+     "title": "Focus",
+     "items": [
+      {
+       "text": "Today: 50 min in 2 sessions",
+       "source": "Focus Mode"
+      },
+      {
+       "text": "Last 7 days: 180 min",
+       "source": "Focus Mode"
+      }
+     ]
+    },
+    {
+     "id": "goals",
+     "title": "Goals",
+     "items": [
+      {
+       "text": "Ship 7.5 — 80% · overdue since 2026-11-30",
+       "source": "your goals"
+      },
+      {
+       "text": "Emergency fund — 0% · due 2026-12-20",
+       "source": "your goals"
+      },
+      {
+       "text": "Learn Spanish — 50% · due 2027-03-01",
+       "source": "your goals"
+      },
+      {
+       "text": "+1 more active",
+       "source": "your goals"
+      }
+     ]
+    },
+    {
+     "id": "habits",
+     "title": "Habits",
+     "items": [
+      {
+       "text": "Still to do today: Read",
+       "source": "your habits"
+      },
+      {
+       "text": "Done today: Gym, Run",
+       "source": "your habits"
+      },
+      {
+       "text": "Gym: 5-day streak",
+       "source": "your habits"
+      }
+     ]
+    },
+    {
+     "id": "study",
+     "title": "Study",
+     "items": [
+      {
+       "text": "Python — 3/10 lessons · 4-day streak",
+       "source": "Study courses"
+      }
+     ]
+    },
+    {
+     "id": "memories",
+     "title": "From your memories",
+     "items": [
+      {
+       "text": "I want to run a marathon next year",
+       "source": "saved memory (goal)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "memories permission off",
+   "input": {
+    "now": 1796191200000,
+    "offset_min": 330,
+    "events": [
+     {
+      "title": "UTC meeting",
+      "all_day": false,
+      "start": "2026-12-02T04:00:00",
+      "end": "2026-12-02T05:00:00",
+      "offset": 0,
+      "rrule": null,
+      "location": "Room 1"
+     },
+     {
+      "title": "Lunch",
+      "all_day": false,
+      "start": "2026-12-02T14:00:00",
+      "end": "2026-12-02T15:00:00",
+      "offset": 330,
+      "rrule": null
+     },
+     {
+      "title": "Floating",
+      "all_day": false,
+      "start": "2026-12-02T08:00:00",
+      "end": "2026-12-02T08:30:00",
+      "offset": null,
+      "rrule": null
+     },
+     {
+      "title": "Holiday",
+      "all_day": true,
+      "start": "2026-12-02",
+      "end": "2026-12-03",
+      "rrule": null
+     },
+     {
+      "title": "Conference",
+      "all_day": true,
+      "start": "2026-11-30",
+      "end": "2026-12-05",
+      "rrule": null
+     },
+     {
+      "title": "Weekly sync",
+      "all_day": false,
+      "start": "2026-11-04T07:00:00",
+      "end": "2026-11-04T07:15:00",
+      "offset": 330,
+      "rrule": "FREQ=WEEKLY;BYDAY=WE"
+     },
+     {
+      "title": "Tomorrow",
+      "all_day": false,
+      "start": "2026-12-03T10:00:00",
+      "end": "2026-12-03T11:00:00",
+      "offset": 330,
+      "rrule": null
+     },
+     {
+      "title": "Late call",
+      "all_day": false,
+      "start": "2026-12-01T20:00:00",
+      "end": "2026-12-01T20:45:00",
+      "offset": 0,
+      "rrule": null
+     },
+     {
+      "title": "After midnight",
+      "all_day": false,
+      "start": "2026-12-02T19:00:00",
+      "end": "2026-12-02T20:00:00",
+      "offset": 0,
+      "rrule": null
+     },
+     {
+      "title": "Old daily",
+      "all_day": false,
+      "start": "2026-11-01T06:00:00",
+      "end": "2026-11-01T06:10:00",
+      "offset": 330,
+      "rrule": "FREQ=DAILY;COUNT=5"
+     }
+    ],
+    "focus": {
+     "today_minutes": 50,
+     "today_sessions": 2,
+     "week_minutes": 180,
+     "week_sessions": 7,
+     "week": [
+      0,
+      25,
+      30,
+      25,
+      0,
+      50,
+      50
+     ]
+    },
+    "goals": [
+     {
+      "id": "g1",
+      "title": "Learn Spanish",
+      "status": "active",
+      "target_date": "2027-03-01",
+      "milestones": [
+       {
+        "id": "m1",
+        "title": "A1",
+        "done": true
+       },
+       {
+        "id": "m2",
+        "title": "A2",
+        "done": false
+       }
+      ]
+     },
+     {
+      "id": "g2",
+      "title": "Ship 7.5",
+      "status": "active",
+      "target_date": "2026-11-30",
+      "milestones": [],
+      "progress": 80
+     },
+     {
+      "id": "g3",
+      "title": "Read 12 books",
+      "status": "active",
+      "milestones": [],
+      "progress": 25
+     },
+     {
+      "id": "g4",
+      "title": "Emergency fund",
+      "status": "active",
+      "target_date": "2026-12-20",
+      "milestones": [
+       {
+        "id": "m",
+        "title": "x",
+        "done": false
+       }
+      ]
+     },
+     {
+      "id": "g5",
+      "title": "Old goal",
+      "status": "done",
+      "milestones": []
+     }
+    ],
+    "habits": [
+     {
+      "id": "h1",
+      "title": "Read",
+      "schedule": {
+       "type": "daily"
+      },
+      "created": "2026-11-25",
+      "checkins": [
+       "2026-11-28",
+       "2026-11-29",
+       "2026-11-30",
+       "2026-12-01"
+      ]
+     },
+     {
+      "id": "h3",
+      "title": "Gym",
+      "schedule": {
+       "type": "weekdays",
+       "days": [
+        0,
+        2,
+        4
+       ]
+      },
+      "created": "2026-11-23",
+      "checkins": [
+       "2026-11-23",
+       "2026-11-25",
+       "2026-11-27",
+       "2026-11-30",
+       "2026-12-02"
+      ]
+     },
+     {
+      "id": "h5",
+      "title": "Run",
+      "schedule": {
+       "type": "weekly",
+       "times": 3
+      },
+      "created": "2026-11-16",
+      "checkins": [
+       "2026-11-16",
+       "2026-11-18",
+       "2026-11-20",
+       "2026-11-23",
+       "2026-11-24",
+       "2026-11-26",
+       "2026-11-30",
+       "2026-12-01",
+       "2026-12-02"
+      ]
+     },
+     {
+      "id": "h2",
+      "title": "Walk",
+      "schedule": {
+       "type": "daily"
+      },
+      "created": "2026-11-30",
+      "checkins": [
+       "2026-12-01",
+       "2026-12-02"
+      ],
+      "archived": true
+     }
+    ],
+    "study": [
+     {
+      "title": "Python",
+      "done": 3,
+      "total": 10,
+      "streak": 4
+     },
+     {
+      "title": "Empty",
+      "done": 0,
+      "total": 0,
+      "streak": 0
+     }
+    ],
+    "memories": null
+   },
+   "expect": [
+    {
+     "id": "agenda",
+     "title": "Today's agenda",
+     "items": [
+      {
+       "text": "All day · Conference",
+       "source": "your imported calendar"
+      },
+      {
+       "text": "All day · Holiday",
+       "source": "your imported calendar"
+      },
+      {
+       "text": "01:30–02:15 · Late call",
+       "source": "your imported calendar"
+      },
+      {
+       "text": "07:00–07:15 · Weekly sync",
+       "source": "your imported calendar"
+      },
+      {
+       "text": "08:00–08:30 · Floating",
+       "source": "your imported calendar"
+      },
+      {
+       "text": "09:30–10:30 · UTC meeting",
+       "source": "your imported calendar"
+      },
+      {
+       "text": "+1 more",
+       "source": "your imported calendar"
+      }
+     ]
+    },
+    {
+     "id": "focus",
+     "title": "Focus",
+     "items": [
+      {
+       "text": "Today: 50 min in 2 sessions",
+       "source": "Focus Mode"
+      },
+      {
+       "text": "Last 7 days: 180 min",
+       "source": "Focus Mode"
+      }
+     ]
+    },
+    {
+     "id": "goals",
+     "title": "Goals",
+     "items": [
+      {
+       "text": "Ship 7.5 — 80% · overdue since 2026-11-30",
+       "source": "your goals"
+      },
+      {
+       "text": "Emergency fund — 0% · due 2026-12-20",
+       "source": "your goals"
+      },
+      {
+       "text": "Learn Spanish — 50% · due 2027-03-01",
+       "source": "your goals"
+      },
+      {
+       "text": "+1 more active",
+       "source": "your goals"
+      }
+     ]
+    },
+    {
+     "id": "habits",
+     "title": "Habits",
+     "items": [
+      {
+       "text": "Still to do today: Read",
+       "source": "your habits"
+      },
+      {
+       "text": "Done today: Gym, Run",
+       "source": "your habits"
+      },
+      {
+       "text": "Gym: 5-day streak",
+       "source": "your habits"
+      }
+     ]
+    },
+    {
+     "id": "study",
+     "title": "Study",
+     "items": [
+      {
+       "text": "Python — 3/10 lessons · 4-day streak",
+       "source": "Study courses"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "nothing recorded yet",
+   "input": {
+    "now": 1796191200000,
+    "offset_min": 330,
+    "events": [],
+    "focus": {
+     "today_minutes": 0,
+     "today_sessions": 0,
+     "week_minutes": 0,
+     "week_sessions": 0,
+     "week": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "goals": [],
+    "habits": [],
+    "study": [],
+    "memories": []
+   },
+   "expect": []
+  }
+ ]
+}

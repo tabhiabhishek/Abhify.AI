@@ -33,7 +33,8 @@ export class StudyError extends Error {
   constructor(msg, status = 400) { super(msg); this.status = status; }
 }
 
-export function createLocal({ storage, ai, loadJson, now = () => new Date(), memories = async () => [] }) {
+// [allows](cell): 7.3 M1 consent check (the app passes consent.js; standalone callers that pass nothing keep 7.2.1 behaviour)
+export function createLocal({ storage, ai, loadJson, now = () => new Date(), memories = async () => [], allows = async () => true }) {
   let tracksCache = null, taxCache = null;
   const tracks = async () => (tracksCache ??= await loadJson('study-tracks.json'));
   const taxonomy = async () => (taxCache ??= (await loadJson('skills-taxonomy.json')).skills);
@@ -447,6 +448,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
   async function brainContext(c) {
     const b = c.brain || {};
     if (!b.enabled) return ['', []];
+    if (!(await allows('study.memories.local'))) return ['', []];          // 7.3 M1: read for every prompt (ticks are kept)
     const mems = (await memories()) || [];
     const lines = [], used = [];
     for (const id of b.memories || []) {

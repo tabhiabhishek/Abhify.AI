@@ -59,7 +59,8 @@ def test_lock_matches_the_verified_dev4_build():
             built[norm(n)] = v
     lock = {n: v for n, (v, _) in lock_entries().items()}
     added_72 = {"cryptography": "46.0.3", "cffi": "2.1.1", "pycparser": "3.12"}    # 7.2 Data & Sync (owner-approved); every dev.4 pin unchanged
-    assert {n: v for n, v in lock.items() if n not in added_72} == built
+    changed_732 = {"av": "18.1.1"}          # 7.3.2-dev.1: 18.1.0 was yanked on PyPI (security fix release); every other dev.4 pin unchanged
+    assert {n: v for n, v in lock.items() if n not in added_72} == {**built, **changed_732}
     assert {n: lock.get(n) for n in added_72} == added_72
 
 

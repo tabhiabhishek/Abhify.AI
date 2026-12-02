@@ -84,7 +84,11 @@ object RoutePolicy {
         })
         AiMode.AUTO -> buildList {
             if (i.online && i.onlineAllowed) {
-                val providers = i.usableProviders.let { if (i.fallbackProviders) it else it.take(1) }
+                // 8.0 fix: the provider selected in the picker / AI Providers comes first in Auto, as the picker promises
+                // ("Your selected online provider when available"); before, Auto always used the first ready provider in priority.
+                val selected = (i.onlineTarget as? OnlineTarget.Personal)?.provider?.takeIf { it in i.usableProviders }
+                val ordered = selected?.let { listOf(it) + (i.usableProviders - it) } ?: i.usableProviders
+                val providers = ordered.let { if (i.fallbackProviders) it else it.take(1) }
                 providers.forEach { add(Route.Personal(it)) }
                 if (i.signedIn && (providers.isEmpty() || i.fallbackProviders)) add(Route.Server)
             }

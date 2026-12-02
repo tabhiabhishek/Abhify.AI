@@ -20,7 +20,7 @@ private fun res(name: String) = File("src/test/resources/$name").readText()
 /** 5.3: the five approved destinations and the More groups. */
 class FiveDestinationsTest {
     @Test fun bottomBarIsExactlyTheFiveApprovedDestinations() {
-        assertEquals(listOf("Home", "Assistant", "Study", "News", "More"), AppViewModel.Tab.entries.filter { it.inBar }.map { it.label })
+        assertEquals(listOf("Home", "Chat", "Study", "News", "More"), AppViewModel.Tab.entries.filter { it.inBar }.map { it.label })
         assertEquals(AppViewModel.Tab.MORE, AppViewModel.Tab.CAREER.barParent)
     }
 

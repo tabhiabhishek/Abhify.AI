@@ -50,6 +50,8 @@ private fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bod
 @Composable
 fun StudioOverlays(vm: AppViewModel) {
     val s = vm.studio
+    ActionProposalDialog(vm)                                                   // 7.8: Abhi actions preview (only when allowed)
+    ActionPlanDialog(vm); ActionCheckingDialog(vm)                             // 8.0: multi-step plans, AI suggestion check
     vm.consent.value?.let { c ->
         AlertDialog(onDismissRequest = { vm.decide(AppViewModel.Decision.CANCEL) }, title = { Text(c.title) }, text = { DialogText(c.detail, style = MaterialTheme.typography.bodyLarge) },
             confirmButton = { TextButton({ vm.decide(AppViewModel.Decision.ONLINE) }) { Text("Send to ${c.destination.substringBefore(" (")}") } },
@@ -59,6 +61,11 @@ fun StudioOverlays(vm: AppViewModel) {
                     TextButton({ vm.decide(AppViewModel.Decision.CANCEL) }) { Text("Cancel") }
                 }
             })
+    }
+    vm.privacyAsk.value?.let { a ->                                  // 7.3.2: speech / backup permissions (not online AI)
+        AlertDialog(onDismissRequest = { vm.answerPrivacyAsk(null) }, title = { Text(a.title) }, text = { DialogText(a.detail, style = MaterialTheme.typography.bodyLarge) },
+            confirmButton = { TextButton({ vm.answerPrivacyAsk(true) }) { Text(a.allow) } },
+            dismissButton = { androidx.compose.foundation.layout.FlowRow { TextButton({ vm.answerPrivacyAsk(false) }) { Text(a.deny) }; TextButton({ vm.answerPrivacyAsk(null) }) { Text("Cancel") } } })
     }
     s.result.value?.let { r -> ResultDialog(vm, r) }
     vm.ocrAsk.value?.let { a ->
@@ -263,7 +270,7 @@ fun DocumentsTab(vm: AppViewModel) {
             if (aboutOpen) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Hint("PDF, DOCX, TXT, MD, CSV and photos/screenshots (JPEG, PNG, WebP) up to 10 MB. Text is extracted on this phone and kept here only: " +
                     "not synced, not added to memory. Scanned pages and images use text recognition (asks first). Online AI only gets document text after you agree.")
-                Hint("Not available: handwriting and non-Latin scripts in OCR, and semantic (embedding) search.")
+                Hint("Not available: handwriting and non-Latin scripts in OCR. Semantic (meaning-based) search can be turned on in Knowledge Center.")
             }
         }
     }
@@ -720,14 +727,22 @@ fun SettingsTab(vm: AppViewModel) {
         val pending = vm.knowledge.updates.count { it.status == ai.abhify.android.memory.KnowledgeUpdates.Status.PENDING }
         SettingsGroup("Knowledge", accent = Accent.KNOWLEDGE) {
             NavRow("📚", "Documents", "Your library: import, search, ask, PDF pages") { vm.tab.value = AppViewModel.Tab.DOCS }
-            NavRow("🔖", "Knowledge & collections", "Your knowledge vault, workspaces, notes, meeting notes") { vm.tab.value = AppViewModel.Tab.KNOWLEDGE }
+            NavRow("🔖", "Knowledge", "Saved items, projects' notes and your documents") { vm.tab.value = AppViewModel.Tab.KNOWLEDGE }
             NavRow("🧩", "Knowledge Center", "Local RAG, semantic search, index, corrections" + (if (pending > 0) " · $pending to review" else "")) { vm.go(AppViewModel.Route.SEMANTIC) }
-            NavRow("🧠", "Personal memory", if (vm.memoriesEnabled.value) "On · only relevant memories are used" else "Off") { vm.go(AppViewModel.Route.MEMORIES) }
+            NavRow("🧠", "Memory", if (vm.memoriesEnabled.value) "On · only relevant memories are used" else "Off") { vm.go(AppViewModel.Route.MEMORIES) }
             NavRow("🔎", "Search everything", "Chats, documents, knowledge, notes") { vm.go(AppViewModel.Route.SEARCH) }
         }
         SettingsGroup("Workspace", accent = Accent.CHAT) {
             NavRow("🗂", "Projects", "Status, milestones, documents, chat, AI tasks and study per project") { vm.projects.openList() }
-            NavRow("✅", "AI Task Runner", "Summaries, study plans, quizzes and briefings in steps") { vm.go(AppViewModel.Route.TASKS) }
+            NavRow("✅", "AI tasks", "Summaries, study plans, quizzes and briefings in steps") { vm.go(AppViewModel.Route.TASKS) }
+            NavRow("🗓", "Calendar", "Import events from an .ics file — kept on this phone") { vm.go(AppViewModel.Route.CALENDAR) }
+            NavRow("⏱", "Focus", "Pomodoro and custom focus sessions with daily and weekly totals") { vm.go(AppViewModel.Route.FOCUS) }
+            NavRow("🚩", "Goals & habits", "Goals with milestones, habits with check-ins and streaks — kept on this phone") { vm.go(AppViewModel.Route.GOALS) }
+            NavRow("📈", "My skills", "One score per skill from your practice, and this week's learning report") { vm.go(AppViewModel.Route.SKILLS) }
+            NavRow("🔍", "Research", "Notebooks: pin your own sources, draft a cited brief on this phone") { vm.go(AppViewModel.Route.RESEARCH) }
+            NavRow("✨", "Abhi actions", "Let Abhi do simple things you ask for, after a preview — all off until you allow them") { vm.go(AppViewModel.Route.ACTIONS) }
+            NavRow("📊", "Abhi overview", "Today, your monthly review, goals, skills, research and actions in one place; voice-first mode") { vm.go(AppViewModel.Route.OVERVIEW) }
+            NavRow("🖼", "Text from an image", "Read the text in a photo on this phone, then ask about it, save it as a note or add it to research") { vm.go(AppViewModel.Route.IMAGE_TEXT) }
             NavRow("🕘", "Conversation history & export", null) { vm.go(AppViewModel.Route.HISTORY) }
             NavRow("📋", "Saved prompts", "${vm.prompts.size} saved") { vm.loadPrompts(); promptsOpen = true }
             NavRow("🕶", "New private chat", "Not saved, not synced, no new memories") { vm.setPrivate(true); vm.tab.value = AppViewModel.Tab.CHAT }

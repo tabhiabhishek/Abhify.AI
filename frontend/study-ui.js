@@ -34,6 +34,7 @@
     localMod ??= await import('./study-local.js');
     local ??= localMod.createLocal({ storage: window.localStorage, ai: studyAI,
       memories: async () => { try { return await (await onDevice()).local.memories(); } catch { return []; } },   // only read when a course opts in
+      allows: async (cell) => { try { return (await consentMod()).allows(cell); } catch { return false; } },     // 7.3 M1 (deny on error)
       loadJson: async (f) => { const r = await fetch(`./${f}`); if (!r.ok) throw new Error(`Couldn't load ${f}`); return r.json(); } });
     try { return await local.handle(method, path, body || {}); } catch (e) { throw new Error(e.message || String(e)); }
   }

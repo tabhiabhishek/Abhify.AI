@@ -266,6 +266,7 @@ object PageIdentity {
         "Connection mode" to (Accent.SYSTEM to "🔌"), "Resume" to (Accent.CAREER to "📄"), "Your profile" to (Accent.CHAT to "👤"),
         "Sign in" to (Accent.SYSTEM to "👤"), "Create account" to (Accent.SYSTEM to "👤"), "Reset password" to (Accent.SYSTEM to "🔑"),
         "Link this phone" to (Accent.SYSTEM to "🔗"), "AI Task Runner" to (Accent.CHAT to "✅"),
+        "AI tasks" to (Accent.CHAT to "✅"), "Memory" to (Accent.MEMORY to "🧠"),   // 8.2 names
     )
     fun of(title: String): Pair<Accent, String>? = map.firstOrNull { title.startsWith(it.first) }?.second
 }

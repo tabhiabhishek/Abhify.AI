@@ -43,32 +43,37 @@ import androidx.compose.ui.unit.sp
  * WCAG-checked in ContrastTest.
  */
 object Brand {
-    // 7.0 "Synapse": obsidian layers, violet intelligence, electric-cyan live data (shared with frontend/styles.css :root)
-    val Bg1 = Color(0xFF06070D)          // obsidian: dark background
-    val Bg2 = Color(0xFF161A33)          // raised indigo-charcoal (dialogs, sheets, composer)
-    val Surface = Color(0xFF0E1020)      // cards
-    val Glass = Color(0xE60E1020)        // cards over the ambient light: 90 % surface, the light shows through slightly
+    // 7.0 "Synapse" names, 8.1 Abhify logo palette (owner-approved): navy layers, logo blue intelligence, logo green live data
+    // (shared with frontend/styles.css :root)
+    val Bg1 = Color(0xFF060A14)          // deep navy: dark background
+    val Bg2 = Color(0xFF16203D)          // raised navy (dialogs, sheets, composer)
+    val Surface = Color(0xFF0D1426)      // cards
+    val Glass = Color(0xE60D1426)        // cards over the ambient light: 90 % surface, the light shows through slightly
     val GlassStrong = Bg2
-    val Line = Color(0xFF2C3052)         // violet-tinted hairline
-    val Text = Color(0xFFEEF0FF)
-    val Muted = Color(0xFFAEB4D6)
-    val Violet = Color(0xFF7350F5)       // brand fill: primary buttons, selected chips (white text 5.0:1)
-    val Violet2 = Color(0xFFB9A3FF)      // brand-coloured text on obsidian (>= 4.5:1); use colorScheme.tertiary outside this file
-    val Synapse = Color(0xFF9D7BFF)      // 7.0 signature violet: the neural core, rings, gradients (not for small text on light)
-    val CyanText = Color(0xFF8FEFFF)     // live-data text (source chips, "checked … ago")
+    val Line = Color(0xFF263354)         // blue-tinted hairline
+    val Text = Color(0xFFEEF3FF)
+    val Muted = Color(0xFFAEB9DA)
+    val Violet = Color(0xFF2A62F0)       // brand fill (logo blue, deepened): primary buttons, selected chips (white text 5.1:1)
+    val Violet2 = Color(0xFF9DBBFF)      // brand-coloured text on navy (>= 4.5:1); use colorScheme.tertiary outside this file
+    val Synapse = Color(0xFF2F6BFF)      // 8.1 logo blue: the orb's left leg and rings, gradients (not for small text on light)
+    val CyanText = Color(0xFFA8EC8A)     // live-data text (source chips, "checked … ago")
     val Azure = Color(0xFF3B82F6)
     val Mint = Color(0xFF2DD4BF)
     val Coral = Color(0xFFFF7A6B)
-    val Lavender = Color(0xFFC9B8FF)
-    val Cyan = Color(0xFF3DE0FF)         // 7.0 electric cyan: live data, the core's outer ring, waveform
-    val LightBg = Color(0xFFF6F5FF)
+    val Lavender = Color(0xFFB8CCFF)     // soft logo blue for text and icons on navy
+    val Cyan = Color(0xFF7ED957)         // 8.1 logo green: live data, the orb's right leg and inner ring, waveform
+    val LightBg = Color(0xFFF5F7FC)
+    val LogoBlueLight = Color(0xFF2456E0)   // logo blue for light backgrounds (white text 6.0:1)
+    val LogoGreenLight = Color(0xFF3E9B1F)  // logo green deepened for white (3.5:1; #7ED957 is only 1.8:1 there)
+    val OrbDisc = Color(0xFF0B1428)      // the orb's navy disc
+    val OrbHi = Color(0xFFCFE0FF)        // the orb's light swoosh and outer ring
     val Green = Color(0xFF34D399)
     val Red = Color(0xFFFF8A8A)
     val Amber = Color(0xFFFBBF24)
-    /** The brand gradient (violet → cyan), used sparingly: the launch ring, the send buttons. Icons only on it (no text). */
+    /** The brand gradient (logo blue → logo green), used sparingly: the launch ring, the send buttons. Icons only on it (no text). */
     val Accent = Brush.linearGradient(listOf(Synapse, Cyan))
-    /** The deep aurora (violet → indigo → azure): surfaces with white text on them (your chat bubbles); >= 6:1 everywhere. */
-    val Deep = Brush.linearGradient(listOf(Color(0xFF5B3BF0), Color(0xFF4338CA), Color(0xFF1D4ED8)))
+    /** The deep logo blue: surfaces with white text on them (your chat bubbles); >= 6:1 everywhere. */
+    val Deep = Brush.linearGradient(listOf(Color(0xFF2456E0), Color(0xFF1E4FD0), Color(0xFF1A45B8)))
     val Radius = 16.dp                   // cards (7.0 Synapse)
 }
 
@@ -77,7 +82,7 @@ object Brand {
  * [dark]/[light] are text-safe on each theme's background; [g1]→[g2] is the tile gradient (white icons on top).
  */
 enum class Accent(val dark: Color, val light: Color, val g1: Color, val g2: Color) {
-    CHAT(Color(0xFFA594FF), Color(0xFF5536E8), Color(0xFF5B3BF0), Color(0xFF9333EA)),
+    CHAT(Color(0xFF9DBBFF), Color(0xFF2456E0), Color(0xFF2456E0), Color(0xFF2F8F3A)),
     STUDY(Color(0xFF34D3B4), Color(0xFF0F766E), Color(0xFF0F766E), Color(0xFF0D9488)),
     DOCS(Color(0xFF7DB2FF), Color(0xFF1D5FD1), Color(0xFF1D4ED8), Color(0xFF0284C7)),
     CAREER(Color(0xFFFF9A8C), Color(0xFFB23A0B), Color(0xFFE11D48), Color(0xFFEA580C)),
@@ -141,35 +146,35 @@ internal val darkExtraPublic get() = darkExtra
 internal val lightExtraPublic get() = lightExtra
 // text-safe status colours (WCAG AA on the card surfaces of each theme)
 private val darkExtra = Extra(Brand.Glass, Brand.GlassStrong, Brand.Line, Brand.Muted, Brand.Green, Brand.Amber, Brand.Red,
-    SolidColor(Brand.Bg1), Brand.Deep, Color(0xFF0A0B11), Brand.Cyan,
-    // 7.0 Synapse: a violet glow top-left and a cyan glow low right, restrained so surfaces read as premium, not noisy
-    auroraA = Brand.Synapse.copy(alpha = 0.16f), auroraB = Brand.Cyan.copy(alpha = 0.07f), auroraC = Brand.Cyan.copy(alpha = 0.06f))
+    SolidColor(Brand.Bg1), Brand.Deep, Color(0xFF08101E), Brand.Cyan,
+    // 8.1: a logo-blue glow top-left and a logo-green glow low right, restrained so surfaces read as premium, not noisy
+    auroraA = Brand.Synapse.copy(alpha = 0.16f), auroraB = Brand.Cyan.copy(alpha = 0.07f), auroraC = Brand.Cyan.copy(alpha = 0.05f))
 
-private val lightExtra = Extra(Color(0xF2FFFFFF), Color.White, Color(0xFFE6E3F7), Color(0xFF5A5C7A), Color(0xFF047857), Color(0xFFA14A06), Color(0xFFB91C1C),
-    SolidColor(Brand.LightBg), Brand.Deep, Color(0xFFEFEDFB), Color(0xFF0F766E), dark = false,
-    auroraA = Brand.Violet.copy(alpha = 0.14f), auroraB = Brand.Azure.copy(alpha = 0.10f), auroraC = Color(0xFFFF7A6B).copy(alpha = 0.08f))
+private val lightExtra = Extra(Color(0xF2FFFFFF), Color.White, Color(0xFFE2E7F3), Color(0xFF4F5874), Color(0xFF047857), Color(0xFFA14A06), Color(0xFFB91C1C),
+    SolidColor(Brand.LightBg), Brand.Deep, Color(0xFFEDF1FA), Color(0xFF2F7A14), dark = false,
+    auroraA = Brand.LogoBlueLight.copy(alpha = 0.12f), auroraB = Brand.LogoGreenLight.copy(alpha = 0.08f), auroraC = Brand.LogoBlueLight.copy(alpha = 0.06f))
 
 // Dark: Material uses primary as a text colour too (text buttons, links, checkboxes), so it is the lighter violet with dark
 // text on it; the brand violet fills the primary action buttons (PrimaryButton) with white text.
 private val dark: ColorScheme = darkColorScheme(
-    primary = Brand.Violet2, onPrimary = Color(0xFF140E3D), primaryContainer = Color(0xFF2C2470), onPrimaryContainer = Color(0xFFE8E4FF),
-    secondary = Brand.Lavender, onSecondary = Color(0xFF1E1240), secondaryContainer = Color(0xFF2C2470), onSecondaryContainer = Color(0xFFE8E4FF),
+    primary = Brand.Violet2, onPrimary = Color(0xFF0A1840), primaryContainer = Color(0xFF1C2D66), onPrimaryContainer = Color(0xFFE3EBFF),
+    secondary = Brand.Lavender, onSecondary = Color(0xFF0A1840), secondaryContainer = Color(0xFF1C2D66), onSecondaryContainer = Color(0xFFE3EBFF),
     tertiary = Brand.Violet2,
     background = Brand.Bg1, onBackground = Brand.Text, surface = Brand.Bg1, onSurface = Brand.Text,
-    surfaceVariant = Brand.Bg2, onSurfaceVariant = Brand.Muted, surfaceContainerLowest = Color(0xFF090A13), surfaceContainerLow = Brand.Surface,
-    surfaceContainer = Brand.Surface, surfaceContainerHigh = Brand.Bg2, surfaceContainerHighest = Color(0xFF1E2240),
-    outline = Color(0xFF3A3F66), outlineVariant = Brand.Line,
+    surfaceVariant = Brand.Bg2, onSurfaceVariant = Brand.Muted, surfaceContainerLowest = Color(0xFF080D19), surfaceContainerLow = Brand.Surface,
+    surfaceContainer = Brand.Surface, surfaceContainerHigh = Brand.Bg2, surfaceContainerHighest = Color(0xFF1E2A4A),
+    outline = Color(0xFF3A4A70), outlineVariant = Brand.Line,
     error = Brand.Red, onError = Color(0xFF2A0A0A), errorContainer = Color(0xFF3B1218), onErrorContainer = Color(0xFFFECACA),
 )
 
 private val light: ColorScheme = lightColorScheme(
-    primary = Color(0xFF5A3BF0), onPrimary = Color.White, primaryContainer = Color(0xFFEAE5FF), onPrimaryContainer = Color(0xFF1F1470),
-    secondary = Color(0xFF7C3AED), onSecondary = Color.White, secondaryContainer = Color(0xFFEDE9FE), onSecondaryContainer = Color(0xFF2E1065),
-    tertiary = Color(0xFF5536E8),
-    background = Brand.LightBg, onBackground = Color(0xFF13142B), surface = Brand.LightBg, onSurface = Color(0xFF13142B),
-    surfaceVariant = Color(0xFFEFEDFB), onSurfaceVariant = Color(0xFF5A5C7A), surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
-    surfaceContainer = Color.White, surfaceContainerHigh = Color.White, surfaceContainerHighest = Color(0xFFEFEDFB),
-    outline = Color(0xFFCAC6E4), outlineVariant = Color(0xFFE6E3F7), error = Color(0xFFB91C1C),
+    primary = Color(0xFF2456E0), onPrimary = Color.White, primaryContainer = Color(0xFFE3EBFF), onPrimaryContainer = Color(0xFF0E2A78),
+    secondary = Color(0xFF2F7A14), onSecondary = Color.White, secondaryContainer = Color(0xFFE5F5DC), onSecondaryContainer = Color(0xFF173D0A),
+    tertiary = Color(0xFF2456E0),
+    background = Brand.LightBg, onBackground = Color(0xFF10152B), surface = Brand.LightBg, onSurface = Color(0xFF10152B),
+    surfaceVariant = Color(0xFFEDF1FA), onSurfaceVariant = Color(0xFF4F5874), surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White, surfaceContainerHigh = Color.White, surfaceContainerHighest = Color(0xFFEDF1FA),
+    outline = Color(0xFFC7CFE4), outlineVariant = Color(0xFFE2E7F3), error = Color(0xFFB91C1C),
 )
 
 @OptIn(ExperimentalTextApi::class)
@@ -269,4 +274,4 @@ val CodeStyle = TextStyle(fontFamily = Mono, fontSize = 14.sp, lineHeight = 20.s
 /** Syntax colours that stay readable on both code backgrounds (dark: #0A0C1C, light: #EFEDFB). */
 data class CodeColors(val keyword: Color, val string: Color, val comment: Color, val number: Color, val function: Color)
 val darkCode = CodeColors(Brand.Violet2, Color(0xFF86EFAC), Brand.Muted, Brand.Amber, Color(0xFF7DD3FC))
-val lightCode = CodeColors(Color(0xFF6D28D9), Color(0xFF166534), Color(0xFF475569), Color(0xFF92400E), Color(0xFF0369A1))
+val lightCode = CodeColors(Color(0xFF2456E0), Color(0xFF166534), Color(0xFF475569), Color(0xFF92400E), Color(0xFF0369A1))

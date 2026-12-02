@@ -25,9 +25,30 @@ class Voice(private val context: Context) {
         else -> Mode.NONE
     }
 
+    /** 7.3.2 (A4): the consent for Android's standard (possibly online) recognizer: (readable, grant; null = not decided yet). */
+    @Volatile var onlineGrant: () -> Pair<Boolean, Boolean?> = { false to null }
+
+    /** Who runs Android's standard recognizer on this phone, where Android tells (no permission needed; may be unknown). */
+    val provider: String by lazy {
+        ai.abhify.android.voice.VoiceErrors.providerLabel(runCatching {
+            android.provider.Settings.Secure.getString(context.contentResolver, "voice_recognition_service") }.getOrNull())
+    }
+
+    /** The method the next request will use, in plain words (shown in Settings → Voice and the Privacy Center). */
+    val activeMethod: String get() {
+        val (readable, grant) = onlineGrant()
+        return when (ai.abhify.android.voice.VoiceErrors.startDecision(mode.name, onDeviceBroken, grant, readable)) {
+            ai.abhify.android.voice.VoiceErrors.Start.ON_DEVICE -> "On this phone (no internet)"
+            ai.abhify.android.voice.VoiceErrors.Start.STANDARD -> "Android's standard recognizer: $provider. Audio may leave the phone"
+            ai.abhify.android.voice.VoiceErrors.Start.NO_RECOGNIZER -> "No speech recognizer on this phone"
+            else -> "Not available: online speech recognition is " + (if (!readable) "unreadable" else if (grant == null) "not decided" else "off")
+        }
+    }
+
     val description: String get() = when (mode) {
-        Mode.ON_DEVICE -> "Speech is recognized on this phone (no internet)."
-        Mode.PREFER_OFFLINE -> "Speech uses Android's recognizer; it may use Google's online service unless an offline language pack is installed."
+        Mode.ON_DEVICE -> if (onDeviceBroken) "On-device recognition failed on this phone. Recognition now: $activeMethod."
+            else "Speech is recognized on this phone (no internet)."
+        Mode.PREFER_OFFLINE -> "This phone has no on-device recognizer. Recognition now: $activeMethod."
         Mode.NONE -> "This phone has no speech recognizer."
     }
 
@@ -51,10 +72,21 @@ class Voice(private val context: Context) {
         val my = ++session
         val onDevice = mode == Mode.ON_DEVICE && !onDeviceBroken && Build.VERSION.SDK_INT >= 31
         if (mode == Mode.NONE) { onError(VoiceErrors.NO_RECOGNIZER); return }
+        if (!onDevice) {                                    // 7.3.2 (A4): the standard recognizer only with an explicit yes, read now
+            val (readable, grant) = onlineGrant()
+            val s = VoiceErrors.startDecision(if (mode == Mode.ON_DEVICE) "PREFER_OFFLINE" else mode.name, onDeviceBroken, grant, readable)
+            if (s != VoiceErrors.Start.STANDARD) { onError(VoiceErrors.message(s, onDeviceFailed = onDeviceBroken) ?: VoiceErrors.START_FAILED); return }
+        }
         val r = try {
             if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
         } catch (e: Exception) {
-            if (onDevice) { onDeviceBroken = true; listen(onPartial, onResult, onError, languageTag); return }
+            if (onDevice) {                                                          // 7.3.2: never a silent switch
+                onDeviceBroken = true
+                val (readable, grant) = onlineGrant()
+                val s = VoiceErrors.failureDecision(null, grant, readable)
+                if (s == VoiceErrors.Start.STANDARD) { listen(onPartial, onResult, onError, languageTag); return }
+                onError(VoiceErrors.message(s ?: VoiceErrors.Start.REFUSE, onDeviceFailed = true) ?: VoiceErrors.ON_DEVICE_FAILED); return
+            }
             onError(VoiceErrors.START_FAILED); return
         }
         recognizer = r
@@ -67,7 +99,14 @@ class Voice(private val context: Context) {
             override fun onError(error: Int) {
                 if (my != session || finished) return
                 // the on-device recogniser can't do this language or broke: try once more with Android's standard recogniser
-                if (onDevice && error in VoiceErrors.ON_DEVICE_FALLBACK) { retryStandard(); return }
+                if (onDevice) {                                                      // 7.3.2: never a silent switch
+                    val (readable, grant) = onlineGrant()
+                    when (val s = VoiceErrors.failureDecision(error, grant, readable)) {
+                        null -> {}                                                    // an ordinary error: reported below
+                        VoiceErrors.Start.STANDARD -> { retryStandard(); return }
+                        else -> { onDeviceBroken = true; end { onError(VoiceErrors.message(s, onDeviceFailed = true) ?: VoiceErrors.ON_DEVICE_FAILED) }; return }
+                    }
+                }
                 end { onError(VoiceErrors.message(error)) }
             }
             override fun onReadyForSpeech(p: Bundle?) {}

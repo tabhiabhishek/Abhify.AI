@@ -57,12 +57,21 @@ class VoiceState(private val vm: AppViewModel) {
         vm.voiceError.value = "That didn't work (${e.javaClass.simpleName}). Nothing was changed; tap the microphone to try again."
     }
 
+    /** 8.0 Voice-first mode: the same conversation, listening again after every answer even when auto-listen is off;
+     *  "stop", "goodbye" or "that's all" ends it (shared stop phrases, [ai.abhify.android.agent.OsCore.isStop]). */
+    val firstMode = androidx.compose.runtime.mutableStateOf(false)
+    fun startFirst() {
+        if (!vm.voiceSettings.value.enabled) { vm.voiceError.value = "The voice assistant is off in Settings → Voice & Conversation."; return }
+        firstMode.value = true; start()
+    }
+
     fun start() {
         if (!vm.voiceSettings.value.enabled) { vm.voiceError.value = "The voice assistant is off in Settings → Voice & Conversation."; return }
         active.value = true; actionReply.value = null; listen()
     }
 
     fun stop() {
+        firstMode.value = false
         stream?.cancel(); stream = null
         active.value = false; awaitingAnswer = false; pending.value = null
         vm.cancelVoice(); vm.stopSpeaking(); level.floatValue = 0f
@@ -115,7 +124,7 @@ class VoiceState(private val vm: AppViewModel) {
     /** Called when speech ends: the next turn starts automatically in a conversation (natural turn-taking). */
     fun onSpeechFinished() {
         if (noRelisten) { noRelisten = false; return }                     // 7.1.1: after "I can't answer yet" the microphone stays off
-        if (active.value && vm.voiceSettings.value.autoListen && !vm.generating.value && pending.value == null && !vm.speechPaused.value)
+        if (active.value && (vm.voiceSettings.value.autoListen || firstMode.value) && !vm.generating.value && pending.value == null && !vm.speechPaused.value)
             vm.viewModelScope.launch(guard) { delay(350); if (active.value && !vm.speaking.value && !vm.generating.value && !vm.speechPaused.value) listen() }   // a pause isn't the end
     }
 
@@ -138,6 +147,12 @@ class VoiceState(private val vm: AppViewModel) {
     }
 
     private fun handleUnsafe(text: String) {
+        if (firstMode.value && ai.abhify.android.agent.OsCore.isStop(text)) {             // 8.0: "stop" / "goodbye" ends voice-first mode
+            processing.value = false; noRelisten = true
+            say("Okay, voice mode is off.", listenAfter = false)
+            firstMode.value = false; active.value = false; awaitingAnswer = false; pending.value = null
+            vm.resumeWakeSoon(); return
+        }
         processing.value = true
         val m = AppActions.match(text)
         if (m == null) {
@@ -153,6 +168,11 @@ class VoiceState(private val vm: AppViewModel) {
             vm.tab.value = AppViewModel.Tab.CHAT; vm.home()
             vm.send(text)                                     // an ordinary question: the chat (routing, consent, memory rules) answers
             processing.value = false
+            // 7.8/8.0: an Abhi action, plan or suggestion check is on screen instead of an answer: say so and wait for the tap
+            if (vm.actionProposal.value != null || vm.actionPlan.value != null || vm.actionChecking.value) {
+                awaitingAnswer = false; stream?.cancel(); stream = null; noRelisten = true
+                say("I can do that. Check the card on screen and tap Do it.", listenAfter = false)
+            }
             return
         }
         processing.value = false
@@ -199,7 +219,7 @@ class VoiceState(private val vm: AppViewModel) {
     private fun execute(m: AppActions.Match) {
         when (m.spec.id) {
             "open_home" -> { go(AppViewModel.Tab.HOME); say("Here's Home.") }
-            "open_assistant" -> { go(AppViewModel.Tab.CHAT); say("Here's the Assistant.") }
+            "open_assistant" -> { go(AppViewModel.Tab.CHAT); say("Here's the chat.") }
             "open_study" -> { go(AppViewModel.Tab.STUDY); say("Opened Study.") }
             "open_news" -> { go(AppViewModel.Tab.NEWS); say("Opened News.") }
             "open_more" -> { go(AppViewModel.Tab.MORE); say("Opened More.") }

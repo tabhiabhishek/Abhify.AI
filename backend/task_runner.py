@@ -178,6 +178,10 @@ async def load_source(src: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
         if not text:
             raise ValueError("The pasted text is empty.")
         return text[:MAX_SOURCE_CHARS], [{"type": "text", "label": src.get("label", "Pasted text")}]
+    if src["type"] in ("document", "project"):
+        import consent
+        if not consent.allows("tasks.documents.local"):           # 7.3 M1: read when the task runs (a revoke applies at once)
+            raise ValueError("AI tasks aren't allowed to read your documents. Turn it on in Settings → Privacy Center, or paste the text instead.")
     if src["type"] == "document":
         import knowledge
         name = src.get("name", "")

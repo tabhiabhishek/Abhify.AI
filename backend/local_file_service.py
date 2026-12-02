@@ -248,7 +248,12 @@ def _sqlite_copy(src: Path, dst: Path) -> None:
 # --------------------------------------------------------------------------- backup / restore
 BACKUP_INCLUDE = ("config", "data/abhify.db", "data/chroma", "data/documents", "data/memory",
                   # JSON files of later features (no database change): AI tasks, projects, career practice
-                  "data/tasks.json", "data/projects.json", "data/career_mcq.json", "data/study.json")
+                  "data/tasks.json", "data/projects.json", "data/career_mcq.json", "data/study.json",
+                  "data/calendar.json", "data/focus.json",          # 7.4: calendar and Focus Mode
+                  "data/goals.json", "data/habits.json",            # 7.5: goals and habits
+                  "data/jobs.json",                                 # 7.6: saved jobs
+                  "data/notebooks.json",                            # 7.7: research notebooks
+                  "data/actions.json")                              # 7.8: Abhi actions switches and activity log (no content)
 
 
 def create_backup(label: str = "manual", dest_dir: Path | None = None, schema_version: int | None = None) -> Path:

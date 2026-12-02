@@ -35,6 +35,7 @@ object StudyAndroid {
     /** Personal memories (goals = the "Learning goals" / "Career goals" categories) and projects that aren't archived. */
     fun brainSource(g: AppGraph): BrainSource = object : BrainSource {
         override fun memoryEnabled() = g.prefs.getBoolean("memories_enabled", true)
+        override fun allows(cell: String) = g.consent.allows(cell)
         override fun memories() = runCatching {
             g.db.memoryItems().filter { !it.expired() }.map { BrainSource.Memory(it.id, it.content, it.category in GOAL_CATEGORIES, it.category) }
         }.getOrDefault(emptyList())

@@ -1,5 +1,6 @@
 package ai.abhify.android.learn
 
+import ai.abhify.android.hub.HubCore
 import ai.abhify.android.learn.StudyCore.Module
 import ai.abhify.android.learn.StudyCore.Stat
 import ai.abhify.android.learn.StudyData.Capstone
@@ -47,6 +48,8 @@ interface BrainSource {
     fun projects(): List<Project>
     /** 7.2.1: the app-wide memory switch. When off, a course's personal context is not used (the ticked items are kept). */
     fun memoryEnabled(): Boolean = true
+    /** 7.3 M1: the unified consent check (cell id, e.g. "study.memories.local"). The memory switch is part of it. */
+    fun allows(cell: String): Boolean = memoryEnabled()
     companion object {
         val NONE = object : BrainSource { override fun memories() = emptyList<Memory>(); override fun projects() = emptyList<Project>() }
     }
@@ -581,8 +584,9 @@ class StudyService(
         val b = c.brain
         if (b == null || !b.enabled) return "" to emptyList()
         if (!runCatching { brain.memoryEnabled() }.getOrDefault(true)) return "" to emptyList()   // 7.2.1: memory switch wins
-        val mems = runCatching { brain.memories() }.getOrDefault(emptyList()).associateBy { it.id }
-        val projs = runCatching { brain.projects() }.getOrDefault(emptyList()).associateBy { it.id }
+        // 7.3 M1: read for every prompt; a revoke keeps the ticks but uses nothing
+        val mems = if (runCatching { brain.allows("study.memories.local") }.getOrDefault(false)) runCatching { brain.memories() }.getOrDefault(emptyList()).associateBy { it.id } else emptyMap()
+        val projs = if (runCatching { brain.allows("study.projects.local") }.getOrDefault(false)) runCatching { brain.projects() }.getOrDefault(emptyList()).associateBy { it.id } else emptyMap()
         val lines = ArrayList<String>(); val used = ArrayList<String>()
         for (id in b.memories) {
             val m = mems[id] ?: continue
@@ -762,6 +766,45 @@ class StudyService(
         val comp = LinkedHashMap<String, Int>().apply { t.competencies.forEach { put(it.id, 0) } }
         for (s in d.stories) for (k in s.competencies) comp[k] = (comp[k] ?: 0) + 1
         State(courses, plan, StudyCore.readiness(target, d.mcq, perSkill), todayItems, StudyCore.streak(d.activity, td), dueReviews(d, tds).size, d.stories.size, comp)
+    }
+
+    /** 7.5 Hub (read-only): unfinished courses with lessons done/total and the course's study streak, most recently active first. */
+    class HubCourse(val title: String, val done: Int, val total: Int, val streak: Int, val lastActive: String)
+    suspend fun hubCourses(): List<HubCourse> = read { d ->
+        val td = today()
+        d.courses.values.mapNotNull { c ->
+            val total = runCatching { modulesOf(c).sumOf { it.lessons.size } }.getOrDefault(0)
+            if (total == 0 || c.done.size >= total) null
+            else { val days = activeDays(c); HubCourse(c.title, c.done.size, total, if (days.isEmpty()) 0 else StudyCore.streak(days, td), days.lastOrNull() ?: "") }
+        }.sortedWith(compareByDescending<HubCourse> { it.lastActive }.thenByDescending { it.title.lowercase() })
+    }
+
+    /** 7.6 My skills (read-only): the shared inputs of SkillsCore.skills from what Study already records (MCQ answers per skill,
+     *  lessons done per skill, flashcards learned, missed questions waiting). Career practice answers are added by the caller. */
+    suspend fun skillInputs(): Map<String, Any?> = read { d ->
+        val cards = LinkedHashMap<String, IntArray>()
+        for (v in d.cards.values) {
+            val c = d.courses[v.course] ?: continue
+            val m = runCatching { modulesOf(c) }.getOrDefault(emptyList()).firstOrNull { it.id == v.module }
+            val r = cards.getOrPut(m?.skills?.firstOrNull() ?: c.title) { IntArray(2) }
+            r[0]++; if (v.done || v.timesRight >= 2) r[1]++
+        }
+        val reviews = LinkedHashMap<String, Int>()
+        for (r in d.reviews.values) if (!r.done && r.skill.isNotEmpty()) reviews[r.skill] = (reviews[r.skill] ?: 0) + 1
+        mapOf("mcq" to d.mcq.mapValues { mapOf("answered" to it.value.answered, "correct" to it.value.correct) },
+            "lessons" to lessonProgress(d).mapValues { mapOf("done" to it.value.done, "total" to it.value.total) },
+            "cards" to cards.mapValues { mapOf("total" to it.value[0], "learned" to it.value[1]) }, "reviews" to reviews)
+    }
+
+    /** 7.6 weekly report (read-only): dated study events already on record (lessons marked done, study time per day, active days). */
+    suspend fun skillEvents(offsetMin: Int): List<Map<String, Any?>> = read { d ->
+        val out = ArrayList<Map<String, Any?>>()
+        for (c in d.courses.values) {
+            for (h in c.history) if (h.kind == "done" && h.at > 0) out += mapOf("day" to HubCore.today(h.at, offsetMin), "kind" to "lesson", "n" to 1)
+            for ((iso, secs) in c.days) out += mapOf("day" to HubCore.dayOf(iso), "kind" to "seconds", "n" to secs)
+        }
+        for (iso in d.activity) out += mapOf("day" to HubCore.dayOf(iso), "kind" to "active", "n" to 0)
+        out
     }
 
     companion object {

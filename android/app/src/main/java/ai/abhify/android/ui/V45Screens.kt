@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -213,7 +214,7 @@ private var lastHomeData: HomeData? = null
 fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
     var data by remember { mutableStateOf(lastHomeData ?: HomeData()) }
     LaunchedEffect(Unit) {
-        vm.loadPrompts(); vm.studio.loadDocs(); vm.refreshProgress(); vm.life.loadCareer(); vm.life.loadVault(); vm.loadMemories(); vm.companion.load()
+        vm.loadPrompts(); vm.studio.loadDocs(); vm.refreshProgress(); vm.life.loadCareer(); vm.life.loadVault(); vm.loadMemories(); vm.companion.load(); vm.memory.load()
         data = withContext(Dispatchers.IO) {
             val recent = runCatching { vm.g.db.conversationPage(false, null, null, 3, 0) }.getOrDefault(emptyList())
             val decks = runCatching { vm.g.db.deckStats() }.getOrDefault(emptyList())
@@ -230,9 +231,13 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
         }
         lastHomeData = data
     }
+    HomeTour(vm)                                                          // 8.2: three short cards, once
     PageBody(gap = Dimens.gap) {
         HeroCard(vm, onModels)
+        ModelUpgradeCard(vm)                                              // 8.0: a better model for this phone (only when verified)
+        TodayWithAbhiCard(vm)                                             // 7.5: agenda, focus, goals, today's habits
         TodayCard(vm)                                                     // next build: today's plan from real to-dos + briefing
+        WeeklyMemoryCard(vm) { vm.go(AppViewModel.Route.MEMORIES) }      // 7.3.3: at most once a week, only with something to show
         // 5.2 Continue working: where you left off (last chat, project, unfinished AI task, study plan), from records on this phone
         if (vm.companion.continueEnabled.value && vm.companion.continueItems.isNotEmpty()) BentoCard("🕘", "Continue working", accent = Accent.STUDY) {
             vm.companion.continueItems.toList().forEach { c ->
@@ -260,15 +265,23 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
                 }
             }
         }
+        // 8.2 (owner-approved audit): one grid of spaces replaces the cards that repeated each other (Active projects, Learning,
+        // Knowledge, AI Task Runner, Recent chats, Quiz score, Saved prompts, Drive). Each page is still one tap away here,
+        // in More and in the launcher; Continue working keeps "where you left off".
         SectionTitle("Your spaces")
         val last = data.recent.firstOrNull()
+        val p = vm.progress.value
+        val pending = vm.knowledge.updates.count { it.status == ai.abhify.android.memory.KnowledgeUpdates.Status.PENDING }
         val tiles = listOf(
             Triple(Accent.CHAT, "💬", "Chat") to (last?.title ?: "Start a conversation") to { if (last != null) { vm.loadConversation(last.id) }; vm.tab.value = AppViewModel.Tab.CHAT },
-            Triple(Accent.STUDY, "🎓", "Study") to (when { data.dueCards > 0 -> "${data.dueCards} cards due"; data.decks > 0 -> "All cards reviewed"; else -> "Tutor, plans, cards, quizzes" }) to { vm.tab.value = AppViewModel.Tab.STUDY },
+            Triple(Accent.STUDY, "🎓", "Study") to (listOfNotNull(when { data.dueCards > 0 -> "${data.dueCards} cards due"; data.decks > 0 -> "All cards reviewed"; else -> null },
+                if (p.answered > 0) "quiz ${p.correct}/${p.answered}" else null).joinToString(" · ").ifEmpty { "Tutor, plans, cards, quizzes" }) to { vm.tab.value = AppViewModel.Tab.STUDY },
             Triple(Accent.DOCS, "📚", "Documents") to (if (vm.studio.docs.isEmpty()) "Add a PDF, Word file or photo" else "${vm.studio.docs.size} in your library") to { vm.tab.value = AppViewModel.Tab.DOCS },
+            Triple(Accent.KNOWLEDGE, "🔖", "Knowledge") to (if (pending > 0) "$pending correction(s) to review" else if (vm.life.vault.isEmpty()) "Save answers and notes here" else "${vm.life.vault.size} saved item" + (if (vm.life.vault.size == 1) "" else "s")) to { vm.tab.value = AppViewModel.Tab.KNOWLEDGE },
+            Triple(Accent.MEMORY, "🧠", "Memory") to (if (!vm.memoriesEnabled.value) "Memory is off" else if (vm.memories.isEmpty()) "Nothing remembered yet" else "${vm.memories.size} memor" + (if (vm.memories.size == 1) "y" else "ies")) to { vm.go(AppViewModel.Route.MEMORIES) },
+            Triple(Accent.KNOWLEDGE, "🗂", "Projects") to (data.projects.firstOrNull()?.let { (w, line) -> "${w.name}: $line" } ?: "Instructions, files and chats per project") to { vm.projects.openList() },
+            Triple(Accent.CHAT, "✅", "AI tasks") to (vm.tasks.tasks.firstOrNull()?.let { "Last: ${it.title} · ${it.status.name.lowercase()}" } ?: "Summaries, study plans and quizzes in steps") to { vm.go(AppViewModel.Route.TASKS) },
             Triple(Accent.CAREER, "💼", "Career") to (if (vm.life.apps.isEmpty()) "Resumes, jobs, interview practice" else "${vm.life.apps.size} application" + (if (vm.life.apps.size == 1) "" else "s") + " tracked") to { vm.tab.value = AppViewModel.Tab.CAREER },
-            Triple(Accent.KNOWLEDGE, "🔖", "Knowledge") to (if (vm.life.vault.isEmpty()) "Save answers and notes here" else "${vm.life.vault.size} saved item" + (if (vm.life.vault.size == 1) "" else "s")) to { vm.tab.value = AppViewModel.Tab.KNOWLEDGE },
-            Triple(Accent.MEMORY, "🧠", "Memory") to (if (!vm.memoriesEnabled.value) "Personal memory is off" else if (vm.memories.isEmpty()) "Nothing remembered yet" else "${vm.memories.size} memor" + (if (vm.memories.size == 1) "y" else "ies")) to { vm.go(AppViewModel.Route.MEMORIES) },
         )
         tiles.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Dimens.gap)) {
@@ -276,105 +289,33 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
                     FeatureTile(accent, glyph, title, if (data.loaded) sub else "Loading…", Modifier.weight(1f).fillMaxHeight(), onClick = go) }   // 6.1: no fake "empty" on first load
             }
         }
-        // 5.3 command center: active projects, learning, knowledge status and the last saved news (all real records)
-        if (data.projects.isNotEmpty()) BentoCard("🗂", "Active projects", action = "All", accent = Accent.KNOWLEDGE, onClick = { vm.projects.openList() }) {
-            data.projects.forEach { (w, line) ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(Dimens.fieldRadius))
-                    .clickable { vm.projects.openList(); vm.projects.openProject(w) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(w.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(line, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Icon(painterResource(R.drawable.ic_chevron_right), null, tint = LocalExtra.current.muted, modifier = Modifier.size(18.dp))
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Dimens.gap)) {
-            AccentCard(Accent.STUDY, Modifier.weight(1f).fillMaxHeight(), onClick = { vm.tab.value = AppViewModel.Tab.STUDY; vm.learnMode.value = if (data.plans.isEmpty()) 7 else 2 }) {
-                Text("Learning", style = MaterialTheme.typography.labelLarge, color = LocalExtra.current.muted)
-                val p = data.plans.maxByOrNull { it.lastActivity }
-                Text(p?.topic ?: "No plan in progress", style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(p?.let { "${it.done} of ${it.total} lessons" + (if (data.plans.size > 1) " · ${data.plans.size} plans" else "") } ?: "Discover a topic in Study",
-                    style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-                if (p != null) LinearProgressIndicator({ p.done / p.total.toFloat() }, Modifier.fillMaxWidth())
-            }
-            AccentCard(Accent.KNOWLEDGE, Modifier.weight(1f).fillMaxHeight(), onClick = { vm.go(AppViewModel.Route.SEMANTIC) }) {
-                Text("Knowledge", style = MaterialTheme.typography.labelLarge, color = LocalExtra.current.muted)
-                Text("${data.docs} document" + (if (data.docs == 1) "" else "s"), style = MaterialTheme.typography.titleSmall)
-                Text(when { data.docs == 0 -> "Add documents to ask about them"; data.vectors > 0 -> "${data.passages} passages · semantic search on"
-                    else -> "${data.passages} passages · keyword search" }, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted, maxLines = 2)
-                val pending = vm.knowledge.updates.count { it.status == ai.abhify.android.memory.KnowledgeUpdates.Status.PENDING }
-                if (pending > 0) Text("$pending correction(s) to review", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.warn)
-            }
-        }
+        // 5.3 command center: the last saved news (a real record with its own time; Home never fetches)
         if (data.news.isNotEmpty()) BentoCard("📰", "News · saved ${ago(data.newsAt)}", action = "Open", accent = Accent.DOCS, onClick = { vm.tab.value = AppViewModel.Tab.NEWS }) {
             data.news.forEach { a ->
                 Text("• ${a.title}", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(a.publisher + (if (a.publishedAt > 0) " · published ${ago(a.publishedAt)}" else ""), style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
             }
         }
-        // AI Task Runner entry (Home): multi-step workflows without another bottom-bar item
-        BentoCard("✅", "AI Task Runner", action = "Open", accent = Accent.CHAT, onClick = { vm.go(AppViewModel.Route.TASKS) }) {
-            Text(vm.tasks.tasks.firstOrNull()?.let { "Last: ${it.title} · ${it.status.name.lowercase()}" } ?: "Summarize a document, make a study plan or quiz, or brief the news, step by step",
-                style = MaterialTheme.typography.bodyMedium, color = LocalExtra.current.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        if (data.recent.isNotEmpty()) BentoCard("🕘", "Recent chats", onClick = { vm.go(AppViewModel.Route.HISTORY) }, action = "History") {
-            data.recent.forEach { c ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(Dimens.fieldRadius))
-                    .clickable { vm.loadConversation(c.id); vm.tab.value = AppViewModel.Tab.CHAT }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(c.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text(ago(c.updatedAt), style = MaterialTheme.typography.labelSmall, color = LocalExtra.current.muted)
+        // AI Task Runner entry (8.2: the "AI tasks" tile above)
+        // the phone's AI (the hero's model chip opens the same sheet; this card adds its state)
+        val m = vm.activeModel()
+        val e = vm.engine.value
+        AccentCard(Accent.SYSTEM, Modifier.fillMaxWidth(), onClick = onModels) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AiOrb(if (m == null) OrbState.ERROR else orbStateOf(vm), 36); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Phone AI · " + (m?.name ?: "Not installed"), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(when { m == null -> "Download one in AI models"; e is AppViewModel.Engine.Ready -> "Ready · offline"; e is AppViewModel.Engine.Loading -> "Loading…"
+                        e is AppViewModel.Engine.Error -> "Could not start"; else -> "Starts on first question" }, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
                 }
             }
         }
-        // progress + the phone's AI, side by side
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Dimens.gap)) {
-            val p = vm.progress.value
-            AccentCard(Accent.STUDY, Modifier.weight(1f).fillMaxHeight(), onClick = { vm.tab.value = AppViewModel.Tab.STUDY; vm.learnMode.value = 4 }) {
-                Text("Quiz score", style = MaterialTheme.typography.labelLarge, color = LocalExtra.current.muted)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProgressRing(if (p.answered > 0) p.correct / p.answered.toFloat() else 0f, Accent.STUDY, 56,
-                        if (p.answered > 0) "${p.correct} of ${p.answered} correct" else "No quiz answers yet")
-                    Spacer(Modifier.width(10.dp))
-                    Column { Text("${p.correct}/${p.answered}", style = MaterialTheme.typography.titleMedium)
-                        Text(if (p.streakDays > 1) "${p.streakDays}-day streak" else "correct", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted) }
-                }
-            }
-            val m = vm.activeModel()
-            val e = vm.engine.value
-            AccentCard(Accent.SYSTEM, Modifier.weight(1f).fillMaxHeight(), onClick = onModels) {
-                Text("Phone AI", style = MaterialTheme.typography.labelLarge, color = LocalExtra.current.muted)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AiOrb(if (m == null) OrbState.ERROR else orbStateOf(vm), 36); Spacer(Modifier.width(8.dp))
-                    Text(m?.name ?: "Not installed", style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Text(when { m == null -> "Download one in AI models"; e is AppViewModel.Engine.Ready -> "Ready · offline"; e is AppViewModel.Engine.Loading -> "Loading…"
-                    e is AppViewModel.Engine.Error -> "Could not start"; else -> "Starts on first question" }, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-            }
-        }
-        if (vm.prompts.isNotEmpty()) BentoCard("📋", "Saved prompts", accent = Accent.MEMORY) {
-            vm.prompts.take(3).forEach { p ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(Dimens.fieldRadius))
-                    .clickable { vm.usePrompt(p); vm.tab.value = AppViewModel.Tab.CHAT }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Icon(painterResource(R.drawable.ic_chevron_right), null, tint = LocalExtra.current.muted, modifier = Modifier.size(18.dp))
-                }
-            }
-        }
-        if (vm.drive.connected.value) BentoCard("☁", "Google Drive", accent = Accent.DOCS, onClick = { vm.go(AppViewModel.Route.DRIVE) }) {
-            Text("Connected · ${vm.drive.account.value?.label ?: "your Google account"}", style = MaterialTheme.typography.bodyMedium)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
-            Shortcut("🔎", "Search", Modifier.weight(1f)) { vm.go(AppViewModel.Route.SEARCH) }
-            Shortcut("🔍", "Discover", Modifier.weight(1f)) { vm.tab.value = AppViewModel.Tab.STUDY; vm.learnMode.value = 7 }
-            Shortcut("🕘", "History", Modifier.weight(1f)) { vm.go(AppViewModel.Route.HISTORY) }
-            Shortcut("📦", "Models", Modifier.weight(1f)) { vm.go(AppViewModel.Route.MODELS) }
-        }
+        // 8.2 shortcuts: pin any page to Home (Edit)
+        HomeShortcuts(vm)
     }
 }
 
 /** The deep aurora behind the hero: violet → indigo → azure (white text >= 6:1 everywhere on it). */
-private val HeroBrush = Brush.linearGradient(listOf(Color(0xFF5B3BF0), Color(0xFF4338CA), Color(0xFF1D4ED8)))
 
 /** Hero: the orb (real state), greeting, the Ask box (sends a new chat) and the model chip. */
 @Composable
@@ -384,35 +325,52 @@ private fun HeroCard(vm: AppViewModel, onModels: () -> Unit) {
     val hour = remember { java.time.LocalTime.now().hour }
     val hello = when (hour) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; else -> "Good evening" }
     val state = orbStateOf(vm)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(HeroBrush)
-        .drawBehind {                                                            // two soft lights inside the hero (static)
-            drawCircle(Brush.radialGradient(listOf(Brand.Mint.copy(alpha = 0.35f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width * 0.95f, 0f), radius = size.width * 0.55f))
-            drawCircle(Brush.radialGradient(listOf(Brand.Cyan.copy(alpha = 0.22f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, size.height), radius = size.width * 0.5f))
-        }.padding(18.dp), verticalArrangement = Arrangement.spacedBy(Dimens.gap)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AiOrb(state, 60)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(if (vm.g.userName.isNotBlank()) "$hello, ${vm.g.userName}" else hello, style = MaterialTheme.typography.headlineSmall, color = Color.White,
-                    modifier = Modifier.semantics { heading() })
-                Text(remember { java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM")) } + " · " + state.label,
-                    style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-            }
+    val x = LocalExtra.current
+    // 8.1.1 (owner-approved, from the Synapse 2.0 preview): a calm, centred hero on glass instead of a solid blue card:
+    // the halo orb, the greeting, one Ask box, quick chips and the model chip. Same actions as before, plus three shortcuts.
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(x.glass).border(1.dp, x.line, RoundedCornerShape(28.dp))
+        .drawBehind {                                                            // two soft logo lights inside the hero (static)
+            drawCircle(Brush.radialGradient(listOf(Brand.Synapse.copy(alpha = if (x.dark) 0.22f else 0.10f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, 0f), radius = size.width * 0.6f))
+            drawCircle(Brush.radialGradient(listOf(Brand.Cyan.copy(alpha = if (x.dark) 0.10f else 0.06f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width, size.height), radius = size.width * 0.5f))
+        }.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        AiOrb(state, 88)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (vm.g.userName.isNotBlank()) "$hello, ${vm.g.userName}" else hello, style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.semantics { heading() })
+            Text(remember { java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM")) } + " · " + state.label,
+                style = MaterialTheme.typography.bodyMedium, color = x.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dimens.composerRadius)).background(Color.White).padding(start = 4.dp, end = 4.dp),
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dimens.composerRadius)).background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, x.line, RoundedCornerShape(Dimens.composerRadius)).padding(start = 4.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(q, { q = it }, Modifier.weight(1f), placeholder = { Text("Ask Abhify.AI anything…", color = Color(0xFF5A5C7A)) },
-                maxLines = 4, textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color(0xFF13142B)),
+            OutlinedTextField(q, { q = it }, Modifier.weight(1f), placeholder = { Text("Ask ${vm.assistantName.value} anything…", color = x.muted) },
+                maxLines = 4, textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { go() }),
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent, cursorColor = Brand.Violet,
-                    focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent, cursorColor = MaterialTheme.colorScheme.primary,
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent))
             val can = q.isNotBlank() && !vm.generating.value
-            Box(Modifier.size(Dimens.touch).clip(CircleShape).background(if (can) Brand.Accent else androidx.compose.ui.graphics.SolidColor(Color(0xFFE6E3F7)), CircleShape)
+            Box(Modifier.size(44.dp).clip(CircleShape).background(if (can) Brand.Accent else androidx.compose.ui.graphics.SolidColor(x.line), CircleShape)
                 .clickable(enabled = can, onClickLabel = "Send", onClick = ::go).semantics { contentDescription = "Send"; role = Role.Button }, contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_send), null, tint = if (can) Color.White else Color(0xFF5A5C7A), modifier = Modifier.size(20.dp))
+                Icon(painterResource(R.drawable.ic_send), null, tint = if (can) Color.White else x.muted, modifier = Modifier.size(20.dp))
             }
         }
-        ModelChip(vm, onDark = true, onOpen = onModels)
+        // quick chips: each opens what already exists (a new chat with the request, Focus, Study)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            HeroChip("Summarise my day") { vm.newChat(); vm.send("Summarise my day: my agenda, focus, goals and habits for today."); vm.tab.value = AppViewModel.Tab.CHAT }
+            HeroChip("Start a focus") { vm.go(AppViewModel.Route.FOCUS) }
+            HeroChip("Quiz me") { vm.tab.value = AppViewModel.Tab.STUDY }
+        }
+        ModelChip(vm, onOpen = onModels)
+    }
+}
+
+/** A quiet pill on the Home hero (one line, 40 dp tall). */
+@Composable
+private fun HeroChip(label: String, onClick: () -> Unit) {
+    val x = LocalExtra.current
+    Box(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50)).border(1.dp, x.line, RoundedCornerShape(50)).clickable(onClickLabel = label, onClick = onClick)
+        .semantics { role = Role.Button }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -429,6 +387,70 @@ fun BentoCard(glyph: String, label: String, modifier: Modifier = Modifier, actio
         }
         content()
     }
+}
+
+/** 8.2: every page that can be pinned to Home as a shortcut (key, glyph, label, action). Default: Search, Discover, History, AI models. */
+internal fun homeShortcutChoices(vm: AppViewModel): List<Triple<String, Pair<String, String>, () -> Unit>> = listOf(
+    Triple("search", "🔎" to "Search", { vm.go(AppViewModel.Route.SEARCH) }),
+    Triple("discover", "🔍" to "Discover", { vm.tab.value = AppViewModel.Tab.STUDY; vm.learnMode.value = 7 }),
+    Triple("history", "🕘" to "History", { vm.go(AppViewModel.Route.HISTORY) }),
+    Triple("models", "📦" to "AI models", { vm.go(AppViewModel.Route.MODELS) }),
+    Triple("focus", "⏱" to "Focus", { vm.go(AppViewModel.Route.FOCUS) }),
+    Triple("calendar", "🗓" to "Calendar", { vm.go(AppViewModel.Route.CALENDAR) }),
+    Triple("goals", "✅" to "Goals & habits", { vm.go(AppViewModel.Route.GOALS) }),
+    Triple("overview", "📊" to "Abhi overview", { vm.go(AppViewModel.Route.OVERVIEW) }),
+    Triple("research", "🔎" to "Research", { vm.go(AppViewModel.Route.RESEARCH) }),
+    Triple("skills", "📈" to "My skills", { vm.go(AppViewModel.Route.SKILLS) }),
+    Triple("actions", "✨" to "Abhi actions", { vm.go(AppViewModel.Route.ACTIONS) }),
+    Triple("prompts", "📋" to "Saved prompts", { vm.tab.value = AppViewModel.Tab.CHAT }),
+    Triple("drive", "☁" to "Google Drive", { vm.go(AppViewModel.Route.DRIVE) }),
+    Triple("privacy", "🔒" to "Privacy", { vm.go(AppViewModel.Route.PRIVACY) }),
+)
+internal const val DEFAULT_HOME_SHORTCUTS = "search,discover,history,models"
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HomeShortcuts(vm: AppViewModel) {
+    val choices = remember(vm) { homeShortcutChoices(vm) }
+    var keys by remember { mutableStateOf(vm.g.prefs.getString("home_shortcuts", DEFAULT_HOME_SHORTCUTS)!!.split(',').filter { k -> choices.any { it.first == k } }) }
+    var editing by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SectionTitle("Shortcuts"); Spacer(Modifier.weight(1f))
+        TextButton({ editing = true }) { Text("Edit") }
+    }
+    choices.filter { it.first in keys }.sortedBy { keys.indexOf(it.first) }.chunked(4).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+            row.forEach { (_, gl, go) -> Shortcut(gl.first, gl.second, Modifier.weight(1f), go) }
+            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    if (editing) androidx.compose.material3.AlertDialog(onDismissRequest = { editing = false },
+        title = { Text("Shortcuts on Home") },
+        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Text("Pin the pages you use most. Everything stays in More and the launcher.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+            choices.forEach { (k, gl, _) -> Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { keys = if (k in keys) keys - k else keys + k }, verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Checkbox(k in keys, { on -> keys = if (on) keys + k else keys - k }); Text("${gl.first} ${gl.second}") } }
+        } },
+        confirmButton = { TextButton({ if (keys.isEmpty()) keys = DEFAULT_HOME_SHORTCUTS.split(','); vm.g.prefs.edit().putString("home_shortcuts", keys.joinToString(",")).apply(); editing = false }) { Text("Done") } },
+        dismissButton = { TextButton({ keys = DEFAULT_HOME_SHORTCUTS.split(','); vm.g.prefs.edit().putString("home_shortcuts", DEFAULT_HOME_SHORTCUTS).apply(); editing = false }) { Text("Reset") } })
+}
+
+/** 8.2 first-run tour: three short cards, shown once on Home (after setup), never again after Skip or Done. */
+@Composable
+internal fun HomeTour(vm: AppViewModel) {
+    var step by remember { mutableIntStateOf(if (vm.g.prefs.getBoolean("tour_v1_done", false)) -1 else 0) }
+    if (step < 0) return
+    val cards = listOf(
+        "The orb is Abhi" to "It shows what Abhi is doing: calm when ready, faster while thinking, green while listening. Tap 🗣 Talk in the chat to speak.",
+        "Today with Abhi" to "Your agenda, focus time, goals and habits for today sit on Home. Tap Edit next to Shortcuts to pin the pages you use most.",
+        "Choose your AI" to "The model chip shows which AI answers. Tap it, or just type \"change the model\", to pick another one.")
+    fun done() { vm.g.prefs.edit().putBoolean("tour_v1_done", true).apply(); step = -1 }
+    val (t, d) = cards[step]
+    androidx.compose.material3.AlertDialog(onDismissRequest = ::done,
+        title = { Column { Text("${step + 1} of ${cards.size}", style = MaterialTheme.typography.labelMedium, color = LocalExtra.current.muted); Text(t) } },
+        text = { DialogText(d) },
+        confirmButton = { TextButton({ if (step == cards.size - 1) done() else step++ }) { Text(if (step == cards.size - 1) "Done" else "Next") } },
+        dismissButton = { TextButton(::done) { Text("Skip") } })
 }
 
 @Composable

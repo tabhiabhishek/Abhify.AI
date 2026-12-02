@@ -63,7 +63,9 @@ class ModelPickerTest {
         assertTrue(ModelChoices.build(none).filter { it.kind == ModelChoices.Kind.DEVICE }.none { it.selectable })
         assertEquals("No phone model", ModelChoices.chipLabel(none))
         assertEquals("No online provider", ModelChoices.chipLabel(inputs(mode = AiMode.ONLINE)))
-        assertEquals("Auto", ModelChoices.chipLabel(inputs(mode = AiMode.AUTO)))
+        // 8.0: the Auto chip names who answers first (here: no online provider, so the phone's installed model)
+        assertEquals("Auto · Qwen2.5 1.5B Instruct", ModelChoices.chipLabel(inputs(mode = AiMode.AUTO)))
+        assertEquals("Auto", ModelChoices.chipLabel(inputs(mode = AiMode.AUTO, installed = emptySet(), active = null)))   // nothing ready: just "Auto"
         assertNull(ModelChoices.selectedKey(none))
     }
 

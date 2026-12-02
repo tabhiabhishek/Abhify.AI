@@ -104,7 +104,8 @@ class BrainState(private val vm: AppViewModel) {
             val s = snapshot(); val now = System.currentTimeMillis()
             val n = runCatching { g.newsCenter.cached(ai.abhify.android.news.NewsQuery.cacheKey(vm.newsCenter.category.value, vm.newsCenter.prefs.value)) }.getOrNull()
             val failed = vm.tasks.tasks.filter { it.status == ai.abhify.android.task.TaskStatus.FAILED && now - (it.completedAt ?: it.createdAt) < 3 * 86_400_000L }.map { it.title }
-            Briefing.compose(kind, Briefing.Inputs(s.plan, s.projects, s.week.completed, s.study, failed, n?.articles.orEmpty().map { it.title }, n?.retrievedAt ?: 0, now), skipped())
+            val b0 = Briefing.compose(kind, Briefing.Inputs(s.plan, s.projects, s.week.completed, s.study, failed, n?.articles.orEmpty().map { it.title }, n?.retrievedAt ?: 0, now), skipped())
+            runCatching { withHubSections(b0, hubInputs(vm), skipped()) }.getOrDefault(b0)   // 7.5: agenda, focus, goals, habits, Study, goal memories
         }.getOrNull() } ?: return@launch
         brief.value = b; then(b)
     }

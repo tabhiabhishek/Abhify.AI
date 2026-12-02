@@ -161,7 +161,8 @@ class NavigationSettingsTest {
         }
         assertTrue(more.contains("rerunSetup()")); assertFalse(settings.contains("rerunSetup()"))
         for (s in listOf("MemoryProfileCard(vm)", "Copy diagnostics (no keys)")) { assertTrue(s, settings.contains(s)); assertFalse(s, more.contains(s)) }
-        for (g in listOf("\"AI\"", "\"Performance\"", "\"Appearance\"", "\"Diagnostics\"")) assertTrue(g, settings.contains("SettingsGroup($g"))
+        // 8.2: "Document processing" was the second group called "Performance"
+        for (g in listOf("\"AI\"", "\"Document processing\"", "\"Appearance\"", "\"Diagnostics\"")) assertTrue(g, settings.contains("SettingsGroup($g"))
         assertTrue(settings.contains("VoiceSettingsGroup(vm"))                                    // 7.1.1: (vm, withMic) for the wake-word permission                                   // 5.4: Voice & Conversation (was Voice & audio)
         for (g in listOf("\"Knowledge\"", "\"Workspace\"", "\"Career\"", "\"AI & System\"", "\"Settings & Privacy\"")) assertTrue(g, more.contains("SettingsGroup($g"))
         // every route in More appears once
@@ -175,7 +176,10 @@ class NavigationSettingsTest {
 
     @Test fun launcherFollowsTheNewHomeOfSystemAndKeepsMore() {
         val sheet = src("ui/Aurora.kt").substringAfter("fun BrandLauncherSheet(").substringBefore("\n}\n")
-        assertTrue(sheet.contains("LaunchItem(\"🖥\", \"System (in Settings)\", Accent.SYSTEM, route = AppViewModel.Route.SETTINGS)"))
+        // 8.2: Settings once (the duplicate "System (in Settings)" item is gone); every launcher destination appears once
+        assertTrue(sheet.contains("LaunchItem(\"🎛\", \"Settings\", Accent.SYSTEM, route = AppViewModel.Route.SETTINGS)") && !sheet.contains("System (in Settings)"))
+        val dests = Regex("(?:tab|route) = AppViewModel[.](?:Tab|Route)[.]([A-Z_]+)").findAll(sheet).map { it.value }.toList()
+        assertEquals(dests.size, dests.toSet().size)
         assertTrue(sheet.contains("tab = AppViewModel.Tab.MORE") && sheet.contains("route = AppViewModel.Route.PROJECTS"))
         assertTrue(src("ui/MainActivity.kt").contains("AppViewModel.Route.PROJECTS -> ProjectsScreen(vm)"))
     }
@@ -235,8 +239,10 @@ class ProjectStoreTest {
 
     @Test fun projectChatAndTasksStayInsideTheProject() {
         val vm = src("ui/AppViewModel.kt")
-        assertTrue(vm.contains("val mems = if (project?.useMemory == false) emptyList() else memories"))
-        assertTrue(vm.contains("ProjectStore.instructionBlock(it.name, project!!.instructions)"))
+        // 7.3.2: project memory off -> no memories, and the project's instructions, now in ChatPromptAssembler (the view model passes useMemory)
+        assertTrue(vm.contains("ChatPromptAssembler.Project(w.name, project!!.instructions, project.useMemory)"))
+        assertTrue(java.io.File("src/main/java/ai/abhify/android/chat/ChatPromptAssembler.kt").readText().contains("if (project?.usesMemory == false) emptyList() else memories"))
+        assertTrue(java.io.File("src/main/java/ai/abhify/android/chat/ChatPromptAssembler.kt").readText().contains("ProjectStore.instructionBlock(it.name, it.instructions)"))
         val state = src("ui/TaskState.kt").substringAfter("\"project\" -> withContext").substringBefore("else -> throw")
         assertTrue(state.contains("g.db.workspaceDocIds(it)") && !state.contains("allDocs"))        // only this project's documents
         assertNotNull(Template.QUIZ.sources.firstOrNull { it == "project" })

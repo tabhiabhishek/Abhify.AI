@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale as drawScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -94,7 +95,7 @@ fun orbStateOf(vm: AppViewModel): OrbState = when {
 }
 
 /**
- * The Abhify.AI orb: an aurora sphere (violet → azure → mint) with a soft halo.
+ * The Abhify.AI orb (8.1): the particle halo around the logo's A-mark, with a soft glow.
  * Idle: slow breathing. Listening: an expanding ring. Thinking: the light swirls fast. Generating: it swirls slowly.
  * Error: coral and still. Reduced motion: still in every state (the state is also in its spoken description).
  */
@@ -108,41 +109,66 @@ fun AiOrb(state: OrbState, size: Int = 48, modifier: Modifier = Modifier, still:
     val spinMs = when (state) { OrbState.THINKING, OrbState.PROCESSING -> 1400; OrbState.SEARCHING -> 2200; OrbState.GENERATING, OrbState.SPEAKING -> 3200; else -> 9000 }
     val spin by if (animate) t.animateFloat(0f, 360f, infiniteRepeatable(tween(spinMs, easing = LinearEasing)), label = "spin")
         else remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    // 7.0 Synapse core: a violet sphere (lavender light → Synapse violet → deep indigo) inside two orbiting rings
-    // (electric cyan and violet), each carrying one node. Error is coral, offline grey; both are still.
-    val (light, mid, deep) = when (state) {
-        OrbState.ERROR -> Triple(Color(0xFFFFD2CB), Color(0xFFFF7A6B), Color(0xFF5A1620))
-        OrbState.OFFLINE -> Triple(Color(0xFFD1D5DB), Color(0xFF6B7280), Color(0xFF1F2430))
-        else -> Triple(Color(0xFFF1ECFF), Brand.Synapse, Color(0xFF1B1450))
+    // 8.1 logo orb (owner-approved): three rings of data points (logo green, logo blue, light) turning at different speeds
+    // around a navy disc with a blue→green rim that carries the logo's A (blue left leg, green right leg) and a light swoosh
+    // travelling along its curve. Orbs under 40 dp keep only the inner ring so the A stays sharp. Error is coral, offline
+    // grey; both are still. Light theme: a white disc and the deepened logo colours (the logo green fails on white).
+    val darkTheme = LocalExtra.current.dark
+    val blue = when (state) { OrbState.ERROR -> Color(0xFFFF7A6B); OrbState.OFFLINE -> Color(0xFF6B7280); else -> if (darkTheme) Brand.Synapse else Brand.LogoBlueLight }
+    val green = when (state) { OrbState.ERROR -> Color(0xFFFF9A8C); OrbState.OFFLINE -> Color(0xFF9CA3AF); else -> if (darkTheme) Brand.Cyan else Brand.LogoGreenLight }
+    val hi = when (state) { OrbState.ERROR, OrbState.OFFLINE -> green; else -> if (darkTheme) Brand.OrbHi else Brand.LogoBlueLight }
+    val disc = if (darkTheme) Brand.OrbDisc else Color.White
+    val discHi = when (state) {
+        OrbState.LISTENING -> if (darkTheme) Color(0xFF1F4A2A) else Color(0xFFEAF7E3)
+        OrbState.ERROR -> if (darkTheme) Color(0xFF3B1218) else Color(0xFFFDE8E6)
+        OrbState.OFFLINE -> if (darkTheme) Color(0xFF2A2F3D) else Color(0xFFEFF0F3)
+        else -> if (darkTheme) Color(0xFF1A2A55) else Color(0xFFEEF3FF)
     }
-    val ringA = when (state) { OrbState.ERROR -> Color(0xFFFF9A8C); OrbState.OFFLINE -> Color(0xFF9CA3AF); else -> Brand.Cyan }
-    val ringB = when (state) { OrbState.ERROR -> Color(0xFFFF7A6B); OrbState.OFFLINE -> Color(0xFF6B7280); else -> Brand.Synapse }
+    val swooshMs = when (state) { OrbState.THINKING, OrbState.PROCESSING -> 1200; OrbState.GENERATING, OrbState.SPEAKING -> 2200; else -> 4000 }
+    val swoosh by if (animate) t.animateFloat(0f, 1f, infiniteRepeatable(tween(swooshMs, easing = LinearEasing)), label = "swoosh")
+        else remember { androidx.compose.runtime.mutableFloatStateOf(0.3f) }
     Canvas(modifier.size(size.dp).semantics { contentDescription = "Abhify.AI: ${state.label}" }) {
         val r = this.size.minDimension / 2f
         val c = Offset(this.size.width / 2f, this.size.height / 2f)
-        val pulse = 0.96f + 0.08f * breath
-        val stroke = (size / 48f).coerceIn(0.8f, 1.6f).dp.toPx()
-        drawCircle(Brush.radialGradient(listOf(mid.copy(alpha = 0.42f), Color.Transparent), c, r), r, c)                 // glow
-        val core = r * 0.40f * pulse
-        drawCircle(Brush.radialGradient(listOf(light, mid, deep), c + Offset(0f, -core * 0.18f), core * 1.25f), core, c)   // sphere
-        fun ring(angle: Float, color: Color, alpha: Float, node: Float) = rotate(angle, c) {
-            val w = r * 1.66f; val h = r * 0.60f
-            drawOval(color.copy(alpha = alpha), Offset(c.x - w / 2f, c.y - h / 2f), androidx.compose.ui.geometry.Size(w, h), style = Stroke(stroke))
-            val a = Math.toRadians(node.toDouble())
-            drawCircle(color, r * 0.065f, c + Offset((kotlin.math.cos(a) * w / 2f).toFloat(), (kotlin.math.sin(a) * h / 2f).toFloat()))
+        val u = this.size.minDimension / 120f                                            // the orb is drawn on a 120-unit box
+        val pulse = 0.97f + 0.07f * breath
+        drawCircle(Brush.radialGradient(listOf(blue.copy(alpha = 0.38f), Color.Transparent), c, r), r, c)                // glow
+        fun dots(radius: Float, gap: Float, dot: Float, color: Color, angle: Float) = rotate(angle, c) {
+            val n = maxOf(8, (2.0 * Math.PI * radius / gap).toInt())
+            for (i in 0 until n) {
+                val a = 2.0 * Math.PI * i / n
+                drawCircle(color, dot / 2f, c + Offset((kotlin.math.cos(a) * radius).toFloat(), (kotlin.math.sin(a) * radius).toFloat()))
+            }
         }
-        ring(-18f + spin * 0.25f, ringA, 0.62f, spin)                                    // cyan ring, node orbiting
-        ring(72f - spin * 0.4f, ringB, 0.58f, -spin * 1.3f + 140f)                       // violet ring, counter-rotating
+        if (size >= 40) {
+            dots(54f * u, 14f * u, 2f * u, hi.copy(alpha = 0.7f), spin * 0.35f)                                    // outer ring, slow
+            dots(46f * u, 10.5f * u, 2.6f * u, if (state == OrbState.LISTENING) green else blue, -spin * 0.6f)   // middle ring, reverse
+        }
+        dots(38.5f * u, 8f * u, 3f * u, green, spin)                                                               // inner ring
+        drawScale(pulse, c) {
+            drawCircle(Brush.radialGradient(listOf(discHi, disc), c + Offset(0f, -6f * u), 36f * u), 30f * u, c)            // disc
+            drawCircle(Brush.linearGradient(listOf(green, blue), Offset(c.x - 30f * u, c.y + 30f * u), Offset(c.x + 30f * u, c.y - 30f * u)),
+                30f * u, c, style = Stroke(2f * u))                                                                    // rim
+            fun p(x: Float, y: Float) = Offset(c.x + (x - 60f) * u, c.y + (y - 60f) * u)
+            val round = androidx.compose.ui.graphics.StrokeCap.Round
+            drawLine(blue, p(50f, 76f), p(60f, 44f), 7f * u, round)                                                    // A, left leg
+            drawLine(green, p(60f, 44f), p(70f, 76f), 7f * u, round)                                                   // A, right leg
+            val curve = androidx.compose.ui.graphics.Path().apply {
+                moveTo(p(43f, 71f).x, p(43f, 71f).y); quadraticBezierTo(p(60f, 82f).x, p(60f, 82f).y, p(79f, 62f).x, p(79f, 62f).y)
+            }
+            drawPath(curve, hi, style = Stroke(2.4f * u, cap = round,
+                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(14f * u, 40f * u), -swoosh * 54f * u)))   // swoosh
+        }
         if (state == OrbState.SPEAKING || state == OrbState.INTERRUPTED) {           // speaking: a soft outer pulse; interrupted: a still ring
             val k = if (animate && state == OrbState.SPEAKING) breath else 0.4f
-            drawCircle(Brand.Synapse.copy(alpha = 0.5f * (1f - k)), r * (0.84f + 0.14f * k), c, style = Stroke(width = 2.dp.toPx()))
+            drawCircle(blue.copy(alpha = 0.5f * (1f - k)), r * (0.84f + 0.14f * k), c, style = Stroke(width = 2.dp.toPx()))
         }
-        if (state == OrbState.LISTENING) {
+        if (state == OrbState.LISTENING) {                                             // listening: a green ripple
             val k = if (animate) breath else 0.5f
-            drawCircle(Brand.Cyan.copy(alpha = 0.65f * (1f - k)), r * (0.82f + 0.18f * k), c, style = Stroke(width = 2.dp.toPx()))
+            drawCircle(green.copy(alpha = 0.65f * (1f - k)), r * (0.82f + 0.18f * k), c, style = Stroke(width = 2.dp.toPx()))
         }
-        if (state == OrbState.SEARCHING) {                                                // a cyan scan sweeping the core
-            drawArc(Brand.Cyan.copy(alpha = 0.85f), spin * 2f, 70f, false, Offset(c.x - r * 0.9f, c.y - r * 0.9f),
+        if (state == OrbState.SEARCHING) {                                                // a green scan sweeping the halo
+            drawArc(green.copy(alpha = 0.85f), spin * 2f, 70f, false, Offset(c.x - r * 0.9f, c.y - r * 0.9f),
                 androidx.compose.ui.geometry.Size(r * 1.8f, r * 1.8f), style = Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
         }
     }
@@ -215,8 +241,8 @@ fun AuroraNavBar(selected: AppViewModel.Tab, items: List<AppViewModel.Tab>, icon
     val x = LocalExtra.current
     val reduced = reducedMotion()
     // 7.0 Synapse: one identity for every tab: a violet-tinted pill with a lavender icon, a hairline on top of the bar
-    val pillOn = if (x.dark) Brand.Synapse.copy(alpha = 0.24f) else Color(0xFFE9E3FF)
-    val iconOn = if (x.dark) Brand.Lavender else Color(0xFF4B2FD0)
+    val pillOn = if (x.dark) Brand.Synapse.copy(alpha = 0.24f) else Color(0xFFE3EBFF)
+    val iconOn = if (x.dark) Brand.Lavender else Color(0xFF1E4FD0)
     Row(Modifier.fillMaxWidth().background(if (x.dark) Color(0xFF090A13) else x.glassStrong)
         .drawBehind { drawLine(x.line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
         .navigationBarsPadding().padding(horizontal = 6.dp, vertical = 6.dp),
@@ -296,13 +322,17 @@ private data class LaunchItem(val glyph: String, val label: String, val accent: 
 fun BrandLauncherSheet(vm: AppViewModel, onClose: () -> Unit) {
     val groups = listOf(
         "Workspace" to listOf(LaunchItem("🏠", "Home", Accent.CHAT, tab = AppViewModel.Tab.HOME), LaunchItem("💬", "Chat", Accent.CHAT, tab = AppViewModel.Tab.CHAT),
-            LaunchItem("✅", "AI Task Runner", Accent.CHAT, route = AppViewModel.Route.TASKS), LaunchItem("🗂", "Projects", Accent.KNOWLEDGE, route = AppViewModel.Route.PROJECTS),
-            LaunchItem("🎓", "Study", Accent.STUDY, tab = AppViewModel.Tab.STUDY),
+            LaunchItem("✅", "AI tasks", Accent.CHAT, route = AppViewModel.Route.TASKS), LaunchItem("🗂", "Projects", Accent.KNOWLEDGE, route = AppViewModel.Route.PROJECTS),
+            LaunchItem("🎓", "Study", Accent.STUDY, tab = AppViewModel.Tab.STUDY), LaunchItem("💼", "Career", Accent.CAREER, tab = AppViewModel.Tab.CAREER),
             LaunchItem("📰", "News", Accent.DOCS, tab = AppViewModel.Tab.NEWS), LaunchItem("📚", "Documents", Accent.DOCS, tab = AppViewModel.Tab.DOCS),
             LaunchItem("🔖", "Knowledge", Accent.KNOWLEDGE, tab = AppViewModel.Tab.KNOWLEDGE), LaunchItem("🧠", "Memory", Accent.MEMORY, route = AppViewModel.Route.MEMORIES)),
-        "AI System" to listOf(LaunchItem("📦", "AI Models", Accent.SYSTEM, route = AppViewModel.Route.MODELS),
-            LaunchItem("📈", "Performance (in AI models)", Accent.STUDY, route = AppViewModel.Route.MODELS),
-            LaunchItem("🖥", "System (in Settings)", Accent.SYSTEM, route = AppViewModel.Route.SETTINGS)),
+        // 8.2: the 7.4-8.0 pages, which only More listed
+        "Plan & Abhi" to listOf(LaunchItem("📊", "Abhi overview", Accent.CHAT, route = AppViewModel.Route.OVERVIEW), LaunchItem("🗓", "Calendar", Accent.STUDY, route = AppViewModel.Route.CALENDAR),
+            LaunchItem("⏱", "Focus", Accent.STUDY, route = AppViewModel.Route.FOCUS), LaunchItem("✅", "Goals & habits", Accent.STUDY, route = AppViewModel.Route.GOALS),
+            LaunchItem("📈", "My skills", Accent.STUDY, route = AppViewModel.Route.SKILLS), LaunchItem("🔎", "Research", Accent.DOCS, route = AppViewModel.Route.RESEARCH),
+            LaunchItem("✨", "Abhi actions", Accent.CHAT, route = AppViewModel.Route.ACTIONS), LaunchItem("🖼", "Text from an image", Accent.DOCS, route = AppViewModel.Route.IMAGE_TEXT)),
+        "AI System" to listOf(LaunchItem("📦", "AI models", Accent.SYSTEM, route = AppViewModel.Route.MODELS),
+            LaunchItem("🔑", "AI providers", Accent.CHAT, route = AppViewModel.Route.PROVIDERS)),
         "Application" to listOf(LaunchItem("🎛", "Settings", Accent.SYSTEM, route = AppViewModel.Route.SETTINGS),
             LaunchItem("⋯", "More", Accent.SYSTEM, tab = AppViewModel.Tab.MORE),
             LaunchItem("👤", "Account", Accent.SYSTEM, route = AppViewModel.Route.ACCOUNT), LaunchItem("ⓘ", "About", Accent.CHAT, route = AppViewModel.Route.ABOUT)),

@@ -1,0 +1,42 @@
+{
+ "spec": "7.4 Focus Mode rules, shared by backend/focus_core.py, frontend/focus-core.js and Android focus/FocusCore.kt. MIN = 60000 ms. Values checked by hand.",
+ "flows": [
+  {"name": "run to completion, settled after a restart at its real end time",
+   "steps": [["start", "focus", 25, 1000000], ["settle", 2600000]],
+   "expect": {"state": "completed", "ended_at": 2500000, "elapsed": 1500000, "remaining": 0}},
+  {"name": "pause and resume extend the end time",
+   "steps": [["start", "focus", 25, 0], ["pause", 600000], ["resume", 900000], ["settle", 1700000]],
+   "expect": {"state": "running", "ended_at": null, "elapsed": 1400000, "remaining": 100000}},
+  {"name": "paused session does not count time and is not completed by settle",
+   "steps": [["start", "short_break", 5, 0], ["pause", 120000], ["settle", 9999999]],
+   "expect": {"state": "paused", "ended_at": null, "elapsed": 120000, "remaining": 180000}},
+  {"name": "cancel keeps the time spent",
+   "steps": [["start", "focus", 25, 0], ["cancel", 300000]],
+   "expect": {"state": "cancelled", "ended_at": 300000, "elapsed": 300000, "remaining": 1200000}},
+  {"name": "cancel while paused folds the pause in",
+   "steps": [["start", "focus", 25, 0], ["pause", 300000], ["cancel", 500000]],
+   "expect": {"state": "cancelled", "ended_at": 500000, "elapsed": 300000, "remaining": 1200000}},
+  {"name": "cancelling a session that already ran out completes it instead",
+   "steps": [["start", "focus", 1, 0], ["cancel", 120000]],
+   "expect": {"state": "completed", "ended_at": 60000, "elapsed": 60000, "remaining": 0}}
+ ],
+ "next": [
+  {"name": "nothing yet: focus", "history": [], "expect": "focus"},
+  {"name": "after focus: short break", "history": [["focus", "completed"]], "expect": "short_break"},
+  {"name": "after the 4th focus: long break", "history": [["focus", "completed"], ["short_break", "completed"], ["focus", "completed"], ["short_break", "completed"], ["focus", "completed"], ["short_break", "completed"], ["focus", "completed"]], "expect": "long_break"},
+  {"name": "cancelled focus doesn't count", "history": [["focus", "completed"], ["short_break", "completed"], ["focus", "cancelled"]], "expect": "focus"},
+  {"name": "after a long break the count restarts", "history": [["focus", "completed"], ["long_break", "completed"], ["focus", "completed"]], "expect": "short_break"},
+  {"name": "after a break: focus", "history": [["focus", "completed"], ["short_break", "completed"]], "expect": "focus"}
+ ],
+ "stats": {
+  "now": 1796122800000, "offset_min": 330,
+  "history": [
+   {"kind": "focus", "state": "completed", "planned_ms": 1500000, "started_at": 1796110000000, "paused_total_ms": 0, "paused_at": null, "ended_at": 1796111500000},
+   {"kind": "focus", "state": "completed", "planned_ms": 3000000, "started_at": 1796020000000, "paused_total_ms": 60000, "paused_at": null, "ended_at": 1796023060000},
+   {"kind": "focus", "state": "cancelled", "planned_ms": 1500000, "started_at": 1796100000000, "paused_total_ms": 0, "paused_at": null, "ended_at": 1796100600000},
+   {"kind": "short_break", "state": "completed", "planned_ms": 300000, "started_at": 1796111500000, "paused_total_ms": 0, "paused_at": null, "ended_at": 1796111800000},
+   {"kind": "focus", "state": "completed", "planned_ms": 1500000, "started_at": 1795000000000, "paused_total_ms": 0, "paused_at": null, "ended_at": 1795001500000}
+  ],
+  "expect": {"today_minutes": 25, "today_sessions": 1, "week_minutes": 75, "week_sessions": 2, "week": [0, 0, 0, 0, 0, 50, 25]}
+ }
+}

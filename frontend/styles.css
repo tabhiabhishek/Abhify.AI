@@ -1,5 +1,6 @@
 /* =====================================================================
-   Abhify.AI design system: Synapse (7.0). Obsidian layers, violet intelligence and electric-cyan live data.
+   Abhify.AI design system: Synapse (7.0), recoloured in 8.1 with the Abhify logo palette: navy layers, logo blue
+   (#2F6BFF) intelligence and logo green (#7ED957) live data. The 8.1 orb is the particle halo around the logo's A-mark.
    The neural core (an SVG sphere with two orbiting rings) is the Brain's face; Space Grotesk sets headings and big numbers,
    Inter the body, JetBrains Mono anything factual (times, sources, models, eyebrow labels). Violet is the primary colour
    (dark text on it), cyan marks live data, and the violet→cyan gradient is kept for the core, progress and the hero action.
@@ -18,52 +19,54 @@
 /* ---------- 1. TOKENS ---------- */
 :root {
   /* colour (dark, default): Synapse. Contrast measured against bg-0 #06070D and raised #1A1E36 */
-  --bg-0: #06070D;                 /* obsidian: app background */
-  --bg-1: #090A13;                 /* navigation, wells, inputs */
-  --surface: #0C0E1A;              /* card base (the card gradient sits on it) */
-  --raised: #121527;               /* popovers, sheets, toasts */
-  --raised-2: #1A1E36;             /* raised on raised: hovered rows, menus */
-  --line: #272442;                 /* hairlines and tracks that must stay visible */
-  --line-soft: rgba(157, 123, 255, .16);  /* card and control borders (the mockup's violet hairline) */
-  --text: #EEF0FF;                 /* 17.8:1 on bg-0 */
-  --muted: #AEB4D6;                /* secondary text: 9.9:1 on bg-0, 8.0:1 on raised-2 */
-  --text-3: #8A92B8;               /* tertiary text, eyebrows, metadata: 6.6:1 on bg-0, 5.4:1 on raised-2 */
-  --violet: #9D7BFF;               /* primary fill: dark text on it 6.3:1 */
-  --violet-2: #C9B8FF;             /* violet text and icons on dark: 11.3:1 on bg-0 */
-  --cyan: #3DE0FF;                 /* live-data fill: dark text on it */
-  --cyan-2: #8FEFFF;               /* cyan text and icons on dark: 15.3:1 on bg-0 */
-  --on-violet: #0B0820;
-  --on-cyan: #06070D;
-  --on-grad: #0B0820;              /* icon/text on the violet→cyan gradient */
+  --bg-0: #060A14;                 /* deep navy: app background */
+  --bg-1: #08101E;                 /* navigation, wells, inputs */
+  --surface: #0B1222;              /* card base (the card gradient sits on it) */
+  --raised: #101A30;               /* popovers, sheets, toasts */
+  --raised-2: #17223F;             /* raised on raised: hovered rows, menus */
+  --line: #233256;                 /* hairlines and tracks that must stay visible */
+  --line-soft: rgba(47, 107, 255, .18);   /* card and control borders (a logo-blue hairline) */
+  --text: #EEF3FF;                 /* 17.9:1 on bg-0 */
+  --muted: #AEB9DA;                /* secondary text: 9.9:1 on bg-0, 8.0:1 on raised-2 */
+  --text-3: #8A97BE;               /* tertiary text, eyebrows, metadata: 6.6:1 on bg-0, 5.4:1 on raised-2 */
+  --violet: #2A62F0;               /* primary fill (logo blue, deepened): white text on it 5.1:1 */
+  --violet-2: #9DBBFF;             /* blue text and icons on dark: 10.0:1 on bg-0, 9.1:1 on raised */
+  --cyan: #7ED957;                 /* live-data fill (logo green): dark text on it */
+  --cyan-2: #A8EC8A;               /* green text and icons on dark: 14.5:1 on bg-0 */
+  --on-violet: #FFFFFF;
+  --on-cyan: #071226;
+  --on-grad: #071226;              /* icon on the blue→green gradient */
   --ok: #34D399;
   --warn: #FBBF24;
   --bad: #F87171;
   --ok-text: #9AF0C8;              /* "Local · ready" */
   /* derived */
-  --violet-soft: rgba(157, 123, 255, .14);
-  --violet-ring: rgba(157, 123, 255, .28);
-  --cyan-soft: rgba(61, 224, 255, .07);
-  --cyan-ring: rgba(61, 224, 255, .28);
+  --violet-soft: rgba(47, 107, 255, .16);
+  --violet-ring: rgba(47, 107, 255, .34);
+  --cyan-soft: rgba(126, 217, 87, .08);
+  --cyan-ring: rgba(126, 217, 87, .30);
   --track: rgba(255, 255, 255, .07);
-  --brand-grad: linear-gradient(135deg, #9D7BFF 0%, #3DE0FF 100%);
-  --brand-grad-h: linear-gradient(90deg, #9D7BFF, #3DE0FF);
-  --brand-line: linear-gradient(180deg, #9D7BFF, #3DE0FF);
-  --glass: rgba(9, 10, 19, .82);
-  --scrim: rgba(6, 7, 13, .66);
-  --code-bg: #090A13;
-  --focus: #8FEFFF;
-  --bg-glow: radial-gradient(900px 500px at 15% 0%, rgba(157, 123, 255, .12), transparent 60%),
-             radial-gradient(700px 500px at 100% 100%, rgba(61, 224, 255, .08), transparent 60%);
+  --brand-grad: linear-gradient(135deg, #2F6BFF 0%, #7ED957 100%);
+  --brand-grad-h: linear-gradient(90deg, #2F6BFF, #7ED957);
+  --brand-line: linear-gradient(180deg, #2F6BFF, #7ED957);
+  --glass: rgba(8, 13, 26, .82);
+  --scrim: rgba(4, 8, 18, .66);
+  --code-bg: #08101E;
+  --focus: #A8EC8A;
+  --bg-glow: radial-gradient(900px 500px at 15% 0%, rgba(47, 107, 255, .14), transparent 60%),
+             radial-gradient(700px 500px at 100% 100%, rgba(126, 217, 87, .06), transparent 60%);
   /* cards: a faint top-lit glass gradient over the surface, a violet hairline, an inset highlight and a soft drop shadow */
   --card-bg: linear-gradient(180deg, rgba(255, 255, 255, .04), rgba(255, 255, 255, .012)), var(--surface);
   --card-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 18px 40px -26px rgba(0, 0, 0, .8);
-  --card-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, .06), 0 22px 44px -24px rgba(0, 0, 0, .85), 0 0 0 1px rgba(157, 123, 255, .10);
+  --card-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, .06), 0 22px 44px -24px rgba(0, 0, 0, .85), 0 0 0 1px rgba(47, 107, 255, .16);
   --qa-bg: rgba(255, 255, 255, .035);
   --qa-text: #DCDFF5;
-  --hero-bg: linear-gradient(120deg, rgba(157, 123, 255, .12), rgba(61, 224, 255, .05) 70%, rgba(255, 255, 255, .01)), var(--surface);
-  --core-cyan: #3DE0FF;
-  --core-violet: #9D7BFF;
-  --core-node: #C9B8FF;
+  --hero-bg: linear-gradient(120deg, rgba(47, 107, 255, .14), rgba(126, 217, 87, .05) 70%, rgba(255, 255, 255, .01)), var(--surface);
+  --core-cyan: #7ED957;
+  --core-violet: #2F6BFF;
+  --core-node: #CFE0FF;
+  /* 8.1 orb (particle halo + A-mark): logo blue left leg, logo green right leg, a light swoosh, on a navy disc */
+  --core-blue: #2F6BFF; --core-green: #7ED957; --core-hi: #CFE0FF; --core-disc: #0B1428; --core-disc-hi: #1A2A55;
 
   /* spacing scale (4 px base) */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-7: 32px; --sp-8: 48px;
@@ -73,8 +76,8 @@
   --elev-0: none;
   --elev-1: var(--card-shadow);
   --elev-2: inset 0 1px 0 rgba(255, 255, 255, .05), 0 18px 40px -20px rgba(0, 0, 0, .85);
-  --elev-3: 0 30px 60px -24px rgba(0, 0, 0, .9), 0 0 0 1px rgba(157, 123, 255, .10);
-  --glow-core: 0 0 40px -6px rgba(157, 123, 255, .55);
+  --elev-3: 0 30px 60px -24px rgba(0, 0, 0, .9), 0 0 0 1px rgba(47, 107, 255, .14);
+  --glow-core: 0 0 40px -6px rgba(47, 107, 255, .55);
   /* type scale */
   --fs-xs: .75rem; --fs-sm: .8125rem; --fs-md: .9375rem; --fs-lg: 1.125rem; --fs-xl: 1.5rem; --fs-2xl: 2rem;
   --font: Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
@@ -96,55 +99,56 @@
   --safe-r: env(safe-area-inset-right, 0px);
   color-scheme: dark;
 }
-/* light theme (Synapse light): chosen in the header, or "system" while the system prefers light. Text >= 4.5:1 everywhere:
-   text 16.9:1, muted 7.6:1, text-3 6.0:1, violet-2 6.0:1, cyan-2 5.0:1 on bg-0 (all >= 4.6:1 on bg-1); white on violet 6.5:1 */
+/* light theme (8.1: logo palette for white backgrounds): chosen in the header, or "system" while the system prefers light.
+   Text >= 4.5:1 everywhere: text 17.2:1, muted 7.9:1, text-3 5.9:1, violet-2 5.6:1, cyan-2 5.0:1 on bg-0 (all >= 4.7:1 on bg-1);
+   white on violet 6.0:1. The logo green #7ED957 is only 1.8:1 on white, so light mode uses a deepened green. */
 :root[data-theme="light"] {
-  --bg-0: #F6F5FF; --bg-1: #EFEDFB; --surface: #FFFFFF; --raised: #FFFFFF; --raised-2: #F1EFFC;
-  --line: #DCD8F0; --line-soft: rgba(91, 63, 224, .16);
-  --text: #14122B; --muted: #4F4B6E; --text-3: #5E5A7D;
-  --violet: #5B3FE0; --violet-2: #5B3FE0;
-  --cyan: #0E7490; --cyan-2: #0E7490;
+  --bg-0: #F5F7FC; --bg-1: #EDF1FA; --surface: #FFFFFF; --raised: #FFFFFF; --raised-2: #EEF2FB;
+  --line: #D8DFEE; --line-soft: rgba(36, 86, 224, .16);
+  --text: #10152B; --muted: #475070; --text-3: #57617F;
+  --violet: #2456E0; --violet-2: #2456E0;
+  --cyan: #2F7A14; --cyan-2: #2F7A14;
   --on-violet: #FFFFFF; --on-cyan: #FFFFFF; --on-grad: #FFFFFF;
   --ok: #047857; --warn: #A14A06; --bad: #B91C1C; --ok-text: #047857;
-  --violet-soft: rgba(91, 63, 224, .09); --violet-ring: rgba(91, 63, 224, .26);
-  --cyan-soft: rgba(14, 116, 144, .07); --cyan-ring: rgba(14, 116, 144, .30); --track: rgba(20, 18, 43, .08);
-  --brand-grad: linear-gradient(135deg, #5B3FE0 0%, #0891B2 100%); --brand-grad-h: linear-gradient(90deg, #6D4AFF, #06B6D4); --brand-line: linear-gradient(180deg, #5B3FE0, #0891B2);
-  --glass: rgba(255, 255, 255, .84); --scrim: rgba(20, 18, 43, .36); --code-bg: #F3F1FC; --focus: #5B3FE0;
-  --bg-glow: radial-gradient(900px 500px at 15% 0%, rgba(91, 63, 224, .08), transparent 60%),
-             radial-gradient(700px 500px at 100% 100%, rgba(8, 145, 178, .06), transparent 60%);
-  --card-bg: linear-gradient(180deg, #FFFFFF, #FDFCFF), var(--surface);
-  --card-shadow: inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(20, 18, 43, .05), 0 14px 32px -24px rgba(40, 24, 120, .35);
-  --card-shadow-hover: inset 0 1px 0 #FFFFFF, 0 2px 4px rgba(20, 18, 43, .05), 0 20px 40px -22px rgba(40, 24, 120, .40);
-  --qa-bg: #FFFFFF; --qa-text: #2A2747;
-  --hero-bg: linear-gradient(120deg, rgba(91, 63, 224, .10), rgba(8, 145, 178, .05) 70%, rgba(255, 255, 255, 0)), #FFFFFF;
-  --core-cyan: #0891B2; --core-violet: #6D4AFF; --core-node: #7C5CFF;
-  --elev-2: 0 1px 2px rgba(20, 18, 43, .05), 0 16px 36px -22px rgba(40, 24, 120, .38); --elev-3: 0 28px 60px -24px rgba(20, 18, 43, .35);
-  --glow-core: 0 0 32px -8px rgba(91, 63, 224, .45);
+  --violet-soft: rgba(36, 86, 224, .09); --violet-ring: rgba(36, 86, 224, .26);
+  --cyan-soft: rgba(47, 122, 20, .08); --cyan-ring: rgba(47, 122, 20, .30); --track: rgba(20, 18, 43, .08);
+  --brand-grad: linear-gradient(135deg, #2456E0 0%, #3E9B1F 100%); --brand-grad-h: linear-gradient(90deg, #2F6BFF, #4CAF2A); --brand-line: linear-gradient(180deg, #2456E0, #3E9B1F);
+  --glass: rgba(255, 255, 255, .84); --scrim: rgba(20, 18, 43, .36); --code-bg: #EEF2FA; --focus: #2456E0;
+  --bg-glow: radial-gradient(900px 500px at 15% 0%, rgba(36, 86, 224, .08), transparent 60%),
+             radial-gradient(700px 500px at 100% 100%, rgba(62, 155, 31, .06), transparent 60%);
+  --card-bg: linear-gradient(180deg, #FFFFFF, #FCFDFF), var(--surface);
+  --card-shadow: inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(20, 18, 43, .05), 0 14px 32px -24px rgba(20, 50, 140, .30);
+  --card-shadow-hover: inset 0 1px 0 #FFFFFF, 0 2px 4px rgba(20, 18, 43, .05), 0 20px 40px -22px rgba(20, 50, 140, .36);
+  --qa-bg: #FFFFFF; --qa-text: #252B47;
+  --hero-bg: linear-gradient(120deg, rgba(36, 86, 224, .10), rgba(62, 155, 31, .05) 70%, rgba(255, 255, 255, 0)), #FFFFFF;
+  --core-cyan: #3E9B1F; --core-violet: #2456E0; --core-node: #2456E0; --core-blue: #2456E0; --core-green: #3E9B1F; --core-hi: #2456E0; --core-disc: #FFFFFF; --core-disc-hi: #EEF3FF;
+  --elev-2: 0 1px 2px rgba(20, 18, 43, .05), 0 16px 36px -22px rgba(20, 50, 140, .30); --elev-3: 0 28px 60px -24px rgba(20, 18, 43, .35);
+  --glow-core: 0 0 32px -8px rgba(36, 86, 224, .40);
   color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg-0: #F6F5FF; --bg-1: #EFEDFB; --surface: #FFFFFF; --raised: #FFFFFF; --raised-2: #F1EFFC;
-    --line: #DCD8F0; --line-soft: rgba(91, 63, 224, .16);
-    --text: #14122B; --muted: #4F4B6E; --text-3: #5E5A7D;
-    --violet: #5B3FE0; --violet-2: #5B3FE0;
-    --cyan: #0E7490; --cyan-2: #0E7490;
+    --bg-0: #F5F7FC; --bg-1: #EDF1FA; --surface: #FFFFFF; --raised: #FFFFFF; --raised-2: #EEF2FB;
+    --line: #D8DFEE; --line-soft: rgba(36, 86, 224, .16);
+    --text: #10152B; --muted: #475070; --text-3: #57617F;
+    --violet: #2456E0; --violet-2: #2456E0;
+    --cyan: #2F7A14; --cyan-2: #2F7A14;
     --on-violet: #FFFFFF; --on-cyan: #FFFFFF; --on-grad: #FFFFFF;
     --ok: #047857; --warn: #A14A06; --bad: #B91C1C; --ok-text: #047857;
-    --violet-soft: rgba(91, 63, 224, .09); --violet-ring: rgba(91, 63, 224, .26);
-    --cyan-soft: rgba(14, 116, 144, .07); --cyan-ring: rgba(14, 116, 144, .30); --track: rgba(20, 18, 43, .08);
-    --brand-grad: linear-gradient(135deg, #5B3FE0 0%, #0891B2 100%); --brand-grad-h: linear-gradient(90deg, #6D4AFF, #06B6D4); --brand-line: linear-gradient(180deg, #5B3FE0, #0891B2);
-    --glass: rgba(255, 255, 255, .84); --scrim: rgba(20, 18, 43, .36); --code-bg: #F3F1FC; --focus: #5B3FE0;
-    --bg-glow: radial-gradient(900px 500px at 15% 0%, rgba(91, 63, 224, .08), transparent 60%),
-               radial-gradient(700px 500px at 100% 100%, rgba(8, 145, 178, .06), transparent 60%);
-    --card-bg: linear-gradient(180deg, #FFFFFF, #FDFCFF), var(--surface);
-    --card-shadow: inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(20, 18, 43, .05), 0 14px 32px -24px rgba(40, 24, 120, .35);
-    --card-shadow-hover: inset 0 1px 0 #FFFFFF, 0 2px 4px rgba(20, 18, 43, .05), 0 20px 40px -22px rgba(40, 24, 120, .40);
-    --qa-bg: #FFFFFF; --qa-text: #2A2747;
-    --hero-bg: linear-gradient(120deg, rgba(91, 63, 224, .10), rgba(8, 145, 178, .05) 70%, rgba(255, 255, 255, 0)), #FFFFFF;
-    --core-cyan: #0891B2; --core-violet: #6D4AFF; --core-node: #7C5CFF;
-    --elev-2: 0 1px 2px rgba(20, 18, 43, .05), 0 16px 36px -22px rgba(40, 24, 120, .38); --elev-3: 0 28px 60px -24px rgba(20, 18, 43, .35);
-    --glow-core: 0 0 32px -8px rgba(91, 63, 224, .45);
+    --violet-soft: rgba(36, 86, 224, .09); --violet-ring: rgba(36, 86, 224, .26);
+    --cyan-soft: rgba(47, 122, 20, .08); --cyan-ring: rgba(47, 122, 20, .30); --track: rgba(20, 18, 43, .08);
+    --brand-grad: linear-gradient(135deg, #2456E0 0%, #3E9B1F 100%); --brand-grad-h: linear-gradient(90deg, #2F6BFF, #4CAF2A); --brand-line: linear-gradient(180deg, #2456E0, #3E9B1F);
+    --glass: rgba(255, 255, 255, .84); --scrim: rgba(20, 18, 43, .36); --code-bg: #EEF2FA; --focus: #2456E0;
+    --bg-glow: radial-gradient(900px 500px at 15% 0%, rgba(36, 86, 224, .08), transparent 60%),
+               radial-gradient(700px 500px at 100% 100%, rgba(62, 155, 31, .06), transparent 60%);
+    --card-bg: linear-gradient(180deg, #FFFFFF, #FCFDFF), var(--surface);
+    --card-shadow: inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(20, 18, 43, .05), 0 14px 32px -24px rgba(20, 50, 140, .30);
+    --card-shadow-hover: inset 0 1px 0 #FFFFFF, 0 2px 4px rgba(20, 18, 43, .05), 0 20px 40px -22px rgba(20, 50, 140, .36);
+    --qa-bg: #FFFFFF; --qa-text: #252B47;
+    --hero-bg: linear-gradient(120deg, rgba(36, 86, 224, .10), rgba(62, 155, 31, .05) 70%, rgba(255, 255, 255, 0)), #FFFFFF;
+    --core-cyan: #3E9B1F; --core-violet: #2456E0; --core-node: #2456E0; --core-blue: #2456E0; --core-green: #3E9B1F; --core-hi: #2456E0; --core-disc: #FFFFFF; --core-disc-hi: #EEF3FF;
+    --elev-2: 0 1px 2px rgba(20, 18, 43, .05), 0 16px 36px -22px rgba(20, 50, 140, .30); --elev-3: 0 28px 60px -24px rgba(20, 18, 43, .35);
+    --glow-core: 0 0 32px -8px rgba(36, 86, 224, .40);
     color-scheme: light;
   }
 }
@@ -463,35 +467,46 @@ ul.list, ol.list { padding-left: var(--sp-5); gap: 6px; }
    Gradients live once in the hidden .core-defs SVG at the top of <body>. Reduced motion: still (section 6). */
 .core-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 .orb { position: relative; width: var(--orb, 56px); height: var(--orb, 56px); flex: none; border-radius: 50%; isolation: isolate; display: grid; place-items: center; }
+/* 8.1: the core is now the particle halo around the logo's A-mark (owner-approved). Same element names and states:
+   core-glow = soft light, core-r1/r2/r3 = three rings of data points (green, blue, light) turning at different speeds,
+   core-face = the navy disc (core-sphere, blue→green rim) with the A (blue left leg, green right leg) and a light swoosh
+   that travels along the curve. Small orbs (still, or under 40 px) keep only the inner ring so the A stays sharp. */
 .core { display: block; width: 100%; height: 100%; overflow: visible; }
 .core g, .core-sphere { transform-box: view-box; transform-origin: 50% 50%; }
 .core-glow { fill: url(#synGlow); transition: opacity var(--dur-slow) var(--ease); }
-.core-sphere { fill: url(#synCore); animation: coreBreathe 4s ease-in-out infinite; }
-.core ellipse { fill: none; stroke-width: 1.25; vector-effect: non-scaling-stroke; transition: stroke var(--dur-slow) var(--ease); }
+.core-face { animation: coreBreathe 5s ease-in-out infinite; }
+.core-sphere { fill: url(#synCore); stroke: url(#synRim); stroke-width: 2; }
+.core-dots { fill: none; stroke-linecap: round; transition: stroke var(--dur-slow) var(--ease); }
+.core-r1 .core-dots { stroke: var(--core-green); stroke-width: 3; stroke-dasharray: .1 8; }
+.core-r2 .core-dots { stroke: var(--core-blue); stroke-width: 2.6; stroke-dasharray: .1 10.5; }
+.core-r3 .core-dots { stroke: var(--core-hi); stroke-width: 2; stroke-dasharray: .1 14; opacity: .7; }
 .core-r1 { animation: coreSpin 18s linear infinite; }
 .core-r2 { animation: coreSpin 11s linear infinite reverse; }
-.core-r1 ellipse { stroke: var(--core-cyan); stroke-opacity: .6; }
-.core-r1 circle { fill: var(--core-cyan); }
-.core-r2 ellipse { stroke: var(--core-violet); stroke-opacity: .65; }
-.core-r2 circle { fill: var(--core-node); }
-.core--mark .core-r1 ellipse { stroke-opacity: .75; }
-.core--mark .core-sphere { animation: none; }
-.orb[data-state="thinking"] .core-r1 { animation-duration: 3.6s; }
+.core-r3 { animation: coreSpin 26s linear infinite; }
+.core-a1, .core-a2 { fill: none; stroke-width: 7; stroke-linecap: round; transition: stroke var(--dur-slow) var(--ease); }
+.core-a1 { stroke: var(--core-blue); }
+.core-a2 { stroke: var(--core-green); }
+.core-swoosh { fill: none; stroke: var(--core-hi); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 14 40; animation: coreSwoosh 4s linear infinite; }
+.core--mark .core-face { animation: none; }
+.orb[data-state="thinking"] .core-r1 { animation-duration: 1.8s; }
 .orb[data-state="thinking"] .core-r2 { animation-duration: 2.4s; }
-.orb[data-state="thinking"] .core-sphere { animation-duration: 1.6s; }
-.orb[data-state="writing"] .core-r1 { animation-duration: 8s; }
+.orb[data-state="thinking"] .core-r3 { animation-duration: 3.6s; }
+.orb[data-state="thinking"] .core-face { animation-duration: 1.6s; }
+.orb[data-state="thinking"] .core-swoosh { animation-duration: 1.2s; }
+.orb[data-state="writing"] .core-r1 { animation-duration: 6s; }
 .orb[data-state="writing"] .core-r2 { animation-duration: 5s; }
+.orb[data-state="writing"] .core-swoosh { animation-duration: 2.2s; }
 .orb[data-state="listening"] { animation: orbRing 1.6s ease-out infinite; }
 .orb[data-state="listening"] .core-sphere { fill: url(#synCoreLive); }
 .orb[data-state="listening"] .core-glow { fill: url(#synGlowLive); }
-.orb[data-state="listening"] .core-r2 ellipse { stroke: var(--core-cyan); }
-.orb[data-state="listening"] .core-r2 circle { fill: var(--core-cyan); }
-.orb[data-state="error"] .core-sphere { fill: url(#synCoreOff); animation: none; }
+.orb[data-state="listening"] .core-r2 .core-dots, .orb[data-state="listening"] .core-r3 .core-dots { stroke: var(--core-green); }
+.orb[data-state="error"] .core-sphere { fill: url(#synCoreOff); stroke: var(--text-3); }
 .orb[data-state="error"] .core-glow { opacity: .15; }
-.orb[data-state="error"] .core-r1, .orb[data-state="error"] .core-r2 { animation: none; }
-.orb[data-state="error"] .core ellipse { stroke: var(--text-3); stroke-opacity: .5; }
-.orb[data-state="error"] .core circle:not(.core-sphere):not(.core-glow) { fill: var(--text-3); }
-.orb.still .core-r1, .orb.still .core-r2, .orb.still .core-sphere { animation: none; }
+.orb[data-state="error"] .core-r1, .orb[data-state="error"] .core-r2, .orb[data-state="error"] .core-r3,
+.orb[data-state="error"] .core-face, .orb[data-state="error"] .core-swoosh { animation: none; }
+.orb[data-state="error"] .core-dots, .orb[data-state="error"] .core-a1, .orb[data-state="error"] .core-a2, .orb[data-state="error"] .core-swoosh { stroke: var(--text-3); }
+.orb.still .core-r1, .orb.still .core-r2, .orb.still .core-r3, .orb.still .core-sphere, .orb.still .core-face, .orb.still .core-swoosh { animation: none; }
+.orb.still .core-r2, .orb.still .core-r3 { display: none; }
 .core-mark { display: inline-grid; place-items: center; border-radius: 50%; background: none; }
 
 /* model picker: a quiet chip above the composer, a popover list */
@@ -1193,7 +1208,7 @@ a.src-chip:hover { border-color: var(--cyan-2); }
 /* chat */
 .msg.user .bubble { background: color-mix(in srgb, var(--violet) 22%, transparent); color: var(--text); border-radius: 16px 16px 4px 16px; }
 .msg.user .bubble code { background: rgba(0, 0, 0, .18); }
-.msg.bot::before { background: radial-gradient(circle at 50% 42%, #F1ECFF, #9D7BFF 40%, #1B1450 100%); box-shadow: 0 0 0 1.5px var(--core-cyan), 0 0 14px -2px rgba(157, 123, 255, .6); }
+.msg.bot::before { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Ccircle cx='13' cy='13' r='13' fill='%230B1428'/%3E%3Cpath d='M9 19L13 7' stroke='%232F6BFF' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M13 7L17 19' stroke='%237ED957' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E") center / cover no-repeat; box-shadow: 0 0 0 1.5px var(--core-green), 0 0 14px -2px rgba(47, 107, 255, .6); }
 .msg.bot:has(.typing)::before { animation: corePulse 1.2s ease-in-out infinite; }
 .bubble pre, .code-block, .md-table { border-color: var(--line-soft); }
 .chat-welcome .orb { --orb: 112px; }
@@ -1226,8 +1241,8 @@ a.src-chip:hover { border-color: var(--cyan-2); }
 /* News */
 .brief-card { background: var(--hero-bg); border-color: var(--violet-ring); }
 .nimg.ph { background:
-  radial-gradient(circle at 30% 40%, rgba(157, 123, 255, .30), transparent 40%),
-  radial-gradient(circle at 75% 65%, rgba(61, 224, 255, .16), transparent 38%),
+  radial-gradient(circle at 30% 40%, rgba(47, 107, 255, .30), transparent 40%),
+  radial-gradient(circle at 75% 65%, rgba(126, 217, 87, .16), transparent 38%),
   repeating-linear-gradient(135deg, transparent 0 14px, color-mix(in srgb, var(--line) 45%, transparent) 14px 15px), var(--raised); }
 .ncard h3 { font-weight: 600; }
 .nmeta .ncat { color: var(--acc, var(--violet-2)); }
@@ -1240,19 +1255,21 @@ a.src-chip:hover { border-color: var(--cyan-2); }
 .answer { border-left-color: var(--violet); background: var(--code-bg); }
 
 /* voice overlay (Talk): the core listens above the wave */
-.voice-overlay { background: color-mix(in srgb, #06070D 92%, transparent); color: #EEF0FF; }
-.voice-overlay .muted { color: #AEB4D6; }
-.voice-overlay .orb { --orb: 132px; --core-cyan: #3DE0FF; --core-violet: #9D7BFF; --core-node: #C9B8FF; }
-.voice-overlay .btn-ghost { color: #EEF0FF; border-color: rgba(157, 123, 255, .3); background: rgba(255, 255, 255, .04); }
+.voice-overlay { background: color-mix(in srgb, #060A14 92%, transparent); color: #EEF3FF; }
+.voice-overlay .muted { color: #AEB9DA; }
+.voice-overlay .orb { --orb: 132px; --core-cyan: #7ED957; --core-violet: #2F6BFF; --core-node: #CFE0FF;
+  --core-blue: #2F6BFF; --core-green: #7ED957; --core-hi: #CFE0FF; --core-disc: #0B1428; --core-disc-hi: #1A2A55; }
+.voice-overlay .btn-ghost { color: #EEF3FF; border-color: rgba(47, 107, 255, .35); background: rgba(255, 255, 255, .04); }
 
 /* motion: message appear and card lift use the existing duration/easing tokens */
 @keyframes msgIn { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
 @keyframes coreSpin { to { transform: rotate(360deg); } }
-@keyframes coreBreathe { 0%, 100% { opacity: .82; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
-@keyframes orbRing { 0% { box-shadow: 0 0 0 0 rgba(61, 224, 255, .5); } 100% { box-shadow: 0 0 0 16px rgba(61, 224, 255, 0); } }
-@keyframes corePulse { 50% { box-shadow: 0 0 0 1.5px var(--core-cyan), 0 0 16px rgba(61, 224, 255, .55); } }
+@keyframes coreBreathe { 0%, 100% { transform: scale(.97); } 50% { transform: scale(1.04); } }
+@keyframes coreSwoosh { to { stroke-dashoffset: -108; } }
+@keyframes orbRing { 0% { box-shadow: 0 0 0 0 rgba(126, 217, 87, .5); } 100% { box-shadow: 0 0 0 16px rgba(126, 217, 87, 0); } }
+@keyframes corePulse { 50% { box-shadow: 0 0 0 1.5px var(--core-cyan), 0 0 16px rgba(126, 217, 87, .55); } }
 @media (prefers-reduced-motion: reduce) {
-  .core-r1, .core-r2, .core-sphere, .orb { animation: none !important; }
+  .core-r1, .core-r2, .core-sphere, .core-r3, .core-face, .core-swoosh, .orb { animation: none !important; }
   .card--interactive:hover, .b-link:hover, .proj-card:hover, .task-tpl:hover, .ncard:hover, .more-tile:hover { transform: none; }
 }
 
@@ -1355,7 +1372,7 @@ a.src-chip:hover { border-color: var(--cyan-2); }
 .prov-state { font-size: .8rem; margin-left: auto; }
 .prov-state.ok { color: #2BB673; } .prov-state.bad { color: #F04461; } .prov-state.warn { color: #E0A100; } .prov-state.muted { color: var(--muted, #8a8fa8); }
 .prov-card .field select, .prov-card .field input { width: 100%; }
-#modelChip[data-state="cloud"] { border-color: #3DE0FF66; }
+#modelChip[data-state="cloud"] { border-color: #7ED95766; }
 
 /* 7.1.0-dev.2 AI personalization */
 .pers { border: 1px solid var(--line); border-radius: 14px; padding: var(--sp-3); margin: 0 0 var(--sp-3); display: flex; flex-direction: column; gap: 8px; background: var(--card-bg); }
@@ -1509,3 +1526,129 @@ button.card.s-row { border: 1px solid var(--line-soft); padding: var(--sp-3) var
   .s-row-flex .link-btn { width: 100%; text-align: left; }        /* below the title, clear of the voice button */
   .s-row-flex .s-row b { font-size: var(--fs-sm); }
 }
+
+/* 7.3 M1 Privacy Center */
+.consent-never { list-style: none; margin: var(--sp-1) 0 var(--sp-2); padding: 0; font-size: var(--fs-sm); display: grid; gap: 2px; }
+.consent-ask { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r-sm); background: var(--surface); }
+.ctx-line.ctx-ask, .ctx-line.ctx-warn { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+#privacyBody > p.small { font-size: var(--fs-sm); }
+
+/* 7.4 Calendar and Focus pages */
+#calBody, #focusBody { display: grid; gap: 12px; margin-top: 12px; }
+#calBody .list { display: grid; gap: 8px; }
+.focus-time { font-family: var(--font-display, inherit); font-size: clamp(2.6rem, 9vw, 4rem); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; margin: 6px 0; }
+.focus-hist { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 2px; }
+.cal-preview .field.check { align-items: flex-start; }
+
+/* 7.5 Today with Abhi (Home) and Goals & habits */
+.home-hub { margin: 4px 0 16px; }
+.home-hub:empty { display: none; }
+.hub-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.hub-goal { display: grid; gap: 4px; margin: 6px 0; }
+.hub-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.hub-bar > span { display: block; height: 100%; background: var(--accent, currentColor); }
+.hub-check[aria-pressed="true"], .hub-day[aria-pressed="true"] { font-weight: 600; }
+#hubBody { display: grid; gap: 16px; margin-top: 12px; }
+#hubBody .list { display: grid; gap: 8px; }
+
+/* 7.6 Skills & jobs, 7.7 Research, 7.8 Abhi actions */
+#skillsBody, #researchBody, #actionsBody { display: grid; gap: 12px; margin-top: 12px; }
+#skillsBody .list, #researchBody .list, #actionsBody .list { display: grid; gap: 8px; }
+#skillsTabs { margin-top: 8px; flex-wrap: wrap; }
+#skillsTabs [aria-selected="true"] { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.tbl th, .tbl td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.nb-open { display: grid; gap: 4px; text-align: left; width: 100%; }
+.nb-pins { padding-left: 0; list-style: none; }
+.brief-text { line-height: 1.6; overflow-wrap: anywhere; }
+.brief-text .uncited { text-decoration: underline dotted; text-underline-offset: 3px; }
+.action-card .row-tight { margin-top: 6px; }
+
+/* 7.9 Ask about an image, 8.0 Abhi overview and Voice-first mode */
+.voicefirst-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 120px; z-index: 91; display: flex; align-items: center; gap: 10px;
+  max-width: min(92vw, 640px); padding: 8px 12px; border-radius: 14px; background: var(--surface, #151826); border: 1px solid var(--line, #30364A);
+  color: var(--text); font-size: 13px; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+.voicefirst-bar span { overflow-wrap: anywhere; }
+.os-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin: 10px 0; }
+.os-grid > div { padding: 8px 10px; border: 1px solid var(--line, #30364A); border-radius: 12px; }
+.os-grid b { font-size: 20px; }
+.vision-img { display: block; max-width: 100%; max-height: 260px; margin: 8px 0; border-radius: 10px; object-fit: contain; }
+
+/* 8.0 UI pass: chat messages never grow wider than the chat (a long code line or table made the whole answer wider than a
+   phone screen, and the chat clipped the text). Code and tables scroll inside their own box instead. */
+.msg > .bubble { min-width: 0; }
+.msg.bot > .bubble { flex: 1 1 auto; max-width: min(72ch, calc(100% - 26px - var(--sp-3))); }
+.bubble .code-block, .bubble .md-table, .bubble pre { max-width: 100%; }
+.bubble li > ul, .bubble li > ol { margin-top: 2px; }
+
+/* 8.0 Home: identity line, shortcuts, model recommendation */
+.hero-tag { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-sm); max-width: 60ch; }
+.home-shortcuts { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-4); }
+.home-sc { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border-radius: var(--r-md, 14px);
+  border: 1px solid var(--line); background: var(--surface, transparent); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer;
+  transition: border-color var(--dur-base, .18s) ease, transform var(--dur-base, .18s) ease, background var(--dur-base, .18s) ease; min-width: 0; }
+.home-sc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.home-sc .ico { width: 22px; height: 22px; color: var(--violet-2, var(--violet)); }
+.home-sc:hover { border-color: var(--violet); transform: translateY(-1px); }
+.home-sc:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+@media (max-width: 1100px) { .home-shortcuts { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .home-shortcuts { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .home-sc { padding: 10px 2px; font-size: .72rem; } }
+.model-rec { border: 1px solid color-mix(in srgb, var(--ok, #2ecc71) 45%, var(--line)); border-radius: var(--r-lg); padding: var(--sp-4); margin-bottom: var(--sp-4);
+  background: color-mix(in srgb, var(--ok, #2ecc71) 7%, transparent); animation: msgIn var(--dur-base) var(--ease-out); }
+.model-rec .rec-head { display: flex; gap: var(--sp-2); align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.rec-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: var(--sp-2) 0; font-size: var(--fs-sm); }
+.rec-facts dt { color: var(--muted); } .rec-facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .home-sc, .model-rec { transition: none; animation: none; } .home-sc:hover { transform: none; } }
+/* 8.0: a compact Workspace list on mouse/trackpad screens (touch keeps the full tap size), so the sidebar fits laptop heights */
+@media (pointer: fine) and (min-width: 900px) { .side-group .side-go { min-height: 34px; } .side-group { gap: 1px; } }
+@media (max-width: 520px) { .home-sc span { white-space: normal; line-height: 1.15; overflow-wrap: anywhere; text-align: center; } }
+/* 8.0 stabilization: readable navigation labels (they measured 10.5-10.9 px on small phones and the tablet rail) */
+@media (max-width: 380px) { .tab span { font-size: .72rem; } }
+@media (min-width: 600px) and (max-width: 1023px) { .side-go span { font-size: 11px; } }
+
+/* ---------- 9. 8.1 ABHIFY BRAND LAYER (owner-approved look and feel) ----------
+   Background: a slow navy aurora (logo blue top-left, logo green low right) and a faint field of data points that fades
+   out below the header, both on fixed layers behind the content (transform/opacity only, so scrolling stays smooth).
+   Motion: pages and Home cards rise in with a short stagger, controls press in, text selection and scrollbars use the
+   brand colours. Everything stops with "reduce motion" (section 6 turns every animation off). */
+:root { --fx-aurora-a: rgba(47, 107, 255, .11); --fx-aurora-b: rgba(126, 217, 87, .06); --fx-dot-a: rgba(207, 224, 255, .30); --fx-dot-b: rgba(126, 217, 87, .22); --fx-dots: .55; }
+:root[data-theme="light"] { --fx-aurora-a: rgba(36, 86, 224, .07); --fx-aurora-b: rgba(62, 155, 31, .05); --fx-dot-a: rgba(36, 86, 224, .16); --fx-dot-b: rgba(62, 155, 31, .14); --fx-dots: .45; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) { --fx-aurora-a: rgba(36, 86, 224, .07); --fx-aurora-b: rgba(62, 155, 31, .05); --fx-dot-a: rgba(36, 86, 224, .16); --fx-dot-b: rgba(62, 155, 31, .14); --fx-dots: .45; }
+}
+body::before { content: ""; position: fixed; inset: -12vmax; z-index: -1; pointer-events: none;
+  background: radial-gradient(42vmax 30vmax at 22% 18%, var(--fx-aurora-a), transparent 70%),
+              radial-gradient(36vmax 28vmax at 82% 86%, var(--fx-aurora-b), transparent 70%);
+  animation: auroraDrift 48s ease-in-out infinite alternate; will-change: transform; }
+body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: var(--fx-dots);
+  background-image: radial-gradient(var(--fx-dot-a) 1px, transparent 1.4px), radial-gradient(var(--fx-dot-b) 1px, transparent 1.4px);
+  background-size: 128px 128px, 196px 196px; background-position: 0 0, 64px 98px;
+  -webkit-mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 0%, transparent 78%); mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 0%, transparent 78%); }
+@keyframes auroraDrift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(3vmax, 2vmax, 0) scale(1.06); } }
+@keyframes riseIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+#tab-home.active > * { animation: riseIn var(--dur-emphasis) var(--ease-out) both; }
+#tab-home.active > :nth-child(2) { animation-delay: 40ms; } #tab-home.active > :nth-child(3) { animation-delay: 80ms; }
+#tab-home.active > :nth-child(4) { animation-delay: 120ms; } #tab-home.active > :nth-child(5) { animation-delay: 160ms; }
+#tab-home.active > :nth-child(n+6) { animation-delay: 200ms; }
+.btn:active:not(:disabled), .icon-btn:active, .chip:active, .home-sc:active, .starter:active { transform: scale(.97); }
+.hero { box-shadow: var(--card-shadow), 0 0 0 1px var(--violet-ring) inset, 0 24px 60px -36px rgba(47, 107, 255, .45); }
+.hero .orb, .chat-welcome .orb, #homeBriefing > .brief-orb { filter: drop-shadow(0 0 18px rgba(47, 107, 255, .28)); }
+::selection { background: rgba(47, 107, 255, .32); }
+html { scrollbar-color: var(--line) transparent; }
+@media (prefers-reduced-motion: reduce) { body::before { animation: none !important; } #tab-home.active > * { animation: none !important; } }
+
+/* ---------- 10. 8.2 ONE ROW OF SHORTCUTS, NO DUPLICATE BUTTONS (owner-approved) ----------
+   The header chips Tasks/Projects and the hero chips Chat/New AI task/Practise MCQs/Today's news repeated the shortcut
+   row and the sidebar, and the chat "Agent" button repeated AI tasks: they are not shown (the pages are all one tap away
+   in the shortcuts, sidebar, launcher, More and Ctrl+K). Sections the user hides in Customize Home use .user-hidden. */
+.home-tools #openTasks, .home-tools #openProjects { display: none; }
+#homeHero .home-actions { display: none; }
+#chatAgentBtn { display: none; }
+.user-hidden { display: none !important; }
+.home-shortcuts { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+@media (max-width: 520px) { .home-shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.sc-pick { flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-3); }
+.sc-pick .chip input { margin-right: 6px; accent-color: var(--violet); }
+#homeLayoutList .set-h { margin: var(--sp-3) 0 var(--sp-2); }
+.tour { max-width: 440px; margin: auto; }
+.tour h2 { margin: 4px 0 8px; }

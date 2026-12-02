@@ -447,6 +447,7 @@ private fun conflictText(o: org.json.JSONObject) = when {
 // ---------------------------------------------------------------------- privacy
 @Composable
 fun PrivacyScreen(vm: AppViewModel) = Page("Privacy", vm) {
+    PrivacyCenterGroups(vm)                                       // 7.3 M1: one place for what each part of the app may use
     SettingsGroup("Online AI") {
         SwitchRow("Allow online AI", "When on, your messages (and recent chat context) are sent to your Abhify server to be answered. Off: everything stays on this phone.",
             vm.onlineAllowed.value) { vm.setOnlineAllowed(it) }
@@ -456,7 +457,7 @@ fun PrivacyScreen(vm: AppViewModel) = Page("Privacy", vm) {
         NavRow("🔑", "AI providers and their data policies") { vm.go(AppViewModel.Route.PROVIDERS) }
     }
     SettingsGroup("What leaves this phone") {
-        Text("• On-device answers: nothing.\n• Online answers (only if allowed): your question, recent messages of that chat, your name, your custom instructions, and memories only if allowed. " +
+        Text("• On-device answers: nothing.\n• Online answers (only if allowed): your question, your custom instructions, and only what you allow in the Privacy Center above: recent messages of that chat, your name, memories, document excerpts (after you confirm). " +
             "They go to the provider shown above the message box: Gemini, Groq or OpenRouter with this phone's own key (directly, never via the Abhify server), or your Abhify server.\n" +
             "• API keys: stay on this phone, encrypted with the Android Keystore; never synced, backed up or exported.\n" +
             "• Cloud sync (only if you turn it on): the kinds you choose in Sync settings.\n• News: the app downloads public feeds; it sends nothing about you.\n" +
@@ -490,7 +491,7 @@ fun SettingsScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }) =
         SwitchRow("Continue working on Home", "Your last chat, the project you last updated, an unfinished AI task and a study plan in progress (last 14 days).",
             vm.companion.continueEnabled.value) { vm.companion.setContinueEnabled(it) }
     }
-    SettingsGroup("Performance", accent = Accent.STUDY) {
+    SettingsGroup("Document processing", accent = Accent.STUDY) {
         MemoryProfileCard(vm)
     }
     SettingsGroup("Appearance") {
@@ -571,5 +572,65 @@ fun AboutScreen(vm: AppViewModel) = Page("About", vm) {
     SettingsGroup("Open-source components") {
         Text("• llama.cpp ${vm.g.catalog.runtime.version} (${vm.g.catalog.runtime.commit.take(8)}), MIT\n• AI models: Qwen2.5 Instruct (Apache-2.0), downloaded from the publisher\n" +
             "• Inter typeface v4.1, SIL Open Font License\n• AndroidX / Jetpack Compose, Apache-2.0", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+
+// ---------------------------------------------------------------------- 7.3 M1: Privacy Center (unified consent)
+/** Every permission of [ai.abhify.android.brain.ConsentPolicy] on this phone, grouped by module. Undecided ones (a new install:
+ *  memories) are asked here with Allow / Don't allow; nothing undecided is used. Changes apply to the next answer. */
+@Composable
+fun PrivacyCenterGroups(vm: AppViewModel) {
+    vm.consentVersion.value                                         // redraw after every change
+    val store = vm.g.consent
+    val grants = store.load()
+    if (grants == null) {
+        SettingsGroup("Privacy Center") {
+            InfoNote("Your privacy settings couldn't be read, so none of your personal data is used anywhere until you reset them.")
+            Button({ vm.resetConsent() }) { Text("Reset to safe defaults") }
+        }
+        return
+    }
+    vm.privacyMessage.value?.let { InfoNote(it) }
+    val prov = store.provenance()
+    val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+    fun origin(cell: String): String = prov[cell]?.let { (by, t) -> "Set by: $by" + (t?.let { " · " + fmt.format(java.util.Date(it)) } ?: "") } ?: "Set by: kept from the previous version"
+    val cells = ai.abhify.android.brain.ConsentPolicy.offered()
+    // 7.3.2 permission review: what is on, what is off, what is sensitive, and recent changes (no prompts; open it when you like)
+    SettingsGroup("🔎 Review your permissions") {
+        val on = cells.filter { grants[it] == true }; val off = cells.filter { grants[it] == false }; val open = cells.filter { grants[it] == null }
+        Text("On: ${on.size} · Off: ${off.size}" + (if (open.isNotEmpty()) " · Not decided: ${open.size}" else ""), style = MaterialTheme.typography.bodyMedium)
+        val sens = on.filter { ai.abhify.android.brain.ConsentPolicy.sensitive(it) }
+        if (sens.isNotEmpty()) Text("Sensitive and on: " + sens.joinToString(", ") { ai.abhify.android.brain.ConsentPolicy.LABELS.getValue(it).let { l -> "${l.module}: ${l.title}" } },
+            style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        Text("Speech recognition now: ${vm.voice.activeMethod}", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        val recent = store.recentChanges()
+        if (recent.isEmpty()) Text("No changes in the last 30 days.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        else recent.forEach { ev -> Text("${fmt.format(java.util.Date(ev.t))}: ${if (ev.action == "grant") "allowed" else "turned off"} " +
+            (ai.abhify.android.brain.ConsentPolicy.LABELS[ev.cell]?.let { "${it.module}: ${it.title}" } ?: ev.cell), style = MaterialTheme.typography.bodySmall) }
+    }
+    cells.groupBy { ai.abhify.android.brain.ConsentPolicy.LABELS[it]?.module ?: "Other" }.forEach { (module, ids) ->
+        SettingsGroup(when (module) { "Assistant" -> "💬 Assistant (on this phone)"; "Study" -> "🎓 Study"; "Tasks" -> "✅ AI tasks"
+            "Online AI" -> "🌐 Online AI (only when an online AI answers)"; "Speech" -> "🎙 Speech recognition"; "Backups" -> "☁ Backups"; else -> module }) {
+            ids.forEach { cell ->
+                val l = ai.abhify.android.brain.ConsentPolicy.LABELS.getValue(cell)
+                val gated = ai.abhify.android.brain.ConsentPolicy.memoryGated(cell) && !vm.memoriesEnabled.value
+                val badge = if (ai.abhify.android.brain.ConsentPolicy.sensitive(cell)) "Sensitive · " else ""
+                val detail = l.detail + (if (gated) " Not used while personal memory is off." else "") + "\n" + badge + origin(cell)
+                if (grants[cell] == null) {
+                    Text(l.title + ": not decided yet, so it isn't used.", style = MaterialTheme.typography.bodyMedium)
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button({ vm.setConsent(cell, true) }) { Text("Allow") }
+                        OutlinedButton({ vm.setConsent(cell, false) }) { Text("Don't allow") }
+                    }
+                } else SwitchRow(l.title, detail, grants[cell] == true) { vm.setConsent(cell, it) }
+            }
+        }
+    }
+    SettingsGroup("ℹ Not a switch") {
+        Text(listOf("• Study progress is never given to the Assistant.", "• AI tasks never read documents you didn't pick.",
+            "• A backup restore can never turn online sending on.", "• Nothing is synchronised between your devices automatically.").joinToString("\n"),
+            style = MaterialTheme.typography.bodySmall)
     }
 }

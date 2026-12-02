@@ -112,7 +112,7 @@ class ContextFinderCompletionTest {
         assertTrue(ContextResolver.OWN_MATERIAL.containsMatchIn("What did I decide about the API?"))
         assertFalse(ContextResolver.OWN_MATERIAL.containsMatchIn("explain kotlin coroutines"))
         val vm = code("ui/AppViewModel.kt")
-        assertTrue(vm.contains("val personal = if (!brainPlan.contextFinder) emptyList()"))                       // 6.0: decided by the Brain plan (own-material rules in Brain.plan)
+        assertTrue(vm.contains("val personal = if (!brainPlan.contextFinder || !allowRecords) emptyList()"))                       // 6.0: decided by the Brain plan (own-material rules in Brain.plan)
         assertTrue(vm.contains("val wsOnline = ai.abhify.android.workspace.ContextOrchestrator.build(wsParts, 4000)"))   // still never online
     }
 

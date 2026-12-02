@@ -47,6 +47,20 @@ object MemoryReview {
     fun conflictWith(content: String, items: List<MemoryItem>, related: (String, String) -> Boolean = { _, _ -> false }): MemoryItem? =
         items.firstOrNull { contradicts(content, it.content, related) }
 
+    // ------------------------------------------------------------------ 7.3.3 weekly review: "What Abhi learned about me"
+    /** The weekly card's content. [due] only when 7 days have passed since it was last closed AND there is something to show. */
+    data class Weekly(val due: Boolean, val learned: List<MemoryItem>, val expiring: Int, val expired: Int, val stale: Int, val needsReview: Int)
+
+    fun weekly(items: List<MemoryItem>, lastClosedAt: Long, reviewCount: Int, now: Long = System.currentTimeMillis(), staleDays: Int = 90): Weekly {
+        val since = maxOf(lastClosedAt, now - 7 * DAY)
+        val learned = items.filter { it.createdAt >= since }.sortedByDescending { it.createdAt }
+        val expiring = items.count { e -> e.expiresAt?.let { it in now..(now + 14 * DAY) } == true }
+        val expired = items.count { it.expired(now) }
+        val stale = items.count { (it.lastUsedAt ?: it.updatedAt) < now - staleDays * DAY && !it.expired(now) }
+        val something = learned.isNotEmpty() || expiring > 0 || expired > 0 || reviewCount > 0
+        return Weekly(now - lastClosedAt >= 7 * DAY && something, learned, expiring, expired, stale, reviewCount)
+    }
+
     // ------------------------------------------------------------------ review queue
     enum class Kind(val label: String) {
         CONFLICT("Possible contradiction"), DUPLICATE("Duplicates"), COMBINE("Could be combined"), EXPIRED("Expired"), EXPIRING("Expires soon"), STALE("Not used for a long time")

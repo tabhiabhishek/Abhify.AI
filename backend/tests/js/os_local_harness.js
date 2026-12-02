@@ -1,0 +1,120 @@
+/* 8.0: the Web app's local engines for plans and AI suggestions (frontend/actions-ui.js `_local`), habit reminder times
+   (hub-ui.js `_local`) and the overview / monthly review / reminders (os-ui.js `_local`), with a fake localStorage, clock,
+   consent and on-device model. No network. Usage: node os_local_harness.js [frontend dir]. Prints {"passed", "failed"}. */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { pathToFileURL } = require('url');
+const FRONT = process.argv[2] || path.resolve(__dirname, '..', '..', '..', 'frontend');
+let passed = 0; const failed = [];
+function check(name, got, want) { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) passed++; else failed.push({ name, got: String(g).slice(0, 500), want: String(w).slice(0, 500) }); }
+async function throws(fn) { try { await fn(); return false; } catch { return true; } }
+
+const mem = new Map();
+globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+globalThis.store = { json: (k, f) => { try { return JSON.parse(localStorage.getItem(k)) ?? f; } catch { return f; } }, setJson: (k, v) => localStorage.setItem(k, JSON.stringify(v)) };
+globalThis.PLATFORM = 'web';
+let NOW = Date.UTC(2026, 11, 2, 6, 0, 0); Date.now = () => NOW;
+const GRANTS = new Set();
+globalThis.consentMod = async () => ({ allows: (cell) => GRANTS.has(cell) });
+const PROMPTS = []; let REPLY = '{"action":"none"}'; let READY = true;
+globalThis.onDevice = async () => ({ ready: () => READY, chat: async (msgs) => { PROMPTS.push(msgs[1].content); return REPLY; },
+  local: { memories: async () => [], allMessages: async () => [], addMemory: async () => 1, deleteMemory: async () => {} } });
+globalThis.localMemEvent = () => {};
+let NET = 0; globalThis.api = async () => { NET++; throw new Error('no backend in the Web app'); };
+const TAX = JSON.parse(fs.readFileSync(path.join(FRONT, 'skills-taxonomy.json'), 'utf8'));
+const TRACKS = JSON.parse(fs.readFileSync(path.join(FRONT, 'study-tracks.json'), 'utf8'));
+globalThis.fetch = async (f) => { const n = String(f); if (n.endsWith('skills-taxonomy.json')) return { json: async () => TAX }; if (n.endsWith('study-tracks.json')) return { json: async () => TRACKS }; NET++; throw new Error('no network'); };
+globalThis.state = { device: {} };
+
+(async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'abhify-80l-'));
+  let A, H, O, P, hc;
+  try {
+    fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
+    for (const n of ['os-ui.js', 'os-core.js', 'career-ui.js', 'skills-core.js', 'research-ui.js', 'research-core.js', 'actions-ui.js', 'actions-core.js',
+      'hub-ui.js', 'hub-core.js', 'ics-core.js', 'focus-core.js', 'productivity-ui.js', 'study-core.js']) fs.copyFileSync(path.join(FRONT, n), path.join(tmp, n));
+    A = (await import(pathToFileURL(path.join(tmp, 'actions-ui.js')).href))._local;
+    H = (await import(pathToFileURL(path.join(tmp, 'hub-ui.js')).href))._local;
+    O = (await import(pathToFileURL(path.join(tmp, 'os-ui.js')).href))._local;
+    P = (await import(pathToFileURL(path.join(tmp, 'productivity-ui.js')).href))._local;
+    hc = await import(pathToFileURL(path.join(tmp, 'hub-core.js')).href);
+  } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); throw e; }
+  const OFF = -new Date().getTimezoneOffset(), T = hc.today(NOW, OFF);
+
+  // ---------------- plans: off without permission; each allowed step is an ordinary proposal
+  check('no plan without permission', await A.plan('plan my week'), null);
+  GRANTS.add('actions.propose.local');
+  await A.setEnabled({ 'goal.create': true, 'calendar.add': true });
+  const pl = await A.plan(`plan study for SQL by ${hc.isoOf(T + 6)}`);
+  check('plan steps', pl.steps.map((s) => [s.action, s.allowed, Boolean(s.id)]), [['goal.create', true, true], ['habit.create', false, false],
+    ['calendar.add', true, true], ['calendar.add', true, true], ['calendar.add', true, true]]);
+  check('nothing done yet', H.goals().length, 0);
+  for (const s of pl.steps) if (s.id) await A.apply(s.id, true);
+  check('goal from plan', H.goals().map((g) => g.title), ['Learn SQL']);
+  check('events from plan', P.cal().events.filter((e) => e.title === 'Study: SQL').length, 3);
+  const log = A.logView().log;
+  check('each step logged and undoable', [log.length, log.every((e) => e.can_undo)], [4, true]);
+  await A.undo(log[0].id);
+  check('one step undone', P.cal().events.filter((e) => e.title === 'Study: SQL').length, 2);
+
+  // ---------------- AI suggestions: extra permission, loaded model only, strict validation, phrases first
+  const req = 'remind me about the dentist appointment tomorrow at half past nine';
+  check('no suggestion without the extra permission', [await A.suggest(req), PROMPTS.length], [null, 0]);
+  GRANTS.add('actions.suggest.local');
+  REPLY = JSON.stringify({ action: 'calendar.add', title: 'Dentist appointment', date: 'tomorrow', time: '09:30', minutes: 30 });
+  const sp = await A.suggest(req);
+  check('suggested', [sp.source, sp.preview, PROMPTS.length], ['ai', `Add the event "Dentist appointment" on ${hc.isoOf(T + 1)} at 09:30 for 30 min`, 1]);
+  check('prompt lists only switched-on types', [PROMPTS[0].includes('calendar.add'), PROMPTS[0].includes('memory.save'), PROMPTS[0].includes('habit.create')], [true, false, false]);
+  await A.apply(sp.id, true);
+  check('suggested event added', P.cal().events.some((e) => e.title === 'Dentist appointment'), true);
+  REPLY = JSON.stringify({ action: 'calendar.add', title: 'Board meeting', date: 'tomorrow' });
+  check('ungrounded title refused', await A.suggest(req), null);
+  REPLY = JSON.stringify({ action: 'memory.save', text: 'x' });
+  check('never a memory', await A.suggest('save that my pin is 1234 please'), null);
+  const n = PROMPTS.length;
+  for (const t of ['what is on tomorrow?', 'tell me a joke', 'add goal Ship it', 'plan my week']) await A.suggest(t);
+  check('questions, chit-chat, phrases and plans never reach the model', PROMPTS.length, n);
+  READY = false;
+  check('no suggestion when the on-device model is not loaded (never downloads)', [await A.suggest(req), PROMPTS.length], [null, n]);
+  READY = true;
+  check('settings show the extra permission', (await A.settings()).suggest, true);
+
+  // ---------------- habit reminder times
+  const h = H.saveHabit({ title: 'Walk', remind: '6:30' });
+  check('reminder saved', h.remind, '06:30');
+  check('bad reminder refused', await throws(() => H.saveHabit({ title: 'x', remind: '8am' })), true);
+  check('habit without reminder unchanged', 'remind' in H.saveHabit({ title: 'Read' }), false);
+  const local = new Date(NOW); const nowMin = local.getHours() * 60 + local.getMinutes();
+  H.saveHabit({ remind: `${String(Math.floor(Math.max(0, nowMin - 1) / 60)).padStart(2, '0')}:${String(Math.max(0, nowMin - 1) % 60).padStart(2, '0')}` }, h.id);
+  const r1 = await O.checkReminders();
+  check('reminder due once', r1.due.map((x) => x.title), ['Walk']);
+  check('not again today', (await O.checkReminders()).due, []);
+  H.check(h.id);
+  check('checked habits are not reminded', (await O.checkReminders()).due, []);
+  check('reminder cleared', H.saveHabit({ remind: null }, h.id).remind, null);
+
+  // ---------------- monthly review and overview (read-only)
+  const before = JSON.stringify([...mem.entries()].filter(([k]) => k !== 'abhify.reminders.v1'));
+  const m = await O.monthly();
+  check('monthly review', [m.goals.active, m.actions.done >= 4, m.highlights.length > 0], [1, true, true]);
+  const ov = await O.overview();
+  check('overview sections', Object.keys(ov), ['today', 'monthly', 'skills', 'research', 'actions']);
+  check('overview actions', ov.actions, { permission: true, suggest: true, enabled: 2 });
+  check('overview writes nothing', JSON.stringify([...mem.entries()].filter(([k]) => k !== 'abhify.reminders.v1')), before);
+  check('no network', NET, 0);
+
+  // ---------------- 8.0 model recommendation visibility (dismiss, remind later, quiet for a day after being seen)
+  const M = await import(pathToFileURL(path.join(tmp, 'os-ui.js')).href);
+  const base = { dismissed: [], later: {}, seen: {} };
+  check('rec: new model shows', M.recVisible('x', base, 1000), true);
+  check('rec: dismissed never shows', M.recVisible('x', { ...base, dismissed: ['x'] }, 1000, true), false);
+  check('rec: remind later hides until then', [M.recVisible('x', { ...base, later: { x: 5000 } }, 1000, true), M.recVisible('x', { ...base, later: { x: 5000 } }, 6000)], [false, true]);
+  check('rec: seen today stays quiet, same session still shows', [M.recVisible('x', { ...base, seen: { x: 1000 } }, 2000), M.recVisible('x', { ...base, seen: { x: 1000 } }, 2000, true),
+    M.recVisible('x', { ...base, seen: { x: 1000 } }, 1000 + 86400001)], [false, true, true]);
+  check('rec: no name, nothing', M.recVisible(null, base, 1), false);
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log(JSON.stringify({ passed, failed }));
+})().catch((e) => { console.log(JSON.stringify({ passed, failed: [...failed, { name: 'crash', got: String(e && e.stack || e) }] })); });

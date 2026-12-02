@@ -414,8 +414,9 @@ private fun QuizCard(vm: AppViewModel, s: ai.abhify.android.chat.StudySession, q
 fun KnowledgeTab(vm: AppViewModel) {
     val section = vm.knowledgeSection.intValue
     Column(Modifier.fillMaxSize()) {
-        Sections(listOf("My Knowledge", "Workspaces"), section, listOf("🔖", "🗂")) { vm.knowledgeSection.intValue = it }
-        Box(Modifier.weight(1f)) { if (section == 0) VaultView(vm) else WorkTab(vm) }
+        Sections(listOf("Saved", "Projects", "Documents"), section, listOf("🔖", "🗂", "📚")) { vm.knowledgeSection.intValue = it }   // 8.2: one Knowledge home
+        TextButton({ vm.go(AppViewModel.Route.SEMANTIC) }, Modifier.padding(horizontal = Dimens.gutter)) { Text("🧩 Knowledge Center: semantic search, knowledge chat, corrections ›") }
+        Box(Modifier.weight(1f)) { when (section) { 0 -> VaultView(vm); 1 -> WorkTab(vm); else -> DocumentsTab(vm) } }
     }
 }
 

@@ -143,6 +143,11 @@ async def lifespan(_: FastAPI):
         knowledge.purge_trash()                     # 7.2.1: deleted uploads are kept 7 days, then removed
     except Exception as e:                          # noqa: BLE001 - never blocks startup
         log.warning("trash purge skipped: %s", type(e).__name__)
+    try:
+        import consent
+        consent.ensure_initialized()                # 7.3 M1: first start migrates the 7.2.1 settings (existing vs new install)
+    except Exception as e:                          # noqa: BLE001 - never blocks startup (requests then deny or mirror 7.2.1)
+        log.warning("consent init skipped: %s", type(e).__name__)
     log.info("%s %s ready: data=%s schema=v%s models=%s", APP_NAME, __version__, STARTUP["data_root"],
              STARTUP["schema"]["to"], system.active_models())
     if lfs.load_settings()["knowledge"].get("watcher_enabled"):
@@ -269,6 +274,8 @@ class MemoryPatch(BaseModel):
     content: str | None = Field(None, min_length=1, max_length=500)
     category: str | None = None
     pinned: bool | None = None
+    purpose: str | None = Field(None, max_length=200)          # 7.3.3: why it is kept
+    keep_days: int | None = Field(None, ge=0, le=36500)         # 7.3.3: None = unchanged, 0 = keep forever, N = N days
 
 
 class PrefsIn(BaseModel):
@@ -1243,7 +1250,13 @@ async def discover_courses(q: str = Query("", max_length=80), free_only: bool = 
 
 
 @app.get("/briefing", dependencies=[Depends(local_only)])
-def personal_briefing(kind: Literal["now", "morning", "evening", "weekly"] = "now"):
+def personal_briefing(kind: Literal["now", "morning", "evening", "weekly"] = "now", offset: int | None = Query(None, ge=-840, le=840)):
+    """7.5: the existing briefing with the Hub sections appended (agenda, focus, goals, habits, Study, goal memories)."""
+    import hub
+    return hub.extend_briefing(_briefing_records(kind), offset)
+
+
+def _briefing_records(kind: str):
     """Next build: the personal briefing from local records only (projects, failed AI tasks, MCQ practice, last saved news).
     5.6: kind=morning (today's plan + briefing), evening (what changed today), weekly (last 7 days); default unchanged."""
     import brain
@@ -1295,6 +1308,544 @@ def universal_search(q: str = Query("", max_length=80), types: str | None = Quer
                                      projects=projects.list_projects(), tasks=task_runner.load_all(), knowledge_files=knowledge.list_sources(),
                                      news_articles=articles, mcq_attempts=career_mcq.load()["attempts"], types=insights.parse_types(types),
                                      days=days, project=project, sort=sort)
+
+
+# 7.3.4: local semantic search (additive; /search above is unchanged). Same access as /search: this computer only.
+@app.get("/search/semantic/status", dependencies=[Depends(local_only)])
+def semantic_status():
+    import semantic_search
+    return semantic_search.status()
+
+
+@app.get("/search/semantic", dependencies=[Depends(local_only)])
+def semantic_query(q: str = Query("", max_length=200), types: str | None = Query(None, max_length=120), k: int = Query(10, ge=1, le=30)):
+    import semantic_search
+    kinds = [t.strip() for t in types.split(",")] if types else None
+    return semantic_search.search(q, kinds, k)
+
+
+@app.post("/search/semantic/reindex", dependencies=[Depends(local_only)])
+def semantic_reindex():
+    import semantic_search
+    if not __import__("consent").allows("search.semantic.local"):
+        raise HTTPException(403, "Local semantic search is off. Turn it on in Settings → Privacy Center.")
+    return semantic_search.reindex()
+
+
+# --------------------------------------------------------------------------- 7.4 calendar (.ics import) and Focus Mode (this computer only)
+class IcsIn(BaseModel):
+    text: str = Field(..., max_length=5_000_000)
+    filename: str = Field("", max_length=200)
+    keys: list[str] = Field(default_factory=list, max_length=5000)
+
+
+class EventPatch(BaseModel):
+    title: str | None = Field(None, max_length=300)
+    description: str | None = Field(None, max_length=5000)
+    location: str | None = Field(None, max_length=300)
+    start: str | None = Field(None, max_length=40)
+    end: str | None = Field(None, max_length=40)
+
+
+class FocusStart(BaseModel):
+    kind: Literal["focus", "short_break", "long_break"] = "focus"
+    minutes: int | None = Field(None, ge=1, le=240)
+    label: str = Field("", max_length=120)
+    task: dict | None = None
+
+
+class FocusSettingsIn(BaseModel):
+    focus: int | None = None
+    short_break: int | None = None
+    long_break: int | None = None
+    long_every: int | None = None
+
+
+@app.post("/calendar/preview", dependencies=[Depends(local_only)])
+def calendar_preview(body: IcsIn):
+    import productivity
+    return productivity.preview(body.text)
+
+
+@app.post("/calendar/import", dependencies=[Depends(local_only)])
+def calendar_import(body: IcsIn):
+    import productivity
+    if not body.keys:
+        raise HTTPException(400, "Choose at least one event to import.")
+    return productivity.import_events(body.text, body.keys, body.filename)
+
+
+@app.get("/calendar/events", dependencies=[Depends(local_only)])
+def calendar_events():
+    import productivity
+    return {"events": productivity.events()}
+
+
+@app.patch("/calendar/events/{event_id}", dependencies=[Depends(local_only)])
+def calendar_edit(event_id: str, body: EventPatch):
+    import productivity
+    try:
+        out = productivity.edit_event(event_id, body.model_dump(exclude_none=True))
+    except ValueError as e:
+        raise HTTPException(422, f"That date or time isn't valid ({e}).")
+    if not out:
+        raise HTTPException(404, "Event not found")
+    return out
+
+
+@app.delete("/calendar/events/{event_id}", dependencies=[Depends(local_only)])
+def calendar_delete(event_id: str):
+    import productivity
+    if not productivity.delete_event(event_id):
+        raise HTTPException(404, "Event not found")
+    return {"deleted": event_id}
+
+
+@app.get("/focus", dependencies=[Depends(local_only)])
+def focus_get(offset: int = Query(0, ge=-840, le=840)):
+    import productivity
+    return productivity.focus_state(offset)
+
+
+@app.post("/focus/start", dependencies=[Depends(local_only)])
+def focus_start(body: FocusStart):
+    import productivity
+    try:
+        return productivity.focus_start(body.kind, body.minutes, body.label, body.task)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.post("/focus/{action}", dependencies=[Depends(local_only)])
+def focus_action(action: Literal["pause", "resume", "cancel"]):
+    import productivity
+    try:
+        return productivity.focus_action(action)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.put("/focus/settings", dependencies=[Depends(local_only)])
+def focus_settings(body: FocusSettingsIn):
+    import productivity
+    try:
+        return productivity.focus_settings(body.model_dump(exclude_none=True))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.get("/focus/tasks", dependencies=[Depends(local_only)])
+def focus_tasks():
+    import productivity
+    return {"tasks": productivity.linkable_tasks()}
+
+
+# --------------------------------------------------------------------------- 7.5 Personal Intelligence Hub
+class GoalIn(BaseModel):
+    title: str | None = Field(None, max_length=200)
+    why: str | None = Field(None, max_length=1000)
+    target_date: str | None = Field(None, max_length=10)
+    status: Literal["active", "done", "archived"] | None = None
+    progress: int | None = Field(None, ge=0, le=100)
+    milestones: list[dict] | None = Field(None, max_length=50)
+    links: list[dict] | None = Field(None, max_length=10)
+
+
+class HabitIn(BaseModel):
+    title: str | None = Field(None, max_length=200)
+    schedule: dict | None = None
+    archived: bool | None = None
+    remind: str | None = Field(None, max_length=8)            # 8.0: optional reminder time "HH:MM" (null clears it)
+
+
+class CheckIn(BaseModel):
+    day: str | None = Field(None, max_length=10)
+
+
+def _hub_call(fn, *a, missing: str = "Not found"):
+    try:
+        return fn(*a)
+    except KeyError:
+        raise HTTPException(404, missing)
+    except (ValueError, TypeError) as e:
+        raise HTTPException(422, str(e))
+
+
+@app.get("/hub/today", dependencies=[Depends(local_only)])
+def hub_today(offset: int | None = Query(None, ge=-840, le=840)):
+    """7.5 Home "Today with Abhi": today's agenda, focus minutes, nearest goals and today's habits (local records only)."""
+    import hub
+    return hub.today_summary(offset)
+
+
+@app.get("/hub/links", dependencies=[Depends(local_only)])
+def hub_links():
+    """Read-only link targets for goals: Study courses, project next actions, AI tasks."""
+    import hub
+    return {"links": hub.linkable()}
+
+
+@app.get("/goals", dependencies=[Depends(local_only)])
+def goals_list():
+    import hub
+    return {"goals": hub.goals()}
+
+
+@app.post("/goals", dependencies=[Depends(local_only)])
+def goals_add(body: GoalIn):
+    import hub
+    if not (body.title or "").strip():
+        raise HTTPException(422, "Give the goal a title.")
+    return _hub_call(hub.save_goal, body.model_dump(exclude_unset=True))
+
+
+@app.patch("/goals/{goal_id}", dependencies=[Depends(local_only)])
+def goals_edit(goal_id: str, body: GoalIn):
+    import hub
+    return _hub_call(hub.save_goal, body.model_dump(exclude_unset=True), goal_id, missing="Goal not found")
+
+
+@app.delete("/goals/{goal_id}", dependencies=[Depends(local_only)])
+def goals_delete(goal_id: str):
+    import hub
+    if not hub.delete_goal(goal_id):
+        raise HTTPException(404, "Goal not found")
+    return {"deleted": goal_id}
+
+
+@app.post("/goals/from-memory/{memory_id}", dependencies=[Depends(local_only)])
+def goals_from_memory(memory_id: int):
+    """Creates a goal from a saved memory (the memory is not changed)."""
+    import hub
+    return _hub_call(hub.goal_from_memory, memory_id, missing="Memory not found")
+
+
+@app.get("/habits", dependencies=[Depends(local_only)])
+def habits_list(offset: int | None = Query(None, ge=-840, le=840)):
+    import hub
+    return {"habits": hub.habits(offset)}
+
+
+@app.post("/habits", dependencies=[Depends(local_only)])
+def habits_add(body: HabitIn, offset: int | None = Query(None, ge=-840, le=840)):
+    import hub
+    if not (body.title or "").strip():
+        raise HTTPException(422, "Give the habit a name.")
+    return _hub_call(hub.save_habit, body.model_dump(exclude_unset=True), None, offset)
+
+
+@app.patch("/habits/{habit_id}", dependencies=[Depends(local_only)])
+def habits_edit(habit_id: str, body: HabitIn, offset: int | None = Query(None, ge=-840, le=840)):
+    import hub
+    return _hub_call(hub.save_habit, body.model_dump(exclude_unset=True), habit_id, offset, missing="Habit not found")
+
+
+@app.post("/habits/{habit_id}/check", dependencies=[Depends(local_only)])
+def habits_check(habit_id: str, body: CheckIn, offset: int | None = Query(None, ge=-840, le=840)):
+    """Checks or unchecks a day (default today); only today and the last 7 days can change."""
+    import hub
+    return _hub_call(hub.check_habit, habit_id, body.day, offset, missing="Habit not found")
+
+
+@app.delete("/habits/{habit_id}", dependencies=[Depends(local_only)])
+def habits_delete(habit_id: str):
+    import hub
+    if not hub.delete_habit(habit_id):
+        raise HTTPException(404, "Habit not found")
+    return {"deleted": habit_id}
+
+
+# --------------------------------------------------------------------------- 7.6 Learning & Career Intelligence
+class JobIn(BaseModel):
+    title: str | None = Field(None, max_length=200)
+    company: str | None = Field(None, max_length=200)
+    text: str | None = Field(None, max_length=20000)
+    stage: Literal["saved", "applied", "interview", "offer", "rejected", "withdrawn"] | None = None
+    applied_on: str | None = Field(None, max_length=10)
+    next_step: str | None = Field(None, max_length=300)
+    next_date: str | None = Field(None, max_length=10)
+    notes: str | None = Field(None, max_length=3000)
+
+
+class DeclaredIn(BaseModel):
+    skills: list[str] = Field(default_factory=list, max_length=100)
+
+
+@app.get("/career/skills", dependencies=[Depends(local_only)])
+def career_skills():
+    """7.6 My skills: one score per skill derived from Study and career practice already recorded (nothing stored)."""
+    import career_intel
+    return career_intel.my_skills()
+
+
+@app.get("/career/weekly", dependencies=[Depends(local_only)])
+def career_weekly(offset: int | None = Query(None, ge=-840, le=840)):
+    """7.6 Weekly learning report: this week next to last week, from dated study events already on record."""
+    import career_intel
+    return career_intel.weekly(offset)
+
+
+@app.get("/career/jobs", dependencies=[Depends(local_only)])
+def career_jobs(offset: int | None = Query(None, ge=-840, le=840)):
+    import career_intel
+    return career_intel.jobs(offset)
+
+
+@app.post("/career/jobs", dependencies=[Depends(local_only)])
+def career_jobs_add(body: JobIn):
+    import career_intel
+    if not (body.title or "").strip():
+        raise HTTPException(422, "Give the job a title.")
+    return _hub_call(career_intel.save_job, body.model_dump(exclude_unset=True))
+
+
+@app.patch("/career/jobs/{job_id}", dependencies=[Depends(local_only)])
+def career_jobs_edit(job_id: str, body: JobIn):
+    import career_intel
+    return _hub_call(career_intel.save_job, body.model_dump(exclude_unset=True), job_id, missing="Job not found")
+
+
+@app.delete("/career/jobs/{job_id}", dependencies=[Depends(local_only)])
+def career_jobs_delete(job_id: str):
+    import career_intel
+    if not career_intel.delete_job(job_id):
+        raise HTTPException(404, "Job not found")
+    return {"deleted": job_id}
+
+
+@app.get("/career/jobs/{job_id}/match", dependencies=[Depends(local_only)])
+def career_jobs_match(job_id: str):
+    """Skills the job asks for: have / weak / missing, from My skills and the skills you listed."""
+    import career_intel
+    return _hub_call(career_intel.match, job_id, missing="Job not found")
+
+
+@app.put("/career/declared", dependencies=[Depends(local_only)])
+def career_declared(body: DeclaredIn):
+    import career_intel
+    return {"declared": career_intel.set_declared(body.skills)}
+
+
+# --------------------------------------------------------------------------- 7.7 Knowledge & Research Intelligence
+class NotebookIn(BaseModel):
+    title: str | None = Field(None, max_length=200)
+    question: str | None = Field(None, max_length=1000)
+    notes: str | None = Field(None, max_length=10000)
+
+
+class PinIn(BaseModel):
+    kind: str = Field(..., max_length=20)
+    ref: str = Field(..., max_length=300)
+    title: str | None = Field(None, max_length=300)
+    excerpt: str | None = Field(None, max_length=4000)
+    day: int | None = None
+
+
+@app.get("/research/notebooks", dependencies=[Depends(local_only)])
+def research_list():
+    import research
+    return {"notebooks": research.notebooks()}
+
+
+@app.post("/research/notebooks", dependencies=[Depends(local_only)])
+def research_add(body: NotebookIn):
+    import research
+    if not (body.title or "").strip():
+        raise HTTPException(422, "Give the notebook a title.")
+    return _hub_call(research.save, body.model_dump(exclude_unset=True))
+
+
+@app.get("/research/notebooks/{nb_id}", dependencies=[Depends(local_only)])
+def research_get(nb_id: str):
+    import research
+    return _hub_call(research.get, nb_id, missing="Notebook not found")
+
+
+@app.patch("/research/notebooks/{nb_id}", dependencies=[Depends(local_only)])
+def research_edit(nb_id: str, body: NotebookIn):
+    import research
+    return _hub_call(research.save, body.model_dump(exclude_unset=True), nb_id, missing="Notebook not found")
+
+
+@app.delete("/research/notebooks/{nb_id}", dependencies=[Depends(local_only)])
+def research_delete(nb_id: str):
+    import research
+    if not research.delete(nb_id):
+        raise HTTPException(404, "Notebook not found")
+    return {"deleted": nb_id}
+
+
+@app.post("/research/notebooks/{nb_id}/pins", dependencies=[Depends(local_only)])
+def research_pin(nb_id: str, body: PinIn):
+    """Pins a source you found (your own material; nothing new is indexed)."""
+    import research
+    return _hub_call(research.pin, nb_id, body.model_dump(), missing="Notebook not found")
+
+
+@app.delete("/research/notebooks/{nb_id}/pins/{index}", dependencies=[Depends(local_only)])
+def research_unpin(nb_id: str, index: int):
+    import research
+    return _hub_call(research.unpin, nb_id, index, missing="Notebook not found")
+
+
+@app.get("/research/search", dependencies=[Depends(local_only)])
+def research_search(q: str = Query("", max_length=500)):
+    """Sources to pin, from the existing local search (each kind behind its own permission)."""
+    import research
+    return research.search(q)
+
+
+@app.post("/research/notebooks/{nb_id}/draft", dependencies=[Depends(local_only)])
+async def research_draft(nb_id: str, model: str | None = Query(None, max_length=200)):
+    """The LOCAL model drafts a brief from the pinned sources only; every claim must cite one ([S1])."""
+    import research
+    m = await _study_model(model)
+    try:
+        return await research.draft(nb_id, m)
+    except KeyError:
+        raise HTTPException(404, "Notebook not found")
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
+
+
+# --------------------------------------------------------------------------- 7.8 Personal AI Agents (Abhi actions)
+class ProposeIn(BaseModel):
+    text: str = Field(..., max_length=2000)
+
+
+class ApplyIn(BaseModel):
+    approved: bool = False
+
+
+class ActionSettingsIn(BaseModel):
+    enabled: dict[str, bool] = Field(default_factory=dict)
+
+
+@app.get("/actions/settings", dependencies=[Depends(local_only)])
+def actions_settings():
+    """7.8: the permission (Privacy Center) and each action type's switch (all off by default)."""
+    import actions
+    return actions.settings()
+
+
+@app.put("/actions/settings", dependencies=[Depends(local_only)])
+def actions_settings_set(body: ActionSettingsIn):
+    import actions
+    return _hub_call(actions.set_enabled, body.enabled)
+
+
+@app.post("/actions/propose", dependencies=[Depends(local_only)])
+def actions_propose(body: ProposeIn, offset: int | None = Query(None, ge=-840, le=840)):
+    """A preview of the one action your words ask for (fixed phrase patterns only); nothing is done yet."""
+    import actions
+    return {"proposal": actions.propose(body.text, offset)}
+
+
+@app.post("/actions/{pid}/apply", dependencies=[Depends(local_only)])
+def actions_apply(pid: str, body: ApplyIn):
+    """Does the previewed action, only with approved=true and while the permission and its switch are on."""
+    import actions
+    try:
+        return actions.apply(pid, body.approved)
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except KeyError:
+        raise HTTPException(404, "This proposal expired. Ask again.")
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/actions/{pid}/decline", dependencies=[Depends(local_only)])
+def actions_decline(pid: str):
+    import actions
+    return _hub_call(actions.decline, pid, missing="This proposal expired.")
+
+
+@app.get("/actions/log", dependencies=[Depends(local_only)])
+def actions_log():
+    """What Abhi did for you: action, status, time (never any content)."""
+    import actions
+    return actions.log()
+
+
+@app.delete("/actions/log", dependencies=[Depends(local_only)])
+def actions_log_clear():
+    import actions
+    return actions.clear_log()
+
+
+@app.post("/actions/log/{entry_id}/undo", dependencies=[Depends(local_only)])
+def actions_undo(entry_id: str):
+    import actions
+    return _hub_call(actions.undo, entry_id, missing="Not in the activity log")
+
+
+@app.post("/actions/plan", dependencies=[Depends(local_only)])
+def actions_plan(body: ProposeIn, offset: int | None = Query(None, ge=-840, le=840)):
+    """8.0: a multi-step plan ("plan my week", "prepare for interview as <role> on <date>", "plan study for <topic> by <date>").
+    Every allowed step is an ordinary proposal with its own id: approve, decline and undo each one; nothing is done yet."""
+    import actions
+    return {"plan": actions.plan(body.text, offset)}
+
+
+@app.post("/actions/suggest", dependencies=[Depends(local_only)])
+async def actions_suggest(body: ProposeIn, offset: int | None = Query(None, ge=-840, le=840)):
+    """8.0: one action the LOCAL model suggests for a request (needs actions.suggest.local too); validated strictly and
+    shown as an ordinary proposal. Never an online provider; nothing is done yet."""
+    import actions
+    return {"proposal": await actions.suggest(body.text, offset)}
+
+
+# --------------------------------------------------------------------------- 8.0 Personal AI OS (overview, monthly review, reminders)
+@app.get("/os/overview", dependencies=[Depends(local_only)])
+def os_overview(offset: int | None = Query(None, ge=-840, le=840)):
+    """8.0 Abhi overview: Today, goals, habits, skills, research, Abhi actions and the monthly review (local records only)."""
+    import os_service
+    return os_service.overview(offset)
+
+
+@app.get("/os/monthly", dependencies=[Depends(local_only)])
+def os_monthly(offset: int | None = Query(None, ge=-840, le=840)):
+    """8.0 Monthly review: the last 30 days next to the 30 days before."""
+    import os_service
+    return os_service.monthly(offset)
+
+
+@app.post("/os/reminders/check", dependencies=[Depends(local_only)])
+def os_reminders(offset: int | None = Query(None, ge=-840, le=840)):
+    """8.0 Habit reminders due now (each shown once per day, only while the app is open)."""
+    import os_service
+    return os_service.check_reminders(offset)
+
+
+# --------------------------------------------------------------------------- 7.9 Multimodal: ask about an image (local vision model)
+class VisionIn(BaseModel):
+    image: str = Field(..., max_length=12_000_000)
+    question: str = Field("", max_length=2000)
+    model: str | None = Field(None, max_length=80)
+
+
+@app.get("/vision/status", dependencies=[Depends(local_only)])
+async def vision_status():
+    """7.9: the optional local image models (download size, licence, installed). Nothing is downloaded here."""
+    import vision
+    return await vision.status()
+
+
+@app.post("/vision/ask", dependencies=[Depends(local_only)])
+async def vision_ask(body: VisionIn):
+    """7.9: answers a question about an image with a local vision model (Ollama on this computer). The image isn't stored."""
+    import vision
+    try:
+        return await vision.ask(body.image, body.question, body.model)
+    except vision.VisionError as e:
+        raise HTTPException(422, str(e))
+    except LookupError as e:
+        raise HTTPException(409, str(e))
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
 
 
 @app.get("/suggestions", dependencies=[Depends(local_only)])
@@ -1947,7 +2498,25 @@ def record_progress(ev: ProgressEvent):
 # --------------------------------------------------------------------------- memory & preferences
 @app.get("/memory")
 def memories():
-    return {"memories": mem.list_memories(), "enabled": db.get_prefs()["memory_enabled"]}
+    d = mem._load_meta()
+    return {"memories": [mem.with_details(m, d) for m in mem.list_memories()], "enabled": db.get_prefs()["memory_enabled"]}
+
+
+# 7.3.3: weekly "What Abhi learned about me" review and per-memory history (no content in the history)
+@app.get("/memory/review")
+def memory_review_state():
+    return mem.review_state()
+
+
+@app.post("/memory/review/done")
+def memory_review_done():
+    mem.close_review()
+    return {"closed": True}
+
+
+@app.get("/memory/{memory_id}/history")
+def memory_history(memory_id: int):
+    return {"events": mem.history(memory_id)}
 
 
 @app.post("/memory")
@@ -1966,7 +2535,9 @@ def edit_memory(memory_id: int, m: MemoryPatch):
         raise HTTPException(422, str(e))
     if not out:
         raise HTTPException(404, "Memory not found")
-    return out
+    if m.purpose is not None or m.keep_days is not None:
+        out = mem.set_details(memory_id, m.purpose, m.keep_days)
+    return mem.with_details(out) if "created_ms" not in out else out
 
 
 @app.delete("/memory/{memory_id}")
@@ -1981,6 +2552,41 @@ def remove_all_memories(confirm: bool = False):
     if not confirm:
         raise HTTPException(400, "Add ?confirm=true to delete all memories")
     return {"deleted": mem.delete_all_memories()}
+
+
+# --------------------------------------------------------------------------- 7.3 M1: Privacy Center (unified consent)
+class ConsentIn(BaseModel):
+    cell: str = Field(..., max_length=64)
+    value: bool
+
+
+@app.get("/privacy/consent")
+def privacy_consent():
+    import consent
+    return consent.view()
+
+
+@app.put("/privacy/consent", dependencies=[Depends(local_only)])
+def set_privacy_consent(body: ConsentIn):
+    import consent
+    try:
+        return consent.set_grant(body.cell, body.value)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/privacy/consent/reset", dependencies=[Depends(local_only)])
+def reset_privacy_consent(confirm: bool = False):
+    if not confirm:
+        raise HTTPException(400, "Add ?confirm=true to reset your privacy choices to safe defaults")
+    import consent
+    return consent.reset()
+
+
+@app.get("/privacy/consent/audit", dependencies=[Depends(local_only)])
+def privacy_consent_audit(limit: int = 50):
+    import consent
+    return {"events": consent.audit_log(max(1, min(limit, 500)))}
 
 
 @app.get("/preferences")
@@ -2130,6 +2736,15 @@ async def setup_advice():
     adapters, cpu = await asyncio.gather(asyncio.to_thread(hardware_advisor.display_adapters), asyncio.to_thread(hardware_advisor.cpu_name))
     return {"device": hardware_advisor.device_report(diag, adapters, cpu, await asyncio.to_thread(hardware_advisor.acceleration)),
             **hardware_advisor.advise(diag, default_model=system.active_models()["llm"])}
+
+
+@app.get("/setup/recommendation", dependencies=[Depends(local_only)])
+async def setup_recommendation():
+    """8.0 Home: a better local model for this computer (compatible, comfortable, verified catalog data, not installed, a
+    higher tier than the current default), or null, plus the excluded models with reasons. Read-only."""
+    import hardware_advisor
+    diag = await system.diagnostics()
+    return hardware_advisor.recommendation(diag, default_model=system.active_models()["llm"])
 
 
 class UseModelIn(BaseModel):

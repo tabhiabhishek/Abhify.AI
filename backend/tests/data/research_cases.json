@@ -1,0 +1,325 @@
+{
+ "today": 20789,
+ "freshness": [
+  {
+   "day": null,
+   "expect": "date unknown"
+  },
+  {
+   "day": 20789,
+   "expect": "today"
+  },
+  {
+   "day": 20792,
+   "expect": "today"
+  },
+  {
+   "day": 20788,
+   "expect": "yesterday"
+  },
+  {
+   "day": 20776,
+   "expect": "13 days ago"
+  },
+  {
+   "day": 20775,
+   "expect": "2 weeks ago"
+  },
+  {
+   "day": 20730,
+   "expect": "8 weeks ago"
+  },
+  {
+   "day": 20729,
+   "expect": "2 months ago"
+  },
+  {
+   "day": 20425,
+   "expect": "12 months ago"
+  },
+  {
+   "day": 20424,
+   "expect": "over a year ago"
+  }
+ ],
+ "check": [
+  {
+   "name": "all cited",
+   "text": "Python 3.13 removed the GIL option for builds [S1]. Teams adopted it slowly [S2].",
+   "n": 2,
+   "expect": {
+    "cited": [
+     1,
+     2
+    ],
+    "invalid": [],
+    "uncited": [],
+    "claims": 2,
+    "coverage": 100,
+    "unused": [],
+    "ok": true
+   }
+  },
+  {
+   "name": "uncited claim and invalid source",
+   "text": "The project shipped in May [S1]. It was late because of testing delays.\nBudget grew by ten percent [S4].",
+   "n": 2,
+   "expect": {
+    "cited": [
+     1
+    ],
+    "invalid": [
+     4
+    ],
+    "uncited": [
+     1,
+     2
+    ],
+    "claims": 3,
+    "coverage": 33,
+    "unused": [
+     2
+    ],
+    "ok": false
+   }
+  },
+  {
+   "name": "multi citation and short lines",
+   "text": "Summary:\nBoth sources agree on the deadline [S1, S2]. Yes.",
+   "n": 3,
+   "expect": {
+    "cited": [
+     1,
+     2
+    ],
+    "invalid": [],
+    "uncited": [],
+    "claims": 1,
+    "coverage": 100,
+    "unused": [
+     3
+    ],
+    "ok": true
+   }
+  },
+  {
+   "name": "empty",
+   "text": "",
+   "n": 2,
+   "expect": {
+    "cited": [],
+    "invalid": [],
+    "uncited": [],
+    "claims": 0,
+    "coverage": 100,
+    "unused": [
+     1,
+     2
+    ],
+    "ok": false
+   }
+  },
+  {
+   "name": "lower-case s is not a citation",
+   "text": "The meeting moved to Friday afternoon [s1].",
+   "n": 1,
+   "expect": {
+    "cited": [],
+    "invalid": [],
+    "uncited": [
+     0
+    ],
+    "claims": 1,
+    "coverage": 0,
+    "unused": [
+     1
+    ],
+    "ok": false
+   }
+  },
+  {
+   "name": "question marks split",
+   "text": "Is the data current? The newest note is from March [S1]!",
+   "n": 1,
+   "expect": {
+    "cited": [
+     1
+    ],
+    "invalid": [],
+    "uncited": [
+     0
+    ],
+    "claims": 2,
+    "coverage": 50,
+    "unused": [],
+    "ok": false
+   }
+  }
+ ],
+ "pins": [
+  {
+   "name": "trimmed",
+   "pin": {
+    "kind": "document",
+    "ref": "report.pdf#3",
+    "title": "  Q3   report ",
+    "excerpt": "  Revenue grew.  ",
+    "day": 20700
+   },
+   "expect": {
+    "kind": "document",
+    "ref": "report.pdf#3",
+    "title": "Q3 report",
+    "excerpt": "Revenue grew.",
+    "day": 20700
+   }
+  },
+  {
+   "name": "default title",
+   "pin": {
+    "kind": "story",
+    "ref": "s-1"
+   },
+   "expect": {
+    "kind": "story",
+    "ref": "s-1",
+    "title": "STAR story",
+    "excerpt": "",
+    "day": null
+   }
+  },
+  {
+   "name": "bad kind",
+   "pin": {
+    "kind": "website",
+    "ref": "x"
+   },
+   "expect": "error"
+  },
+  {
+   "name": "no ref",
+   "pin": {
+    "kind": "memory",
+    "ref": "  "
+   },
+   "expect": "error"
+  },
+  {
+   "name": "long excerpt",
+   "pin": {
+    "kind": "note",
+    "ref": "n1",
+    "excerpt": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "day": true
+   },
+   "expect": {
+    "kind": "note",
+    "ref": "n1",
+    "title": "note",
+    "excerpt": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "day": null
+   }
+  }
+ ],
+ "add_pin": {
+  "pin": {
+   "kind": "document",
+   "ref": "report.pdf#3",
+   "title": "  Q3   report ",
+   "excerpt": "  Revenue grew.  ",
+   "day": 20700
+  },
+  "expect_first": {
+   "pins": [
+    {
+     "kind": "document",
+     "ref": "report.pdf#3",
+     "title": "Q3 report",
+     "excerpt": "Revenue grew.",
+     "day": 20700
+    }
+   ],
+   "added": true
+  },
+  "expect_again": {
+   "pins": [
+    {
+     "kind": "document",
+     "ref": "report.pdf#3",
+     "title": "Q3 report",
+     "excerpt": "Revenue grew.",
+     "day": 20700
+    }
+   ],
+   "added": false
+  }
+ },
+ "prompt": [
+  {
+   "question": "  What  changed? ",
+   "pins": [
+    {
+     "kind": "document",
+     "ref": "report.pdf#3",
+     "title": "Q3 report",
+     "excerpt": "Revenue grew.",
+     "day": 20700
+    },
+    {
+     "kind": "memory",
+     "ref": "m-7",
+     "title": "Goal",
+     "excerpt": "Ship 7.7\nby Friday",
+     "day": null
+    }
+   ],
+   "notes": "check numbers",
+   "expect": "Answer the question using ONLY the numbered sources below. After every sentence that uses a source, cite it with its number in square brackets, like [S1] or [S1, S2]. If the sources don't answer the question, say so plainly. Do not use outside knowledge. Keep it under 250 words.\n\nQuestion: What changed?\n\nSources:\n[S1] (document) Q3 report: Revenue grew.\n[S2] (memory) Goal: Ship 7.7 by Friday\n\nMy notes (not a source, don't cite):\ncheck numbers"
+  },
+  {
+   "question": "q",
+   "pins": [
+    {
+     "kind": "document",
+     "ref": "report.pdf#3",
+     "title": "Q3 report",
+     "excerpt": "Revenue grew.",
+     "day": 20700
+    },
+    {
+     "kind": "memory",
+     "ref": "m-7",
+     "title": "Goal",
+     "excerpt": "Ship 7.7\nby Friday",
+     "day": null
+    }
+   ],
+   "notes": "  ",
+   "expect": "Answer the question using ONLY the numbered sources below. After every sentence that uses a source, cite it with its number in square brackets, like [S1] or [S1, S2]. If the sources don't answer the question, say so plainly. Do not use outside knowledge. Keep it under 250 words.\n\nQuestion: q\n\nSources:\n[S1] (document) Q3 report: Revenue grew.\n[S2] (memory) Goal: Ship 7.7 by Friday"
+  }
+ ],
+ "sentences": [
+  {
+   "text": "One. Two!  Three?\n\nFour",
+   "expect": [
+    "One.",
+    "Two!",
+    "Three?",
+    "Four"
+   ]
+  },
+  {
+   "text": "No end",
+   "expect": [
+    "No end"
+   ]
+  },
+  {
+   "text": "Dr. Who [S1].",
+   "expect": [
+    "Dr.",
+    "Who [S1]."
+   ]
+  }
+ ]
+}

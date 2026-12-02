@@ -42,6 +42,22 @@ if ($cfg.previous_installer) {
     $h0 = WaitHealth 120
     Step "upgrade_old_version_runs" ($h0 -and $h0.version -eq $cfg.upgrade_from) "version=$($h0.version)"
     Invoke-RestMethod "http://127.0.0.1:8000/memory" -Method Post -ContentType "application/json" -Body '{"content":"memory from the previous version","category":"fact"}' | Out-Null
+    # 8.0.1-dev.1: more of the user's data from the previous version: a conversation (the app's own identity answer, no model
+    # needed), a setting, a goal, a calendar event and a document file; all checked after the upgrade
+    # Each item is seeded on its own: an older version may not have the feature yet (goals 7.5+, calendar 7.4+); only what the
+    # previous version could store is checked afterwards, and the detail line says which items were seeded.
+    $seed = @{ items = @() }
+    try { Invoke-RestMethod "http://127.0.0.1:8000/chat" -Method Post -ContentType "application/json" -Body '{"message":"what is your name?"}' -TimeoutSec 30 | Out-Null
+          $seed.conversations = @((Invoke-RestMethod "http://127.0.0.1:8000/conversations").conversations).Count; if ($seed.conversations -ge 1) { $seed.items += "conversation" } } catch { $seed.err += " chat: $($_.Exception.Message)" }
+    try { Invoke-RestMethod "http://127.0.0.1:8000/preferences" -Method Put -ContentType "application/json" -Body '{"answer_detail":"concise"}' | Out-Null; $seed.items += "setting" } catch { $seed.err += " prefs: $($_.Exception.Message)" }
+    try { Invoke-RestMethod "http://127.0.0.1:8000/goals" -Method Post -ContentType "application/json" -Body '{"title":"upgrade: goal from the previous version"}' | Out-Null; $seed.items += "goal" } catch { $seed.err += " goals: n/a in $($cfg.upgrade_from)" }
+    try { $ics = "BEGIN:VCALENDAR`r`nVERSION:2.0`r`nBEGIN:VEVENT`r`nUID:upgrade-1`r`nSUMMARY:event from the previous version`r`nDTSTART:20991201T090000`r`nDTEND:20991201T100000`r`nEND:VEVENT`r`nEND:VCALENDAR`r`n"
+          Invoke-RestMethod "http://127.0.0.1:8000/calendar/import" -Method Post -ContentType "application/json" -Body (@{ text = $ics; keys = @("uid:upgrade-1") } | ConvertTo-Json) | Out-Null; $seed.items += "event" } catch { $seed.err += " calendar: n/a in $($cfg.upgrade_from)" }
+    try { New-Item -ItemType Directory -Force "$data\data\documents" | Out-Null
+          Set-Content -Path "$data\data\documents\document-from-previous-version.txt" -Value "kept across the upgrade" -Encoding ascii; $seed.items += "document" } catch { $seed.err += " document: $($_.Exception.Message)" }
+    # 8.0.0 and later must seed everything (no feature is missing there)
+    $seed.ok = ($seed.items -contains "conversation") -and ($seed.items -contains "setting") -and ($seed.items -contains "document") -and
+               (-not ([version](($cfg.upgrade_from -split '-')[0]) -ge [version]"7.5.0") -or (($seed.items -contains "goal") -and ($seed.items -contains "event")))
     # 7.2.1-dev.2: a stray process from the install folder that the run file doesn't know (seen on a real laptop:
     # "Error opening file for writing: ...\runtime\_asyncio.pyd"); it keeps the runtime's files locked
     $stray = Start-Process "$inst\runtime\pythonw.exe" -ArgumentList '-c "import asyncio, time; time.sleep(900)"' -PassThru
@@ -59,6 +75,16 @@ if ($cfg.previous_installer) {
         $m = Invoke-RestMethod "http://127.0.0.1:8000/memory" -TimeoutSec 10
         Step "upgrade_preserves_memory" (@($m.memories | Where-Object { $_.content -eq "memory from the previous version" }).Count -eq 1) "memories=$($m.memories.Count)"
     } catch { Step "upgrade_preserves_memory" $false $_.Exception.Message }
+    try {   # 8.0.1-dev.1: conversation, setting, goal, calendar event and document kept
+        $cv1 = @((Invoke-RestMethod "http://127.0.0.1:8000/conversations").conversations).Count
+        $pf = Invoke-RestMethod "http://127.0.0.1:8000/preferences"
+        $gl = @((Invoke-RestMethod "http://127.0.0.1:8000/goals").goals | Where-Object { $_.title -eq "upgrade: goal from the previous version" }).Count
+        $ev = @((Invoke-RestMethod "http://127.0.0.1:8000/calendar/events").events | Where-Object { $_.title -eq "event from the previous version" }).Count
+        $doc = Test-Path "$data\data\documents\document-from-previous-version.txt"
+        $okd = $seed.ok -and ($cv1 -eq $seed.conversations) -and ($pf.answer_detail -eq "concise") -and $doc -and
+               ((-not ($seed.items -contains "goal")) -or ($gl -eq 1)) -and ((-not ($seed.items -contains "event")) -or ($ev -eq 1))
+        Step "upgrade_preserves_user_data" $okd ("seeded=[{0}] conversations {1}->{2} setting={3} goal={4} event={5} document={6}{7}" -f ($seed.items -join ','), $seed.conversations, $cv1, $pf.answer_detail, $gl, $ev, $doc, $seed.err)
+    } catch { Step "upgrade_preserves_user_data" $false $_.Exception.Message }
     & $py $launcher --stop | Out-Null
     Start-Sleep 3
 }
@@ -109,6 +135,17 @@ try {
 #     counts as a phone; companion is off by default, then on with a real token.
 $tunnel = @{ "X-Forwarded-For" = "100.64.0.7" }
 $hr = Health $tunnel
+# 7.3 M1: the first 7.3 start decides once: an upgraded install keeps its 7.2.1 behaviour, a new one is asked about memories
+try {
+    $cv = Invoke-RestMethod "http://127.0.0.1:8000/privacy/consent" -TimeoutSec 10
+    # 8.0.1-dev.1: upgrading from a version that already had the Privacy Center (7.3+) must keep its consent state exactly:
+    # the previous version was a fresh install in the Sandbox, so its state is the new-install list. From 7.2.1 (no consent
+    # yet) the upgraded install keeps its 7.2.1 behaviour, as before.
+    $fromConsent = $cfg.upgrade_from -and ([version](($cfg.upgrade_from -split '-')[0]) -ge [version]"7.3.0")
+    $expectUp = if ($fromConsent) { "assistant.memories.local,providers.access.online,search.semantic.local,actions.propose.local,actions.suggest.local" } else { "search.semantic.local,actions.propose.local,actions.suggest.local" }
+    if ($cfg.previous_installer) { Step "consent_upgrade_keeps_previous_behaviour" ($cv.status -eq "ok" -and (@($cv.undecided) -join ',') -eq $expectUp) "from=$($cfg.upgrade_from) undecided=$(@($cv.undecided) -join ',')" }   # 7.4.0: only the new opt-in search cell
+    else { Step "consent_new_install_asks_about_memories" ($cv.status -eq "ok" -and (@($cv.undecided) -join ',') -eq "assistant.memories.local,providers.access.online,search.semantic.local,actions.propose.local,actions.suggest.local") "undecided=$(@($cv.undecided) -join ',')" }
+} catch { Step "consent_view" $false $_.Exception.Message }
 Step "remote_unpaired_health_minimal" ($hr -and $hr.authorized -eq $false -and $null -eq $hr.llm_model -and $null -eq $hr.knowledge_chunks) ($hr | ConvertTo-Json -Compress)
 $en = Invoke-RestMethod "http://127.0.0.1:8000/companion/enable" -Method Post
 $auth = @{ "X-Forwarded-For" = "100.64.0.7"; "Authorization" = "Bearer $($en.token)" }
@@ -125,6 +162,36 @@ Step "logs_contain_no_tokens" (-not ($logText -match "SANDBOX-SECRET-QUERY-VALUE
 
 # 5. personal data written, single instance, clean stop
 Invoke-RestMethod "http://127.0.0.1:8000/memory" -Method Post -ContentType "application/json" -Body '{"content":"sandbox memory must survive reinstall","category":"fact"}' | Out-Null
+# 7.5: goals and habits on the installed build (JSON files on this computer, in backups)
+try {
+    $g = Invoke-RestMethod "http://127.0.0.1:8000/goals" -Method Post -ContentType "application/json" -Body '{"title":"sandbox goal","milestones":[{"title":"one","done":true},{"title":"two"}]}'
+    $h = Invoke-RestMethod "http://127.0.0.1:8000/habits" -Method Post -ContentType "application/json" -Body '{"title":"sandbox habit"}'
+    Invoke-RestMethod "http://127.0.0.1:8000/habits/$($h.id)/check" -Method Post -ContentType "application/json" -Body '{}' | Out-Null
+    $t = Invoke-RestMethod "http://127.0.0.1:8000/hub/today" -TimeoutSec 10
+    Step "hub_goals_and_habits" ($g.progress_pct -eq 50 -and $t.goals[0].title -eq "sandbox goal" -and $t.habits[0].stats.done_today) ("goal={0}% habits={1}" -f $g.progress_pct, @($t.habits).Count)
+} catch { Step "hub_goals_and_habits" $false $_.Exception.Message }
+# 7.6-7.8: saved job + skill match, research notebook, Abhi actions off by default (all JSON files on this computer)
+try {
+    $j = Invoke-RestMethod "http://127.0.0.1:8000/career/jobs" -Method Post -ContentType "application/json" -Body '{"title":"sandbox job","text":"Requirements:\n- Python and SQL"}'
+    $m = Invoke-RestMethod "http://127.0.0.1:8000/career/jobs/$($j.id)/match" -TimeoutSec 10
+    $nb = Invoke-RestMethod "http://127.0.0.1:8000/research/notebooks" -Method Post -ContentType "application/json" -Body '{"title":"sandbox notebook","question":"q"}'
+    $nb2 = Invoke-RestMethod "http://127.0.0.1:8000/research/notebooks/$($nb.id)/pins" -Method Post -ContentType "application/json" -Body '{"kind":"note","ref":"n1","title":"t","excerpt":"e"}'
+    $as = Invoke-RestMethod "http://127.0.0.1:8000/actions/settings" -TimeoutSec 10
+    $pr = Invoke-RestMethod "http://127.0.0.1:8000/actions/propose" -Method Post -ContentType "application/json" -Body '{"text":"add goal sandbox"}'
+    $off = (-not $as.permission) -and (@($as.enabled.PSObject.Properties | Where-Object { $_.Value }).Count -eq 0) -and ($null -eq $pr.proposal)
+    Invoke-RestMethod "http://127.0.0.1:8000/actions/settings" -Method Put -ContentType "application/json" -Body '{"enabled":{"goal.create":false}}' | Out-Null
+    Step "intel_jobs_research_actions" ((@($m.required).Count -eq 2) -and (@($nb2.pins).Count -eq 1) -and $off) ("required={0} pins={1} actions_off={2}" -f @($m.required).Count, @($nb2.pins).Count, $off)
+} catch { Step "intel_jobs_research_actions" $false $_.Exception.Message }
+# 8.0 / 7.9: Abhi overview + monthly review, plans and AI suggestions off by default, a habit reminder time, image models not installed
+try {
+    $ov = Invoke-RestMethod "http://127.0.0.1:8000/os/overview" -TimeoutSec 20
+    $pl = Invoke-RestMethod "http://127.0.0.1:8000/actions/plan" -Method Post -ContentType "application/json" -Body '{"text":"plan my week"}'
+    $sg = Invoke-RestMethod "http://127.0.0.1:8000/actions/suggest" -Method Post -ContentType "application/json" -Body '{"text":"remind me to call the dentist tomorrow"}' -TimeoutSec 30
+    $hr = Invoke-RestMethod "http://127.0.0.1:8000/habits" -Method Post -ContentType "application/json" -Body '{"title":"sandbox reminder","remind":"7:05"}'
+    $vs = Invoke-RestMethod "http://127.0.0.1:8000/vision/status" -TimeoutSec 20
+    $ok80 = ($ov.monthly.highlights.Count -ge 1) -and ($null -eq $pl.plan) -and ($null -eq $sg.proposal) -and (-not $ov.actions.suggest) -and ($hr.remind -eq "07:05") -and (@($vs.models).Count -eq 4) -and (@($vs.installed).Count -eq 0)
+    Step "personal_ai_os_80" $ok80 ("highlights={0} plan_off={1} suggest_off={2} remind={3} vision_models={4} installed={5}" -f $ov.monthly.highlights.Count, ($null -eq $pl.plan), ($null -eq $sg.proposal), $hr.remind, @($vs.models).Count, @($vs.installed).Count)
+} catch { Step "personal_ai_os_80" $false $_.Exception.Message }
 $procs = (Get-Process pythonw -ErrorAction SilentlyContinue).Count
 Start-Process "$inst\runtime\pythonw.exe" -ArgumentList "`"$launcher`""; Start-Sleep 8
 Step "single_instance" ((Get-Process pythonw -ErrorAction SilentlyContinue).Count -eq $procs) "pythonw processes before=$procs after=$((Get-Process pythonw -ErrorAction SilentlyContinue).Count)"
@@ -135,6 +202,18 @@ Step "clean_stop" ($null -eq (Health)) ""
 # 6. backup command used by upgrades
 $b = & $py $launcher --backup sandbox 2>&1
 Step "backup_command" ((Get-ChildItem "$data\data\backups\abhify-backup-sandbox-*.zip" -ErrorAction SilentlyContinue).Count -ge 1) ($b | Out-String).Trim()
+try {   # 7.5: the new files are in the backup
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zf = [IO.Compression.ZipFile]::OpenRead((Get-ChildItem "$data\data\backups\abhify-backup-sandbox-*.zip" | Select-Object -First 1).FullName)
+    $names = @($zf.Entries | ForEach-Object { $_.FullName }); $zf.Dispose()
+    Step "backup_includes_goals_habits" (($names -contains "data/goals.json") -and ($names -contains "data/habits.json")) ""
+} catch { Step "backup_includes_goals_habits" $false $_.Exception.Message }
+try {   # 7.6-7.8: the new files are in the backup
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zf2 = [IO.Compression.ZipFile]::OpenRead((Get-ChildItem "$data\data\backups\abhify-backup-sandbox-*.zip" | Select-Object -First 1).FullName)
+    $names2 = @($zf2.Entries | ForEach-Object { $_.FullName }); $zf2.Dispose()
+    Step "backup_includes_jobs_notebooks_actions" (($names2 -contains "data/jobs.json") -and ($names2 -contains "data/notebooks.json") -and ($names2 -contains "data/actions.json")) ""
+} catch { Step "backup_includes_jobs_notebooks_actions" $false $_.Exception.Message }
 
 # 7. silent uninstall keeps user data
 Start-Process "$inst\Uninstall.exe" -ArgumentList "/S", "_?=$inst" -Wait

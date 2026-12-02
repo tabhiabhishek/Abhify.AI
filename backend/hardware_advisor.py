@@ -218,3 +218,36 @@ def advise(diag: dict[str, Any], cat: dict[str, Any] | None = None, default_mode
         "rules": {"vram_fit": VRAM_FIT, "vram_comfort": VRAM_COMFORT, "ram_reserve": "max(4 GB, 30 % of RAM)", "ram_comfort": RAM_COMFORT,
                   "cpu_max_tier": CPU_MAX_TIER, "disk_headroom_gb": DISK_HEADROOM_GB, "context_tokens": cat["context_tokens"]},
     }
+
+
+def recommendation(diag: dict[str, Any], cat: dict[str, Any] | None = None, default_model: str | None = None) -> dict[str, Any]:
+    """8.0 Home notification: a better local model for THIS computer, or None. Only a catalog model (sizes, digests and
+    licences read from the Ollama registry) that is compatible AND comfortable here (memory, GPU, disk), not installed, not
+    "library_only", and a higher tier than the current default model. Preferring the GPU like advise(). Everything else is
+    listed under "excluded" with the reason (diagnostics only). Read-only: nothing is downloaded or changed."""
+    cat = cat or catalog()
+    ol = diag.get("ollama") or {}
+    installed = {m["name"]: m for m in ol.get("models", [])}
+    rows = [fit(m, diag, _installed_entry(m["name"], installed, m) is not None) for m in cat["models"]]
+    cur = None
+    if default_model:
+        base = default_model.split(":")[0]
+        cur = next((r for r in rows if default_model in [r["name"], *r["aliases"]] or f"{default_model}:latest" in [r["name"], *r["aliases"]]), None) \
+            or next((r for r in rows if r["installed"] and base in [a.split(":")[0] for a in [r["name"], *r["aliases"]]]), None)
+    excluded, pool = [], []
+    for r in rows:
+        why = ("installed already" if r["installed"] else "offered in the Model Library only" if r["library_only"]
+               else "; ".join(r["reasons"]) or "not compatible" if not r["compatible"]
+               else "would leave too little memory for comfortable use" if not r["comfortable"]
+               else "no better than your current model" if cur and r["tier"] <= cur["tier"]
+               else "your current model isn't in the verified catalog, so no comparison is made" if not cur else None)
+        (excluded.append({"name": r["name"], "reason": why}) if why else pool.append(r))
+    on_gpu = [r for r in pool if (r["mode"] or "").startswith("GPU")]
+    pick = sorted(on_gpu or pool, key=lambda r: (-r["tier"], r["memory_required_gb"]))
+    rec = None
+    if pick and ol.get("reachable"):
+        r = pick[0]
+        rec = {**r, "compatibility": "compatible", "execution": f"Local · {r['mode']}", "benefit": r["use"],
+               "current": default_model, "current_tier": cur and cur["tier"]}
+    return {"recommendation": rec, "current": cur and {"name": cur["name"], "tier": cur["tier"]}, "excluded": excluded,
+            "ollama_reachable": bool(ol.get("reachable")), "note": "Nothing is downloaded or changed until you choose."}

@@ -10,7 +10,7 @@ Status: **stable development baseline**, as of 2026-12-02.
 | Android | `ai.abhify.android` · versionName 8.2.0 · versionCode **8020099** |
 | Windows / Web | backend 8.2.0 · service worker `abhify-v8.2.0` · SHELL_REV `ui82.0` |
 | Database schemas | Windows schema 7 · Android DB schema 17 (unchanged since 8.0.0) |
-| Git | Tag **`v8.2.0`** (annotated), on branch `release/7.0.0`, pushed to `origin/main`. The commit hash is recorded in `docs/ABHIFY_8_2_0_STABLE_RELEASE_COMPLETION_REPORT.md`. |
+| Git | Tag **`v8.2.0`** (annotated, `b648683`) → commit **`440919cb6df66e46ce4531313ec1935fc01d5c4f`**, pushed to `origin/main` and verified (`git ls-remote`). |
 | Physical validation | **Passed, as reported by the owner** (2026-12-02) on their Android phone and Windows laptop. I did not observe these checks myself. |
 
 ## 2. Release folder and artifacts
@@ -93,7 +93,7 @@ Details: `CHANGELOG.md` and `docs/ABHIFY_8_2_0_FINAL_REPORT.md`.
 
 - **Tag:** `v8.2.0` (annotated, message "Abhify.AI 8.2.0: stable baseline").
 - **Remote:** `https://github.com/tabhiabhishek/Abhify.AI` (branch `main`).
-- **Commit hash and push verification:** in `docs/ABHIFY_8_2_0_STABLE_RELEASE_COMPLETION_REPORT.md`.
+- **Commit:** `440919cb6df66e46ce4531313ec1935fc01d5c4f` (pushed to `origin/main` and verified). GitHub release `v8.2.0` = Latest (Web zip only), and the live demo was refreshed. Details: `docs/ABHIFY_8_2_0_STABLE_RELEASE_COMPLETION_REPORT.md`.
 - **Previous tags:** `v7.2.1` (stable) and `v1.0.0` (original baseline). Neither was moved.
 
 ## 10. Rules for future development

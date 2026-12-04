@@ -724,13 +724,14 @@ fun SettingsTab(vm: AppViewModel) {
     var promptsOpen by remember { mutableStateOf(false) }
     TabPage {
         PageHeader("More", "Knowledge, workspace, career, AI & system, settings & privacy", Accent.SYSTEM, "⚙")
+        MoreQuickAccess(vm)                                                     // 8.8: the pages you open most, one tap away
         val pending = vm.knowledge.updates.count { it.status == ai.abhify.android.memory.KnowledgeUpdates.Status.PENDING }
         SettingsGroup("Knowledge", accent = Accent.KNOWLEDGE) {
-            NavRow("📚", "Documents", "Your library: import, search, ask, PDF pages") { vm.tab.value = AppViewModel.Tab.DOCS }
-            NavRow("🔖", "Knowledge", "Saved items, projects' notes and your documents") { vm.tab.value = AppViewModel.Tab.KNOWLEDGE }
+            // 8.8 (owner-approved tidy): "Documents" is the Documents tab inside Knowledge, "Search everything" is the search icon
+            // at the top of every tab, and Resume Assistant is in Career; their duplicate rows here were removed.
+            NavRow("🔖", "Knowledge", "Your documents, saved items and projects' notes") { vm.tab.value = AppViewModel.Tab.KNOWLEDGE }
             NavRow("🧩", "Knowledge Center", "Local RAG, semantic search, index, corrections" + (if (pending > 0) " · $pending to review" else "")) { vm.go(AppViewModel.Route.SEMANTIC) }
             NavRow("🧠", "Memory", if (vm.memoriesEnabled.value) "On · only relevant memories are used" else "Off") { vm.go(AppViewModel.Route.MEMORIES) }
-            NavRow("🔎", "Search everything", "Chats, documents, knowledge, notes") { vm.go(AppViewModel.Route.SEARCH) }
         }
         SettingsGroup("Workspace", accent = Accent.CHAT) {
             NavRow("🗂", "Projects", "Status, milestones, documents, chat, AI tasks and study per project") { vm.projects.openList() }
@@ -749,7 +750,6 @@ fun SettingsTab(vm: AppViewModel) {
         }
         SettingsGroup("Career", accent = Accent.CAREER) {
             NavRow("💼", "Career", "Dashboard, resumes, jobs, match · Question Bank and MCQs are also in Study") { vm.tab.value = AppViewModel.Tab.CAREER }
-            NavRow("📄", "Resume Assistant (classic)", null) { vm.go(AppViewModel.Route.RESUME) }
         }
         SettingsGroup("AI & System", accent = Accent.STUDY) {
             NavRow("📦", "AI models on this phone", (vm.activeModel()?.name ?: "None downloaded") + " · download, switch, speed test") { vm.go(AppViewModel.Route.MODELS) }
@@ -758,21 +758,13 @@ fun SettingsTab(vm: AppViewModel) {
             NavRow("🔄", "Sync & network", vm.status().text) { vm.go(AppViewModel.Route.SYNC) }
             NavRow("🧭", "Run setup again", "Walk through model, providers, OCR and privacy (nothing is reset)") { vm.rerunSetup() }
         }
-        SettingsGroup("Documents and text recognition") {
-            Text("OCR engine: Google ML Kit, Latin script, included in the app (no download). Images and their text stay on this phone; ML Kit sends anonymous usage statistics to Google.",
-                style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf<Pair<Boolean?, String>>(null to "Ask each time", true to "Allow", false to "Off").forEach { (v, l) -> FilterChip(vm.ocrAllowed.value == v, { vm.setOcrAllowed(v) }, { Text(l) }) }
-            }
-            OutlinedButton(vm::ocrSelfTest) { Text("Run OCR self-test") }
-            vm.ocrTest.value?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        }
+        // 8.8: the text recognition (OCR) settings moved to Settings → Documents and text recognition
         SettingsGroup("Settings & Privacy", accent = Accent.SYSTEM) {
             NavRow("⚙", "Settings", "AI mode, answer style, appearance, voice, performance, diagnostics") { vm.go(AppViewModel.Route.SETTINGS) }
             NavRow("🔒", "Privacy & data deletion", if (vm.onlineAllowed.value) "Online AI allowed" else "Local only") { vm.go(AppViewModel.Route.PRIVACY) }
             NavRow("♻", "Backup & restore", "Local file or Google Drive · restore adds only") { vm.go(AppViewModel.Route.BACKUP) }
             NavRow("☁", "Google Drive", if (vm.drive.connected.value) "Connected · ${vm.drive.account.value?.label ?: "your Google account"}" else "Not connected · optional") { vm.go(AppViewModel.Route.DRIVE) }
-            NavRow("📊", "Storage", "Space used, clear cache") { vm.go(AppViewModel.Route.STORAGE) }
+            NavRow("🗄", "Storage", "Space used, clear cache") { vm.go(AppViewModel.Route.STORAGE) }
             NavRow("👤", "Abhify account", (acct as? ai.abhify.android.cloud.Account.SignedIn)?.session?.email ?: "Not signed in · not needed for your own keys") { vm.go(AppViewModel.Route.ACCOUNT) }
             NavRow("ⓘ", "About Abhify", ai.abhify.android.BuildConfig.VERSION_NAME) { vm.go(AppViewModel.Route.ABOUT) }
         }

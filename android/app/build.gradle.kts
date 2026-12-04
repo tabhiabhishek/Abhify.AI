@@ -19,8 +19,8 @@ android {
         applicationId = "ai.abhify.android"      // permanent once released: updates need the same id and signing key
         minSdk = 29                              // Android 10, see docs/ANDROID_APP.md "Minimum Android version"
         targetSdk = 36
-        versionCode = 8020099                    // major*1000000 + minor*10000 + patch*100 + stage (dev.N = N, rc.N = 50+N, final = 99)
-        versionName = "8.2.0"                    // 8.2.0 (audit: one name per thing, calmer Home, pinnable shortcuts, launcher = every page, tour), 2026-12-01; 8.1.1 = 8010199; 8.1.0 = 8010099 (logo look); 8.0.1-dev.1 = 8000101; 8.0.0 = 8000099 (7.9 Multimodal, 8.0 Personal AI OS); 7.8.0-dev.1 = 7080001; 7.5.0-dev.1 = 7050001; 7.4.0-dev.1 = 7040001; 7.3.2-dev.1 = 7030201; 7.3.0-dev.1 = 7030001; 7.2.1 final = 7020199
+        versionCode = 9000099                    // major*1000000 + minor*10000 + patch*100 + stage (dev.N = N, rc.N = 50+N, final = 99)
+        versionName = "9.0.0"                    // 9.0.0 stable (instant model picker, Android compact layout, What's new card; Windows/Web: speak while writing, interrupt any spoken answer, speech model choice), 2026-12-04; 8.12.0 = 8120099 (premium look and feel: Today tiles, settings categories, accent colours, voice favourites, Jarvis-like voice, notices, skeletons), 2026-12-03; 8.11.1 = 8110199 (Windows fixes: silent microphone recovery, natural-voice downloads via the system proxy + Import; Android code unchanged), 2026-12-03; 8.11.0 = 8110099 (files in Chat, model switching by voice/text, barge-in, Vosk wake word on Windows, weather from data), 2026-12-03; 8.10.0 = 8100099 (optimized 29 MB build, tablet rail, compact Home, premium polish, mic in Chat), 2026-12-03; 8.9.0 = 8090099 (natural voice on request, Friend mode, app guide, online fallback/backup, check-in, quality pass), 2026-12-02; 8.8.1 = 8080199 (review fixes, regex speed-ups, living aurora, dynamic pages, More tidy), 2026-12-02; 8.8.0 = 8080099 (8.3 weekly progress + top 3, 8.4 learning path, 8.5 connections, 8.6 routines, 8.7 transcripts (Windows), 8.8 speed by model + adaptive AI), 2026-12-02; 8.2.1 = 8020199 (foundation: phone model offer by total memory, screen tests, CI, no default user name, backup note), 2026-12-02; 8.2.0 = 8020099 (audit: one name per thing, calmer Home, pinnable shortcuts, launcher = every page, tour), 2026-12-01; 8.1.1 = 8010199; 8.1.0 = 8010099 (logo look); 8.0.1-dev.1 = 8000101; 8.0.0 = 8000099 (7.9 Multimodal, 8.0 Personal AI OS); 7.8.0-dev.1 = 7080001; 7.5.0-dev.1 = 7050001; 7.4.0-dev.1 = 7040001; 7.3.2-dev.1 = 7030201; 7.3.0-dev.1 = 7030001; 7.2.1 final = 7020199
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Signed-update source and trusted public key(s) "keyId=base64,...". Empty = updates not configured
         // (the owner decides the host and creates the production key; nothing is preset here).
@@ -50,6 +50,19 @@ android {
             // 7.0.0 is the released version name. An internal build adds a suffix with -Pabhify.versionSuffix=-internal.7.1-dev.1
             // (written only to build/internal/); the release build passes nothing, so the APK reads exactly "7.0.0".
             versionNameSuffix = (findProperty("abhify.versionSuffix") as String?) ?: ""
+        }
+        // 8.10: the build for owners' phones: library code and unused resources shrunk (R8), arm64 only, signed with the same
+        // development certificate as debug so it installs over earlier builds. Abhify's own code is kept (proguard-rules.pro).
+        create("optimized") {
+            initWith(getByName("debug"))
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // -Pabhify.emuAbi adds x86_64 only for testing the shrunk build on an x86 emulator; phone builds stay arm64-only
+            ndk { abiFilters.clear(); abiFilters += listOf("arm64-v8a") + (if (project.hasProperty("abhify.emuAbi")) listOf("x86_64") else emptyList()) }
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("debug")
         }
         release {
             isMinifyEnabled = false
@@ -81,7 +94,19 @@ android {
         jniLibs { useLegacyPackaging = true }
     }
 
-    testOptions { unitTests.isReturnDefaultValues = false }
+    testOptions {
+        unitTests.isReturnDefaultValues = false
+        unitTests.isIncludeAndroidResources = true          // 8.2.1: the screen tests render real resources (fonts, icons)
+        unitTests.all { t ->
+            // 8.2.1: screen tests (ui/screens) run only on request: ./gradlew testDebugUnitTest -Pscreens
+            // (they download the Robolectric Android runtime once; the normal suite stays fast and offline)
+            if (project.hasProperty("screens")) {
+                t.filter.includeTestsMatching("ai.abhify.android.screens.*")
+                t.systemProperty("roborazzi.test.record", "true")
+                t.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            } else t.exclude("**/screens/**")
+        }
+    }
 }
 
 dependencies {
@@ -109,6 +134,9 @@ dependencies {
     testImplementation(libs.kxml2)               // real XML pull parser for the news feed tests
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.sqlite.jdbc)         // runs the v5 migration SQL on a real SQLite in JVM tests
+    // 8.2.1 screen tests (test-only; not in the app): Robolectric renders Compose screens on the JVM, Roborazzi saves PNGs
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
 
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)

@@ -32,7 +32,9 @@ object Realtime {
 
     data class Evidence(val kind: Category, val title: String, val publisher: String, val url: String?, val publishedAt: Long?,
                         val retrievedAt: Long, val snippet: String, val sourceId: String, val freshness: Freshness, val reliability: String,
-                        val id: String = "")
+                        val id: String = "",
+                        /** 8.11: the structured reading for weather (WeatherCore writes weather-only answers from it). */
+                        val weather: Map<String, Any?>? = null)
 
     /**
      * 7.1.0: what the app says itself when a question needs current information (weather, news, exchange rates, web) and
@@ -243,8 +245,28 @@ object Realtime {
         }.orEmpty()
         val where = listOf(place.name, place.area, place.country).filter { it.isNotBlank() }.distinct().joinToString(", ")
         Evidence(Category.WEATHER, "Weather in $where", "Open-Meteo.com (CC BY 4.0)",
-            "https://open-meteo.com/", at, now, if (days.isEmpty()) text else "Now: $text. $days", "open-meteo", Freshness.LIVE, "official")
+            "https://open-meteo.com/", at, now, if (days.isEmpty()) text else "Now: $text. $days", "open-meteo", Freshness.LIVE, "official",
+            weather = weatherData(o, where))
     }.getOrNull()
+
+    /** 8.11: the reading in WeatherCore's shape (same fields as backend realtime.weather_data). */
+    fun weatherData(o: JSONObject, where: String): Map<String, Any?> {
+        val c = o.optJSONObject("current") ?: JSONObject(); val cu = o.optJSONObject("current_units") ?: JSONObject()
+        fun num(j: JSONObject, k: String): Any? = if (j.has(k) && !j.isNull(k)) j.get(k).let { if (it is Number) it.toDouble() else null } else null
+        val d = o.optJSONObject("daily"); val times = d?.optJSONArray("time")
+        fun at(k: String, i: Int): Any? = d?.optJSONArray(k)?.let { if (i < it.length() && !it.isNull(i)) it.get(i) else null }
+        val days = (0 until (times?.length() ?: 0)).map { i -> mapOf("date" to times!!.getString(i), "min" to (at("temperature_2m_min", i) as? Number)?.toDouble(),
+            "max" to (at("temperature_2m_max", i) as? Number)?.toDouble(), "code" to (at("weather_code", i) as? Number)?.toInt(),
+            "rain" to (at("precipitation_probability_max", i) as? Number)?.toInt()) }
+        val h = o.optJSONObject("hourly"); val ht = h?.optJSONArray("time"); val hr = h?.optJSONArray("precipitation_probability")
+        val hours = (0 until minOf(ht?.length() ?: 0, hr?.length() ?: 0)).filter { !hr!!.isNull(it) }.map { mapOf("time" to ht!!.getString(it), "rain" to hr!!.getInt(it)) }
+        return mapOf("place" to where, "observed" to c.optString("time").ifEmpty { null },
+            "units" to mapOf("temp" to cu.optString("temperature_2m", "°C"), "wind" to cu.optString("wind_speed_10m", "km/h")),
+            "current" to mapOf("temp" to num(c, "temperature_2m"), "feels" to num(c, "apparent_temperature"), "code" to (num(c, "weather_code") as? Double)?.toInt(),
+                "humidity" to (num(c, "relative_humidity_2m") as? Double)?.let { if (it % 1.0 == 0.0) it.toLong() else it },
+                "wind" to num(c, "wind_speed_10m"), "precip" to num(c, "precipitation")),
+            "daily" to days, "hourly" to hours)
+    }
 
     private val NAMES = mapOf("dollar" to "USD", "dollars" to "USD", "rupee" to "INR", "rupees" to "INR", "euro" to "EUR", "euros" to "EUR",
         "pound" to "GBP", "pounds" to "GBP", "yen" to "JPY")
@@ -369,8 +391,8 @@ class RealtimeEngine(private val http: suspend (String) -> String, private val n
         }
         if (p == null) return emptyList()
         val j = http("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto" +
-            "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=3")
+            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=3&hourly=precipitation_probability")
         return listOfNotNull(Realtime.parseWeather(j, p, now))
     }
 

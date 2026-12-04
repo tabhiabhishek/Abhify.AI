@@ -19,6 +19,15 @@ def _never_open_a_real_browser(monkeypatch):
     yield opened
 
 
+@pytest.fixture(autouse=True)
+def _fresh_model_list():
+    """8.13: the remembered Ollama model list never leaks from one test into another."""
+    import system_service
+    system_service.invalidate_models()
+    yield
+    system_service.invalidate_models()
+
+
 @pytest.fixture
 def data_root(tmp_path, monkeypatch):
     """Point the app at an empty temp data root (never the real user data)."""

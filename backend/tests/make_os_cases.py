@@ -150,6 +150,80 @@ assert M["highlights"] == ["You studied on 3 days (+1 vs the 30 days before).", 
                            "75 minutes of focus in 2 sessions.", "1 goal completed.", "1 goal past the target date.",
                            'Best habit: "Walk" (100% of due days).']
 
+# ---------------------------------------------------------------- 8.3 weekly progress (hand-checked, same INP)
+WE = oc.weekly({}, T)
+assert WE["from"] == "2026-11-26" and WE["to"] == "2026-12-02" and WE["habits"] == {"this": 0, "last": 0}
+assert WE["highlights"] == ["Nothing recorded this week yet. Study, focus, goals and habits will appear here."]
+W = oc.weekly(INP, T)
+assert W["learning"]["this"]["active_days"] == 2 and W["learning"]["this"]["answered"] == 4 and W["learning"]["last"]["active_days"] == 1
+assert W["focus"] == {"this": {"sessions": 2, "minutes": 75}, "last": {"sessions": 0, "minutes": 0}}
+assert W["habits"] == {"this": 8, "last": 1}             # Walk 26.11-01.12 (6) + Floss + Gym; Walk 25.11 is last week
+assert W["goals_done"] == 1 and W["actions_done"] == 2   # declined and 40-day-old actions don't count
+assert W["highlights"] == ["You studied on 2 days this week (+1 vs last week).", "4 practice answers, 75% correct.",
+                           "75 minutes of focus (+75 vs last week).", "8 habit check-ins (+7 vs last week).", "1 goal completed.",
+                           "2 Abhi actions done."]
+
+# ---------------------------------------------------------------- 8.3 today's top 3 priorities (hand-checked)
+PRIO = [["  Ship   the   report ", {"text": "Call mum", "done": True}, ""], [{"text": "a"}, {"text": "A"}, {"text": "b"}], ["x" * 130], [], None,
+        ["x" * 119 + "😀😀", 0, {"text": None}]]                        # review: 120 code points everywhere; 0 is "0"; None dropped
+assert oc.clean_priorities(PRIO[5]) == [{"text": "x" * 119 + "😀", "done": False}, {"text": "0", "done": False}]
+assert oc.clean_priorities(PRIO[0]) == [{"text": "Ship the report", "done": False}, {"text": "Call mum", "done": True}]
+assert oc.clean_priorities(PRIO[1]) == [{"text": "a", "done": False}, {"text": "b", "done": False}]       # duplicates ignore case
+assert oc.clean_priorities(PRIO[2]) == [{"text": "x" * 120, "done": False}]
+assert oc.clean_priorities(None) == []
+PRIO_BAD = [["one", "two", "three", "four"]]
+try:
+    oc.clean_priorities(PRIO_BAD[0])
+    raise AssertionError("4 priorities")
+except ValueError:
+    pass
+
+# ---------------------------------------------------------------- 8.5 connections (hand-checked)
+REL = [{"id": "c1", "kind": "conversation", "title": "Kubernetes autoscaling", "text": "How do I scale pods with the horizontal autoscaler in kubernetes"},
+       {"id": "d1", "kind": "document", "title": "runbook.pdf", "text": "Kubernetes autoscaling runbook: horizontal pod autoscaler settings"},
+       {"id": "p1", "kind": "project", "title": "Project: Thesis", "text": "Write chapter on transformers attention"},
+       {"id": "n1", "kind": "note", "title": "Attention notes", "text": "transformers attention heads and positional encoding"},
+       {"id": "x1", "kind": "note", "title": "Shopping", "text": "milk bread eggs 2026"},
+       {"id": "", "kind": "note", "title": "no id", "text": "kubernetes autoscaling"}]
+RL = oc.relate(REL)
+assert [(l["a"], l["b"], l["score"]) for l in RL["links"]] == [("c1", "d1", 4), ("p1", "n1", 2)]   # kubernetes is in 2 of 5 = cap 2: counts
+assert RL["links"][0]["reason"] == "Both mention autoscaler, autoscaling, horizontal"                # 3 words, rarest then a-z
+assert RL["links"][1]["words"] == ["attention", "transformers"] and "x1" not in RL["items"]
+assert oc.relate([]) == {"links": [], "items": {}} and oc.relate(REL, 1)["links"] == RL["links"][:1]
+REL3 = [{"id": "doc:😀", "title": "", "text": "crimson cobalt"}, {"id": "doc:～", "title": "", "text": "emerald magenta"},
+        {"id": "doc:q", "title": "", "text": "crimson cobalt"}, {"id": "doc:r", "title": "", "text": "emerald magenta"},
+        {"id": "doc:s", "title": "", "text": "walnut"}, {"id": "doc:t", "title": "", "text": "maple"},
+        {"id": "doc:u", "title": "", "text": "birch"}]                                            # review: ties ordered by code point
+assert [l["a"] for l in oc.relate(REL3)["links"]] == ["doc:～", "doc:😀"]   # U+FF5E < U+1F600 by code point
+REL2 = [{"id": f"i{k}", "title": "python notes", "text": "python language tips"} for k in range(4)]       # words in every item are not distinctive
+assert oc.relate(REL2)["links"] == []
+
+# ---------------------------------------------------------------- 8.6 routines (hand-checked; T is Wednesday 2026-12-02)
+assert oc.clean_schedule({"time": "7:05"}) == {"type": "daily", "time": "07:05"}
+assert oc.clean_schedule({"type": "weekdays", "days": [4, 0, 0], "time": "18:00"}) == {"type": "weekdays", "days": [0, 4], "time": "18:00"}
+SCHED_BAD = [{}, {"time": "25:00"}, {"type": "weekdays", "days": [], "time": "08:00"}, {"type": "weekdays", "days": [7], "time": "08:00"},
+             {"type": "hourly", "time": "08:00"}, {"type": "weekdays", "days": ["x"], "time": "08:00"},
+             {"type": "weekdays", "days": "135", "time": "08:00"}, {"type": "weekdays", "days": [True], "time": "08:00"},   # review: strict on all platforms
+             {"type": "weekdays", "days": [1.5], "time": "08:00"}]
+assert oc.clean_schedule({"type": "weekdays", "days": [" 1", "3"], "time": "8:00"}) == {"type": "weekdays", "days": [1, 3], "time": "08:00"}
+for bad in SCHED_BAD:
+    try:
+        oc.clean_schedule(bad)
+        raise AssertionError(bad)
+    except ValueError:
+        pass
+assert oc.routine_slot({"time": "08:00"}, T, 8 * 60) == "2026-12-02 08:00" and oc.routine_slot({"time": "08:00"}, T, 8 * 60 - 1) is None
+assert oc.routine_slot({"type": "weekdays", "days": [0, 4], "time": "08:00"}, T, 600) is None              # not a Wednesday routine
+ROUT = [{"id": "r1", "schedule": {"time": "08:00"}, "last_slot": "2026-12-01 08:00"},                       # yesterday's run: due again
+        {"id": "r2", "schedule": {"time": "08:00"}, "last_slot": "2026-12-02 08:00"},                       # already ran today
+        {"id": "r3", "schedule": {"time": "08:00"}, "enabled": False},                                      # paused
+        {"id": "r4", "schedule": {"type": "weekdays", "days": [2], "time": "09:30"}},                       # Wednesday, never ran
+        {"id": "r5", "schedule": {"time": "23:00"}},                                                        # later today
+        {"id": "r6", "schedule": {"time": "bad"}},                                                          # broken: skipped
+        {"id": "r7", "schedule": {"time": "08:00"}, "enabled": None}]                                       # only False pauses
+assert oc.due_routines(ROUT, T, 10 * 60) == [{"id": "r1", "slot": "2026-12-02 08:00"}, {"id": "r4", "slot": "2026-12-02 09:30"}, {"id": "r7", "slot": "2026-12-02 08:00"}]
+assert oc.new_routine_slot({"time": "08:00"}, T, 600) == "2026-12-02 08:00" and oc.new_routine_slot({"time": "11:00"}, T, 600) is None
+
 # ---------------------------------------------------------------- habit reminders (hand-checked)
 assert oc.clean_remind("8:05") == "08:05" and oc.clean_remind("") is None and oc.clean_remind(None) is None
 for bad in ("24:00", "8", "08:60", "8am"):
@@ -200,6 +274,15 @@ out = {
                  "platform": "windows", "want": None}],
     "plans": [{"text": t, "platform": p, "enabled": e, "want": oc.plan(t, T, p, e)} for t, p, e in PLANS],
     "monthly": [{"input": {}, "want": EMPTY}, {"input": INP, "want": M}],
+    "weekly": [{"input": {}, "want": WE}, {"input": INP, "want": W}],
+    "priorities": [{"items": x, "want": oc.clean_priorities(x)} for x in PRIO] + [{"items": x, "error": True} for x in PRIO_BAD],
+    "relate": [{"items": REL3, "limit": 20, "want": oc.relate(REL3)}, {"items": REL, "limit": 20, "want": RL}, {"items": REL, "limit": 1, "want": oc.relate(REL, 1)}, {"items": REL2, "limit": 20, "want": oc.relate(REL2)}],
+    "schedule": [{"value": v, "want": oc.clean_schedule(v)} for v in ({"time": "7:05"}, {"type": "weekdays", "days": [4, 0, 0], "time": "18:00"}, {"type": "daily", "time": "00:00"},
+                                                                      {"type": "weekdays", "days": [" 1", "3"], "time": "8:00"})]
+                + [{"value": v, "error": True} for v in SCHED_BAD],
+    "routines_due": [{"routines": ROUT, "now_min": n, "want": oc.due_routines(ROUT, T, n)} for n in (0, 8 * 60, 10 * 60, 23 * 60 + 59)],
+    "routine_slot": [{"schedule": sc, "now_min": n, "want": oc.routine_slot(sc, T, n)} for sc, n in (({"time": "08:00"}, 480), ({"time": "08:00"}, 479),
+                     ({"type": "weekdays", "days": [0, 4], "time": "08:00"}, 600), ({"type": "weekdays", "days": [2], "time": "08:00"}, 600))],
     "remind_clean": [{"value": v, "want": oc.clean_remind(v)} for v in ("8:05", "23:59", "00:00", "", None)] + [{"value": v, "error": True} for v in ("24:00", "8", "08:60", "8am")],
     "remind_due": [{"habits": h, "now_min": n, "fired": f, "want": oc.due_reminders(h, T, n, f)} for h, n, f in REMIND],
     "claims": [{"text": t, "want": oc.claims_action(t)} for t, _ in CLAIMS],

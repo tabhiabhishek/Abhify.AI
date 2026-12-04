@@ -186,6 +186,59 @@ export function monthly(inp, today) {
     habits, actions: acts, highlights: hl.slice(0, 6) };
 }
 
+/* ---------- 8.3 weekly progress (last 7 days vs the 7 before; same rules as backend/os_core.weekly and Android OsCore.weekly) ---------- */
+export function weekly(inp, today) {
+  const off = Math.trunc(Number(inp.offset || 0)), lo = today - 6, prevLo = today - 13;
+  const learn = { this: period(inp.events || [], lo, today), last: period(inp.events || [], prevLo, lo - 1) };
+  const focusIn = (a, b) => {
+    let s = 0, m = 0;
+    for (const h of inp.focus || []) {
+      if (h.kind === 'focus' && h.state === 'completed' && h.ended_at !== null && h.ended_at !== undefined) {
+        const d = msDay(h.ended_at, off);
+        if (d !== null && d >= a && d <= b) { s += 1; m += Math.floor((elapsed(h, h.ended_at) + MIN / 2) / MIN); }
+      }
+    }
+    return { sessions: s, minutes: m };
+  };
+  const focus = { this: focusIn(lo, today), last: focusIn(prevLo, lo - 1) };
+  let hThis = 0, hLast = 0;
+  for (const h of inp.habits || []) {
+    if (h.archived) continue;
+    for (const c of h.checkins || []) {
+      let d; try { d = dayOf(String(c)); } catch { continue; }
+      if (d >= lo && d <= today) hThis += 1; else if (d >= prevLo && d < lo) hLast += 1;
+    }
+  }
+  const goalsDone = (inp.goals || []).filter((g) => { const d = msDay(g.updated_at, off) ?? -1; return g.status === 'done' && d >= lo && d <= today; }).length;
+  let acts = 0;
+  for (const e of inp.actions || []) { const d = msDay(e.at, off); if (d !== null && d >= lo && d <= today && (e.status === 'done' || e.status === 'undone')) acts += 1; }
+  const vs = (diff) => (diff ? ` (${signed(diff)} vs last week).` : ' (same as last week).');
+  const hl = [], lt = learn.this, ll = learn.last;
+  if (lt.active_days) hl.push(`You studied on ${pl(lt.active_days, 'day')} this week` + vs(lt.active_days - ll.active_days));
+  if (lt.answered) hl.push(`${pl(lt.answered, 'practice answer')}, ${lt.accuracy}% correct.`);
+  if (focus.this.minutes) hl.push(`${focus.this.minutes} minutes of focus` + vs(focus.this.minutes - focus.last.minutes));
+  if (hThis) hl.push(pl(hThis, 'habit check-in') + vs(hThis - hLast));
+  if (goalsDone) hl.push(`${pl(goalsDone, 'goal')} completed.`);
+  if (acts) hl.push(`${pl(acts, 'Abhi action')} done.`);
+  if (!hl.length) hl.push('Nothing recorded this week yet. Study, focus, goals and habits will appear here.');
+  return { from: isoOf(lo), to: isoOf(today), learning: learn, focus, habits: { this: hThis, last: hLast }, goals_done: goalsDone, actions_done: acts, highlights: hl.slice(0, 6) };
+}
+
+/* ---------- 8.3 today's top 3 priorities (same rule as backend/os_core.clean_priorities and Android OsCore.cleanPriorities) ---------- */
+export const MAX_PRIORITIES = 3;
+export function cleanPriorities(items) {
+  const out = [], seen = new Set();
+  for (const it of items || []) {
+    const raw = it && typeof it === 'object' ? it.text : it;
+    const t = Array.from((raw === null || raw === undefined || typeof raw === 'boolean' ? '' : String(raw)).split(/\s+/).filter(Boolean).join(' ')).slice(0, 120).join('');   // 120 code points, as Python
+    if (!t || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase());
+    out.push({ text: t, done: it && typeof it === 'object' ? Boolean(it.done) : false });
+  }
+  if (out.length > MAX_PRIORITIES) throw new Error('Up to 3 priorities a day: keep the ones that matter most.');
+  return out;
+}
+
 /* ---------- habit reminders ---------- */
 export function cleanRemind(v) {
   if (v === null || v === undefined || v === '') return null;
@@ -203,6 +256,38 @@ export function dueReminders(habits, today, nowMin, fired) {
   }
   return out;
 }
+/* ---------- 8.6 routines: a saved AI task on a schedule (same rule as backend/os_core and Android OsCore) ---------- */
+export const MAX_ROUTINES = 10;
+export function cleanSchedule(s) {
+  s = s && typeof s === 'object' ? s : {};
+  let t = null; try { t = cleanRemind(s.time); } catch { t = null; }
+  if (!t) throw new Error('Choose a time for the routine, like 08:30.');
+  if (s.type === 'weekdays') {
+    const day = (d) => (Number.isInteger(d) ? d : typeof d === 'string' && /^[0-9]+$/.test(d.trim()) ? Number(d.trim()) : NaN);   // never booleans
+    let days = Array.isArray(s.days) ? s.days.map(day) : [NaN];
+    days = days.some(Number.isNaN) ? [] : [...new Set(days)].sort((a, b) => a - b);
+    if (!days.length || days.some((d) => d < 0 || d > 6)) throw new Error('Choose at least one weekday.');
+    return { type: 'weekdays', days, time: t };
+  }
+  if (s.type !== undefined && s.type !== null && s.type !== 'daily') throw new Error('A routine runs daily or on chosen weekdays.');
+  return { type: 'daily', time: t };
+}
+export function routineSlot(schedule, today, nowMin) {
+  let s; try { s = cleanSchedule(schedule); } catch { return null; }
+  if (s.type === 'weekdays' && !s.days.includes(weekday(today))) return null;
+  const mins = Number(s.time.slice(0, 2)) * 60 + Number(s.time.slice(3));
+  return mins <= nowMin ? `${isoOf(today)} ${s.time}` : null;
+}
+export const newRoutineSlot = routineSlot;
+export function dueRoutines(routines, today, nowMin) {
+  const out = [];
+  for (const r of routines || []) {
+    if (r.enabled === false) continue;
+    const slot = routineSlot(r.schedule || {}, today, nowMin);
+    if (slot && r.last_slot !== slot) out.push({ id: r.id ?? null, slot });
+  }
+  return out;
+}
 export function pruneFired(fired, today) { const iso = isoOf(today); return fired.filter((k) => k.endsWith(`|${iso}`)); }
 /* ---------- honest answers (8.0 reliability fix): an answer that claims an app action while no tool ran gets a note ---------- */
 export const ACTION_CLAIM_NOTE = 'Note from Abhify: nothing was actually created or changed. The AI only wrote text; no action ran. '
@@ -210,7 +295,7 @@ export const ACTION_CLAIM_NOTE = 'Note from Abhify: nothing was actually created
   + '"add event Dentist tomorrow at 9am" or "add goal …".';
 const CLAIM_PATTERNS = [
   /\bi(?:'ve| have| just)\s+(?:successfully\s+)?(?:created|added|scheduled|set up|set|saved|booked|logged|started|deleted|removed|updated|cancell?ed|marked|checked off)\b/i,
-  /^[\s>*_#✅✔-]*(?:task|to-?do|reminder|event|meeting|appointment|goal|habit|alarm|timer|focus session)s?\b[\s*_]*(?:has been|have been|was|were|is now)?\s*(?:successfully\s+)?(?:created|added|scheduled|set|saved|booked|started)\b/im,
+  /^[\s>*_#✅✔-]*(?:task|to-?do|reminder|event|meeting|appointment|goal|habit|alarm|timer|focus session)s?\b[\s*_]*(?:(?:has been|have been|was|were|is now)\s*)?(?:successfully\s+)?(?:created|added|scheduled|set|saved|booked|started)\b/im,
   /\b(?:task|to-?do|reminder|event|meeting|appointment|goal|habit|alarm|timer)s?\b[^.!?\n]{0,40}?\b(?:has|have)\s+been\s+(?:successfully\s+)?(?:created|added|scheduled|saved|booked|set)\b/i,
 ];
 export function claimsAction(text) { const t = String(text ?? ''); return CLAIM_PATTERNS.some((p) => p.test(t)); }
@@ -218,5 +303,41 @@ export function honestAnswer(answer, toolsUsed) {
   const a = String(answer ?? '');
   if ((toolsUsed && toolsUsed.length) || a.includes(ACTION_CLAIM_NOTE) || !claimsAction(a)) return [a, false];
   return [`${a.replace(/\s+$/, '')}\n\n> ${ACTION_CLAIM_NOTE}`, true];
+}
+/* ---------- 8.5 connections: explainable links between your items (same rule as backend/os_core.relate and Android OsCore.relate) ---------- */
+export const STOP_WORDS = new Set(`that this with from have what your about they will would there their which when were been into more some than them
+then these like just also only over such very make made each most other does here much many well could should after before because while
+where being using used need want know help please thanks thank abhi abhify chat question answer hello okay sure yes`.split(/\s+/).filter(Boolean));
+export const MAX_LINKS = 20;
+function relWords(text) {
+  return new Set((String(text ?? '').toLowerCase().match(/[a-z0-9]+/g) || []).filter((w) => w.length >= 4 && !STOP_WORDS.has(w) && !/^[0-9]+$/.test(w)));
+}
+const cmpStr = (x, y) => {                                     // by code point, as Python (not UTF-16 units)
+  const a = Array.from(x, (c) => c.codePointAt(0)), b = Array.from(y, (c) => c.codePointAt(0));
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return a.length - b.length;
+};
+export function relate(items, limit = MAX_LINKS) {
+  const its = (items || []).filter((it) => it && it.id).slice(0, 400);
+  const ws = its.map((it) => relWords(`${it.title || ''} ${it.text || ''}`));
+  const df = new Map();
+  for (const w of ws) for (const x of w) df.set(x, (df.get(x) || 0) + 1);
+  const cap = Math.max(2, Math.floor((its.length * 3) / 10));
+  let links = [];
+  for (let i = 0; i < its.length; i++) {
+    for (let j = i + 1; j < its.length; j++) {
+      const shared = [...ws[i]].filter((w) => ws[j].has(w) && df.get(w) >= 2 && df.get(w) <= cap);
+      if (shared.length < 2) continue;
+      shared.sort((x, y) => df.get(x) - df.get(y) || cmpStr(x, y));
+      const top = shared.slice(0, 3);
+      links.push({ a: its[i].id, b: its[j].id, score: shared.length, words: top, reason: `Both mention ${top.join(', ')}` });
+    }
+  }
+  links.sort((x, y) => y.score - x.score || cmpStr(x.a, y.a) || cmpStr(x.b, y.b));
+  links = links.slice(0, limit);
+  const used = new Set(links.flatMap((l) => [l.a, l.b]));
+  const out = {};
+  for (const it of its) if (used.has(it.id)) out[it.id] = { kind: it.kind ?? null, title: it.title ?? null };
+  return { links, items: out };
 }
 export { DAY };

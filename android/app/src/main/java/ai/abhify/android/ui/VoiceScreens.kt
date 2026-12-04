@@ -144,18 +144,36 @@ fun VoiceSettingsGroup(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() 
         else Text("A soft, friendly voice at a calm pace" + if (s.assistantVoice != null) " (your chosen voice)." else ".",
             style = MaterialTheme.typography.bodySmall, color = x.muted)
         var choosing by remember { mutableStateOf(false) }
-        if ((list?.size ?: 0) > 1) TextButton({ choosing = !choosing }) { Text(if (choosing) "Done" else "Try another voice (${list!!.size} on this phone)") }
+        // 8.12 (owner): your voices. Star the ones you like (saved by the voice's real name, so they survive engine updates);
+        // then only the starred voices are listed, with "Show all" to add more. Online voices ask once (the text goes to Google).
+        var favs by remember { mutableStateOf(vm.g.prefs.getStringSet("voice_favs_v1", emptySet()).orEmpty().toSet()) }
+        var showAll by remember { mutableStateOf(false) }
+        var askOnline by remember { mutableStateOf<String?>(null) }
+        fun pick(name: String) = set(s.copy(style = VoiceSettings.Style.ASSISTANT).withPicked(VoiceSettings.Style.ASSISTANT, name))
+        if ((list?.size ?: 0) > 1) TextButton({ choosing = !choosing }) { Text(if (choosing) "Done" else if (favs.isNotEmpty()) "Your voices (${favs.size})" else "Choose a voice (${list!!.size} on this phone)") }
         if (choosing && list != null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val sample = "Hi! I'm ${vm.assistantName.value}. It's lovely to talk with you."
             FilterChip(s.assistantVoice == null, { set(s.copy(style = VoiceSettings.Style.ASSISTANT).withPicked(VoiceSettings.Style.ASSISTANT, null)) }, { Text("Automatic") })
-            list.take(24).forEachIndexed { i, vi ->
+            if (favs.isEmpty()) Text("Tap ☆ to keep the voices you like; then only those are listed here.", style = MaterialTheme.typography.bodySmall, color = x.muted)
+            val shown = list.withIndex().filter { showAll || favs.isEmpty() || it.value.name in favs || it.value.name == s.assistantVoice }
+                .sortedByDescending { it.value.name in favs }
+            shown.take(40).forEach { (i, vi) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    FilterChip(s.assistantVoice == vi.name, { set(s.copy(style = VoiceSettings.Style.ASSISTANT).withPicked(VoiceSettings.Style.ASSISTANT, vi.name)) },
+                    val fav = vi.name in favs
+                    TextButton({ favs = if (fav) favs - vi.name else favs + vi.name; vm.g.prefs.edit().putStringSet("voice_favs_v1", favs).apply() },
+                        modifier = Modifier.semantics { contentDescription = if (fav) "Remove from your voices" else "Add to your voices" }) { Text(if (fav) "★" else "☆", color = x.warn) }
+                    FilterChip(s.assistantVoice == vi.name, { if (vi.needsNetwork && !vm.g.prefs.getBoolean("online_voice_ok", false)) askOnline = vi.name else pick(vi.name) },
                         { Text("Voice ${i + 1}  (${vi.languageTag}${if (vi.needsNetwork) " · online" else ""})") }, modifier = Modifier.weight(1f))
                     TextButton({ vm.voice.preview(sample, VoiceSettings.Style.ASSISTANT, s.rate, vi.name) }) { Text("▶") }
                 }
             }
+            if (favs.isNotEmpty()) TextButton({ showAll = !showAll }) { Text(if (showAll) "Only my voices" else "Show all voices") }
         }
+        askOnline?.let { name -> androidx.compose.material3.AlertDialog(onDismissRequest = { askOnline = null },
+            title = { Text("Use an online voice?") },
+            text = { DialogText("Online voices are spoken by Google's speech service: the text Abhi reads (its answers) is sent to Google. The other voices run on this phone.") },
+            confirmButton = { TextButton({ vm.g.prefs.edit().putBoolean("online_voice_ok", true).apply(); pick(name); askOnline = null }) { Text("Use it") } },
+            dismissButton = { TextButton({ askOnline = null }) { Text("Cancel") } }) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton({ vm.voice.preview(if (previewLang == "hi") "नमस्ते, मैं ${vm.assistantName.value} हूँ। मैं आपकी कैसे मदद कर सकती हूँ?"
                 else "Hi! I'm ${vm.assistantName.value}. It's lovely to talk with you. What shall we do today?", VoiceSettings.Style.ASSISTANT, s.rate) }, enabled = list?.isNotEmpty() == true) { Text("▶ Preview") }
@@ -226,7 +244,7 @@ fun VoiceSettingsGroup(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() 
 
         Text("Response", style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { VoiceSettings.ResponseMode.entries.forEach { m -> FilterChip(s.responseMode == m, { set(s.copy(responseMode = m)) }, { Text(m.label) }) } }
-        SwitchRow("Allow interrupting", "Tap the core or Interrupt while Abhify speaks: it stops at once and listens. (Talking over it isn't detected automatically on Android.) The End button always works.",
+        SwitchRow("Allow interrupting", "Start talking, or tap the core or Interrupt, while Abhify speaks: it stops at once and listens. While it speaks the microphone listens with echo cancellation (only the sound level is measured, nothing is recorded). The End button always works.",
             s.interruptions) { set(s.copy(interruptions = it)) }
         SwitchRow("Keep listening after each answer", "A natural back-and-forth until you tap End.", s.autoListen) { set(s.copy(autoListen = it)) }
         SwitchRow("Read typed answers aloud", "Answers to typed questions are spoken too (voice conversations always follow Response above).", readAloud) { readAloud = it; vm.setReadAloud(it) }

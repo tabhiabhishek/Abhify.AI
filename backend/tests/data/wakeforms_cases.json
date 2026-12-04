@@ -1,0 +1,138 @@
+{
+ "vocab": [
+  "ab",
+  "abbie",
+  "abby",
+  "abi",
+  "aira",
+  "aria",
+  "be",
+  "computer",
+  "dev",
+  "devi",
+  "druv",
+  "fai",
+  "fi",
+  "five",
+  "fly",
+  "fy",
+  "hello",
+  "hey",
+  "hi",
+  "hifi",
+  "ira",
+  "jarvis",
+  "maya",
+  "nova",
+  "ok",
+  "okay",
+  "phi",
+  "raj",
+  "rajah",
+  "sam"
+ ],
+ "cases": [
+  {
+   "phrase": "Hey Abhi",
+   "forms": [
+    "hey abby",
+    "hey abbie",
+    "hey abi"
+   ]
+  },
+  {
+   "phrase": "Hey Abhify",
+   "forms": [
+    "hey abby fi",
+    "hey abby fai",
+    "hey abby fy"
+   ]
+  },
+  {
+   "phrase": "Hello Nova",
+   "forms": [
+    "hello nova"
+   ]
+  },
+  {
+   "phrase": "Hey Dhruv",
+   "forms": [
+    "hey druv"
+   ]
+  },
+  {
+   "phrase": "Okay computer",
+   "forms": [
+    "okay computer"
+   ]
+  },
+  {
+   "phrase": "Hey Xqzw",
+   "forms": []
+  },
+  {
+   "phrase": "Hey Aira",
+   "forms": [
+    "hey aira"
+   ]
+  },
+  {
+   "phrase": "hi Devi",
+   "forms": [
+    "hi devi"
+   ]
+  },
+  {
+   "phrase": "Hey Raja",
+   "forms": [
+    "hey rajah"
+   ]
+  },
+  {
+   "phrase": "Hey Maaya",
+   "forms": [
+    "hey maya"
+   ]
+  },
+  {
+   "phrase": "",
+   "forms": []
+  }
+ ],
+ "variants": {
+  "abhi": [
+   "abhy",
+   "abhie",
+   "abhee",
+   "abhi",
+   "abby",
+   "abbie",
+   "abbee",
+   "abbi",
+   "aby",
+   "abie",
+   "abee",
+   "abi"
+  ],
+  "dhruv": [
+   "dhruv",
+   "druv"
+  ],
+  "maaya": [
+   "maayah",
+   "maaya",
+   "mayah",
+   "maya"
+  ],
+  "fy": [
+   "fi",
+   "fie",
+   "fai",
+   "fy"
+  ],
+  "raja": [
+   "rajah",
+   "raja"
+  ]
+ }
+}

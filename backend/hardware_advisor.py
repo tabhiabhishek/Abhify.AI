@@ -207,6 +207,7 @@ def advise(diag: dict[str, Any], cat: dict[str, Any] | None = None, default_mode
     downloads = ([] if not primary or primary["installed"] else [{"model": primary["name"], "download_gb": primary["download_gb"]}]) + \
         ([] if emb_installed else [{"model": emb["name"], "download_gb": round(emb["download_bytes"] / 1e9, 2)}])
     return {
+        "categories": hub_categories(primary and {**primary, "why": why}, compatible),          # 9.0 Model Hub
         "primary": primary and {**primary, "why": why},
         "alternatives": sorted((r for r in compatible if not primary or r["name"] != primary["name"]), key=lambda r: (-r["installed"], -r["tier"])),
         "incompatible": [r for r in rows if not r["compatible"]],
@@ -218,6 +219,41 @@ def advise(diag: dict[str, Any], cat: dict[str, Any] | None = None, default_mode
         "rules": {"vram_fit": VRAM_FIT, "vram_comfort": VRAM_COMFORT, "ram_reserve": "max(4 GB, 30 % of RAM)", "ram_comfort": RAM_COMFORT,
                   "cpu_max_tier": CPU_MAX_TIER, "disk_headroom_gb": DISK_HEADROOM_GB, "context_tokens": cat["context_tokens"]},
     }
+
+
+# 9.0 Model Hub: recommendation categories for THIS computer, from the verified catalog and the fit rules above. The traits come
+# from the model publishers (labelled "publisher"); memory and speed are estimates from size, never benchmarks. Pure (tested).
+TRAITS = (("coder", "coding", "trained for programming tasks (publisher)"),
+          ("deepseek-r1", "reasoning", "reasons step by step before answering (publisher); slower, longer answers"),
+          ("qwen", "multilingual", "publisher reports training on many languages; check Hindi or Hinglish answers yourself"),
+          ("gemma", "multilingual", "publisher reports multilingual training; check Hindi or Hinglish answers yourself"))
+
+
+def traits(name: str) -> list[str]:
+    n = name.lower()
+    return sorted({t for key, t, _ in TRAITS if key in n})
+
+
+def hub_categories(primary: dict[str, Any] | None, compatible: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Best overall / fastest / coding / reasoning / multilingual / low memory, each with why. Only models that fit here."""
+    comfy = [r for r in compatible if r.get("comfortable")] or list(compatible)
+    out: list[dict[str, Any]] = []
+
+    def add(cat: str, label: str, r: dict[str, Any] | None, why: str) -> None:
+        if r:
+            out.append({"category": cat, "label": label, "name": r["name"], "why": why, "installed": bool(r.get("installed")),
+                        "download_gb": r.get("download_gb"), "memory_required_gb": r.get("memory_required_gb"),
+                        "basis": "publisher traits; memory and speed are estimates (not measured on this computer)"})
+    add("best", "Best overall", primary, (primary or {}).get("why", ""))
+    fastest = min(comfy, key=lambda r: (r["memory_required_gb"], r["download_gb"]), default=None)
+    add("fastest", "Fastest", fastest, "the smallest model that fits comfortably: fewer parameters answer faster here")
+    for key, label in (("coding", "Best for coding"), ("reasoning", "Best for reasoning"), ("multilingual", "Best for Hindi and other languages")):
+        pool = [r for r in comfy if key in traits(r["name"])]
+        best = max(pool, key=lambda r: (r["tier"], -r["memory_required_gb"]), default=None)
+        add(key, label, best, next(w for k, t, w in TRAITS if t == key))
+    low = min(compatible, key=lambda r: r["memory_required_gb"], default=None)
+    add("low_memory", "Best for low memory", low, f"needs about {low['memory_required_gb']} GB of memory (estimate)" if low else "")
+    return out
 
 
 def recommendation(diag: dict[str, Any], cat: dict[str, Any] | None = None, default_model: str | None = None) -> dict[str, Any]:

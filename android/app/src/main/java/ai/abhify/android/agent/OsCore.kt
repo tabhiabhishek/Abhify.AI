@@ -230,6 +230,140 @@ object OsCore {
     }
     private const val FOCUS_HALF = 30_000L
 
+    // ------------------------------------------------------------------ 8.3 weekly progress (this week vs the week before)
+    /**
+     * The last 7 days (today-6 .. today) next to the 7 days before, from the same records as [monthly]: study (skills events),
+     * focus sessions, habit check-ins, goals completed and Abhi actions done. Read-only; same rules and cases as
+     * backend/os_core.weekly and frontend/os-core.js weekly (backend/tests/data/os_cases.json "weekly").
+     */
+    fun weekly(inp: Map<String, Any?>, today: Long): Map<String, Any?> {
+        val off = num(inp["offset"])?.toInt() ?: 0
+        val lo = today - 6; val prevLo = today - 13
+        val events = maps(inp["events"])
+        val learn = mapOf("this" to SkillsCore.period(events, lo, today), "last" to SkillsCore.period(events, prevLo, lo - 1))
+        fun focusIn(a: Long, b: Long): Map<String, Any?> {
+            var s = 0L; var m = 0L
+            for (h in maps(inp["focus"])) {
+                val end = num(h["ended_at"])
+                if (h["kind"] == "focus" && h["state"] == "completed" && end != null && HubCore.today(end, off) in a..b) { s++; m += (elapsed(h, end) + FOCUS_HALF) / 60_000L }
+            }
+            return mapOf("sessions" to s, "minutes" to m)
+        }
+        val focus = mapOf("this" to focusIn(lo, today), "last" to focusIn(prevLo, lo - 1))
+        var hThis = 0L; var hLast = 0L
+        for (h in maps(inp["habits"])) {
+            if (h["archived"] == true) continue
+            for (c in (h["checkins"] as? List<*>).orEmpty()) {
+                val d = runCatching { HubCore.dayOf(c.toString()) }.getOrNull() ?: continue
+                if (d in lo..today) hThis++ else if (d in prevLo until lo) hLast++
+            }
+        }
+        val goalsDone = maps(inp["goals"]).count { it["status"] == "done" && (msDay(it["updated_at"], off) ?: -1) in lo..today }.toLong()
+        var acts = 0L
+        for (e in maps(inp["actions"])) { val d = msDay(e["at"], off) ?: continue; if (d in lo..today && (e["status"] == "done" || e["status"] == "undone")) acts++ }
+        fun vs(diff: Long) = if (diff != 0L) " (${signed(diff)} vs last week)." else " (same as last week)."
+        val hl = mutableListOf<String>()
+        val lt = learn["this"]!!; val ll = learn["last"]!!
+        val ad = (lt["active_days"] as Number).toLong()
+        if (ad > 0) hl += "You studied on ${pl(ad, "day")} this week" + vs(ad - (ll["active_days"] as Number).toLong())
+        val ans = (lt["answered"] as Number).toLong()
+        if (ans > 0) hl += "${pl(ans, "practice answer")}, ${lt["accuracy"]}% correct."
+        val fm = focus["this"]!!["minutes"] as Long
+        if (fm > 0) hl += "$fm minutes of focus" + vs(fm - focus["last"]!!["minutes"] as Long)
+        if (hThis > 0) hl += pl(hThis, "habit check-in") + vs(hThis - hLast)
+        if (goalsDone > 0) hl += "${pl(goalsDone, "goal")} completed."
+        if (acts > 0) hl += "${pl(acts, "Abhi action")} done."
+        if (hl.isEmpty()) hl += "Nothing recorded this week yet. Study, focus, goals and habits will appear here."
+        return linkedMapOf("from" to HubCore.isoOf(lo), "to" to HubCore.isoOf(today), "learning" to learn, "focus" to focus,
+            "habits" to linkedMapOf("this" to hThis, "last" to hLast), "goals_done" to goalsDone, "actions_done" to acts, "highlights" to hl.take(6))
+    }
+
+    // ------------------------------------------------------------------ 8.3 today's top 3 priorities
+    // ---- 8.5 connections: explainable links between your items (same rule as backend/os_core.relate and os-core.js relate)
+    val STOP_WORDS: Set<String> = ("that this with from have what your about they will would there their which when were been into more some than them " +
+        "then these like just also only over such very make made each most other does here much many well could should after before because while " +
+        "where being using used need want know help please thanks thank abhi abhify chat question answer hello okay sure yes").split(" ").filter { it.isNotEmpty() }.toSet()
+    const val MAX_LINKS = 20
+    private val WORD = Regex("[a-z0-9]+")
+    private fun relWords(text: String): Set<String> =
+        WORD.findAll(text.lowercase()).map { it.value }.filter { it.length >= 4 && it !in STOP_WORDS && !it.all { ch -> ch in '0'..'9' } }.toSet()
+
+    /** Compares by code point (as Python), not by UTF-16 unit. */
+    private fun cpCompare(x: String, y: String): Int {
+        val a = x.codePoints().toArray(); val b = y.codePoints().toArray()
+        for (i in 0 until minOf(a.size, b.size)) if (a[i] != b[i]) return a[i].compareTo(b[i])
+        return a.size.compareTo(b.size)
+    }
+
+    /** Items are maps with id, kind, title, text. Returns {links: [{a, b, score, words, reason}], items: {id: {kind, title}}}. */
+    fun relate(items: List<Map<String, Any?>>?, limit: Int = MAX_LINKS): Map<String, Any?> {
+        val its = (items ?: emptyList()).filter { !(it["id"] as? String).isNullOrEmpty() }.take(400)
+        val ws = its.map { relWords("${it["title"] ?: ""} ${it["text"] ?: ""}") }
+        val df = HashMap<String, Int>()
+        for (w in ws) for (x in w) df[x] = (df[x] ?: 0) + 1
+        val cap = maxOf(2, its.size * 3 / 10)
+        val links = ArrayList<Map<String, Any?>>()
+        for (i in its.indices) for (j in i + 1 until its.size) {
+            val shared = ws[i].filter { it in ws[j] && df.getValue(it) in 2..cap }
+                .sortedWith(compareBy<String> { df.getValue(it) }.thenComparator { x, y -> cpCompare(x, y) })
+            if (shared.size < 2) continue
+            val top = shared.take(3)
+            links += mapOf("a" to its[i]["id"], "b" to its[j]["id"], "score" to shared.size, "words" to top, "reason" to "Both mention " + top.joinToString(", "))
+        }
+        val sorted = links.sortedWith(compareBy<Map<String, Any?>> { -(it["score"] as Int) }.thenComparator { x, y -> cpCompare(x["a"] as String, y["a"] as String) }
+            .thenComparator { x, y -> cpCompare(x["b"] as String, y["b"] as String) }).take(limit)
+        val used = sorted.flatMap { listOf(it["a"], it["b"]) }.toSet()
+        val out = LinkedHashMap<String, Any?>()
+        for (it in its) if (it["id"] in used) out[it["id"] as String] = mapOf("kind" to it["kind"], "title" to it["title"])
+        return mapOf("links" to sorted, "items" to out)
+    }
+
+    const val MAX_PRIORITIES = 3
+    /** Same rule as backend/os_core.clean_priorities: trimmed (spaces collapsed, <= 120 chars), empties and case-duplicates dropped, more than 3 is an error. */
+    fun cleanPriorities(items: List<Any?>?): List<Map<String, Any?>> {
+        val out = mutableListOf<Map<String, Any?>>(); val seen = HashSet<String>()
+        for (it in items.orEmpty()) {
+            val m = it as? Map<*, *>
+            val v = if (m != null) m["text"] else it
+            val sq = squash(if (v is Boolean) null else v?.toString())
+            val t = if (sq.codePointCount(0, sq.length) > 120) sq.substring(0, sq.offsetByCodePoints(0, 120)) else sq   // 120 code points, as Python
+            if (t.isEmpty() || !seen.add(t.lowercase())) continue
+            out += linkedMapOf("text" to t, "done" to (m?.get("done") == true))
+        }
+        if (out.size > MAX_PRIORITIES) throw IllegalArgumentException("Up to 3 priorities a day: keep the ones that matter most.")
+        return out
+    }
+
+    // ------------------------------------------------------------------ 8.6 routines (same rule as backend/os_core and os-core.js)
+    const val MAX_ROUTINES = 10
+    fun cleanSchedule(v: Any?): Map<String, Any?> {
+        val s = v as? Map<*, *> ?: emptyMap<String, Any?>()
+        val t = runCatching { cleanRemind(s["time"]) }.getOrNull() ?: throw IllegalArgumentException("Choose a time for the routine, like 08:30.")
+        if (s["type"] == "weekdays") {
+            val raw = (s["days"] as? List<*>)?.map { d -> when (d) {                                   // whole numbers or digit strings
+                is Int -> d; is Long -> d.toInt(); is Number -> if (d.toDouble() % 1.0 == 0.0) d.toInt() else null
+                is String -> d.trim().takeIf { x -> x.isNotEmpty() && x.all { it in '0'..'9' } }?.toIntOrNull()
+                else -> null } } ?: listOf(null)
+            val days = if (raw.any { it == null }) emptyList() else raw.filterNotNull().toSortedSet().toList()
+            if (days.isEmpty() || days.any { it < 0 || it > 6 }) throw IllegalArgumentException("Choose at least one weekday.")
+            return linkedMapOf("type" to "weekdays", "days" to days, "time" to t)
+        }
+        if (s["type"] != null && s["type"] != "daily") throw IllegalArgumentException("A routine runs daily or on chosen weekdays.")
+        return linkedMapOf("type" to "daily", "time" to t)
+    }
+    @Suppress("UNCHECKED_CAST")
+    fun routineSlot(schedule: Any?, today: Long, nowMin: Int): String? {
+        val s = runCatching { cleanSchedule(schedule) }.getOrNull() ?: return null
+        if (s["type"] == "weekdays" && HubCore.weekday(today) !in (s["days"] as List<Int>)) return null
+        val t = s["time"] as String; val mins = t.substring(0, 2).toInt() * 60 + t.substring(3).toInt()
+        return if (mins <= nowMin) "${HubCore.isoOf(today)} $t" else null
+    }
+    fun dueRoutines(routines: List<Map<String, Any?>>, today: Long, nowMin: Int): List<Map<String, Any?>> = routines.mapNotNull { r ->
+        if (r["enabled"] == false) return@mapNotNull null
+        val slot = routineSlot(r["schedule"], today, nowMin)
+        if (slot != null && r["last_slot"] != slot) linkedMapOf("id" to r["id"], "slot" to slot) else null
+    }
+
     // ------------------------------------------------------------------ habit reminders
     fun cleanRemind(v: Any?): String? {
         if (v == null || v == "") return null
@@ -256,7 +390,7 @@ object OsCore {
         "\"add event Dentist tomorrow at 9am\" or \"add goal …\"."
     private val CLAIM_PATTERNS = listOf(
         Regex("\\bi(?:'ve| have| just)\\s+(?:successfully\\s+)?(?:created|added|scheduled|set up|set|saved|booked|logged|started|deleted|removed|updated|cancell?ed|marked|checked off)\\b", RegexOption.IGNORE_CASE),
-        Regex("^[\\s>*_#✅✔-]*(?:task|to-?do|reminder|event|meeting|appointment|goal|habit|alarm|timer|focus session)s?\\b[\\s*_]*(?:has been|have been|was|were|is now)?\\s*(?:successfully\\s+)?(?:created|added|scheduled|set|saved|booked|started)\\b",
+        Regex("^[\\s>*_#✅✔-]*(?:task|to-?do|reminder|event|meeting|appointment|goal|habit|alarm|timer|focus session)s?\\b[\\s*_]*(?:(?:has been|have been|was|were|is now)\\s*)?(?:successfully\\s+)?(?:created|added|scheduled|set|saved|booked|started)\\b",
             setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)),
         Regex("\\b(?:task|to-?do|reminder|event|meeting|appointment|goal|habit|alarm|timer)s?\\b[^.!?\\n]{0,40}?\\b(?:has|have)\\s+been\\s+(?:successfully\\s+)?(?:created|added|scheduled|saved|booked|set)\\b", RegexOption.IGNORE_CASE))
     fun claimsAction(text: String?): Boolean { val t = text ?: ""; return CLAIM_PATTERNS.any { it.containsMatchIn(t) } }

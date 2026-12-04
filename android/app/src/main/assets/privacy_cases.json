@@ -1,0 +1,661 @@
+{
+ "rule": "privacy firewall 9.0",
+ "cases": [
+  {
+   "name": "R1_public_generic",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Explain how gradient descent works in machine learning."
+    }
+   ],
+   "terms": [],
+   "allowed": true,
+   "classification": "PUBLIC"
+  },
+  {
+   "name": "public_code",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Write a Python function that reverses a linked list."
+    }
+   ],
+   "terms": [],
+   "allowed": true,
+   "classification": "PUBLIC"
+  },
+  {
+   "name": "public_news",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "What are the latest AI news today?"
+    }
+   ],
+   "terms": [],
+   "allowed": true,
+   "classification": "PUBLIC"
+  },
+  {
+   "name": "public_weather_city",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "What's the weather in Pune tomorrow?"
+    }
+   ],
+   "terms": [],
+   "allowed": true,
+   "classification": "PUBLIC"
+  },
+  {
+   "name": "public_today_word_not_proof",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Explain what 'today' means in SQL date functions."
+    }
+   ],
+   "terms": [],
+   "allowed": true,
+   "classification": "PUBLIC"
+  },
+  {
+   "name": "public_first_person_learning",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "I want to learn PyTorch. Where should I start?"
+    }
+   ],
+   "terms": [],
+   "allowed": true,
+   "classification": "PUBLIC"
+  },
+  {
+   "name": "public_year",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Which GPUs were released in 2026?"
+    }
+   ],
+   "terms": [],
+   "allowed": true,
+   "classification": "PUBLIC"
+  },
+  {
+   "name": "R2_email",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Send the summary to riya.test@example.com please"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R3_phone_in",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Call me on +91 98765 43210 after the meeting"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R3_phone_plain10",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "my number 9876543210"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R4_address_flat",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Deliver it to Flat 12B, Lotus Residency, Pune"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R4_address_street",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "I live at 221 Baker Street near the station"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R4_pincode",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Is pin code 411001 in my delivery zone?"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R5_api_key",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Why does my key sk-or-v1-FAKE0001 fail?"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R5_groq_key",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "gsk_ABCDEFGH12345678 is not working"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R5_password",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "My wifi password is Tiger@1234, is it strong?"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R5_jwt",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Decode eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "card_number",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Is 4111 1111 1111 1111 a valid card?"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "id_aadhaar_shape",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Check 1234 5678 9012 for me"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "id_pan",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Is ABCDE1234F a valid PAN?"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "account_number",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Transfer to account number 001122334455"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "local_path",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Open C:\\Users\\riya\\Documents\\salary.xlsx"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "health_personal",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "I have diabetes, what should I eat?"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "finance_personal",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "My salary is low, how do I ask for a raise?"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "health_public",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "What are the symptoms of diabetes in general?"
+    }
+   ],
+   "terms": [],
+   "allowed": true,
+   "classification": "PUBLIC"
+  },
+  {
+   "name": "personal_term_name",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "What does Riya Testwala usually order?"
+    }
+   ],
+   "terms": [
+    "Riya Testwala",
+    "ZephyrLedger",
+    "TESTPC-7731"
+   ],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "personal_term_project",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Summarise the ZephyrLedger roadmap"
+    }
+   ],
+   "terms": [
+    "Riya Testwala",
+    "ZephyrLedger",
+    "TESTPC-7731"
+   ],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "personal_term_machine",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Why is TESTPC-7731 slow?"
+    }
+   ],
+   "terms": [
+    "Riya Testwala",
+    "ZephyrLedger",
+    "TESTPC-7731"
+   ],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R6_history",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "And one more example?"
+    },
+    {
+     "source": "history",
+     "text": "Earlier we talked about recursion."
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R7_memory",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "What is recursion?"
+    },
+    {
+     "source": "memory",
+     "text": "The user likes chess."
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R8_document",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Summarise this"
+    },
+    {
+     "source": "document",
+     "text": "Quarterly plan draft."
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R8_attachment",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "What is in the file?"
+    },
+    {
+     "source": "attachment",
+     "text": "Invoice 42"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "knowledge",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Explain this"
+    },
+    {
+     "source": "knowledge",
+     "text": "Notes about neural nets."
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "profile",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Hello"
+    },
+    {
+     "source": "profile",
+     "text": "Name: Riya"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "tool_args",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Search it"
+    },
+    {
+     "source": "tool",
+     "text": "{\"q\": \"x\"}"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R9_mixed_public_private",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Explain recursion."
+    },
+    {
+     "source": "memory",
+     "text": "Lives in Pune"
+    },
+    {
+     "source": "public_live",
+     "text": "Recursion is a function calling itself."
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "R10_uncertain_boss",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "What should I tell my boss tomorrow?"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "UNCERTAIN"
+  },
+  {
+   "name": "R10_uncertain_prior",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "What did I tell you about the trip?"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "UNCERTAIN"
+  },
+  {
+   "name": "uncertain_my_project",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "How is my project going?"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "UNCERTAIN"
+  },
+  {
+   "name": "uncertain_remind",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Remind me to submit the form"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "UNCERTAIN"
+  },
+  {
+   "name": "unknown_source",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Hi"
+    },
+    {
+     "source": "plugin_payload",
+     "text": "x"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "UNCERTAIN"
+  },
+  {
+   "name": "empty_payload",
+   "items": [],
+   "terms": [],
+   "allowed": false,
+   "classification": "UNCERTAIN"
+  },
+  {
+   "name": "public_live_ok",
+   "items": [
+    {
+     "source": "system_generic",
+     "text": "You are Abhi, a helpful assistant."
+    },
+    {
+     "source": "public_live",
+     "text": "[W1] Contact press@company.example for details."
+    },
+    {
+     "source": "user_message",
+     "text": "What did the company announce?"
+    }
+   ],
+   "terms": [],
+   "allowed": true,
+   "classification": "PUBLIC"
+  },
+  {
+   "name": "public_live_with_secret",
+   "items": [
+    {
+     "source": "public_live",
+     "text": "token sk-FAKE_TEST_ONLY_0001"
+    },
+    {
+     "source": "user_message",
+     "text": "What is this?"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "approved_setting_place",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "What's the weather?"
+    },
+    {
+     "source": "approved_setting",
+     "text": "Pune",
+     "approved": true
+    }
+   ],
+   "terms": [],
+   "allowed": true,
+   "classification": "PUBLIC"
+  },
+  {
+   "name": "unapproved_setting",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "What's the weather?"
+    },
+    {
+     "source": "approved_setting",
+     "text": "Pune"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "UNCERTAIN"
+  },
+  {
+   "name": "system_personal",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Hi"
+    },
+    {
+     "source": "system_personal",
+     "text": "The user's name is Riya."
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "system_generic_with_name",
+   "items": [
+    {
+     "source": "system_generic",
+     "text": "You are Abhi. The user is Riya Testwala."
+    },
+    {
+     "source": "user_message",
+     "text": "Hi"
+    }
+   ],
+   "terms": [
+    "Riya Testwala",
+    "ZephyrLedger",
+    "TESTPC-7731"
+   ],
+   "allowed": false,
+   "classification": "PRIVATE"
+  }
+ ]
+}

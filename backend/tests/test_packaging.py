@@ -108,7 +108,7 @@ def test_build_allowlist_excludes_dev_and_user_files():
     sys.path.insert(0, str(PKG))
     import build
     assert build.APP_ALLOW["backend"] == ["*.py", "requirements.txt", "news_sources.json", "model_catalog.json",
-                                          "study_tracks.json", "skills_taxonomy.json"]  # no tests/, data/, .venv, .env
+                                          "study_tracks.json", "skills_taxonomy.json", "privacy_cases.json"]  # no tests/, data/, .venv, .env
     import study                                                          # 7.2: the Study files the backend reads are packaged
     assert study.TRACKS_PATH.name in build.APP_ALLOW["backend"]
     import news_center                                                    # 6.1: the runtime data file the backend reads is packaged

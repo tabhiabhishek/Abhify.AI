@@ -61,7 +61,13 @@ private fun offsetNow80() = java.util.TimeZone.getDefault().getOffset(System.cur
 
 // ---------------------------------------------------------------- 8.0 monthly review and overview
 /** The monthly review from this phone's own records (Study, career practice, focus, goals, habits, the actions log). */
-suspend fun monthlyReview(vm: AppViewModel): Map<String, Any?> = withContext(Dispatchers.IO) {
+suspend fun monthlyReview(vm: AppViewModel): Map<String, Any?> = reviewInputs(vm).let { (inp, today) -> OsCore.monthly(inp, today) }
+
+/** 8.3: this week vs the week before, from the same records as the monthly review. */
+suspend fun weeklyReview(vm: AppViewModel): Map<String, Any?> = reviewInputs(vm).let { (inp, today) -> OsCore.weekly(inp, today) }
+
+/** The review inputs (records on this phone only) and today's day number. */
+private suspend fun reviewInputs(vm: AppViewModel): Pair<Map<String, Any?>, Long> = withContext(Dispatchers.IO) {
     val app = vm.getApplication<android.app.Application>()
     val now = System.currentTimeMillis(); val off = offsetNow80()
     val svc = StudyAndroid.service(app, StudyAndroid.NO_AI)
@@ -72,11 +78,11 @@ suspend fun monthlyReview(vm: AppViewModel): Map<String, Any?> = withContext(Dis
         mapOf("kind" to s.kind, "state" to s.state, "planned_ms" to s.plannedMs, "started_at" to s.startedAt, "paused_total_ms" to s.pausedTotalMs,
             "paused_at" to s.pausedAt, "ended_at" to s.endedAt) }
     val actions = runCatching { vm.actions.log() }.getOrDefault(emptyList()).map { mapOf("status" to it.status, "at" to it.at) }
-    OsCore.monthly(mapOf("offset" to off, "events" to events, "focus" to focus, "goals" to runCatching { vm.personalHub.goals() }.getOrDefault(emptyList()),
-        "habits" to runCatching { vm.personalHub.habits() }.getOrDefault(emptyList()), "actions" to actions), HubCore.today(now, off))
+    mapOf("offset" to off, "events" to events, "focus" to focus, "goals" to runCatching { vm.personalHub.goals() }.getOrDefault(emptyList()),
+        "habits" to runCatching { vm.personalHub.habits() }.getOrDefault(emptyList()), "actions" to actions) to HubCore.today(now, off)
 }
 
-private class Overview(val hub: Map<String, Any?>, val monthly: Map<String, Any?>, val skills: Map<String, Any?>?, val notebooks: List<Map<String, Any?>>,
+private class Overview(val hub: Map<String, Any?>, val monthly: Map<String, Any?>, val weekly: Map<String, Any?>, val skills: Map<String, Any?>?, val notebooks: List<Map<String, Any?>>,
                        val actions: ai.abhify.android.agent.ActionsStore.Settings)
 
 @Suppress("UNCHECKED_CAST")
@@ -86,9 +92,12 @@ fun OverviewScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit) {
     var data by remember { mutableStateOf<Overview?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var version by remember { mutableIntStateOf(0) }
+    var conn by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    var connBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(version) {
         runCatching {
-            Overview(hubInputs(vm), monthlyReview(vm), runCatching { skillsSummary(vm).first }.getOrNull(),
+            Overview(hubInputs(vm), monthlyReview(vm), weeklyReview(vm), runCatching { skillsSummary(vm).first }.getOrNull(),
                 withContext(Dispatchers.IO) { runCatching { vm.research.notebooks() }.getOrDefault(emptyList()) }, withContext(Dispatchers.IO) { vm.actions.settings() })
         }.onSuccess { data = it }.onFailure { error = it.message ?: "Couldn't build the overview." }
     }
@@ -114,6 +123,17 @@ fun OverviewScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit) {
                         OutlinedButton({ vm.go(AppViewModel.Route.FOCUS) }) { Text("Focus") }
                         OutlinedButton({ vm.go(AppViewModel.Route.CALENDAR) }) { Text("Calendar") }
                     }
+                }
+                // 8.3: this week vs the week before (the same records, a 7-day window)
+                val w = d.weekly
+                val wl = w["learning"] as Map<String, Any?>; val wf = w["focus"] as Map<String, Any?>; val wh = w["habits"] as Map<String, Any?>
+                fun wdiff(a: Any?, b: Any?): String { val x = (a as Number).toLong() - (b as Number).toLong(); return if (x == 0L) "" else " (${if (x > 0) "+" else ""}$x)" }
+                SettingsGroup("This week · ${w["from"]} – ${w["to"]}") {
+                    (w["highlights"] as List<String>).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                    Text("Study days ${(wl["this"] as Map<String, Any?>)["active_days"]}${wdiff((wl["this"] as Map<String, Any?>)["active_days"], (wl["last"] as Map<String, Any?>)["active_days"])} · " +
+                        "focus ${(wf["this"] as Map<String, Any?>)["minutes"]} min${wdiff((wf["this"] as Map<String, Any?>)["minutes"], (wf["last"] as Map<String, Any?>)["minutes"])} · " +
+                        "habit check-ins ${wh["this"]}${wdiff(wh["this"], wh["last"])} · goals completed ${w["goals_done"]}", style = MaterialTheme.typography.bodySmall)
+                    Muted80("Numbers in brackets: compared with the week before.")
                 }
                 val m = d.monthly
                 val lt = (m["learning"] as Map<String, Any?>)["this"] as Map<String, Any?>; val ll = (m["learning"] as Map<String, Any?>)["last"] as Map<String, Any?>
@@ -147,6 +167,34 @@ fun OverviewScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit) {
                     Text("${d.notebooks.size} notebook(s)" + d.notebooks.take(3).joinToString(", ", prefix = if (d.notebooks.isEmpty()) "" else ": ") { "${it["title"]}" },
                         style = MaterialTheme.typography.bodySmall)
                     OutlinedButton({ vm.go(AppViewModel.Route.RESEARCH) }) { Text("Research") }
+                }
+                // 8.5: Connections between your own items, with the reason for each link (computed on request, nothing stored)
+                SettingsGroup("Connections") {
+                    val cn = conn
+                    if (cn == null) {
+                        Muted80("Find chats, notes, memories and research that talk about the same things, with the reason for each link.")
+                        OutlinedButton({ scope.launch { connBusy = true; conn = runCatching { vm.hub.connections() }.getOrNull() ?: mapOf("links" to emptyList<Any>(), "items" to emptyMap<String, Any>(), "scanned" to 0); connBusy = false } },
+                            enabled = !connBusy) { Text(if (connBusy) "Finding…" else "Find connections") }
+                    } else {
+                        // 8.9 quality: links you hid ("not useful") are remembered on this phone and never shown again
+                        var hidden by remember { mutableStateOf(vm.g.prefs.getStringSet("connections_hidden_v1", emptySet()).orEmpty()) }
+                        val links = (cn["links"] as? List<Map<String, Any?>>).orEmpty().filter { "${it["a"]}|${it["b"]}" !in hidden }
+                        val its = (cn["items"] as? Map<String, Map<String, Any?>>).orEmpty()
+                        if (links.isEmpty()) Muted80("No connections yet (${cn["scanned"]} items checked). Links appear when two items share at least two distinctive words.")
+                        links.forEach { l ->
+                            val a = its[l["a"]].orEmpty(); val b = its[l["b"]].orEmpty()
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TextButton({ vm.hub.openConnection(a["kind"] as? String, a["ref"]) }) { Text("${a["title"]}".take(40)) }
+                                Text("↔", modifier = Modifier.align(Alignment.CenterVertically))
+                                TextButton({ vm.hub.openConnection(b["kind"] as? String, b["ref"]) }) { Text("${b["title"]}".take(40)) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Muted80("${l["reason"]}") }
+                                TextButton({ hidden = hidden + "${l["a"]}|${l["b"]}"; vm.g.prefs.edit().putStringSet("connections_hidden_v1", hidden).apply() }) { Text("Hide") }
+                            }
+                        }
+                        if (links.isNotEmpty()) Muted80("${links.size} link(s) from ${cn["scanned"]} items, computed on this phone from shared words.")
+                    }
                 }
                 SettingsGroup("Abhi actions") {
                     Text(if (d.actions.permission) "On · ${d.actions.enabled.count { it.value }} action type(s) switched on" + (if (d.actions.suggest) " · AI suggestions on" else "")
@@ -270,9 +318,25 @@ fun ImageTextScreen(vm: AppViewModel) {
 fun ModelUpgradeCard(vm: AppViewModel) {
     val prefs = vm.g.prefs
     var hidden by remember { mutableStateOf(false) }
+    // 8.2.1: a better model already on the phone is offered first (one tap, no download); otherwise a larger catalog model
+    val installedIds = remember(vm.modelRev.intValue) { runCatching { vm.g.store.installed().map { it.id }.toSet() }.getOrDefault(emptySet()) }
+    val switchRec = remember(vm.modelRev.intValue) {
+        runCatching { ai.abhify.android.model.ModelSelector.switchTo(vm.g.catalog, vm.device.value, installedIds, vm.g.store.activeId()) }.getOrNull()
+    }
+    if (!hidden && switchRec != null && !vm.g.prefs.getStringSet("model_rec_dismissed", emptySet())!!.contains("switch:" + switchRec.id)) {
+        SettingsGroup("Use your better model") {
+            Text("${switchRec.name} is already on this phone and suits it. It answers noticeably better than the model in use.", style = MaterialTheme.typography.bodySmall)
+            Muted80("Needs about ${switchRec.estimatedRuntimeMb} MB of memory while answering · offline")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button({ vm.pickModel("device:${switchRec.id}"); hidden = true }) { Text("Use ${switchRec.name}") }
+                TextButton({ vm.g.prefs.edit().putStringSet("model_rec_dismissed", vm.g.prefs.getStringSet("model_rec_dismissed", emptySet())!! + ("switch:" + switchRec.id)).apply(); hidden = true }) { Text("Dismiss") }
+            }
+        }
+        return
+    }
     val rec = remember(vm.modelRev.intValue) {
         runCatching {
-            ai.abhify.android.model.ModelSelector.upgrade(vm.g.catalog, vm.device.value, vm.g.store.installed().map { it.id }.toSet(), vm.g.store.activeId())
+            ai.abhify.android.model.ModelSelector.upgrade(vm.g.catalog, vm.device.value, installedIds, vm.g.store.activeId())
         }.getOrNull()
     }
     if (hidden || rec == null) return

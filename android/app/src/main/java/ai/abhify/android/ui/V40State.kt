@@ -56,6 +56,43 @@ class WorkspaceHub(private val vm: AppViewModel) {
         return out.filter { it.text.isNotBlank() }
     }
 
+    // ------------------------------------------------------------------ 8.5 connections (read-only, local; same rule as Windows and Web)
+    /** Your chats (one item each), memories (Privacy Center: memories), workspace notes (projects and to-dos) and research notebooks. */
+    @Suppress("UNCHECKED_CAST")
+    fun connectionItems(): List<Map<String, Any?>> {
+        val out = ArrayList<Map<String, Any?>>()
+        g.db.conversations().take(150).forEach { c ->
+            val text = g.db.messages(c.id).filter { it.role == "user" }.takeLast(12).joinToString(" ") { it.content }.take(3000)
+            if (text.isNotBlank()) out += mapOf("id" to "conversation:${c.id}", "kind" to "conversation", "ref" to c.id, "title" to c.title.ifBlank { "Chat" }, "text" to text)
+        }
+        if (g.consent.allows("assistant.memories.local")) g.db.memoryItems().filter { it.confirmed && !it.expired() }.forEach { m ->
+            out += mapOf("id" to "memory:${m.id}", "kind" to "memory", "ref" to m.id, "title" to "Memory (${m.category})", "text" to m.content.take(3000)) }
+        if (g.consent.allows("assistant.records.local")) g.db.workspaces().forEach { w -> g.db.notes(w.id).forEach { n ->
+            out += mapOf("id" to "note:${n.id}", "kind" to "note", "ref" to w.id, "title" to n.title.ifBlank { "Note" }, "text" to (n.title + ". " + n.body).take(3000)) } }
+        runCatching { vm.research.notebooks() }.getOrDefault(emptyList()).forEach { nb ->
+            val pins = (nb["pins"] as? List<Map<String, Any?>>).orEmpty().joinToString(" ") { "${it["title"] ?: ""} ${it["excerpt"] ?: ""}" }
+            out += mapOf("id" to "research:${nb["id"]}", "kind" to "research", "ref" to nb["id"], "title" to "Research: ${nb["title"] ?: "Notebook"}",
+                "text" to "${nb["question"] ?: ""} ${nb["notes"] ?: ""} $pins".take(3000))
+        }
+        return out
+    }
+    /** {links, items: {id: {kind, title, ref}}, scanned}: recomputed on each request, nothing stored. */
+    @Suppress("UNCHECKED_CAST")
+    suspend fun connections(): Map<String, Any?> = withContext(Dispatchers.IO) {
+        val items = connectionItems(); val res = ai.abhify.android.agent.OsCore.relate(items)
+        val refs = items.associate { it["id"] as String to it["ref"] }
+        val its = (res["items"] as Map<String, Map<String, Any?>>).mapValues { (k, v) -> v + ("ref" to refs[k]) }
+        res + mapOf("items" to its, "scanned" to items.size)
+    }
+    fun openConnection(kind: String?, ref: Any?) {
+        when (kind) {
+            "conversation" -> { (ref as? Number)?.let { vm.loadConversation(it.toLong()) }; vm.tab.value = AppViewModel.Tab.CHAT }
+            "memory" -> vm.go(AppViewModel.Route.MEMORIES)
+            "note" -> openWorkspace((ref as? Number)?.toLong())
+            "research" -> vm.go(AppViewModel.Route.RESEARCH)
+        }
+    }
+
     private fun searchByMeaning(q: String) = scope.launch {
         semantic.clear(); semanticNote.value = null
         if (!g.consent.allows("search.semantic.local")) return@launch

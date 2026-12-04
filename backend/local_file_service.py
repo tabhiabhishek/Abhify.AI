@@ -253,7 +253,9 @@ BACKUP_INCLUDE = ("config", "data/abhify.db", "data/chroma", "data/documents", "
                   "data/goals.json", "data/habits.json",            # 7.5: goals and habits
                   "data/jobs.json",                                 # 7.6: saved jobs
                   "data/notebooks.json",                            # 7.7: research notebooks
-                  "data/actions.json")                              # 7.8: Abhi actions switches and activity log (no content)
+                  "data/actions.json",                              # 7.8: Abhi actions switches and activity log (no content)
+                  "data/priorities.json",                           # 8.3: today's top 3 priorities
+                  "data/routines.json")                             # 8.6: routines (saved AI tasks on a schedule)
 
 
 def create_backup(label: str = "manual", dest_dir: Path | None = None, schema_version: int | None = None) -> Path:

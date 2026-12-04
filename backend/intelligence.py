@@ -128,6 +128,8 @@ DEPTH = {"beginner": "Assume little background: define terms and avoid jargon.",
          "expert": "Assume expert knowledge: skip basics and be precise."}
 STYLE = {"direct": "Lead with the answer, then the reasons.", "steps": "Explain in numbered steps.",
          "examples": "Start from a concrete example, then generalise."}
+# 8.9 Friend mode: the same text as Android PromptBuilder.Personality.FRIEND (a test compares them)
+PERSONA = {"friend": 'Talk like a warm, caring friend, not a formal assistant: natural short sentences, a light touch of humour when it fits, no robotic phrases and no lists for casual chat. Show real interest: use what the user shared earlier, and ask one gentle follow-up question when it helps. Give honest, kind suggestions. Reply in the same language and mix the user writes in (Hindi, English or Hinglish; Hindi typed in English letters stays in English letters). On health, legal, money or crisis topics, be supportive and suggest a qualified professional or a helpline when needed. You are Abhi, an AI companion: never claim to be human.'}
 
 
 def clean_language(s: str | None) -> str | None:
@@ -139,7 +141,8 @@ def clean_language(s: str | None) -> str | None:
 def prefs_instruction(prefs: dict[str, Any]) -> str:
     """The user's answer-style preferences (Settings), same texts as Android; '' for the defaults (prompts unchanged)."""
     lang = clean_language(prefs.get("answer_language"))
-    parts = [DETAIL.get(prefs.get("answer_detail", "auto"), ""), DEPTH.get(prefs.get("answer_depth", "auto"), ""),
+    parts = [PERSONA.get(prefs.get("persona", "assistant"), ""),
+             DETAIL.get(prefs.get("answer_detail", "auto"), ""), DEPTH.get(prefs.get("answer_depth", "auto"), ""),
              STYLE.get(prefs.get("answer_style", "auto"), ""),
              f"Reply in {lang} unless the user writes in or asks for another language." if lang else ""]
     text = "\n".join(p for p in parts if p)

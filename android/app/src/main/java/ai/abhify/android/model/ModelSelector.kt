@@ -81,9 +81,32 @@ object ModelSelector {
         val current = catalog.models.firstOrNull { it.id == activeId } ?: return null
         return catalog.models.asSequence()
             .filter { it.id !in installedIds && it.minTotalRamMb > current.minTotalRamMb }
-            .filter { check(it, d) is Compatibility.Ok && comfortable(it, d) }
+            .filter { fits(it, d) }
             .maxByOrNull { it.minTotalRamMb }
     }
+
+    /**
+     * 8.2.1: does [m] suit this phone for a recommendation? Compatible, leaves [STABLE_RESERVE_MB] of the phone's TOTAL memory
+     * for Android and other apps, and the phone isn't hot. Unlike [comfortable] it ignores the memory that happens to be free
+     * this second (that changes all the time and kept hiding the 1.5B offer on phones that run it well); free memory is still
+     * checked right before loading ([loadBlocker]).
+     */
+    fun fits(m: CatalogModel, d: DeviceInfo): Boolean =
+        check(m, d) is Compatibility.Ok && d.totalRamMb - m.estimatedRuntimeMb >= STABLE_RESERVE_MB && d.thermalStatus < 3
+
+    /** 8.2.1: a larger model that is ALREADY installed and fits, while a smaller one is active (offer to switch, no download). */
+    fun switchTo(catalog: ModelCatalog, d: DeviceInfo, installedIds: Set<String>, activeId: String?): CatalogModel? {
+        val current = catalog.models.firstOrNull { it.id == activeId } ?: return null
+        return catalog.models.asSequence()
+            .filter { it.id in installedIds && it.id != activeId && it.minTotalRamMb > current.minTotalRamMb }
+            .filter { fits(it, d) }
+            .maxByOrNull { it.minTotalRamMb }
+    }
+
+    /** 8.2.1: the best model for this phone (the one the model list marks "Best for this phone"), or null. */
+    fun best(catalog: ModelCatalog, d: DeviceInfo): CatalogModel? =
+        catalog.models.filter { fits(it, d) }.maxByOrNull { it.minTotalRamMb }
+            ?: catalog.models.filter { check(it, d) is Compatibility.Ok }.minByOrNull { it.minTotalRamMb }   // a small phone: the smallest that runs
 
     fun recommend(catalog: ModelCatalog, d: DeviceInfo): Compatibility? {
         val ok = catalog.models.map { check(it, d) }.filterIsInstance<Compatibility.Ok>()

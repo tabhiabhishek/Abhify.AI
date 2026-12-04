@@ -25,17 +25,25 @@ def _offset(offset_min: int | None) -> int:
     return hub.local_offset() if offset_min is None else offset_min
 
 
-def monthly(offset_min: int | None = None) -> dict[str, Any]:
+def _review_inputs(off: int) -> tuple[dict[str, Any], int]:
+    """The records the monthly review and weekly progress read (local files only; nothing new is collected)."""
     import actions
     import career_intel
     import hub
-    off = _offset(offset_min)
-    now = productivity._now()
-    t = hub_core.today(now, off)
+    t = hub_core.today(productivity._now(), off)
     inp = hub.inputs(off)
     f = productivity._focus()
-    return os_core.monthly({"offset": off, "events": career_intel.events(off), "focus": f.get("history") or [],
-                            "goals": inp["goals"], "habits": inp["habits"], "actions": actions._data()["log"]}, t)
+    return {"offset": off, "events": career_intel.events(off), "focus": f.get("history") or [],
+            "goals": inp["goals"], "habits": inp["habits"], "actions": actions._data()["log"]}, t
+
+
+def monthly(offset_min: int | None = None) -> dict[str, Any]:
+    return os_core.monthly(*_review_inputs(_offset(offset_min)))
+
+
+def weekly(offset_min: int | None = None) -> dict[str, Any]:
+    """8.3: this week vs the week before (os_core.weekly), from the same records as the monthly review."""
+    return os_core.weekly(*_review_inputs(_offset(offset_min)))
 
 
 def overview(offset_min: int | None = None) -> dict[str, Any]:
@@ -47,7 +55,7 @@ def overview(offset_min: int | None = None) -> dict[str, Any]:
     sk = career_intel.my_skills()
     nbs = research.notebooks()
     st = actions.settings()
-    return {"today": hub.today_summary(off), "monthly": monthly(off),
+    return {"today": hub.today_summary(off), "monthly": monthly(off), "weekly": weekly(off),
             "skills": {"overall": sk.get("overall"), "counts": sk.get("counts"), "strongest": sk.get("strongest"), "focus": sk.get("focus"),
                        "rated": len(sk.get("skills") or [])},
             "research": {"notebooks": len(nbs), "recent": [{"id": n["id"], "title": n.get("title"), "sources": n.get("sources", 0)} for n in nbs[:3]]},

@@ -24,12 +24,20 @@ class VoskWake(private val context: Context) {
         const val NAME = "vosk-model-small-en-us-0.15"
         private const val RATE = 16000f
 
-        /** The grammar for [name]: greetings + the name, alone or together; anything else is "[unk]" (pure, tested). */
-        fun grammar(name: String): String {
+        /** The grammar for [name]: greetings + the name, alone or together; anything else is "[unk]" (pure, tested).
+         *  8.11: with [forms] (the name's known sound-alike spellings, [WakeForms]) each spelling takes the name's place. */
+        fun grammar(name: String, forms: List<String> = emptyList()): String {
             val n = WakeMatcher.normalize(name).joinToString(" ")
             if (n.isBlank()) return JSONArray(listOf("[unk]")).toString()
-            val phrases = listOf(n) + listOf("hey", "hi", "hello", "ok", "okay").map { "$it $n" } + "[unk]"
+            val names = forms.ifEmpty { listOf(n) }
+            val phrases = names + listOf("hey", "hi", "hello", "ok", "okay").flatMap { g -> names.map { "$g $it" } } + "[unk]"
             return JSONArray(phrases).toString()
+        }
+
+        /** 8.11: does [text] (what Vosk heard) contain one of the name's spellings as whole words? */
+        fun heardForm(text: String, forms: List<String>): Boolean {
+            val t = " " + WakeForms.norm(text).split(Regex("\\s+")).joinToString(" ") + " "
+            return forms.any { it.isNotBlank() && " $it " in t }
         }
 
         /** The text in a Vosk result or partial result JSON ({"text": …} / {"partial": …}); never throws. */
@@ -79,6 +87,14 @@ class VoskWake(private val context: Context) {
     fun remove() { stop(); runCatching { model?.close() }; model = null; root.deleteRecursively() }
 
     private var model: org.vosk.Model? = null
+
+    /** 8.11: is [word] in the model's vocabulary? (libvosk's vosk_model_find_word through JNA; the Java binding lacks it.)
+     *  Null when the lookup isn't available: then the name is used as written, exactly as before. */
+    private fun knownWord(m: org.vosk.Model): ((String) -> Boolean)? = runCatching {
+        val f = com.sun.jna.NativeLibrary.getInstance("vosk").getFunction("vosk_model_find_word")
+        val probe: (String) -> Boolean = { w -> f.invokeInt(arrayOf<Any>(m.pointer, w)) >= 0 }
+        probe("hello"); probe
+    }.getOrNull()
     private var recognizer: org.vosk.Recognizer? = null
     private var service: org.vosk.android.SpeechService? = null
     val listening get() = service != null
@@ -94,14 +110,16 @@ class VoskWake(private val context: Context) {
         stop()
         val m = model ?: run { onError("The offline wake word engine isn't loaded."); return false }
         return runCatching {
-            val r = org.vosk.Recognizer(m, RATE, grammar(name))
+            val n = WakeMatcher.normalize(name).joinToString(" ")
+            val forms = knownWord(m)?.let { k -> if (n.split(" ").all(k)) emptyList() else WakeForms.forms(n, k) }.orEmpty()   // 8.11
+            val r = org.vosk.Recognizer(m, RATE, grammar(name, forms))
             val s = org.vosk.android.SpeechService(r, RATE)
             recognizer = r; service = s
             var fired = false
             fun check(json: String?) {
                 if (fired) return
                 val text = textOf(json)
-                if (text.isNotBlank() && WakeMatcher.match(text, name) != null) { fired = true; stop(); onHit(text) }
+                if (text.isNotBlank() && (WakeMatcher.match(text, name) != null || heardForm(text, forms))) { fired = true; stop(); onHit(text) }
             }
             s.startListening(object : org.vosk.android.RecognitionListener {
                 override fun onPartialResult(hypothesis: String?) = check(hypothesis)

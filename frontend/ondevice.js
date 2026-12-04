@@ -133,6 +133,8 @@ export async function load(modelId, onProgress = () => {}) {
 }
 
 export function ready() { return Boolean(engine); }
+/** 8.13: frees the model's (graphics) memory; the files stay downloaded and it loads again on the next question. */
+export async function release() { if (engine) { try { await engine.unload(); } catch { /* already gone */ } } engine = null; loadedId = null; }
 export function loadedModel() { return loadedId; }
 
 export async function chat(messages, { maxTokens = 600, json = false } = {}) {   // 7.2 Study: longer lessons, JSON answers

@@ -98,7 +98,11 @@ fun HomeScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit) {
     androidx.activity.compose.BackHandler(enabled = vm.stack.size == 1 && tab != AppViewModel.Tab.HOME) {
         vm.tab.value = if (tab.inBar) AppViewModel.Tab.HOME else parentTab
     }
-    Column(Modifier.fillMaxSize()) {
+    // 8.10: on wide screens (tablets, landscape, desktop windows) a navigation rail on the left replaces the bottom bar
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+    Row(Modifier.fillMaxSize()) {
+    if (wide && !WindowInsets.isImeVisible) AuroraNavRail(tab.barParent, AppViewModel.Tab.entries.filter { it.inBar }, ::tabIcon) { t -> if (tab != t) vm.tab.value = t }
+    Column(Modifier.weight(1f).fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = Dimens.rowHeight).padding(horizontal = Dimens.tiny), verticalAlignment = Alignment.CenterVertically) {
             if (!tab.inBar) IconAction(ai.abhify.android.R.drawable.ic_arrow_back, if (parentTab == AppViewModel.Tab.HOME) "Back to Home" else "Back to More", { vm.tab.value = parentTab })
             else {                                                                 // unified workspace: the brand opens every destination
@@ -133,7 +137,8 @@ fun HomeScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit) {
         }
         TaskStatus(vm)
         // 4.6: the aurora bar: each tab's pill takes its feature colour (animated); bar parent highlighted for Career/Knowledge/Settings
-        if (!WindowInsets.isImeVisible) AuroraNavBar(tab.barParent, AppViewModel.Tab.entries.filter { it.inBar }, ::tabIcon) { t -> if (tab != t) vm.tab.value = t }
+        if (!wide && !WindowInsets.isImeVisible) AuroraNavBar(tab.barParent, AppViewModel.Tab.entries.filter { it.inBar }, ::tabIcon) { t -> if (tab != t) vm.tab.value = t }
+    }
     }
     LaunchedEffect(vm.openModelPicker.value) { if (vm.openModelPicker.value) { modelsOpen = true; vm.openModelPicker.value = false } }   // 8.1.1
     if (modelsOpen) ModelSheet(vm) { modelsOpen = false }
@@ -287,8 +292,8 @@ fun ChatTab(vm: AppViewModel, withMic: (() -> Unit) -> Unit, onModels: () -> Uni
                 shape = CircleShape, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp).semantics { contentDescription = if (vm.listening.value) "Stop listening" else "Speak your question" }) {
                 if (vm.listening.value) Text("■") else androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(ai.abhify.android.R.drawable.ic_mic), null, modifier = Modifier.size(22.dp)) }
             Spacer(Modifier.width(4.dp))
-            val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-                if (uri != null) vm.attach(uri)
+            val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                vm.attachAll(uris)                                             // 8.11: one or several files
             }
             FilledTonalButton({ picker.launch(ai.abhify.android.docs.Documents.PICKER_TYPES) }, enabled = !vm.docBusy.value && !vm.generating.value,
                 shape = CircleShape, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp).semantics { contentDescription = "Attach a document" }) {
@@ -323,6 +328,7 @@ private fun DocumentBar(vm: AppViewModel) {
             BusyBanner(vm.docProgress.value ?: "Reading the document on this phone…", onCancel = vm::cancelAttach) }
         vm.docError.value != null -> Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("📎 ${vm.docError.value}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = x.bad)
+            if (vm.canRetryAttach) TextButton(vm::retryAttach) { Text("Retry") }          // 8.11
             TextButton(vm::removeAttachment) { Text("Dismiss") }
         }
         d != null -> Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).background(x.glass, RoundedCornerShape(12.dp))
@@ -488,7 +494,7 @@ private fun Bubble(m: AppViewModel.UiMsg, isLast: Boolean, generating: Boolean, 
             else {
                 if (m.streaming) m.source?.let { Text("${it.label} · writing…", style = MaterialTheme.typography.labelMedium, color = x.muted) }
                 m.note?.takeIf { it.contains("unavailable (") }?.let { Text("ⓘ $it", style = MaterialTheme.typography.labelMedium, color = x.warn) }
-                if (m.text.isEmpty() && m.streaming) Text("Thinking…", color = x.muted, style = MaterialTheme.typography.bodyMedium)
+                if (m.text.isEmpty() && m.streaming) ThinkingDots()                     // 8.10: animated, as on Windows/Web ("Thinking…" for TalkBack)
                 else SelectionContainer { MarkdownText(if (long && !expanded) previewOf(m.text) else m.text) }
                 if (long) TextButton({ expanded = !expanded }, contentPadding = PaddingValues(horizontal = 0.dp)) {
                     Text(if (expanded) "Show less ▲" else "Read more ▼ (${"%,d".format(m.text.length - previewOf(m.text).length)} more characters)",

@@ -131,7 +131,10 @@ class NavigationAndGpuTest {
         assertEquals(listOf("Home", "Chat", "Study", "News", "More"), AppViewModel.Tab.entries.filter { it.inBar }.map { it.label })
         assertEquals(AppViewModel.Tab.MORE, AppViewModel.Tab.DOCS.barParent)
         val more = File("src/main/java/ai/abhify/android/ui/V3Screens.kt").readText().substringAfter("fun SettingsTab(")
-        assertTrue(more.contains("vm.tab.value = AppViewModel.Tab.DOCS"))
+        // 8.8 (owner-approved tidy): the duplicate Documents row left More; Documents opens from Knowledge, the Home tiles and the launcher
+        assertTrue(!more.substringBefore("\n}\n").contains("Tab.DOCS"))
+        assertTrue(File("src/main/java/ai/abhify/android/ui/LifeScreens.kt").readText().contains("else -> DocumentsTab(vm)"))
+        assertTrue(File("src/main/java/ai/abhify/android/ui/V45Screens.kt").readText().contains("{ vm.tab.value = AppViewModel.Tab.DOCS }"))
         val home = File("src/main/java/ai/abhify/android/ui/HomeScreens.kt").readText()
         assertTrue(home.contains("AppViewModel.Tab.DOCS -> DocumentsTab(vm)") && home.contains("AppViewModel.Tab.NEWS -> NewsTab(vm)"))
     }

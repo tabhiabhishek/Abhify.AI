@@ -7,9 +7,9 @@
 import * as hc from './hub-core.js';
 import * as fc from './focus-core.js';
 import { _local as prod } from './productivity-ui.js';
-import { cleanRemind } from './os-core.js';
+import { cleanRemind, cleanPriorities } from './os-core.js';
 
-const GOALS_KEY = 'abhify.goals.v1', HABITS_KEY = 'abhify.habits.v1';
+const GOALS_KEY = 'abhify.goals.v1', HABITS_KEY = 'abhify.habits.v1', PRIO_KEY = 'abhify.priorities.v1';   // 8.3
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const offsetMin = () => -new Date().getTimezoneOffset();
 const todayDay = () => hc.today(Date.now(), offsetMin());
@@ -19,6 +19,13 @@ const errText = (e) => (e?.message === 'offline' ? 'This needs the Abhify.AI app
 
 /* ---------- the Web app's local store: the same shapes the backend returns ---------- */
 const local = {
+  priorities() {                                             // 8.3: a new day starts empty
+    const day = hc.isoOf(todayDay()), d = store.json(PRIO_KEY, null);
+    let items = d && d.day === day && Array.isArray(d.items) ? d.items : [];
+    try { items = cleanPriorities(items); } catch { items = cleanPriorities((items || []).slice(0, 3)); }
+    return { day, items };
+  },
+  setPriorities(items) { const day = hc.isoOf(todayDay()), clean = cleanPriorities(items); store.setJson(PRIO_KEY, { schema: 1, day, items: clean }); return { day, items: clean }; },
   goalsData() { const d = store.json(GOALS_KEY, null); return d && Array.isArray(d.goals) ? d : { schema: 1, goals: [] }; },
   habitsData() { const d = store.json(HABITS_KEY, null); return d && Array.isArray(d.habits) ? d : { schema: 1, habits: [] }; },
   goals() { return this.goalsData().goals.map((g) => ({ ...g, progress_pct: hc.goalProgress(g) })); },
@@ -103,6 +110,8 @@ const local = {
 const o = () => `offset=${offsetMin()}`;
 const H = {
   today: () => (web() ? local.today() : api(`/hub/today?${o()}`, { timeout: 8000 })),
+  priorities: () => (web() ? local.priorities() : api(`/hub/priorities?${o()}`, { timeout: 8000 })),                                   // 8.3
+  setPriorities: (items) => (web() ? local.setPriorities(items) : api(`/hub/priorities?${o()}`, { method: 'PUT', body: { items } })),
   goals: async () => (web() ? local.goals() : (await api('/goals')).goals),
   saveGoal: (body, id) => (web() ? local.saveGoal(body, id) : api(id ? `/goals/${encodeURIComponent(id)}` : '/goals', { method: id ? 'PATCH' : 'POST', body })),
   deleteGoal: (id) => (web() ? local.deleteGoal(id) : api(`/goals/${encodeURIComponent(id)}`, { method: 'DELETE' })),
@@ -122,6 +131,8 @@ const bar = (v, label) => `<div class="hub-bar" role="progressbar" aria-valuemin
 const checkBtn = (h) => `<button type="button" class="chip hub-check" data-hub-check="${esc(h.id)}" aria-pressed="${h.stats.done_today}" aria-label="${esc(h.title)}, ${h.stats.done_today ? 'done today' : 'not done today'}">${h.stats.done_today ? '✓ ' : ''}${esc(h.title)}</button>`;
 
 /* ---------- Home: Today with Abhi ---------- */
+const CHECKIN_KEY = 'abhify.checkin.v1';                              // 8.9: the day the check-in was answered or hidden
+const CHECKIN = [['good', '😊 Good', "I'm feeling good today 😊"], ['okay', '😐 Okay', "I'm feeling okay today."], ['low', '😔 A bit low', "I'm feeling a bit low today."]];
 export async function renderHub() {
   const box = $('#homeHub'); if (!box) return;
   let s; try { s = await H.today(); } catch (e) { box.innerHTML = `<h3 class="set-h">Today with Abhi</h3>${stateHtml('error', "Couldn't read today's records", errText(e), true)}`; return; }
@@ -136,7 +147,18 @@ export async function renderHub() {
   const due = s.habits.filter((h) => h.stats.due_today || h.stats.done_today);
   const ha = s.habits.length ? (due.length ? `<div class="chips" role="group" aria-label="Today's habits">${due.map(checkBtn).join('')}</div>` : '<p class="muted small">Nothing due today.</p>')
     : '<p class="muted small">No habits yet.</p>';
+  let pr = { items: [] }; try { pr = await H.priorities(); } catch { /* shown empty */ }
+  const prio = `<div class="hub-prio" aria-label="Today's top 3 priorities"><span class="b-label">Top 3 today</span>
+      ${pr.items.length ? `<div class="chips" role="group">${pr.items.map((p, i) => `<button type="button" class="chip hub-check" data-prio="${i}" aria-pressed="${p.done}">${p.done ? '✓ ' : ''}${esc(p.text)}</button>`).join('')}</div>` : '<p class="muted small">What matters most today? Set up to three priorities.</p>'}
+      <button type="button" class="link-btn" data-prio-edit="1">${pr.items.length ? 'Edit' : 'Set priorities'}</button></div>`;
+  // 8.9 companion check-in: once a day, "how are you feeling?"; a tap starts a chat (Abhi answers as your companion)
+  const ci = store.json(CHECKIN_KEY, null), todayIso = hc.isoOf(todayDay()), hr = new Date().getHours();
+  const hello = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+  const checkin = ci === todayIso ? '' : `<div class="hub-checkin" aria-label="Check-in"><span>${hello}${state.userName ? `, ${esc(state.userName)}` : ''}. How are you feeling today?</span>
+      <span class="chips" role="group">${CHECKIN.map(([k, l]) => `<button type="button" class="chip" data-checkin="${k}">${l}</button>`).join('')}
+      <button type="button" class="link-btn" data-checkin="hide" aria-label="Hide the check-in for today">Not now</button></span></div>`;
   box.innerHTML = `<div class="card-head"><h3 class="set-h">Today with Abhi</h3><button type="button" class="link-btn" data-hub-go="goals">Goals & habits</button></div>
+    ${checkin}${prio}
     <div class="hub-grid">
       <div class="b-card" data-acc="study"><span class="b-label">Agenda</span>${ag}</div>
       <div class="b-card" data-acc="study"><span class="b-label">Focus</span>${fo}</div>
@@ -148,9 +170,36 @@ export async function renderHub() {
     box.addEventListener('click', (ev) => {
       const b = ev.target.closest('button'); if (!b) return;
       if (b.dataset.hubCheck) { Promise.resolve(H.check(b.dataset.hubCheck)).then(renderHub).catch((e) => toast(errText(e))); return; }
+      if (b.dataset.prio !== undefined || b.dataset.prioEdit) { editPriorities(b.dataset.prio); return; }   // 8.3
+      if (b.dataset.checkin) {                                                                                  // 8.9 check-in
+        store.setJson(CHECKIN_KEY, hc.isoOf(todayDay()));
+        const said = CHECKIN.find(([k]) => k === b.dataset.checkin)?.[2];
+        if (said) { window.switchTab?.('chat'); setTimeout(() => window.sendChat?.(said), 50); }
+        renderHub(); return;
+      }
       const g = b.dataset.hubGo; if (g === 'calendar') window.openCalendar?.(); else if (g === 'focus') window.openFocus?.(); else if (g === 'goals') openGoals();
     });
   }
+}
+
+/* 8.3: tick a priority, or edit the list (one per line, up to 3) */
+async function editPriorities(tick) {
+  try {
+    const cur = (await H.priorities()).items;
+    if (tick !== undefined) { const i = Number(tick); cur[i] = { ...cur[i], done: !cur[i].done }; await H.setPriorities(cur); renderHub(); return; }
+    const box = $('#homeHub .hub-prio'); if (!box) return;
+    box.innerHTML = `<form class="prio-form"><span class="b-label">Top 3 today</span>
+      ${[0, 1, 2].map((i) => `<label class="sr-only" for="prio${i}">Priority ${i + 1}</label><input class="input" id="prio${i}" maxlength="120" placeholder="Priority ${i + 1}" value="${esc(cur[i]?.text || '')}">`).join('')}
+      <div class="row-tight"><button class="btn btn-primary btn-sm" type="submit">Save</button><button class="btn btn-ghost btn-sm" type="button" data-prio-cancel="1">Cancel</button></div></form>`;
+    const f = box.querySelector('form');
+    f.querySelector('input').focus();
+    f.querySelector('[data-prio-cancel]').onclick = (e) => { e.stopPropagation(); renderHub(); };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const next = [0, 1, 2].map((i) => { const t = f.querySelector(`#prio${i}`).value; return { text: t, done: cur.find((p) => p.text === t.trim())?.done || false }; });
+      try { await H.setPriorities(next); renderHub(); } catch (err) { toast(errText(err)); }
+    };
+  } catch (e) { toast(errText(e)); }
 }
 
 /* ---------- Web app briefing (desktop keeps its own, with these sections appended by the backend) ---------- */

@@ -240,6 +240,39 @@ def is_chat_model(tag: dict) -> bool:
     return not any(h in name for h in _EMBED_HINTS) and not any("bert" in f for f in families)
 
 
+# 8.13 the model picker opens instantly: Ollama's /api/tags takes 0.2-0.7 s on every call, so the last good list is kept
+# in memory. chat_models() itself is unchanged (always fresh); chat_models_fast() answers from memory and refreshes in the
+# background. A model is never offered or accepted from memory alone: pulls, deletes and a "not found" check fetch afresh.
+MODELS_FRESH_S = 5.0          # younger than this: no refresh at all
+MODELS_MAX_S = 120.0          # older than this: fetched fresh, the caller waits
+_MODELS_CACHE: dict[str, Any] = {"at": 0.0, "data": None, "url": None, "task": None}
+
+
+def invalidate_models() -> None:
+    """Forget the remembered model list (after a download, a removal or a default change)."""
+    _MODELS_CACHE.update(at=0.0, data=None)
+
+
+def _remember_models(url: str, data: dict[str, Any]) -> None:
+    if data.get("ollama"):
+        _MODELS_CACHE.update(at=time.monotonic(), data=data, url=url)
+
+
+async def chat_models_fast() -> dict[str, Any]:
+    """chat_models() from memory when it is recent (then refreshed in the background); fresh otherwise."""
+    url = get_settings().ollama_base_url
+    data, age = _MODELS_CACHE["data"], time.monotonic() - _MODELS_CACHE["at"]
+    if data is None or _MODELS_CACHE["url"] != url or age > MODELS_MAX_S:
+        return await chat_models()
+    active = active_models()["llm"]
+    data = {**data, "default": active, "default_installed": any(model_installed(active, [m["name"]]) for m in data["models"]),
+            "models": [{**m, "default": model_installed(active, [m["name"]])} for m in data["models"]]}   # the default may have changed
+    task = _MODELS_CACHE.get("task")
+    if age > MODELS_FRESH_S and (task is None or task.done()):
+        _MODELS_CACHE["task"] = asyncio.get_running_loop().create_task(chat_models())
+    return {**data, "cached": True}
+
+
 async def chat_models() -> dict[str, Any]:
     """The chat models really installed in Ollama (from /api/tags; embedding models left out) and the default.
     Nothing is invented: when Ollama is down the list is empty and `ollama` is False."""
@@ -250,6 +283,7 @@ async def chat_models() -> dict[str, Any]:
         async with httpx.AsyncClient(timeout=3) as client:
             tags = (await client.get(f"{url}/api/tags")).json().get("models", [])
     except Exception as e:
+        invalidate_models()                                                    # 8.13: never offer remembered models while Ollama is down
         return {"ollama": False, "default": active, "default_installed": False, "locked": locked, "models": [],
                 "error": f"Ollama isn't reachable ({type(e).__name__}). Start Ollama and try again."}
     names = [t["name"] for t in tags]
@@ -266,7 +300,9 @@ async def chat_models() -> dict[str, Any]:
                "capabilities": c,                                                      # Ollama's own list (None: this Ollama doesn't say)
                "use": recommended_use(t["name"])}
               for t, c in zip(chat, caps)]
-    return {"ollama": True, "default": active, "default_installed": model_installed(active, names), "locked": locked, "models": models}
+    out = {"ollama": True, "default": active, "default_installed": model_installed(active, names), "locked": locked, "models": models}
+    _remember_models(url, out)                                                 # 8.13: for chat_models_fast()
+    return out
 
 
 async def _loaded_models(url: str) -> list[str]:
@@ -329,12 +365,19 @@ async def delete_model(name: str) -> dict[str, Any]:
         r = await client.request("DELETE", f"{url}/api/delete", json={"model": real})
     if r.status_code >= 400:
         raise ValueError(f"Ollama couldn't remove {real} (HTTP {r.status_code}).")
+    invalidate_models()                                                         # 8.13
     return {"deleted": real, **(await chat_models())}
 
 
 async def resolve_chat_model(name: str) -> str:
     """Checks a model asked for in chat. Returns the name to use, or raises ValueError (not installed / not a chat
-    model) or ConnectionError (Ollama down). Never substitutes another model."""
+    model) or ConnectionError (Ollama down). Never substitutes another model.
+    8.13: a model found in the recent list is accepted at once; anything else is checked against Ollama afresh."""
+    cached = _MODELS_CACHE["data"]
+    if cached and _MODELS_CACHE["url"] == get_settings().ollama_base_url and time.monotonic() - _MODELS_CACHE["at"] <= MODELS_MAX_S:
+        for m in cached["models"]:
+            if model_installed(name, [m["name"]]):
+                return m["name"]
     info = await chat_models()
     if not info["ollama"]:
         raise ConnectionError(info.get("error") or "Ollama isn't reachable.")
@@ -362,6 +405,11 @@ def record_inference(meta: dict[str, Any] | None, model: str | None) -> dict[str
              "prompt_seconds": round((meta.get("prompt_eval_duration") or 0) / 1e9, 2),          # load + prompt = time to the first token
              "total_seconds": round((meta.get("total_duration") or 0) / 1e9, 2), "at": int(time.time())}
     _last_inference = stats
+    try:                                                     # 8.8: speed by model (numbers only), for the Performance page and adaptive AI
+        import adaptive_service
+        adaptive_service.record(stats["model"], stats["tokens_per_second"], stats["load_seconds"] + stats["prompt_seconds"])
+    except Exception as e:                                   # noqa: BLE001 - never breaks an answer
+        log.info("Speed not recorded: %s", type(e).__name__)
     return stats
 
 
@@ -549,6 +597,7 @@ async def _pull_worker(model: str) -> None:
                 raise PullError("Ollama reported success, but the model isn't listed as installed. "
                                 "Restart Ollama and press Download again.")
         st.update(status="done", message="installed")
+        invalidate_models()                                                     # 8.13: the new model appears at once
     except asyncio.CancelledError:                  # paused/cancelled by the user: Ollama keeps the partial download
         st.update(status="cancelled", message="Stopped. Start again to resume where it left off.")
         raise

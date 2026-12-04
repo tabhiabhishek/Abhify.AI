@@ -19,7 +19,7 @@ class OsCore80Test {
         is JSONArray -> (0 until v.length()).map { norm(v.get(it)) }
         is Map<*, *> -> v.entries.associate { it.key.toString() to norm(it.value) }
         is List<*> -> v.map { norm(it) }
-        is Number -> if (v is Double && v != Math.floor(v)) v else v.toLong()
+        is Number -> v.toDouble().let { d -> if (d != Math.floor(d)) d else v.toLong() }   // org.json may give BigDecimal
         else -> v
     }
     @Suppress("UNCHECKED_CAST") private fun map(o: JSONObject) = norm(o) as Map<String, Any?>
@@ -51,6 +51,30 @@ class OsCore80Test {
 
     @Test fun monthlyReview() {
         each("monthly") { c -> assertEquals(norm(c.get("want")), norm(OsCore.monthly(map(c.getJSONObject("input")), today))) }
+        each("weekly") { c -> assertEquals(norm(c.get("want")), norm(OsCore.weekly(map(c.getJSONObject("input")), today))) }   // 8.3
+    }
+
+    @Test fun relate85() {
+        each("relate") { c ->
+            @Suppress("UNCHECKED_CAST") val items = norm(c.getJSONArray("items")) as List<Map<String, Any?>>
+            assertEquals(norm(c.get("want")), norm(OsCore.relate(items, c.getInt("limit"))))
+        }
+    }
+    @Test fun routines86() {
+        each("schedule") { c ->
+            val v = norm(c.opt("value"))
+            if (c.optBoolean("error")) assertTrue(runCatching { OsCore.cleanSchedule(v) }.isFailure)
+            else assertEquals(norm(c.get("want")), norm(OsCore.cleanSchedule(v)))
+        }
+        each("routines_due") { c -> assertEquals(norm(c.get("want")), norm(OsCore.dueRoutines(maps(c.getJSONArray("routines")), today, c.getInt("now_min")))) }
+        each("routine_slot") { c -> assertEquals(norm(c.opt("want")), OsCore.routineSlot(norm(c.get("schedule")), today, c.getInt("now_min"))) }
+    }
+    @Test fun priorities83() {
+        each("priorities") { c ->
+            val raw = c.opt("items"); @Suppress("UNCHECKED_CAST") val items = if (raw is JSONArray) norm(raw) as List<Any?> else null
+            if (c.optBoolean("error")) assertTrue(runCatching { OsCore.cleanPriorities(items) }.isFailure)
+            else assertEquals(norm(c.get("want")), norm(OsCore.cleanPriorities(items)))
+        }
     }
 
     @Test fun habitReminders() {

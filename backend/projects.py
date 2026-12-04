@@ -108,6 +108,9 @@ def delete(pid: str) -> bool:
         items = load_all()
         keep = [p for p in items if p["id"] != pid]
         _save_all(keep)
+    if len(keep) != len(items):                                       # 8.9: the project's notes leave the semantic index at once
+        import memory_service
+        memory_service._forget_in_search("project", pid)
     return len(keep) != len(items)
 
 

@@ -1,5 +1,11 @@
 package ai.abhify.android.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import ai.abhify.android.BuildConfig
 import ai.abhify.android.SetupController
 import ai.abhify.android.cloud.Account
@@ -170,7 +176,7 @@ fun ModelsScreen(vm: AppViewModel, askNotifications: () -> Unit) = Page("AI mode
     val state by vm.g.setup.state.collectAsStateWithLifecycle()
     val d = vm.device.value
     val leftover = remember(state) { vm.g.setup.leftover() }
-    var selected by remember { mutableStateOf(vm.recommended()?.id ?: leftover?.first?.id) }
+    var selected by remember { mutableStateOf(vm.bestForPhone()?.id ?: vm.recommended()?.id ?: leftover?.first?.id) }   // 8.2.1
     var confirm by remember { mutableStateOf<CatalogModel?>(null) }
     var removeId by remember { mutableStateOf<String?>(null) }
     val clip = LocalClipboardManager.current
@@ -270,19 +276,23 @@ fun ModelsScreen(vm: AppViewModel, askNotifications: () -> Unit) = Page("AI mode
 
     if (!busy && state !is SetupController.State.Installed) {
         SectionTitle(if (inst == null) "Download an AI model (one time, then works offline)" else "Other models")
+        val speeds = remember { vm.modelSpeed() }
         vm.compat().forEach { c ->
             val m = when (c) { is Compatibility.Ok -> c.model; is Compatibility.No -> c.model }
             val ok = c is Compatibility.Ok
             Glass(onClick = if (ok) ({ selected = m.id }) else null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(m.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    if (m.id == vm.recommended()?.id) Pill("recommended", LocalExtra.current.ok)
+                    if (m.id == (vm.bestForPhone() ?: vm.recommended())?.id) Pill("best for this phone", LocalExtra.current.ok)   // 8.2.1
                     if (m.id == inst?.id) { Spacer(Modifier.width(6.dp)); Pill("in use", LocalExtra.current.ok) }
                     else if (others.any { it.id == m.id }) { Spacer(Modifier.width(6.dp)); Pill("installed") }
                     if (selected == m.id && ok) { Spacer(Modifier.width(6.dp)); Pill("selected") }
                 }
                 Text("${m.sizeMb} MB download · ${m.quantization} · ${m.license}", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
                 Text(m.notes, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+                (speeds[m.name] ?: speeds[m.id])?.let { sp ->                                      // 8.8: measured on this phone
+                    Text("Speed on this phone: ${sp["tps"]} tokens/s · first words after ${sp["first_s"] ?: "–"} s · ${sp["answers"]} answer(s)",
+                        style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.ok) }
                 when (c) {
                     is Compatibility.No -> c.reasons.forEach { Text("✗ $it", color = LocalExtra.current.bad, style = MaterialTheme.typography.bodySmall) }
                     is Compatibility.Ok -> c.warnings.forEach { Text("⚠ $it", color = LocalExtra.current.warn, style = MaterialTheme.typography.bodySmall) }
@@ -447,17 +457,18 @@ private fun conflictText(o: org.json.JSONObject) = when {
 // ---------------------------------------------------------------------- privacy
 @Composable
 fun PrivacyScreen(vm: AppViewModel) = Page("Privacy", vm) {
+    PrivacyFirewallCard(vm)                                       // 9.0: AI Privacy Firewall (always on)
     PrivacyCenterGroups(vm)                                       // 7.3 M1: one place for what each part of the app may use
     SettingsGroup("Online AI") {
-        SwitchRow("Allow online AI", "When on, your messages (and recent chat context) are sent to your Abhify server to be answered. Off: everything stays on this phone.",
+        SwitchRow("Allow online AI", "When on, your current message (only when the AI Privacy Firewall finds nothing personal or unclear in it) can be answered online. Off: everything stays on this phone.",
             vm.onlineAllowed.value) { vm.setOnlineAllowed(it) }
-        SwitchRow("Also send my memories to the online AI", "Off by default. When off, online answers don't see your saved memories.",
-            vm.shareMemories.value, enabled = vm.onlineAllowed.value) { vm.setShareMemories(it) }
+        SwitchRow("Also send my memories to the online AI", "9.0: never. The AI Privacy Firewall keeps memories on this phone whatever this switch says.",
+            false, enabled = false) { }
         SwitchRow("Use memories at all", "Off: nothing is remembered or added to prompts (on this phone or online).", vm.memoriesEnabled.value) { vm.setMemoriesEnabled(it) }
         NavRow("🔑", "AI providers and their data policies") { vm.go(AppViewModel.Route.PROVIDERS) }
     }
     SettingsGroup("What leaves this phone") {
-        Text("• On-device answers: nothing.\n• Online answers (only if allowed): your question, your custom instructions, and only what you allow in the Privacy Center above: recent messages of that chat, your name, memories, document excerpts (after you confirm). " +
+        Text("• On-device answers: nothing.\n• Online answers (only if allowed): only your current message, Abhi's general instructions and public live results, and only after the AI Privacy Firewall finds nothing personal or unclear. Never your name, earlier messages, memories, documents, projects or attachments (9.0, whatever the older switches say). " +
             "They go to the provider shown above the message box: Gemini, Groq or OpenRouter with this phone's own key (directly, never via the Abhify server), or your Abhify server.\n" +
             "• API keys: stay on this phone, encrypted with the Android Keystore; never synced, backed up or exported.\n" +
             "• Cloud sync (only if you turn it on): the kinds you choose in Sync settings.\n• News: the app downloads public feeds; it sends nothing about you.\n" +
@@ -483,7 +494,12 @@ fun PrivacyScreen(vm: AppViewModel) = Page("Privacy", vm) {
 fun SettingsScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }) = Page("Settings", vm) {
     // Since the stability milestone Settings is the one place for AI, models, performance and system configuration
     // (moved from More); the existing pages are opened, never duplicated.
-    SettingsGroup("AI", accent = Accent.CHAT) {
+    // 8.12 (owner): the groups are shown by category (one at a time), so each thing is easy to find
+    var cat by remember { mutableStateOf(vm.g.prefs.getString("settings_cat", "appearance") ?: "appearance") }
+    Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        SETTINGS_CATS.forEach { (id, label) -> FilterChip(cat == id, { cat = id; vm.g.prefs.edit().putString("settings_cat", id).apply() }, { Text(label) }) }
+    }
+    if (cat == "ai") SettingsGroup("AI", accent = Accent.CHAT) {
         SegmentedTabs(ai.abhify.android.ai.AiMode.entries.map { it.label }, vm.aiMode.value.ordinal) { vm.setAiMode(ai.abhify.android.ai.AiMode.entries[it]) }
         // 5.3: the AI screens (providers, memory, Knowledge Center, models, connection, sync) open from More → Knowledge / AI & System
         SwitchRow("Suggestions on Home", "From your projects, to-dos, study and corrections on this phone. No notifications, no AI runs in the background.",
@@ -491,19 +507,47 @@ fun SettingsScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }) =
         SwitchRow("Continue working on Home", "Your last chat, the project you last updated, an unfinished AI task and a study plan in progress (last 14 days).",
             vm.companion.continueEnabled.value) { vm.companion.setContinueEnabled(it) }
     }
-    SettingsGroup("Document processing", accent = Accent.STUDY) {
+    if (cat == "docs") SettingsGroup("Document processing", accent = Accent.STUDY) {
         MemoryProfileCard(vm)
     }
-    SettingsGroup("Appearance") {
+    // 8.8: moved here from More (it is a setting, and Settings is the one place for settings)
+    if (cat == "docs") SettingsGroup("Documents and text recognition") {
+        Text("OCR engine: Google ML Kit, Latin script, included in the app (no download). Images and their text stay on this phone; ML Kit sends anonymous usage statistics to Google.",
+            style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf<Pair<Boolean?, String>>(null to "Ask each time", true to "Allow", false to "Off").forEach { (v, l) ->
+                androidx.compose.material3.FilterChip(vm.ocrAllowed.value == v, { vm.setOcrAllowed(v) }, { Text(l) }) }
+        }
+        androidx.compose.material3.OutlinedButton(vm::ocrSelfTest) { Text("Run OCR self-test") }
+        vm.ocrTest.value?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    }
+    if (cat == "appearance") SettingsGroup("Appearance") {
         val themes = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
         SegmentedTabs(themes.map { it.second }, themes.indexOfFirst { it.first == vm.theme.value }.coerceAtLeast(0)) { vm.setTheme(themes[it].first) }
+        Text("Accent colour", style = MaterialTheme.typography.labelLarge)                // 8.12
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ACCENTS.forEach { (id, c) ->
+                val col = if (LocalExtra.current.dark) c.first else c.second
+                Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(col)
+                    .border(if (vm.accent.value == id) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
+                    .clickable(onClickLabel = "Accent $id") { vm.setAccent(id) }.semantics { contentDescription = "Accent colour $id"; selected = vm.accent.value == id })
+            }
+        }
+        Text("Layout", style = MaterialTheme.typography.labelLarge)                        // 8.13: like the desktop's density
+        SegmentedTabs(listOf("Comfortable", "Compact"), if (vm.compact.value) 1 else 0) { vm.setCompact(it == 1) }
+        Text("Compact fits more on the screen; text keeps its size.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
         Text("Text size", style = MaterialTheme.typography.labelLarge)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ai.abhify.android.settings.Personalization.TextSize.entries.forEach { t -> FilterChip(vm.textSize.value == t, { vm.setTextSize(t) }, { Text(t.label) }) }
         }
         Text("On top of your phone's own font size.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        Text("Home", style = MaterialTheme.typography.labelLarge)                          // 8.12: choose what Home shows
+        SwitchRow("Today with Abhi", "Top 3, agenda, focus, goals and habits as tiles.", "today_abhi" !in vm.homeShow.value) { vm.setHomeCard("today_abhi", it) }
+        SwitchRow("Today's plan", "Your plan for today from open to-dos, with the briefing.", "today_plan" !in vm.homeShow.value) { vm.setHomeCard("today_plan", it) }
+        SwitchRow("Suggestions", "From your projects, to-dos, study and corrections on this phone.", vm.companion.enabled.value) { vm.companion.setEnabled(it) }
+        SwitchRow("Continue working", "Your last chat, project, AI task and study plan.", vm.companion.continueEnabled.value) { vm.companion.setContinueEnabled(it) }
     }
-    SettingsGroup("Answer style") {
+    if (cat == "ai") SettingsGroup("Answer style") {
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ai.abhify.android.chat.PromptBuilder.Personality.entries.forEach { p -> FilterChip(vm.personality.value == p, { vm.setPersonality(p) }, { Text(p.label) }) }
         }
@@ -531,7 +575,7 @@ fun SettingsScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }) =
         }
         Text(vm.creativity.value.hint + " Online providers keep their own settings.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
     }
-    SettingsGroup("Custom instructions") {
+    if (cat == "ai") SettingsGroup("Custom instructions") {
         var prompt by remember { mutableStateOf(vm.customPrompt.value) }
         var preview by remember { mutableStateOf<String?>(null) }
         SwitchRow("Use custom instructions", "Off keeps the text but doesn't add it to chats.", vm.customPromptEnabled.value) { vm.setCustomPromptEnabled(it) }
@@ -547,20 +591,24 @@ fun SettingsScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }) =
             title = { Text("What the AI is told") },
             text = { Box(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) { Text(pv, style = MaterialTheme.typography.bodyMedium) } }) }
     }
-    AssistantIdentityGroup(vm)                                         // 7.1.0-dev.2 AI personalization: the assistant's name
+    if (cat == "assistant") AssistantIdentityGroup(vm)                 // 7.1.0-dev.2 AI personalization: the assistant's name
     // 5.4 Voice & Conversation (replaces "Voice & audio": read aloud and speed are inside, now saved)
-    VoiceSettingsGroup(vm, withMic)
-    LiveInfoSettingsGroup(vm)                                          // 6.2 real-time information (what may be looked up, which services)
-    BriefingSettingsGroup(vm)                                          // next build: personal briefing (reminder off by default)
-    SettingsGroup("Diagnostics") {
+    if (cat == "assistant") VoiceSettingsGroup(vm, withMic)
+    if (cat == "live") LiveInfoSettingsGroup(vm)                       // 6.2 real-time information (what may be looked up, which services)
+    if (cat == "live") BriefingSettingsGroup(vm)                       // next build: personal briefing (reminder off by default)
+    if (cat == "app") SettingsGroup("Diagnostics") {
         val clip = androidx.compose.ui.platform.LocalClipboardManager.current
         OutlinedButton({ clip.setText(androidx.compose.ui.text.AnnotatedString(vm.providerDiagnostics() + "\n" + vm.securityDiagnostics())) }) { Text("Copy diagnostics (no keys)") }
         Text(vm.securityDiagnostics(), style = MaterialTheme.typography.bodyMedium, color = LocalExtra.current.muted)
     }
-    SettingsGroup("Learning progress") {
+    if (cat == "app") SettingsGroup("Learning progress") {
         OutlinedButton(vm::resetProgress) { Text("Reset quiz score") }
     }
 }
+
+/** 8.12: the Settings categories (id, label), in order. */
+val SETTINGS_CATS = listOf("appearance" to "🎨 Appearance", "ai" to "🧠 AI & answers", "assistant" to "🎙 Assistant & voice", "docs" to "📄 Documents",
+    "live" to "🌐 Live & briefing", "app" to "⚙️ App")
 
 // ---------------------------------------------------------------------- about
 @Composable

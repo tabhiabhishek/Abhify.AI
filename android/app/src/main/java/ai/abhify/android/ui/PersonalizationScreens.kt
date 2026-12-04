@@ -44,6 +44,7 @@ fun AssistantIdentityGroup(vm: AppViewModel) {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Identity.SUGGESTIONS.forEach { n -> FilterChip(draft == n, { draft = n; error = null }, { Text(n) }) }
+            FilterChip(draft !in Identity.SUGGESTIONS, { if (draft in Identity.SUGGESTIONS) draft = ""; error = null }, { Text("Custom…") })   // 8.12
         }
         OutlinedTextField(draft, { draft = it.take(40); error = null }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
             isError = check != null, supportingText = { Text(error ?: check ?: "Up to ${Identity.MAX_LEN} characters. The product name stays Abhify.AI.") })

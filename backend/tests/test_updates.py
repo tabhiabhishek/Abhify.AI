@@ -23,7 +23,7 @@ PAYLOAD = b"MZ" + b"installer-bytes" * 1000
 SHA = hashlib.sha256(PAYLOAD).hexdigest()
 
 
-def manifest(version="9.0.0", **pkg):
+def manifest(version="99.1.0", **pkg):
     return {"app": "Abhify.AI", "version": version, "released": "2026-11-01", "min_supported": "2.0.0",
             "notes": "test", "packages": {"windows-x64": {"url": "https://example.test/Setup.exe", "size": len(PAYLOAD),
                                                           "sha256": SHA, "authenticode_subject": None, **pkg}}}
@@ -91,7 +91,7 @@ def test_offline_check_fails_softly(upd, monkeypatch):
 
 def test_signed_manifest_is_accepted(upd):
     r = run(updates.check(force=True))
-    assert r["update_available"] is True and r["latest"] == "9.0.0" and r["verified"] is True
+    assert r["update_available"] is True and r["latest"] == "99.1.0" and r["verified"] is True
     req = upd["requests"][0]
     assert str(req.url) == "https://example.test/latest.json" and not req.url.query          # nothing about the user
     assert not {"authorization", "cookie", "x-abhify-token"} & {h.lower() for h in req.headers}
@@ -135,8 +135,8 @@ def test_no_update_when_same_or_older(upd):
 def test_download_verifies_and_install_needs_confirmation(upd):
     run(updates.check(force=True))
     r = run(updates.download())
-    assert r == {"prepared": True, "version": "9.0.0", "size": len(PAYLOAD)}
-    staged = updates.staging_dir() / "Abhify.AI-Setup-9.0.0.exe"
+    assert r == {"prepared": True, "version": "99.1.0", "size": len(PAYLOAD)}
+    staged = updates.staging_dir() / "Abhify.AI-Setup-99.1.0.exe"
     assert staged.read_bytes() == PAYLOAD
     with pytest.raises(updates.UpdateError, match="confirmation"):
         updates.install(False)
@@ -149,7 +149,7 @@ def test_download_verifies_and_install_needs_confirmation(upd):
 def test_download_resumes_a_partial_file(upd):
     run(updates.check(force=True))
     updates.staging_dir().mkdir(parents=True, exist_ok=True)
-    (updates.staging_dir() / "Abhify.AI-Setup-9.0.0.exe.part").write_bytes(PAYLOAD[:5000])
+    (updates.staging_dir() / "Abhify.AI-Setup-99.1.0.exe.part").write_bytes(PAYLOAD[:5000])
     run(updates.download())
     ranges = [r.headers.get("range") for r in upd["requests"] if not r.url.path.endswith(".json")]
     assert ranges == ["bytes=5000-"]
@@ -177,7 +177,7 @@ def test_wrong_windows_publisher_is_rejected(upd, monkeypatch):
 
 def test_install_re_verifies_the_staged_file(upd):
     run(updates.check(force=True)); run(updates.download())
-    (updates.staging_dir() / "Abhify.AI-Setup-9.0.0.exe").write_bytes(b"MZ swapped after download")
+    (updates.staging_dir() / "Abhify.AI-Setup-99.1.0.exe").write_bytes(b"MZ swapped after download")
     with pytest.raises(updates.UpdateError, match="changed or is missing"):
         updates.install(True)
     assert not upd["launched"]
@@ -304,7 +304,7 @@ def test_download_can_be_cancelled_and_resumed(upd, monkeypatch):
     monkeypatch.setattr(updates, "_fetch", fetch_then_cancel)
     with pytest.raises(updates.UpdateError, match="cancelled"):
         run(updates.download())
-    assert not (updates.staging_dir() / "Abhify.AI-Setup-9.0.0.exe").exists()
+    assert not (updates.staging_dir() / "Abhify.AI-Setup-99.1.0.exe").exists()
     monkeypatch.setattr(updates, "_fetch", real_fetch)
     assert run(updates.download())["prepared"] is True           # a new Download works (and resumes)
 
@@ -319,4 +319,4 @@ def test_connection_lost_during_download_is_a_clear_resumable_error(upd, monkeyp
     monkeypatch.setattr(updates, "_fetch", drop)
     with pytest.raises(updates.UpdateError, match="interrupted .*resume"):
         run(updates.download())
-    assert (updates.staging_dir() / "Abhify.AI-Setup-9.0.0.exe.part").stat().st_size == 3000   # kept for resuming
+    assert (updates.staging_dir() / "Abhify.AI-Setup-99.1.0.exe.part").stat().st_size == 3000   # kept for resuming

@@ -144,6 +144,15 @@ def set_declared(skills: list[str]) -> list[str]:
         return d["declared"]
 
 
+def path() -> dict[str, Any]:
+    """8.4 learning path: what to learn next, from My skills and every saved job with a description (read-only)."""
+    d = _jobs()
+    rows = my_skills()["skills"]
+    tax = study.taxonomy()
+    matches = [skills_core.job_match(j.get("text") or "", tax, rows, d["declared"]) for j in d["jobs"] if (j.get("text") or "").strip()]
+    return skills_core.learning_path(rows, matches)
+
+
 def match(job_id: str) -> dict[str, Any]:
     d = _jobs()
     j = next((x for x in d["jobs"] if x["id"] == job_id), None)

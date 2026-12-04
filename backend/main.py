@@ -12,6 +12,7 @@ Learning features
   PUT  /providers/{id}/key        7.1: test and save a key (DPAPI-encrypted); POST /providers/{id}/test; PUT/DELETE /providers/{id}
   GET  /voice/status              7.1: local speech engine status (model installed, download size/progress)
   POST /voice/model/download      7.1: download the speech model, only with confirm (this computer only)
+  PUT  /voice/model               8.13: choose the speech model (base, small, medium); downloads only on request
   POST /voice                     audio -> transcription -> agent answer
   POST /knowledge/upload          add a PDF / .txt / .md to the knowledge base (de-duplicated)
   GET  /knowledge                 documents in the knowledge base
@@ -40,6 +41,10 @@ Setup & system (all local machine only; companion.REMOTE_ROUTES lists what a pai
   GET  /updates  POST /updates/check|download|install  POST /updates/models/check|apply|remove-backup
                                   update manager (updates.py); install and model updates need confirm=true
   POST /system/shutdown           stop the app (desktop launcher only)
+  POST /system/presence           8.13: a window is open/visible/hidden/closed (keeps the model ready / frees memory)
+  GET  /privacy/firewall           9.0: AI Privacy Firewall status, destinations and recent decisions (no content)
+  POST /privacy/firewall/selftest  9.0: synthetic privacy checks on this computer
+  GET  /knowledge/upload/jobs[/id] 8.13: progress of uploads indexed in the background (POST /knowledge/upload?background=true)
 
 Live information (Real-Time Intelligence Engine, realtime.py; all local machine only)
   GET  /realtime/status           connector states (news, web, weather, fx, projects, tasks, system) and settings; never keys
@@ -67,14 +72,15 @@ from __future__ import annotations
 import asyncio
 import logging
 import tempfile
+import re
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
@@ -160,8 +166,19 @@ async def lifespan(_: FastAPI):
     update_task = asyncio.create_task(updates.periodic(stop_updates))   # only checks if the owner enabled it
     import providers
     provider_check = asyncio.create_task(providers.check_all_on_start())  # 7.1: saved cloud providers only (model lists)
+    import memory_saver
+    stop_saver = asyncio.Event()
+    saver_task = asyncio.create_task(memory_saver.watch(stop_saver))     # 8.13: free the models when no window is open
+    try:
+        import chat_files
+        import wake_vosk
+        wake_vosk.cleanup_at_start()                                  # 8.11: a Vosk removal that waited for a restart
+        chat_files.purge()                                            # 8.11: chat files older than 24 hours
+    except Exception:  # noqa: BLE001 - housekeeping never blocks the start
+        log.info("8.11 start-up cleanup skipped")
     yield
     provider_check.cancel()
+    stop_saver.set(); saver_task.cancel()
     import wakeword
     wakeword.ENGINE.shutdown()                                      # 7.1.0-dev.2: the microphone is released when the app exits
     stop_updates.set(); update_task.cancel()
@@ -212,7 +229,22 @@ def _unavailable(e: Exception) -> HTTPException:
     """503 tells the PWA to fall back to cached / offline data. Paths are redacted (they contain the
     Windows user name) because these errors also reach paired phones."""
     log.warning("Upstream unavailable: %s", type(e).__name__)
-    return HTTPException(status_code=503, detail=companion.redact_text(str(e)))
+    return HTTPException(status_code=503, detail=friendly_upstream(e))
+
+
+def friendly_upstream(e: Exception) -> str:
+    """8.13: Ollama's raw errors ("All connection attempts failed", "dial tcp 127.0.0.1:4146 … connectex") as a sentence that
+    says what to do. Anything else keeps its own (redacted) message. Pure (tested)."""
+    raw = str(e) or type(e).__name__
+    low = raw.lower()
+    if "all connection attempts failed" in low or type(e).__name__ in ("ConnectError", "ConnectTimeout") or "connection refused" in low:
+        return "Ollama isn't reachable. Start Ollama (or restart Abhify.AI) and try again."
+    if "dial tcp" in low or "connectex" in low or "/tokenize" in low or "llama runner" in low or "runner process" in low:
+        return ("Ollama's model process stopped while working (it may have run out of memory). Try again; for a very large file, "
+                "split it into smaller files, or choose a smaller model.")
+    if type(e).__name__ in ("ReadTimeout", "TimeoutException") or "timed out" in low:
+        return "Ollama took too long to answer. Try again, or choose a smaller model."
+    return companion.redact_text(raw)
 
 
 def _public_docs(request: Request, docs: list[dict]) -> list[dict]:
@@ -235,6 +267,7 @@ class ChatRequest(BaseModel):
                                    "rules and sampling options; it never changes the model")
     regenerate: bool = Field(False, description="Answer the thread's last question again; the new answer replaces the previous one in history")
     refresh_live: bool = Field(False, description="Fetch live information again instead of using the live cache (Refresh on an answer)")
+    files: list[str] = Field(default_factory=list, max_length=5, description="8.11: ids of files attached in Chat (POST /chat/files); read by local models only")
 
 
 class DefaultModelRequest(BaseModel):
@@ -312,6 +345,10 @@ class PrefsIn(BaseModel):
     answer_style: Literal["auto", "direct", "steps", "examples"] | None = None
     # letters, spaces and hyphens only, so the field can't carry instructions into the prompt
     answer_language: str | None = Field(None, max_length=30, pattern=r"^(?:|[^\W\d_][^\W\d_ -]*(?:[ -][^\W\d_]+)*)$")
+    persona: Literal["assistant", "friend"] | None = None          # 8.9 Friend mode
+    adaptive_model: bool | None = None                             # 8.8 (off by default)
+    adaptive_context: bool | None = None                           # 8.8 (off by default)
+    online_fallback: bool | None = None                            # 8.9 (off by default)
 
 
 class ProfileIn(BaseModel):
@@ -399,6 +436,29 @@ async def _chat_model(req: "ChatRequest") -> tuple[str | None, str | None]:
         raise _unavailable(e)
 
 
+def _route_command(done: dict | None, req: "ChatRequest") -> tuple[dict | None, "ChatRequest", dict | None]:
+    """8.11: "use Groq for this question: …" (answered once by that model) and "switch to Groq and explain …" (switched, then
+    answered): the chat continues with the rest of the message on the model the runtime confirmed. Returns (done, req, route)."""
+    if not done or not (done.get("once") or done.get("then")):
+        return done, req, None
+    route = {"once": bool(done.get("once")), "label": done.get("label"), "command": done.get("model_command")}
+    model = done.get("once") or (done.get("model_command") or {}).get("model")
+    return None, req.model_copy(update={"message": done.get("message") or done["then"], "model": model, "thread_id": done["conversation_id"]}), route
+
+
+def _chat_files(req: "ChatRequest", model: str | None) -> list[str]:
+    """8.11: the attached files this turn may read. Attached files stay on this computer: with an online model the chat stops
+    and says so (nothing is sent)."""
+    import chat_files
+    ids = chat_files.claim(req.files, req.thread_id)
+    if req.files and not ids:
+        raise HTTPException(status_code=400, detail="The attached files are no longer available (they are kept for 24 hours). Attach them again.")
+    if ids and (model or "").startswith("@"):
+        raise HTTPException(status_code=400, detail="Attached files are read only by the model on this computer and are never sent online. "
+                                                    "Switch this chat to a local model (say 'switch to my local model'), or remove the files.")
+    return ids
+
+
 def _remember_model(cid: str | None, req: "ChatRequest", model: str | None) -> None:
     """The model picked in the chat is remembered for that conversation (switching conversations restores it)."""
     if cid and req.model and model:
@@ -408,8 +468,10 @@ def _remember_model(cid: str | None, req: "ChatRequest", model: str | None) -> N
 @app.post("/chat")
 async def chat(req: ChatRequest, request: Request):
     guest = companion.role_of(request) == "member"           # members never touch the owner's data
+    route = None                                              # 8.11: set by a one-question / switch-then-answer command
     if not guest:                                             # 7.0: "switch the model to …" is done by the app, not the model
         done = await model_switch.handle(req.message.strip(), req.thread_id, req.model, save=db.get_prefs().get("save_history", True))
+        done, req, route = _route_command(done, req)              # 8.11: one-question / switch-then-answer
         if done:
             return {**done, "thread_id": done["conversation_id"]}
         import identity
@@ -417,6 +479,9 @@ async def chat(req: ChatRequest, request: Request):
         if who:                                               # 7.1.0-dev.2: identity questions answered by the app
             return {**who, "thread_id": who["conversation_id"]}
     model, notice = (None, None) if guest else await _chat_model(req)     # dev.8 / 7.0: checked, never swapped
+    import chat_files
+    file_ids = [] if guest else _chat_files(req, model)                 # 8.11: files attached in Chat
+    chat_files.FILES_TURN.set(file_ids)
     if not (model or "").startswith("@"):                              # 7.1: cloud models don't occupy Ollama
         await system.note_chat_model(model or system.active_models()["llm"])   # release the previous chat model
     extra = {**({"project_id": req.project_id} if req.project_id and not guest else {}),
@@ -433,9 +498,14 @@ async def chat(req: ChatRequest, request: Request):
         import insights
         insights.note_provider_failure("chat", e)                 # 5.6: a count only (no content)
         raise _unavailable(e)
-    if not guest:
+    if file_ids:
+        chat_files.bind(file_ids, result["conversation_id"])
+    if not guest and not (route and route["once"]):              # 8.11: a one-question model is never remembered
         _remember_model(result["conversation_id"], req, model)
-    return {**result, "thread_id": result["conversation_id"], **({"model_notice": notice} if notice else {})}
+    if route and route["once"]:
+        notice = f"{route['label']} answered this question only; the conversation keeps its model."
+    return {**result, "thread_id": result["conversation_id"], **({"model_notice": notice} if notice else {}),
+            **({"model_switch": route["command"]} if route and route.get("command") else {})}
 
 
 @app.post("/chat/stream")
@@ -446,6 +516,7 @@ async def chat_stream(req: ChatRequest, request: Request):
         raise HTTPException(status_code=403, detail="Guests use /chat.")
     import json as _json
     done = await model_switch.handle(req.message.strip(), req.thread_id, req.model, save=db.get_prefs().get("save_history", True))
+    done, req, route = _route_command(done, req)              # 8.11: one-question / switch-then-answer
     if done:                                                  # 7.0: a model command, carried out by the app (no model call)
         async def command_events():
             yield _json.dumps({"type": "model_command", **(done["model_command"] or {})}, ensure_ascii=False) + "\n"
@@ -460,6 +531,8 @@ async def chat_stream(req: ChatRequest, request: Request):
             yield _json.dumps({"type": "done", **who, "thread_id": who["conversation_id"]}, ensure_ascii=False) + "\n"
         return StreamingResponse(identity_events(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
     model, notice = await _chat_model(req)
+    import chat_files
+    file_ids = _chat_files(req, model)                        # 8.11: files attached in Chat
     if req.project_id and not projects.get(req.project_id):
         raise HTTPException(status_code=400, detail="That project doesn't exist any more.")
     if not (model or "").startswith("@"):                              # 7.1: cloud models don't occupy Ollama
@@ -467,6 +540,9 @@ async def chat_stream(req: ChatRequest, request: Request):
     from agent import stream_agent
 
     async def events():
+        if route and route.get("command"):                     # 8.11: "switch to Groq and …": the page follows the switch first
+            yield _json.dumps({"type": "model_command", **route["command"]}, ensure_ascii=False) + "\n"
+        chat_files.FILES_TURN.set(file_ids)
         try:
             async for ev in stream_agent(req.message.strip(), req.thread_id, model=model, project_id=req.project_id,
                                          **({"focus": req.focus} if req.focus != "auto" else {}),    # default: the call is unchanged
@@ -474,8 +550,13 @@ async def chat_stream(req: ChatRequest, request: Request):
                                          **({"refresh_live": True} if req.refresh_live else {})):
                 if ev["type"] == "done":
                     ev["thread_id"] = ev["conversation_id"]
-                    _remember_model(ev["conversation_id"], req, model)
-                    if notice:
+                    if file_ids:
+                        chat_files.bind(file_ids, ev["conversation_id"])
+                    if not (route and route["once"]):              # 8.11: a one-question model is never remembered
+                        _remember_model(ev["conversation_id"], req, model)
+                    if route and route["once"]:
+                        ev["model_notice"] = f"{route['label']} answered this question only; the conversation keeps its model."
+                    elif notice:
                         ev["model_notice"] = notice
                 yield _json.dumps(ev, ensure_ascii=False) + "\n"
         except Exception as e:                                              # noqa: BLE001 - reported to the page, not hidden
@@ -562,11 +643,13 @@ async def system_performance():
 
 # --------------------------------------------------------------------------- chat models (dev.8)
 @app.get("/models", dependencies=[Depends(local_only)])
-async def list_chat_models():
+async def list_chat_models(fresh: bool = False):
     """Chat models installed in Ollama and the default for new chats (for the chat's model picker); 7.1: plus the selected
     model of each connected cloud provider ("cloud": [...], ids "@provider:model")."""
     import providers
-    return {**(await system.chat_models()), "cloud": providers.cloud_models()}
+    if fresh:
+        system.invalidate_models()
+    return {**(await system.chat_models_fast()), "cloud": providers.cloud_models()}   # 8.13: from memory, refreshed behind
 
 
 # --------------------------------------------------------------------------- 7.1: cloud AI providers (this computer only)
@@ -1332,6 +1415,13 @@ def semantic_reindex():
     return semantic_search.reindex()
 
 
+# 8.5: Connections (personal knowledge graph). Read-only links between your own items; same access as /search: this computer only.
+@app.get("/graph/connections", dependencies=[Depends(local_only)])
+def graph_connections(focus: str | None = Query(None, max_length=200), limit: int = Query(20, ge=1, le=60)):
+    import graph_service
+    return graph_service.connections(focus, limit)
+
+
 # --------------------------------------------------------------------------- 7.4 calendar (.ics import) and Focus Mode (this computer only)
 class IcsIn(BaseModel):
     text: str = Field(..., max_length=5_000_000)
@@ -1478,6 +1568,26 @@ def hub_today(offset: int | None = Query(None, ge=-840, le=840)):
     return hub.today_summary(offset)
 
 
+class PrioritiesIn(BaseModel):
+    items: list[Any] = Field(default_factory=list, max_length=20)
+
+
+@app.get("/hub/priorities", dependencies=[Depends(local_only)])
+def hub_priorities(offset: int | None = Query(None, ge=-840, le=840)):
+    """8.3 Today's top 3 priorities (local file; a new day starts empty)."""
+    import hub
+    return hub.priorities(offset)
+
+
+@app.put("/hub/priorities", dependencies=[Depends(local_only)])
+def hub_priorities_set(body: PrioritiesIn, offset: int | None = Query(None, ge=-840, le=840)):
+    import hub
+    try:
+        return hub.set_priorities(body.items, offset)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
 @app.get("/hub/links", dependencies=[Depends(local_only)])
 def hub_links():
     """Read-only link targets for goals: Study courses, project next actions, AI tasks."""
@@ -1583,6 +1693,13 @@ def career_weekly(offset: int | None = Query(None, ge=-840, le=840)):
     """7.6 Weekly learning report: this week next to last week, from dated study events already on record."""
     import career_intel
     return career_intel.weekly(offset)
+
+
+@app.get("/career/path", dependencies=[Depends(local_only)])
+def career_path():
+    """8.4 Learning path: what to learn next and why, from My skills and your saved jobs (read-only, local records)."""
+    import career_intel
+    return career_intel.path()
 
 
 @app.get("/career/jobs", dependencies=[Depends(local_only)])
@@ -1813,6 +1930,13 @@ def os_monthly(offset: int | None = Query(None, ge=-840, le=840)):
     return os_service.monthly(offset)
 
 
+@app.get("/os/weekly", dependencies=[Depends(local_only)])
+def os_weekly(offset: int | None = Query(None, ge=-840, le=840)):
+    """8.3 Weekly progress: the last 7 days next to the 7 days before (read-only, local records)."""
+    import os_service
+    return os_service.weekly(offset)
+
+
 @app.post("/os/reminders/check", dependencies=[Depends(local_only)])
 def os_reminders(offset: int | None = Query(None, ge=-840, le=840)):
     """8.0 Habit reminders due now (each shown once per day, only while the app is open)."""
@@ -1993,6 +2117,63 @@ def eval_retrieval(k: int = Query(3, ge=1, le=10)):
     duplicate detection accuracy, latency per call, and provider failure counts (counts only)."""
     import eval_local
     return eval_local.run(k)
+
+
+# 8.6 Routines: an AI task you approved, repeated on your schedule while the app is open (this computer only).
+class RoutineIn(BaseModel):
+    task_id: str | None = Field(None, max_length=40)
+    name: str | None = Field(None, max_length=120)
+    schedule: dict[str, Any] | None = None
+    enabled: bool | None = None
+
+
+@app.get("/routines", dependencies=[Depends(local_only)])
+def routines_list():
+    import routines_service
+    return {"routines": routines_service.list_all()}
+
+
+@app.post("/routines", dependencies=[Depends(local_only)])
+def routines_create(body: RoutineIn, offset: int = Query(0, ge=-900, le=900)):
+    import routines_service
+    try:
+        return routines_service.create(body.model_dump(exclude_unset=True), offset)
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+
+
+@app.put("/routines/{rid}", dependencies=[Depends(local_only)])
+def routines_update(rid: str, body: RoutineIn, offset: int = Query(0, ge=-900, le=900)):
+    import routines_service
+    try:
+        return routines_service.update(rid, body.model_dump(exclude_unset=True), offset)
+    except KeyError:
+        raise HTTPException(404, "Routine not found.")
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/routines/{rid}", dependencies=[Depends(local_only)])
+def routines_delete(rid: str):
+    import routines_service
+    if not routines_service.delete(rid):
+        raise HTTPException(404, "Routine not found.")
+    return {"deleted": True}
+
+
+@app.post("/routines/check", dependencies=[Depends(local_only)])
+async def routines_check(offset: int = Query(0, ge=-900, le=900)):
+    import routines_service
+    return routines_service.check(offset)
+
+
+@app.post("/routines/{rid}/run", dependencies=[Depends(local_only)])
+async def routines_run(rid: str):
+    import routines_service
+    try:
+        return routines_service.run_now(rid)
+    except KeyError:
+        raise HTTPException(404, "Routine not found.")
 
 
 @app.get("/tasks", dependencies=[Depends(local_only)])
@@ -2209,11 +2390,23 @@ async def voice_model_download(req: VoiceDownloadIn):
     poll GET /voice/status. From this computer only."""
     import transcribe as tr
     if not req.confirm:
-        raise HTTPException(400, f"Confirm the download first: about {tr.SIZES_MB.get(tr.get_settings().whisper_model, '?')} MB from Hugging Face.")
+        raise HTTPException(400, f"Confirm the download first: about {tr.SIZES_MB.get(tr.model_name(), '?')} MB from Hugging Face.")
     try:
         return await asyncio.to_thread(tr.download)
     except RuntimeError as e:
         raise HTTPException(503, str(e))
+
+
+class VoiceModelIn(BaseModel):
+    model: Literal["base", "small", "medium"]
+
+
+@app.put("/voice/model", dependencies=[Depends(local_only)])
+async def voice_model_choose(req: VoiceModelIn):
+    """8.13: chooses the speech model (Standard, More accurate, Most accurate). Nothing is downloaded here: a model that isn't
+    on this computer yet is downloaded only after the user presses Download (POST /voice/model/download, size shown)."""
+    import transcribe as tr
+    return await asyncio.to_thread(tr.set_model, req.model)
 
 
 # --------------------------------------------------------------------------- 7.1.0-dev.2: wake phrase (Windows, this computer only)
@@ -2224,6 +2417,7 @@ class WakeIn(BaseModel):
     phrase: str | None = Field(None, max_length=40)
     name_only: bool | None = None
     sensitivity: Literal["low", "medium", "high"] | None = None
+    engine: Literal["windows", "vosk"] | None = None            # 8.11
 
 
 @app.get("/voice/wake", dependencies=[Depends(local_only)])
@@ -2247,9 +2441,15 @@ def wake_update(req: WakeIn):
     if req.enabled:
         if not req.confirm:
             raise HTTPException(400, "Confirm first: the microphone listens for the wake phrase while an Abhify.AI page is open.")
-        av = wakeword.availability()
-        if not av["supported"]:
-            raise HTTPException(409, av["why"])
+        engine = ch.get("engine") or wakeword.settings().get("engine")
+        if engine == "vosk":                                      # 8.11: the downloaded Vosk engine
+            import wake_vosk
+            if not wake_vosk.installed():
+                raise HTTPException(409, "Download the Vosk engine and model first (about 53 MB).")
+        else:
+            av = wakeword.availability()
+            if not av["supported"]:
+                raise HTTPException(409, av["why"])
         bad = wakeword.compatibility(wakeword.phrases({**wakeword.settings(), **ch}))
         if bad:
             raise HTTPException(400, bad)
@@ -2270,6 +2470,96 @@ def wake_pause():
     wakeword.ENGINE.paused_until = float("inf")
     wakeword.ENGINE._stop("paused")
     return wakeword.ENGINE.status()
+
+
+# --------------------------------------------------------------------------- 8.11 Vosk wake word (download on request; audio from the page)
+class VoskDownloadIn(BaseModel):
+    confirm: bool = False
+
+
+@app.get("/voice/wake/vosk", dependencies=[Depends(local_only)])
+def wake_vosk_status():
+    import wake_vosk
+    return wake_vosk.status()
+
+
+@app.post("/voice/wake/vosk/download", dependencies=[Depends(local_only)])
+def wake_vosk_download(req: VoskDownloadIn):
+    """Downloads the Vosk engine (PyPI, 14 MB) and the small English model (alphacephei.com, 41 MB); both SHA-256 checked."""
+    import wake_vosk
+    if not req.confirm:
+        raise HTTPException(400, "Confirm the download first (about 53 MB from pypi.org and alphacephei.com).")
+    return wake_vosk.download()
+
+
+@app.delete("/voice/wake/vosk", dependencies=[Depends(local_only)])
+def wake_vosk_remove():
+    import wake_vosk
+    import wakeword
+    if wakeword.settings().get("engine") == "vosk":
+        wakeword.save({"engine": "windows", "enabled": False})
+    return wake_vosk.remove()
+
+
+@app.get("/voice/wake/vosk/check", dependencies=[Depends(local_only)])
+async def wake_vosk_check():
+    """Which wake phrases the Vosk model can hear, and the spelling it listens for (e.g. Abhi → abby)."""
+    import wake_vosk
+    import wakeword
+    if not wake_vosk.installed():
+        raise HTTPException(409, "Download the Vosk engine and model first.")
+    forms = await asyncio.to_thread(wake_vosk.spoken, wakeword.phrases(), wake_vosk.known_word)
+    return {"phrases": [{"phrase": p, "heard_as": f} for p, f in forms.items()]}
+
+
+@app.websocket("/voice/wake/stream")
+async def wake_vosk_stream(ws: WebSocket, test: bool = False):
+    """The visible Abhify page streams its microphone here (16 kHz mono 16-bit PCM, ~100 ms per message) while the Vosk wake
+    word is on. Recognised in memory and dropped: nothing is stored, logged or forwarded. This computer only, same origin."""
+    import wake_vosk
+    import wakeword
+    origin = ws.headers.get("origin")
+    own = origin is None or origin.split("://", 1)[-1].rstrip("/") == (ws.headers.get("host") or "")
+    if not (companion.is_local_request(ws) and own):
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    want, why = wakeword.ENGINE.vosk_wanted()
+    if not test and not want:
+        await ws.send_json({"type": "stopped", "why": why}); await ws.close(); return
+    if not wake_vosk.installed():
+        await ws.send_json({"type": "stopped", "why": "vosk_missing"}); await ws.close(); return
+    cfg = wakeword.settings()
+    try:
+        sess = await asyncio.to_thread(wake_vosk.Session, wakeword.phrases(cfg), cfg["sensitivity"])
+    except Exception as e:  # noqa: BLE001 - reported to the page
+        await ws.send_json({"type": "error", "message": str(e) if isinstance(e, ValueError) else "The Vosk engine couldn't start."}); await ws.close(); return
+    wakeword.ENGINE.vosk_live += 0 if test else 1
+    await ws.send_json({"type": "ready", "heard_as": sorted(sess.forms)})
+    n = 0
+    try:
+        while True:
+            pcm = await ws.receive_bytes()
+            if len(pcm) > 64000:
+                continue
+            hit = sess.feed(pcm)                                   # a few ms per 100 ms of audio
+            if hit:
+                det = {"phrase": hit} if test else wakeword.ENGINE.note_detection(hit)
+                await ws.send_json({"type": "wake", **det})
+                break
+            n += 1
+            if not test and n % 10 == 0 and not wakeword.ENGINE.vosk_wanted()[0]:
+                await ws.send_json({"type": "stopped", "why": wakeword.ENGINE.vosk_wanted()[1]})
+                break
+    except Exception:  # noqa: BLE001 - the page closed or went away
+        pass
+    finally:
+        wakeword.ENGINE.vosk_live -= 0 if test else 1
+        sess.close()
+        try:
+            await ws.close()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 @app.post("/voice/wake/resume", dependencies=[Depends(local_only)])
@@ -2300,13 +2590,118 @@ async def wake_test(req: WakeTestIn):
 
 
 @app.post("/transcribe")
-async def transcribe_audio(file: UploadFile = File(...), language: str | None = Form(None)):
+async def transcribe_audio(file: UploadFile = File(...), language: str | None = Form(None), hint: str | None = Form(None, max_length=8)):
     from transcribe import transcribe
     audio = await _read_audio(file)
     try:
-        return await asyncio.to_thread(transcribe, audio, language)
+        return await asyncio.to_thread(transcribe, audio, language, hint)
     except Exception as e:
         raise _voice_error(e)
+
+
+# 8.9: natural voice (Piper, on this computer). Engine and voices download only on request (owner decision); verified by SHA-256.
+class NaturalSpeakIn(BaseModel):
+    text: str = Field(..., min_length=1, max_length=4000)
+    gender: Literal["female", "male"] = "female"
+    lang: Literal["auto", "hi", "en"] = "auto"
+    rate: float = Field(1.0, ge=0.5, le=2.0)
+    voice: str | None = Field(None, max_length=40)            # 8.12: a chosen natural voice (e.g. "en-gb-male")
+
+
+@app.get("/voice/natural", dependencies=[Depends(local_only)])
+def natural_status():
+    import natural_voice
+    return natural_voice.status()
+
+
+@app.post("/voice/natural/download/{vid}", dependencies=[Depends(local_only)])
+def natural_download(vid: str):
+    import natural_voice
+    try:
+        return natural_voice.download(vid)
+    except KeyError:
+        raise HTTPException(404, "Unknown voice.")
+
+
+@app.post("/voice/natural/import", dependencies=[Depends(local_only)])
+async def natural_import(file: UploadFile = File(...)):
+    """8.11.1: a natural-voice file downloaded in the browser (when this network blocks the app's own download). Used only if
+    its SHA-256 matches a published file (engine wheel, voice .onnx or .onnx.json)."""
+    import tempfile
+    import natural_voice
+    tmp = Path(tempfile.mkdtemp(prefix="abhify-nv-")) / "upload.bin"
+    try:
+        size = 0
+        with open(tmp, "wb") as f:
+            while chunk := await file.read(1 << 20):
+                size += len(chunk)
+                if size > 80 * 1024 * 1024:
+                    raise HTTPException(400, "This file is larger than any natural-voice file.")
+                f.write(chunk)
+        try:
+            return await asyncio.to_thread(natural_voice.import_file, tmp)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    finally:
+        import shutil
+        shutil.rmtree(tmp.parent, ignore_errors=True)
+
+
+@app.delete("/voice/natural/{vid}", dependencies=[Depends(local_only)])
+def natural_remove(vid: str):
+    import natural_voice
+    try:
+        return natural_voice.remove(vid)
+    except KeyError:
+        raise HTTPException(404, "Unknown voice.")
+
+
+@app.post("/voice/natural/speak", dependencies=[Depends(local_only)])
+async def natural_speak(body: NaturalSpeakIn):
+    import natural_voice
+    vid = natural_voice.pick(body.text, body.gender, body.lang, body.voice)
+    if not vid:
+        raise HTTPException(409, "No natural voice is downloaded yet. Download one in Settings → Voice.")
+    try:
+        wav = await asyncio.to_thread(natural_voice.speak, body.text, vid, body.rate)
+    except (ValueError, FileNotFoundError) as e:
+        raise HTTPException(409, str(e))
+    return Response(content=wav, media_type="audio/wav", headers={"X-Voice": vid, "Cache-Control": "no-store"})
+
+
+# 8.7: transcribe an audio or video file with the local speech model (this computer only; the file is not kept).
+@app.post("/media/transcribe", dependencies=[Depends(local_only)])
+async def media_transcribe(file: UploadFile = File(...), language: str | None = Form(None, max_length=8)):
+    import transcribe as tr
+    name = Path(file.filename or "recording").name
+    if language and not re.fullmatch(r"[a-z]{2,3}", language):
+        raise HTTPException(400, "Use a language code like en, hi or de, or leave it empty to detect the language.")
+    if Path(name).suffix.lower() not in tr.MEDIA_EXT:
+        raise HTTPException(415, "Choose an audio or video file (for example .mp3, .m4a, .wav, .mp4, .mkv, .mov or .webm).")
+    folder = lfs.cache_dir() / "media"
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = folder / f"upload-{uuid.uuid4().hex}{Path(name).suffix.lower()}"
+    size = 0
+    try:
+        with open(tmp, "wb") as out:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > tr.MEDIA_MAX_MB * 1024 * 1024:
+                    raise HTTPException(413, f"File too large (max {tr.MEDIA_MAX_MB} MB).")
+                out.write(chunk)
+        if not size:
+            raise HTTPException(400, "The file is empty.")
+        try:
+            return await asyncio.to_thread(tr.transcribe_media, str(tmp), name, language or None)
+        except tr.NotInstalled as e:
+            raise HTTPException(409, str(e))
+        except HTTPException:
+            raise
+        except Exception as e:                                  # an unreadable or damaged file, or no sound track
+            log.warning("Media transcription failed: %s", type(e).__name__)
+            raise HTTPException(422, f"This file couldn't be read as audio ({type(e).__name__}). Try another file or format.")
+    finally:
+        tmp.unlink(missing_ok=True)                             # only our own temporary copy
 
 
 @app.post("/voice")
@@ -2330,13 +2725,15 @@ async def voice(request: Request, file: UploadFile = File(...), thread_id: str |
 
 # --------------------------------------------------------------------------- knowledge base
 @app.post("/knowledge/upload")
-async def upload_knowledge(file: UploadFile = File(...)):
+async def upload_knowledge(file: UploadFile = File(...), background: bool = False):
     name = Path(file.filename or "upload").name
     if Path(name).suffix.lower() not in {".pdf", ".txt", ".md", ".markdown"}:
         raise HTTPException(415, "Only .pdf, .txt and .md files are supported")
     data = await file.read()
     if len(data) > settings.max_upload_mb * 1024 * 1024:
         raise HTTPException(413, f"File too large (max {settings.max_upload_mb} MB)")
+    if background:                                                         # 8.13: returns at once; GET /knowledge/upload/jobs/{id}
+        return knowledge.start_upload_job(data, name)
     try:
         r = await asyncio.to_thread(knowledge.add_upload, data, name)
     except Exception as e:
@@ -2344,6 +2741,27 @@ async def upload_knowledge(file: UploadFile = File(...)):
     if r["chunks"] == 0:
         raise HTTPException(422, "No text could be extracted (scanned PDFs need OCR first)")
     return {**r, "total_chunks": await asyncio.to_thread(knowledge.count)}
+
+
+@app.get("/knowledge/upload/jobs")
+def knowledge_upload_jobs():
+    """8.13: uploads being indexed in the background (and those finished in the last hour)."""
+    return {"jobs": [_job_out(j) for j in knowledge.UPLOAD_JOBS.values()]}
+
+
+@app.get("/knowledge/upload/jobs/{jid}")
+def knowledge_upload_job(jid: str):
+    j = knowledge.UPLOAD_JOBS.get(jid)
+    if not j:
+        raise HTTPException(404, "Unknown upload.")
+    return _job_out(j)
+
+
+def _job_out(j: dict) -> dict:
+    out = knowledge.public_job(j)
+    if j.get("exc") is not None:
+        out["error"] = friendly_upstream(j["exc"])                       # the same plain sentences as everywhere else
+    return out
 
 
 @app.get("/knowledge")
@@ -2599,6 +3017,20 @@ def put_preferences(p: PrefsIn):
     return db.set_prefs(**p.model_dump(exclude_none=True))
 
 
+# 8.8: speed by model (measured on this computer) and the adaptive switches.
+@app.get("/models/speed", dependencies=[Depends(local_only)])
+def models_speed():
+    import adaptive_service
+    return {"models": adaptive_service.speeds(), **adaptive_service.settings()}
+
+
+@app.delete("/models/speed", dependencies=[Depends(local_only)])
+def models_speed_clear():
+    import adaptive_service
+    adaptive_service.clear_speeds()
+    return {"models": {}}
+
+
 @app.get("/identity", dependencies=[Depends(local_only)])
 def get_identity():
     """7.1.0-dev.2: the assistant's name on this computer, the default, suggestions and the wake phrases it implies."""
@@ -2653,7 +3085,36 @@ async def set_conversation_model(conversation_id: str, req: ConversationModelIn)
 def delete_conversation(conversation_id: str):
     if not mem.delete_conversation(conversation_id):
         raise HTTPException(404, "Conversation not found")
+    import chat_files
+    chat_files.remove_conversation(conversation_id)           # 8.11: its attached files go with it
     return {"deleted": conversation_id}
+
+
+# --------------------------------------------------------------------------- 8.11 files in Chat (temporary, local, never online)
+@app.post("/chat/files", dependencies=[Depends(local_only)])
+async def chat_file_add(file: UploadFile = File(...), thread_id: str | None = Form(None, max_length=64)):
+    """Attaches a PDF, DOCX, TXT, MD, CSV, XLSX or PPTX to a chat: the text is read here, on this computer, and kept for 24
+    hours (or until removed / the chat is deleted). Not added to Knowledge or memory; never sent online."""
+    import chat_files
+    data = await file.read(chat_files.MAX_BYTES + 1)
+    try:
+        return await asyncio.to_thread(chat_files.save, thread_id or "", file.filename or "file", data)
+    except chat_files.FileError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/chat/files", dependencies=[Depends(local_only)])
+def chat_file_list(thread_id: str = Query(..., max_length=64)):
+    import chat_files
+    return {"files": chat_files.list_files(thread_id)}
+
+
+@app.delete("/chat/files/{file_id}", dependencies=[Depends(local_only)])
+def chat_file_remove(file_id: str):
+    import chat_files
+    if not chat_files.remove(file_id):
+        raise HTTPException(404, "File not found")
+    return {"deleted": file_id}
 
 
 @app.delete("/conversations")
@@ -3255,6 +3716,40 @@ async def updates_models_remove_backup(m: ConfirmModelIn):
 @app.get("/system/update-check", dependencies=[Depends(local_only)])
 async def update_check():
     return await system.check_for_update()
+
+
+@app.get("/privacy/firewall", dependencies=[Depends(local_only)])
+def privacy_firewall_status():
+    """9.0: the AI Privacy Firewall: always on, its rules, and recent decisions (no prompt text, keys or identifiers)."""
+    import consent
+    import privacy_firewall as pf
+    return {"enabled": True, "default": "local", "online_ai": consent.allows("providers.access.online"),
+            "rules": {"private": "never sent", "uncertain": "always local", "history": "never sent", "fallback": "fresh check every time"},
+            "destinations": {k: sorted(v) for k, v in pf.ALLOWLIST.items()}, "activity": pf.activity(50)}
+
+
+@app.post("/privacy/firewall/selftest", dependencies=[Depends(local_only)])
+def privacy_firewall_selftest():
+    """9.0: runs the synthetic privacy cases on this computer (fabricated data only; no network)."""
+    import privacy_firewall as pf
+    return pf.self_test()
+
+
+class PresenceIn(BaseModel):
+    id: str = Field(..., min_length=1, max_length=64)
+    state: Literal["open", "visible", "hidden", "closed"] = "visible"
+    model: str | None = Field(None, max_length=200)
+
+
+@app.post("/system/presence", dependencies=[Depends(local_only)])
+async def system_presence(req: PresenceIn):
+    """8.13: an Abhify.AI window on this computer is open/visible/hidden/closed. While one is visible the chat model is kept
+    ready; when none is left, the models this app loaded are released (memory_saver)."""
+    import memory_saver
+    memory_saver.seen(req.id, req.state)
+    if req.state == "visible" and memory_saver.should_keep(True) and not (req.model or "").startswith("@"):
+        asyncio.create_task(memory_saver.keep_ready(req.model))
+    return memory_saver.status()
 
 
 @app.post("/system/shutdown", dependencies=[Depends(local_only)])

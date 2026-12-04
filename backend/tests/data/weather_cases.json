@@ -1,0 +1,2014 @@
+{
+ "cases": [
+  {
+   "q": "What is the weather in Delhi today?",
+   "data": {
+    "place": "Delhi, India",
+    "observed": "2026-12-03T14:00",
+    "units": {
+     "temp": "°C",
+     "wind": "km/h"
+    },
+    "current": {
+     "temp": 24.0,
+     "feels": 25.3,
+     "code": 2,
+     "humidity": 41,
+     "wind": 9.4,
+     "precip": 0.0
+    },
+    "daily": [
+     {
+      "date": "2026-12-03",
+      "min": 12.1,
+      "max": 26.0,
+      "code": 3,
+      "rain": 10
+     },
+     {
+      "date": "2026-12-04",
+      "min": 11.0,
+      "max": 24.5,
+      "code": 61,
+      "rain": 70
+     }
+    ],
+    "hourly": [
+     {
+      "time": "2026-12-03T00:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T01:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T02:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T03:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T04:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T05:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T06:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T07:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T08:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T09:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T10:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T11:00",
+      "rain": 3
+     },
+     {
+      "time": "2026-12-03T12:00",
+      "rain": 6
+     },
+     {
+      "time": "2026-12-03T13:00",
+      "rain": 9
+     },
+     {
+      "time": "2026-12-03T14:00",
+      "rain": 12
+     },
+     {
+      "time": "2026-12-03T15:00",
+      "rain": 15
+     },
+     {
+      "time": "2026-12-03T16:00",
+      "rain": 18
+     },
+     {
+      "time": "2026-12-03T17:00",
+      "rain": 21
+     },
+     {
+      "time": "2026-12-03T18:00",
+      "rain": 24
+     },
+     {
+      "time": "2026-12-03T19:00",
+      "rain": 27
+     },
+     {
+      "time": "2026-12-03T20:00",
+      "rain": 30
+     },
+     {
+      "time": "2026-12-03T21:00",
+      "rain": 33
+     },
+     {
+      "time": "2026-12-03T22:00",
+      "rain": 36
+     },
+     {
+      "time": "2026-12-03T23:00",
+      "rain": 39
+     },
+     {
+      "time": "2026-12-04T00:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T01:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T02:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T03:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T04:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T05:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T06:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T07:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T08:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T09:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T10:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T11:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T12:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T13:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T14:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T15:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T16:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T17:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T18:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T19:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T20:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T21:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T22:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T23:00",
+      "rain": 60
+     }
+    ]
+   },
+   "want": "Weather in **Delhi, India**\n\n**Now:** 24°C, feels like 25.3°C, partly cloudy, humidity 41%, wind 9.4 km/h.\n**Today:** 12.1–26°C, overcast, chance of rain 10%.\n\n_Weather data by Open-Meteo.com (CC BY 4.0), updated 14:00 local time._"
+  },
+  {
+   "q": "What is the weather in Delhi today?",
+   "data": {
+    "place": "Pune, India",
+    "observed": "bad",
+    "current": {
+     "temp": 27.4,
+     "code": 999
+    },
+    "daily": [
+     {
+      "date": "2026-11-18",
+      "min": 17.9,
+      "max": 30.1,
+      "rain": null
+     }
+    ]
+   },
+   "want": "Weather in **Pune, India**\n\n**Now:** 27.4°C.\n**Today:** 17.9–30.1°C.\n\n_Weather data by Open-Meteo.com (CC BY 4.0)._"
+  },
+  {
+   "q": "Will it rain in the evening?",
+   "data": {
+    "place": "Delhi, India",
+    "observed": "2026-12-03T14:00",
+    "units": {
+     "temp": "°C",
+     "wind": "km/h"
+    },
+    "current": {
+     "temp": 24.0,
+     "feels": 25.3,
+     "code": 2,
+     "humidity": 41,
+     "wind": 9.4,
+     "precip": 0.0
+    },
+    "daily": [
+     {
+      "date": "2026-12-03",
+      "min": 12.1,
+      "max": 26.0,
+      "code": 3,
+      "rain": 10
+     },
+     {
+      "date": "2026-12-04",
+      "min": 11.0,
+      "max": 24.5,
+      "code": 61,
+      "rain": 70
+     }
+    ],
+    "hourly": [
+     {
+      "time": "2026-12-03T00:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T01:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T02:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T03:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T04:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T05:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T06:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T07:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T08:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T09:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T10:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T11:00",
+      "rain": 3
+     },
+     {
+      "time": "2026-12-03T12:00",
+      "rain": 6
+     },
+     {
+      "time": "2026-12-03T13:00",
+      "rain": 9
+     },
+     {
+      "time": "2026-12-03T14:00",
+      "rain": 12
+     },
+     {
+      "time": "2026-12-03T15:00",
+      "rain": 15
+     },
+     {
+      "time": "2026-12-03T16:00",
+      "rain": 18
+     },
+     {
+      "time": "2026-12-03T17:00",
+      "rain": 21
+     },
+     {
+      "time": "2026-12-03T18:00",
+      "rain": 24
+     },
+     {
+      "time": "2026-12-03T19:00",
+      "rain": 27
+     },
+     {
+      "time": "2026-12-03T20:00",
+      "rain": 30
+     },
+     {
+      "time": "2026-12-03T21:00",
+      "rain": 33
+     },
+     {
+      "time": "2026-12-03T22:00",
+      "rain": 36
+     },
+     {
+      "time": "2026-12-03T23:00",
+      "rain": 39
+     },
+     {
+      "time": "2026-12-04T00:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T01:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T02:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T03:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T04:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T05:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T06:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T07:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T08:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T09:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T10:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T11:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T12:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T13:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T14:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T15:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T16:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T17:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T18:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T19:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T20:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T21:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T22:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T23:00",
+      "rain": 60
+     }
+    ]
+   },
+   "want": "Weather in **Delhi, India**\n\n**Now:** 24°C, feels like 25.3°C, partly cloudy, humidity 41%, wind 9.4 km/h.\n**Today:** 12.1–26°C, overcast, chance of rain 10%.\n**This evening (5–10 pm):** chance of rain up to 36%, so rain is possible.\n\n_Weather data by Open-Meteo.com (CC BY 4.0), updated 14:00 local time._"
+  },
+  {
+   "q": "Will it rain in the evening?",
+   "data": {
+    "place": "Pune, India",
+    "observed": "bad",
+    "current": {
+     "temp": 27.4,
+     "code": 999
+    },
+    "daily": [
+     {
+      "date": "2026-11-18",
+      "min": 17.9,
+      "max": 30.1,
+      "rain": null
+     }
+    ]
+   },
+   "want": "Weather in **Pune, India**\n\n**Now:** 27.4°C.\n**Today:** 17.9–30.1°C.\n\n_Weather data by Open-Meteo.com (CC BY 4.0)._"
+  },
+  {
+   "q": "kal baarish hogi?",
+   "data": {
+    "place": "Delhi, India",
+    "observed": "2026-12-03T14:00",
+    "units": {
+     "temp": "°C",
+     "wind": "km/h"
+    },
+    "current": {
+     "temp": 24.0,
+     "feels": 25.3,
+     "code": 2,
+     "humidity": 41,
+     "wind": 9.4,
+     "precip": 0.0
+    },
+    "daily": [
+     {
+      "date": "2026-12-03",
+      "min": 12.1,
+      "max": 26.0,
+      "code": 3,
+      "rain": 10
+     },
+     {
+      "date": "2026-12-04",
+      "min": 11.0,
+      "max": 24.5,
+      "code": 61,
+      "rain": 70
+     }
+    ],
+    "hourly": [
+     {
+      "time": "2026-12-03T00:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T01:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T02:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T03:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T04:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T05:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T06:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T07:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T08:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T09:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T10:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T11:00",
+      "rain": 3
+     },
+     {
+      "time": "2026-12-03T12:00",
+      "rain": 6
+     },
+     {
+      "time": "2026-12-03T13:00",
+      "rain": 9
+     },
+     {
+      "time": "2026-12-03T14:00",
+      "rain": 12
+     },
+     {
+      "time": "2026-12-03T15:00",
+      "rain": 15
+     },
+     {
+      "time": "2026-12-03T16:00",
+      "rain": 18
+     },
+     {
+      "time": "2026-12-03T17:00",
+      "rain": 21
+     },
+     {
+      "time": "2026-12-03T18:00",
+      "rain": 24
+     },
+     {
+      "time": "2026-12-03T19:00",
+      "rain": 27
+     },
+     {
+      "time": "2026-12-03T20:00",
+      "rain": 30
+     },
+     {
+      "time": "2026-12-03T21:00",
+      "rain": 33
+     },
+     {
+      "time": "2026-12-03T22:00",
+      "rain": 36
+     },
+     {
+      "time": "2026-12-03T23:00",
+      "rain": 39
+     },
+     {
+      "time": "2026-12-04T00:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T01:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T02:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T03:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T04:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T05:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T06:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T07:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T08:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T09:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T10:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T11:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T12:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T13:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T14:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T15:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T16:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T17:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T18:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T19:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T20:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T21:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T22:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T23:00",
+      "rain": 60
+     }
+    ]
+   },
+   "want": "Weather in **Delhi, India**\n\n**Tomorrow:** 11–24.5°C, light rain, chance of rain 70%.\nSo rain is likely tomorrow.\n\n_Weather data by Open-Meteo.com (CC BY 4.0), updated 14:00 local time._"
+  },
+  {
+   "q": "kal baarish hogi?",
+   "data": {
+    "place": "Pune, India",
+    "observed": "bad",
+    "current": {
+     "temp": 27.4,
+     "code": 999
+    },
+    "daily": [
+     {
+      "date": "2026-11-18",
+      "min": 17.9,
+      "max": 30.1,
+      "rain": null
+     }
+    ]
+   },
+   "want": "Weather in **Pune, India**\n\n**Tomorrow:** 17.9–30.1°C.\n\n_Weather data by Open-Meteo.com (CC BY 4.0)._"
+  },
+  {
+   "q": "weather tomorrow evening",
+   "data": {
+    "place": "Delhi, India",
+    "observed": "2026-12-03T14:00",
+    "units": {
+     "temp": "°C",
+     "wind": "km/h"
+    },
+    "current": {
+     "temp": 24.0,
+     "feels": 25.3,
+     "code": 2,
+     "humidity": 41,
+     "wind": 9.4,
+     "precip": 0.0
+    },
+    "daily": [
+     {
+      "date": "2026-12-03",
+      "min": 12.1,
+      "max": 26.0,
+      "code": 3,
+      "rain": 10
+     },
+     {
+      "date": "2026-12-04",
+      "min": 11.0,
+      "max": 24.5,
+      "code": 61,
+      "rain": 70
+     }
+    ],
+    "hourly": [
+     {
+      "time": "2026-12-03T00:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T01:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T02:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T03:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T04:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T05:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T06:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T07:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T08:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T09:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T10:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T11:00",
+      "rain": 3
+     },
+     {
+      "time": "2026-12-03T12:00",
+      "rain": 6
+     },
+     {
+      "time": "2026-12-03T13:00",
+      "rain": 9
+     },
+     {
+      "time": "2026-12-03T14:00",
+      "rain": 12
+     },
+     {
+      "time": "2026-12-03T15:00",
+      "rain": 15
+     },
+     {
+      "time": "2026-12-03T16:00",
+      "rain": 18
+     },
+     {
+      "time": "2026-12-03T17:00",
+      "rain": 21
+     },
+     {
+      "time": "2026-12-03T18:00",
+      "rain": 24
+     },
+     {
+      "time": "2026-12-03T19:00",
+      "rain": 27
+     },
+     {
+      "time": "2026-12-03T20:00",
+      "rain": 30
+     },
+     {
+      "time": "2026-12-03T21:00",
+      "rain": 33
+     },
+     {
+      "time": "2026-12-03T22:00",
+      "rain": 36
+     },
+     {
+      "time": "2026-12-03T23:00",
+      "rain": 39
+     },
+     {
+      "time": "2026-12-04T00:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T01:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T02:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T03:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T04:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T05:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T06:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T07:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T08:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T09:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T10:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T11:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T12:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T13:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T14:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T15:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T16:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T17:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T18:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T19:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T20:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T21:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T22:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T23:00",
+      "rain": 60
+     }
+    ]
+   },
+   "want": "Weather in **Delhi, India**\n\n**Tomorrow:** 11–24.5°C, light rain, chance of rain 70%.\n**Tomorrow evening (5–10 pm):** chance of rain up to 60%, so rain is likely.\n\n_Weather data by Open-Meteo.com (CC BY 4.0), updated 14:00 local time._"
+  },
+  {
+   "q": "weather tomorrow evening",
+   "data": {
+    "place": "Pune, India",
+    "observed": "bad",
+    "current": {
+     "temp": 27.4,
+     "code": 999
+    },
+    "daily": [
+     {
+      "date": "2026-11-18",
+      "min": 17.9,
+      "max": 30.1,
+      "rain": null
+     }
+    ]
+   },
+   "want": "Weather in **Pune, India**\n\n**Tomorrow:** 17.9–30.1°C.\n\n_Weather data by Open-Meteo.com (CC BY 4.0)._"
+  },
+  {
+   "q": "aaj raat ka mausam",
+   "data": {
+    "place": "Delhi, India",
+    "observed": "2026-12-03T14:00",
+    "units": {
+     "temp": "°C",
+     "wind": "km/h"
+    },
+    "current": {
+     "temp": 24.0,
+     "feels": 25.3,
+     "code": 2,
+     "humidity": 41,
+     "wind": 9.4,
+     "precip": 0.0
+    },
+    "daily": [
+     {
+      "date": "2026-12-03",
+      "min": 12.1,
+      "max": 26.0,
+      "code": 3,
+      "rain": 10
+     },
+     {
+      "date": "2026-12-04",
+      "min": 11.0,
+      "max": 24.5,
+      "code": 61,
+      "rain": 70
+     }
+    ],
+    "hourly": [
+     {
+      "time": "2026-12-03T00:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T01:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T02:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T03:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T04:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T05:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T06:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T07:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T08:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T09:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T10:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T11:00",
+      "rain": 3
+     },
+     {
+      "time": "2026-12-03T12:00",
+      "rain": 6
+     },
+     {
+      "time": "2026-12-03T13:00",
+      "rain": 9
+     },
+     {
+      "time": "2026-12-03T14:00",
+      "rain": 12
+     },
+     {
+      "time": "2026-12-03T15:00",
+      "rain": 15
+     },
+     {
+      "time": "2026-12-03T16:00",
+      "rain": 18
+     },
+     {
+      "time": "2026-12-03T17:00",
+      "rain": 21
+     },
+     {
+      "time": "2026-12-03T18:00",
+      "rain": 24
+     },
+     {
+      "time": "2026-12-03T19:00",
+      "rain": 27
+     },
+     {
+      "time": "2026-12-03T20:00",
+      "rain": 30
+     },
+     {
+      "time": "2026-12-03T21:00",
+      "rain": 33
+     },
+     {
+      "time": "2026-12-03T22:00",
+      "rain": 36
+     },
+     {
+      "time": "2026-12-03T23:00",
+      "rain": 39
+     },
+     {
+      "time": "2026-12-04T00:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T01:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T02:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T03:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T04:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T05:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T06:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T07:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T08:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T09:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T10:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T11:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T12:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T13:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T14:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T15:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T16:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T17:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T18:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T19:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T20:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T21:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T22:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T23:00",
+      "rain": 60
+     }
+    ]
+   },
+   "want": "Weather in **Delhi, India**\n\n**Now:** 24°C, feels like 25.3°C, partly cloudy, humidity 41%, wind 9.4 km/h.\n**Today:** 12.1–26°C, overcast, chance of rain 10%.\n**This evening (5–10 pm):** chance of rain up to 36%, so rain is possible.\n\n_Weather data by Open-Meteo.com (CC BY 4.0), updated 14:00 local time._"
+  },
+  {
+   "q": "aaj raat ka mausam",
+   "data": {
+    "place": "Pune, India",
+    "observed": "bad",
+    "current": {
+     "temp": 27.4,
+     "code": 999
+    },
+    "daily": [
+     {
+      "date": "2026-11-18",
+      "min": 17.9,
+      "max": 30.1,
+      "rain": null
+     }
+    ]
+   },
+   "want": "Weather in **Pune, India**\n\n**Now:** 27.4°C.\n**Today:** 17.9–30.1°C.\n\n_Weather data by Open-Meteo.com (CC BY 4.0)._"
+  },
+  {
+   "q": "Do I need an umbrella today?",
+   "data": {
+    "place": "Delhi, India",
+    "observed": "2026-12-03T14:00",
+    "units": {
+     "temp": "°C",
+     "wind": "km/h"
+    },
+    "current": {
+     "temp": 24.0,
+     "feels": 25.3,
+     "code": 2,
+     "humidity": 41,
+     "wind": 9.4,
+     "precip": 0.0
+    },
+    "daily": [
+     {
+      "date": "2026-12-03",
+      "min": 12.1,
+      "max": 26.0,
+      "code": 3,
+      "rain": 10
+     },
+     {
+      "date": "2026-12-04",
+      "min": 11.0,
+      "max": 24.5,
+      "code": 61,
+      "rain": 70
+     }
+    ],
+    "hourly": [
+     {
+      "time": "2026-12-03T00:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T01:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T02:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T03:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T04:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T05:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T06:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T07:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T08:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T09:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T10:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T11:00",
+      "rain": 3
+     },
+     {
+      "time": "2026-12-03T12:00",
+      "rain": 6
+     },
+     {
+      "time": "2026-12-03T13:00",
+      "rain": 9
+     },
+     {
+      "time": "2026-12-03T14:00",
+      "rain": 12
+     },
+     {
+      "time": "2026-12-03T15:00",
+      "rain": 15
+     },
+     {
+      "time": "2026-12-03T16:00",
+      "rain": 18
+     },
+     {
+      "time": "2026-12-03T17:00",
+      "rain": 21
+     },
+     {
+      "time": "2026-12-03T18:00",
+      "rain": 24
+     },
+     {
+      "time": "2026-12-03T19:00",
+      "rain": 27
+     },
+     {
+      "time": "2026-12-03T20:00",
+      "rain": 30
+     },
+     {
+      "time": "2026-12-03T21:00",
+      "rain": 33
+     },
+     {
+      "time": "2026-12-03T22:00",
+      "rain": 36
+     },
+     {
+      "time": "2026-12-03T23:00",
+      "rain": 39
+     },
+     {
+      "time": "2026-12-04T00:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T01:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T02:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T03:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T04:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T05:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T06:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T07:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T08:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T09:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T10:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T11:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T12:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T13:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T14:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T15:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T16:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T17:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T18:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T19:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T20:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T21:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T22:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T23:00",
+      "rain": 60
+     }
+    ]
+   },
+   "want": "Weather in **Delhi, India**\n\n**Now:** 24°C, feels like 25.3°C, partly cloudy, humidity 41%, wind 9.4 km/h.\n**Today:** 12.1–26°C, overcast, chance of rain 10%.\nSo rain is unlikely today.\n\n_Weather data by Open-Meteo.com (CC BY 4.0), updated 14:00 local time._"
+  },
+  {
+   "q": "Do I need an umbrella today?",
+   "data": {
+    "place": "Pune, India",
+    "observed": "bad",
+    "current": {
+     "temp": 27.4,
+     "code": 999
+    },
+    "daily": [
+     {
+      "date": "2026-11-18",
+      "min": 17.9,
+      "max": 30.1,
+      "rain": null
+     }
+    ]
+   },
+   "want": "Weather in **Pune, India**\n\n**Now:** 27.4°C.\n**Today:** 17.9–30.1°C.\n\n_Weather data by Open-Meteo.com (CC BY 4.0)._"
+  },
+  {
+   "q": "How hot is it?",
+   "data": {
+    "place": "Delhi, India",
+    "observed": "2026-12-03T14:00",
+    "units": {
+     "temp": "°C",
+     "wind": "km/h"
+    },
+    "current": {
+     "temp": 24.0,
+     "feels": 25.3,
+     "code": 2,
+     "humidity": 41,
+     "wind": 9.4,
+     "precip": 0.0
+    },
+    "daily": [
+     {
+      "date": "2026-12-03",
+      "min": 12.1,
+      "max": 26.0,
+      "code": 3,
+      "rain": 10
+     },
+     {
+      "date": "2026-12-04",
+      "min": 11.0,
+      "max": 24.5,
+      "code": 61,
+      "rain": 70
+     }
+    ],
+    "hourly": [
+     {
+      "time": "2026-12-03T00:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T01:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T02:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T03:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T04:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T05:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T06:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T07:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T08:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T09:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T10:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T11:00",
+      "rain": 3
+     },
+     {
+      "time": "2026-12-03T12:00",
+      "rain": 6
+     },
+     {
+      "time": "2026-12-03T13:00",
+      "rain": 9
+     },
+     {
+      "time": "2026-12-03T14:00",
+      "rain": 12
+     },
+     {
+      "time": "2026-12-03T15:00",
+      "rain": 15
+     },
+     {
+      "time": "2026-12-03T16:00",
+      "rain": 18
+     },
+     {
+      "time": "2026-12-03T17:00",
+      "rain": 21
+     },
+     {
+      "time": "2026-12-03T18:00",
+      "rain": 24
+     },
+     {
+      "time": "2026-12-03T19:00",
+      "rain": 27
+     },
+     {
+      "time": "2026-12-03T20:00",
+      "rain": 30
+     },
+     {
+      "time": "2026-12-03T21:00",
+      "rain": 33
+     },
+     {
+      "time": "2026-12-03T22:00",
+      "rain": 36
+     },
+     {
+      "time": "2026-12-03T23:00",
+      "rain": 39
+     },
+     {
+      "time": "2026-12-04T00:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T01:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T02:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T03:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T04:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T05:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T06:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T07:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T08:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T09:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T10:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T11:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T12:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T13:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T14:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T15:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T16:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T17:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T18:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T19:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T20:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T21:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T22:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T23:00",
+      "rain": 60
+     }
+    ]
+   },
+   "want": "Weather in **Delhi, India**\n\n**Now:** 24°C, feels like 25.3°C, partly cloudy, humidity 41%, wind 9.4 km/h.\n**Today:** 12.1–26°C, overcast, chance of rain 10%.\n\n_Weather data by Open-Meteo.com (CC BY 4.0), updated 14:00 local time._"
+  },
+  {
+   "q": "How hot is it?",
+   "data": {
+    "place": "Pune, India",
+    "observed": "bad",
+    "current": {
+     "temp": 27.4,
+     "code": 999
+    },
+    "daily": [
+     {
+      "date": "2026-11-18",
+      "min": 17.9,
+      "max": 30.1,
+      "rain": null
+     }
+    ]
+   },
+   "want": "Weather in **Pune, India**\n\n**Now:** 27.4°C.\n**Today:** 17.9–30.1°C.\n\n_Weather data by Open-Meteo.com (CC BY 4.0)._"
+  },
+  {
+   "q": "weather?",
+   "data": {
+    "place": "Delhi, India",
+    "observed": "2026-12-03T14:00",
+    "units": {
+     "temp": "°C",
+     "wind": "km/h"
+    },
+    "current": {
+     "temp": 24.0,
+     "feels": 25.3,
+     "code": 2,
+     "humidity": 41,
+     "wind": 9.4,
+     "precip": 0.0
+    },
+    "daily": [
+     {
+      "date": "2026-12-03",
+      "min": 12.1,
+      "max": 26.0,
+      "code": 3,
+      "rain": 10
+     },
+     {
+      "date": "2026-12-04",
+      "min": 11.0,
+      "max": 24.5,
+      "code": 61,
+      "rain": 70
+     }
+    ],
+    "hourly": [
+     {
+      "time": "2026-12-03T00:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T01:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T02:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T03:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T04:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T05:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T06:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T07:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T08:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T09:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T10:00",
+      "rain": 0
+     },
+     {
+      "time": "2026-12-03T11:00",
+      "rain": 3
+     },
+     {
+      "time": "2026-12-03T12:00",
+      "rain": 6
+     },
+     {
+      "time": "2026-12-03T13:00",
+      "rain": 9
+     },
+     {
+      "time": "2026-12-03T14:00",
+      "rain": 12
+     },
+     {
+      "time": "2026-12-03T15:00",
+      "rain": 15
+     },
+     {
+      "time": "2026-12-03T16:00",
+      "rain": 18
+     },
+     {
+      "time": "2026-12-03T17:00",
+      "rain": 21
+     },
+     {
+      "time": "2026-12-03T18:00",
+      "rain": 24
+     },
+     {
+      "time": "2026-12-03T19:00",
+      "rain": 27
+     },
+     {
+      "time": "2026-12-03T20:00",
+      "rain": 30
+     },
+     {
+      "time": "2026-12-03T21:00",
+      "rain": 33
+     },
+     {
+      "time": "2026-12-03T22:00",
+      "rain": 36
+     },
+     {
+      "time": "2026-12-03T23:00",
+      "rain": 39
+     },
+     {
+      "time": "2026-12-04T00:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T01:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T02:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T03:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T04:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T05:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T06:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T07:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T08:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T09:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T10:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T11:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T12:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T13:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T14:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T15:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T16:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T17:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T18:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T19:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T20:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T21:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T22:00",
+      "rain": 60
+     },
+     {
+      "time": "2026-12-04T23:00",
+      "rain": 60
+     }
+    ]
+   },
+   "want": "Weather in **Delhi, India**\n\n**Now:** 24°C, feels like 25.3°C, partly cloudy, humidity 41%, wind 9.4 km/h.\n**Today:** 12.1–26°C, overcast, chance of rain 10%.\n\n_Weather data by Open-Meteo.com (CC BY 4.0), updated 14:00 local time._"
+  },
+  {
+   "q": "weather?",
+   "data": {
+    "place": "Pune, India",
+    "observed": "bad",
+    "current": {
+     "temp": 27.4,
+     "code": 999
+    },
+    "daily": [
+     {
+      "date": "2026-11-18",
+      "min": 17.9,
+      "max": 30.1,
+      "rain": null
+     }
+    ]
+   },
+   "want": "Weather in **Pune, India**\n\n**Now:** 27.4°C.\n**Today:** 17.9–30.1°C.\n\n_Weather data by Open-Meteo.com (CC BY 4.0)._"
+  },
+  {
+   "q": "weather?",
+   "data": {
+    "place": "Nowhere",
+    "current": {},
+    "daily": [],
+    "hourly": []
+   },
+   "want": ""
+  }
+ ]
+}

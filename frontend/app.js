@@ -195,8 +195,20 @@ async function copyText(t) {
   ta.remove(); return ok;
 }
 
-function toast(msg, ms = 2800) {
-  const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
+/** 8.12: success / error / warning / info toasts (from the message, or [kind]), with an icon and a countdown bar. */
+function toastKind(msg) {
+  const m = String(msg || '');
+  if (/^\s*(✅|✓|👍)/.test(m)) return 'ok';
+  if (/^\s*(⚠️|❌|✗|⛔)/.test(m) || /\b(failed|couldn't|could not|error|not started|refused)\b/i.test(m)) return 'err';
+  if (/^\s*(📴|⏳)/.test(m)) return 'warn';
+  return 'info';
+}
+function toast(msg, ms = 2800, kind = '') {
+  const t = $('#toast'); const k = kind || toastKind(msg);
+  const ico = { ok: '✓', err: '!', warn: '•', info: 'i' }[k];
+  t.className = `toast t-${k}`; t.setAttribute('role', k === 'err' ? 'alert' : 'status');
+  t.innerHTML = `<span class="t-ico" aria-hidden="true">${ico}</span><span class="t-msg">${esc(String(msg).replace(/^\s*(✅|✓|⚠️|❌|✗)\s*/, ''))}</span><span class="t-bar" style="animation-duration:${ms}ms" aria-hidden="true"></span>`;
+  t.classList.remove('hidden');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), ms);
 }
 function stars(diff) { const n = { easy: 2, medium: 3, hard: 5 }[diff] || 3; return '★'.repeat(n) + '☆'.repeat(5 - n); }
@@ -205,8 +217,10 @@ function displayName() { const n = (state.userName || '').trim(); return n && n 
 function setNameUI() { const n = displayName(), el = document.getElementById('userName'); if (el) el.textContent = n ? `Hi, ${n}` : 'Personal AI Assistant'; }
 /** 5.6 shared empty / error state (one look everywhere). kind: 'empty' | 'error'. Text is escaped here. */
 function stateHtml(kind, title, text = '', compact = false) {
-  return `<div class="state ${kind === 'error' ? 'error' : ''}${compact ? ' compact' : ''}" role="${kind === 'error' ? 'alert' : 'status'}">`
-    + `${compact ? '' : `<span class="state-ico" aria-hidden="true">${kind === 'error' ? '!' : '∅'}</span>`}<b>${esc(title)}</b>${text ? `<span>${esc(text)}</span>` : ''}</div>`;
+  // 8.10: loading shows a spinner (it showed the empty "∅" sign), and there is a success state (✓)
+  const ico = kind === 'error' ? '!' : kind === 'loading' ? '<span class="spin" aria-hidden="true"></span>' : kind === 'ok' ? '✓' : '∅';
+  return `<div class="state ${kind === 'error' ? 'error' : kind === 'loading' ? 'loading' : kind === 'ok' ? 'ok' : ''}${compact ? ' compact' : ''}" role="${kind === 'error' ? 'alert' : 'status'}"${kind === 'loading' ? ' aria-busy="true"' : ''}>`
+    + `${compact ? '' : `<span class="state-ico" aria-hidden="true">${ico}</span>`}<b>${esc(title)}</b>${text ? `<span>${esc(text)}</span>` : ''}</div>`;
 }
 function skeleton(n = 3) { return Array.from({ length: n }, () => '<div class="skeleton"></div>').join(''); }
 function timeAgo(ts) {
@@ -362,7 +376,7 @@ function setOnline(on, health) {
   $('#offlineText').innerHTML = banner;
   $('#offlineBanner').classList.toggle('hidden', on);
   if (health && health.knowledge_chunks != null) $('#kbInfo').textContent = `📚 ${health.knowledge_chunks} chunks`;
-  if (on && !was) { flushQueue(); refreshProgress(); if (!state.remote) loadModels().then(() => current === 'home' && renderHome()); else { state.models.forbidden = true; state.models.loaded = true; renderModelChip(); } }
+  if (on && !was) { flushQueue(); refreshProgress(); if (!state.remote) loadModels().then(() => { if (current === 'home') renderHome(); warmAtStartup(); }); else { state.models.forbidden = true; state.models.loaded = true; renderModelChip(); startupReady('remote'); } }
   if (current === 'home' && (changed || health)) renderHome();
   updateOrb();
 }
@@ -947,11 +961,19 @@ function chatRetryHtml(text, regenerate = false) {
   return `<button type="button" class="tool-btn chat-retry" data-retry="${esc(text)}"${regenerate ? ' data-regen="1"' : ''}>↻ Retry</button>`;
 }
 
-async function sendChat(text, { speakAnswer = false, regenerate = false, reuse = null, refreshLive = false } = {}) {
+async function sendChat(text, { speakAnswer = false, regenerate = false, reuse = null, refreshLive = false, summary = false, interrupt = false } = {}) {
+  if (!store.get('abhify_has_chatted')) { store.set('abhify_has_chatted', '1'); $('#homeHero')?.classList.add('compact'); }   // 8.10: compact Home after the first chat
   text = String(text || '').trim();
+  if (text && state.busy.chat && interrupt && state.chatCtrl) {           // 8.13 two-way voice: you spoke again, so the running answer stops
+    state.chatCtrl.interrupted = true; state.chatCtrl.abort();
+    for (let k = 0; k < 60 && state.busy.chat; k++) await new Promise((r) => setTimeout(r, 50));
+  }
   if (!text || state.busy.chat) return;
+  if (speakAnswer && shouldSpeak(speakAnswer)) prepareBargeMic();        // 8.13: listening for an interruption starts at once
   switchTab('chat');
+  const fileIds = state.engine === 'device' ? [] : chatFileIds();        // 8.11: files attached to this chat
   if (!reuse) addMsg('user', esc(text));
+  if (!reuse && summary) [...$$('#chatLog .msg.user .bubble')].pop().innerHTML = `📎 ${esc(state.chatFiles.filter((f) => f.status === 'ready').map((f) => f.name).join(', '))}: summarise`;   // 8.11: short label
   if (!reuse && !regenerate && await abhiAction(text)) return;          // 7.8: Abhi actions (off unless you turned them on)
   if (state.engine === 'device') return deviceChat(text, { speakAnswer });
   $$('#chatLog .msg-regen').forEach((b) => b.remove());                 // 6.1: only the newest answer offers Regenerate
@@ -965,8 +987,9 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
   const typing = reuse || addMsg('bot', '');
   if (reuse) $('#chatLog').scrollTop = $('#chatLog').scrollHeight;
   const bubble = typing.querySelector('.bubble');
-  bubble.innerHTML = '<span class="typing"><span></span><span></span><span></span></span> <button type="button" class="mini-btn chat-stop" aria-label="Stop the answer">■</button>';
-  const ctrl = new AbortController();
+  bubble.innerHTML = '<span class="typing" role="status" aria-label="Abhi is thinking"><span></span><span></span><span></span></span> <button type="button" class="mini-btn chat-stop" aria-label="Stop the answer">■</button>';
+  const ctrl = new AbortController(); state.chatCtrl = ctrl;
+  const feed = shouldSpeak(speakAnswer) && reader.ok ? speechFeed(reader, speakAnswer ? 'voice' : 'answer') : null;   // 8.13
   const stopBtn = () => '<button type="button" class="mini-btn chat-stop" aria-label="Stop the answer" title="Stop">■</button>';
   bubble.onclick = (e) => { if (e.target.closest('.chat-stop')) ctrl.abort(); };   // one handler per bubble, also while streaming
   let data = null, acc = '', paint = 0, liveTop = '';
@@ -977,6 +1000,7 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
     if (state.project) body.project_id = state.project.id;                 // a project chat: its instructions and documents only
     const focusSel = $('#focusSel'); if (focusSel && focusSel.value !== 'auto') body.focus = focusSel.value;   // 5.2: same focuses as Android (6.1: + modes)
     if (regenerate && state.threadId) body.regenerate = true;              // 6.1: the new answer replaces the last one in history
+    if (fileIds.length) body.files = fileIds;                              // 8.11: read on this computer only
     // The answer is shown while it is written (/chat/stream); a server that can't stream (guest device, older app) answers in one piece.
     try {
       await apiStream('/chat/stream', body, (ev) => {
@@ -985,13 +1009,15 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
           if (!acc) bubble.innerHTML = liveTop + '<span class="typing"><span></span><span></span><span></span></span> ' + stopBtn();
         } else if (ev.type === 'token') {
           acc += ev.text;
+          feed?.feed(acc);                                                // 8.13: the first sentence is read while the rest is written
           if (!paint) paint = requestAnimationFrame(() => {
             paint = 0;
             const open = ((acc.match(/```/g) || []).length % 2) ? '\n```' : '';        // an unfinished code block renders as one
             bubble.innerHTML = liveTop + md(acc + open) + '<span class="caret" aria-hidden="true"></span>' + stopBtn();
             $('#chatLog').scrollTop = $('#chatLog').scrollHeight;
           });
-        } else if (ev.type === 'done') data = ev;
+        } else if (ev.type === 'model_command') applyModelCommand(ev);   // 8.11: "switch to Groq and …": switched first, then answered
+        else if (ev.type === 'done') data = ev;
         else if (ev.type === 'error') throw new Error(ev.message);
       }, ctrl.signal);
     } catch (e) {
@@ -1001,23 +1027,75 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
     cancelAnimationFrame(paint);
     if (!data) throw new Error(acc ? 'The answer was interrupted before it finished.' : 'No answer was received.');
     state.threadId = data.thread_id; store.set(LS.thread, data.thread_id);
-    if (data.model_command) applyModelCommand(data.model_command); else rememberThreadModel();   // 7.0: "switch the model to …"
+    if (data.model_command) applyModelCommand(data.model_command); else if (data.model_switch) applyModelCommand(data.model_switch); else rememberThreadModel();   // 7.0; 8.11
     if (data.model_notice) toast(data.model_notice, 7000);
     // 7.0: the tag shows the model Ollama reports in its own response (served_by); the app's own replies carry no model tag
     bubble.innerHTML = data.model_command
       ? `<div class="app-reply" role="status">${md(data.answer)}</div>`             // 7.0: the app's own reply (no model, no answer tools)
       : botHtml(data.answer, data.tools_used, data.sources, data.served_by || data.model, data.stats, data.focus, data.context, data.live, text)
+        + (data.adaptive?.reason ? `<p class="muted small adaptive-note" title="Settings → Adaptive AI">⚡ ${esc(data.adaptive.reason)}</p>` : '')   // 8.8
         + msgTools(data.answer, { text, regen: !data.guest }) + followUps(data.answer, data.focus) + actionBar(data.answer);
-    if (shouldSpeak(speakAnswer)) speak(data.answer);
+    if (feed) feed.finish(data.answer, acc); else if (shouldSpeak(speakAnswer)) speak(data.answer);
   } catch (e) {
     cancelAnimationFrame(paint); paint = 0;                              // a pending paint must not overwrite the message below
-    bubble.innerHTML = (e.name === 'AbortError'
+    if (!ctrl.interrupted) feed?.cancel();
+    bubble.innerHTML = (ctrl.interrupted ? '<p>↪ Interrupted: you asked something new. Nothing from this answer was saved.</p>'
+      : e.name === 'AbortError'
       ? `<p>■ Stopped. Nothing from this answer was saved${regenerate ? '; the previous answer is still in your history' : ''}.</p>`
       : `<p>⚠️ ${esc(e.message === 'offline' ? 'Lost connection to the backend.' : e.message)}</p>`) + chatRetryHtml(text, regenerate);
   } finally {
-    state.busy.chat = false; updateOrb();
+    state.busy.chat = false; updateOrb(); if (state.chatCtrl === ctrl) state.chatCtrl = null;
     $('#chatLog').scrollTop = $('#chatLog').scrollHeight;
   }
+}
+
+/* 8.13 (owner: "while the opening shows, load the model and the rest, so Home is ready"): when this computer's backend is found,
+   the chat's model is warmed once (the same /chat/warm the microphone uses) and the opening is told it may end. Only with the
+   computer's own AI (not the Web app, not on-device, not a guest device); the opening never waits more than 4.5 s. */
+function startupReady(why) {
+  if (window.abhifyReady) return;
+  window.abhifyReady = true; document.documentElement.classList.add('ready-now');
+  const s = document.getElementById('launchStatus'); if (s) s.textContent = why === 'timeout' ? 'Almost ready…' : 'Ready';
+}
+function warmAtStartup() {
+  const s = document.getElementById('launchStatus');
+  const showing = Boolean(document.getElementById('launch')) && document.documentElement.classList.contains('intro');
+  if (PLATFORM === 'web' || state.engine === 'device' || state.remote || !state.models.list.length) { startupReady('nothing'); return; }
+  if (s && showing) s.textContent = 'Loading your AI model…';
+  lastWarm = Date.now();
+  const warm = api('/chat/warm', { method: 'POST', body: { model: state.chatModel || null, whisper: false }, timeout: 120000 }).catch(() => { lastWarm = 0; });
+  if (!showing) { startupReady('late'); return; }
+  Promise.race([warm, new Promise((r) => setTimeout(r, 2500))]).then(() => startupReady('warm'));   // ready, or the model keeps loading behind Home
+}
+
+/* 8.13 (owner: "when the application is open it loads the model, otherwise free up the memory"):
+   - Windows app: this window tells this computer's Abhify.AI it is open (every minute, and when it closes). While a window is
+     visible the chat model is kept ready; when none is left, the backend releases the models it loaded (memory_saver.py).
+   - On-device AI (Web app, or "on this device"): after 5 minutes in a hidden tab the model's memory is freed; it loads again
+     when the tab is shown (the files stay downloaded). */
+const PRESENCE_ID = newId().slice(0, 16);
+const DEVICE_RELEASE_MS = 5 * 60 * 1000;
+let deviceReleaseTimer = 0;
+function presence(st) {
+  if (PLATFORM === 'web' || state.apiBase === null || state.remote) return;
+  const body = JSON.stringify({ id: PRESENCE_ID, state: st, model: state.chatModel || null });
+  try { fetch(state.apiBase + '/system/presence', { method: 'POST', keepalive: true, headers: authHeaders({ 'Content-Type': 'application/json' }), body }).catch(() => {}); } catch { /* offline */ }
+}
+function initMemorySaver() {
+  presence(document.hidden ? 'hidden' : 'visible');
+  setInterval(() => presence(document.hidden ? 'hidden' : 'visible'), 60000);
+  document.addEventListener('visibilitychange', () => {
+    presence(document.hidden ? 'hidden' : 'visible');
+    clearTimeout(deviceReleaseTimer);
+    const d = state.device;
+    if (document.hidden && d?.ready && !state.busy.chat) {
+      deviceReleaseTimer = setTimeout(async () => {
+        if (!document.hidden || state.busy.chat) return;
+        try { (await onDevice()).release(); d.ready = false; renderDevice(); } catch { /* still loaded: nothing lost */ }
+      }, DEVICE_RELEASE_MS);
+    } else if (!document.hidden && state.engine === 'device' && d?.downloaded && !d.ready && !d.loading) setupDevice().catch(() => {});   // back: load again
+  });
+  window.addEventListener('pagehide', () => presence('closed'));
 }
 
 /* Voice warm-up: when the microphone starts, the model that will answer (the chat's own choice, never another) and, in
@@ -1040,14 +1118,118 @@ function setChatProject(p) {
 async function uploadKnowledge(file) {
   if (!file) return;
   if (!state.online) { toast('📴 Uploading needs the backend'); return; }
-  toast(`Indexing ${file.name}…`, 60000);
+  toast(`Uploading ${file.name}…`, 60000);
   const form = new FormData(); form.append('file', file);
   try {
-    const r = await api('/knowledge/upload', { method: 'POST', form, timeout: 300000 });
-    toast(`✅ Added ${r.filename} (${r.chunks} chunks)`);
-    $('#kbInfo').textContent = `📚 ${r.total_chunks} chunks`;
+    const r = await api('/knowledge/upload?background=true', { method: 'POST', form, timeout: 300000 });
+    if (r.id && r.state) { watchUpload(r); return; }                    // 8.13: indexed in the background, with progress
+    toast(`✅ Added ${r.filename} (${r.chunks} chunks)`);                // an older backend answers when it's done
+    if (r.total_chunks != null) $('#kbInfo').textContent = `📚 ${r.total_chunks} chunks`;
     addMsg('bot', `📚 I've learned <b>${esc(r.filename)}</b>. Ask me anything about it!`);
-  } catch (e) { toast(`Upload failed: ${e.message}`); }
+  } catch (e) { toast(`Upload failed: ${e.message}`, 9000, 'err'); }
+}
+/* 8.13 (owner): large documents take minutes to index; the progress is shown (here, and in Knowledge) while you keep working. */
+const uploadJobs = new Map();
+function uploadLine(j) { return `Indexing ${j.filename}: ${j.total ? `${j.percent}% (${j.done.toLocaleString()} of ${j.total.toLocaleString()} parts)` : 'reading…'} · you can keep working`; }
+function watchUpload(job) {
+  uploadJobs.set(job.id, job); renderUploadJobs();
+  const tick = async () => {
+    let j; try { j = await api(`/knowledge/upload/jobs/${job.id}`, { timeout: 10000 }); } catch { setTimeout(tick, 3000); return; }
+    uploadJobs.set(j.id, j); renderUploadJobs();
+    if (j.state === 'indexing') { toast(uploadLine(j), 2500, 'info'); setTimeout(tick, 1500); return; }
+    uploadJobs.delete(j.id); renderUploadJobs();
+    if (j.state === 'done') {
+      toast(j.duplicate ? `${j.filename} was already in Knowledge` : `✅ Added ${j.filename} (${j.chunks.toLocaleString()} parts)`, 6000, 'ok');
+      if (!j.duplicate) addMsg('bot', `📚 I've learned <b>${esc(j.filename)}</b>. Ask me anything about it!`);
+      if (!$('#knowledgeSheet')?.classList.contains('hidden')) refreshKnowledge(true);
+    } else toast(`Couldn't add ${j.filename}: ${j.error || 'indexing failed'}`, 12000, 'err');
+  };
+  setTimeout(tick, 800);
+}
+function renderUploadJobs() {
+  const box = $('#kUploadJobs'); if (!box) return;
+  const jobs = [...uploadJobs.values()].filter((j) => j.state === 'indexing');
+  box.innerHTML = jobs.map((j) => `<div class="upload-job" role="status"><div class="small">${esc(uploadLine(j))}</div>
+    <div class="progress"><span style="width:${j.percent || 2}%"></span></div></div>`).join('');
+}
+
+/* ---------- 8.11 Files in Chat: attach PDF, DOCX, TXT, MD, CSV, XLSX or PPTX; Abhi summarises them and answers from them ----------
+   The file is read by the backend on this computer and kept for 24 hours (or until removed, or the chat is deleted). It is not
+   added to Knowledge or memory and never goes online (an online model is refused with an explanation). Each chip shows
+   reading → ready (or the reason it failed) with Cancel / Retry / Remove. */
+const CHAT_FILE_EXT = /\.(pdf|docx|txt|md|markdown|csv|xlsx|pptx)$/i;
+state.chatFiles = [];
+let chatFileKey = 0;
+function renderChatFiles() {
+  const box = $('#chatFiles'); if (!box) return;
+  box.classList.toggle('hidden', !state.chatFiles.length);
+  box.innerHTML = state.chatFiles.map((f) => {
+    const icon = f.status === 'ready' ? '📄' : f.status === 'error' ? '⚠️' : '<span class="spin" aria-hidden="true"></span>';
+    const info = f.status === 'ready' ? `${esc(f.kind)} · ${f.parts} part${f.parts === 1 ? '' : 's'}` : f.status === 'error' ? esc(f.error) : 'Reading…';
+    return `<span class="file-chip ${f.status}" data-fkey="${f.key}" title="${esc(f.name)}${f.warnings?.length ? ' · ' + esc(f.warnings.join(' ')) : ''}">${icon}
+      <span class="file-name">${esc(f.name)}</span><span class="muted small">${info}</span>
+      ${f.status === 'error' && f.file ? `<button type="button" class="mini-btn" data-fretry="${f.key}" aria-label="Retry ${esc(f.name)}">↻</button>` : ''}
+      <button type="button" class="mini-btn" data-fremove="${f.key}" aria-label="${f.status === 'reading' ? 'Cancel' : 'Remove'} ${esc(f.name)}">✕</button></span>`;
+  }).join('');
+}
+async function uploadChatFile(f) {
+  f.status = 'reading'; f.error = ''; f.ctrl = new AbortController(); renderChatFiles();
+  const form = new FormData(); form.append('file', f.file); if (state.threadId) form.append('thread_id', state.threadId);
+  try {
+    const res = await fetch(state.apiBase + '/chat/files', { method: 'POST', body: form, signal: f.ctrl.signal, headers: authHeaders({}) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    Object.assign(f, { status: 'ready', id: data.id, kind: data.kind, parts: data.parts, warnings: data.warnings || [] });
+  } catch (e) {
+    if (e.name === 'AbortError') { state.chatFiles = state.chatFiles.filter((x) => x !== f); renderChatFiles(); return false; }
+    Object.assign(f, { status: 'error', error: e instanceof TypeError ? 'Lost connection to the backend.' : e.message });
+  }
+  renderChatFiles();
+  return f.status === 'ready';
+}
+async function attachChatFiles(list) {
+  if (state.engine === 'device' || state.apiBase === null || !state.online) { toast('Files in Chat need the Abhify app on this computer (the backend).'); return; }
+  const files = [...list].filter((file) => {
+    if (CHAT_FILE_EXT.test(file.name)) return true;
+    toast(/\.doc$/i.test(file.name) ? 'Old Word (.doc) files aren\'t supported: save it as .docx and attach that.' : `${file.name}: attach a PDF, Word, text, CSV, Excel or PowerPoint file.`, 6000);
+    return false;
+  });
+  if (!files.length) return;
+  const items = files.map((file) => ({ key: ++chatFileKey, name: file.name, file, status: 'reading' }));
+  state.chatFiles.push(...items);
+  const ok = await Promise.all(items.map(uploadChatFile));
+  if (ok.some(Boolean) && !state.busy.chat) sendChat(CHAT_FILE_SUMMARY, { summary: true });    // automatic summary of what was read
+}
+const CHAT_FILE_SUMMARY = 'Summarise the attached file(s): a short overview; the main points; key findings; important names, dates and figures; '
+  + 'action items; conclusions; and any warnings or missing information. Cite references like [file · p. 3].';
+function chatFileIds() { return state.chatFiles.filter((f) => f.status === 'ready').map((f) => f.id); }
+function clearChatFiles() { state.chatFiles.forEach((f) => f.ctrl?.abort()); state.chatFiles = []; renderChatFiles(); }
+async function loadChatFiles(threadId) {                    // reopening a conversation brings back its files (while kept)
+  clearChatFiles();
+  if (!threadId || state.engine === 'device' || state.apiBase === null) return;
+  try {
+    const r = await api(`/chat/files?thread_id=${encodeURIComponent(threadId)}`);
+    state.chatFiles = (r.files || []).map((d) => ({ key: ++chatFileKey, name: d.name, id: d.id, kind: d.kind, parts: d.parts, warnings: d.warnings, status: 'ready' }));
+    renderChatFiles();
+  } catch { /* an older backend has no files in Chat */ }
+}
+function bindChatFiles() {
+  const input = $('#chatFileInput');
+  $('#chatAttach')?.addEventListener('click', () => input?.click());
+  input?.addEventListener('change', () => { attachChatFiles(input.files); input.value = ''; });
+  $('#chatFiles')?.addEventListener('click', (e) => {
+    const r = e.target.closest('[data-fretry]'), x = e.target.closest('[data-fremove]');
+    const f = state.chatFiles.find((i) => String(i.key) === (r || x)?.dataset[r ? 'fretry' : 'fremove']);
+    if (!f) return;
+    if (r) { uploadChatFile(f); return; }
+    if (f.status === 'reading') { f.ctrl?.abort(); return; }
+    if (f.id) api(`/chat/files/${f.id}`, { method: 'DELETE' }).catch(() => {});
+    state.chatFiles = state.chatFiles.filter((i) => i !== f); renderChatFiles();
+  });
+  const log = $('#chatLog');                                // drop files on the conversation
+  log?.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); log.classList.add('drop'); } });
+  log?.addEventListener('dragleave', () => log.classList.remove('drop'));
+  log?.addEventListener('drop', (e) => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); log.classList.remove('drop'); attachChatFiles(e.dataTransfer.files); });
 }
 
 /* ---------- 7b. ON-DEVICE AI (Abhify Lite): the AI runs in this browser, no computer needed ----------
@@ -1142,6 +1324,14 @@ const MODEL_PICK = [new RegExp(String.raw`^\W*` + MODEL_PICK_LEAD + String.raw`(
 function isModelPick(text) { const t = String(text || '').trim(); return t.length >= 6 && t.length <= 120 && MODEL_PICK.some((rx) => rx.test(t)); }
 window.isModelPick = isModelPick;
 
+/** 8.9 app guide for the on-device AI (Web app): app-guide.md + app-guide.js, loaded once; '' when unavailable. */
+let appGuide = null;
+async function appGuideBlock(text) {
+  try {
+    appGuide ??= Promise.all([import('./app-guide.js'), fetch('app-guide.md').then((r) => (r.ok ? r.text() : ''))]).then(([m, md]) => ({ m, s: m.parse(md) }));
+    const g = await appGuide; return g.m.block(text, g.s);
+  } catch { return ''; }
+}
 async function deviceChat(text, { speakAnswer = false } = {}) {
   const d = state.device;
   if (isModelPick(text)) {                                                   // 8.1.1: no model needed to open the model menu
@@ -1168,8 +1358,10 @@ async function deviceChat(text, { speakAnswer = false } = {}) {
     const [history, allMemories] = await Promise.all([od.local.history(cid), useMem ? od.local.memories() : Promise.resolve([])]);
     const memories = (allMemories || []).filter((m) => !(m.expires_at && m.expires_at < Date.now())).slice(-20);   // 7.3.3
     memories.forEach((m) => { od.local.updateMemory(m.id, { last_used_at: Date.now(), use_count: (m.use_count || 0) + 1 }).catch(() => {}); localMemEvent('used', m.id, 'assistant'); });
+    const msgs = od.buildMessages(text, history, memories, useName ? displayName() : '', state.assistantName);
+    msgs[0].content += await appGuideBlock(text);                          // 8.9: questions about the app get the matching guide sections
     let answer = identityAnswer(text, state.assistantName)                  // 7.1.0-dev.2: "what is your name?"
-      || await od.chat(od.buildMessages(text, history, memories, useName ? displayName() : '', state.assistantName));
+      || await od.chat(msgs);
     try { osCoreModule ??= await import('./os-core.js'); answer = osCoreModule.honestAnswer(answer, [])[0]; } catch { /* the answer as written */ }   // 8.0
     await od.local.addMessage(cid, 'user', text);
     await od.local.addMessage(cid, 'assistant', answer);
@@ -1231,13 +1423,19 @@ async function clearDeviceChats() {
    is hidden, or when the microphone disappears. The transcript is put in the message box to check, edit, send or discard;
    only Hands-free conversation (off by default) sends it directly and listens again after the answer has been read. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const CACHE_HINT = 'v8.2.0';                                      // 7.1.0: one reload per update
+const CACHE_HINT = 'v9.0.0';                                      // 7.1.0: one reload per update
 const voice = { rec: null, mediaRec: null, chunks: [], listening: false, starting: false, mode: 'command', stream: null, ctx: null, meter: 0, maxTimer: 0,
   status: null, statusAt: 0, poll: 0, conversation: false, pendingSpeak: false, discard: false };
 const VOICE_LS = { engine: 'abhify_voice_engine', mic: 'abhify_mic', speak: 'abhify_speak', ttsVoice: 'abhify_tts_voice', handsFree: 'abhify_handsfree',
   srOk: 'abhify_sr_consent' };
 /** 7.1.1: the browser's own recognition sends audio to its maker's service; it is used only after the user agreed once here. */
 const srConsented = () => store.get(VOICE_LS.srOk) === '1';
+/** 8.13: the one wording used wherever the browser's recognition can be turned on. */
+const SR_CONSENT_TEXT = `Use the browser's speech recognition?
+
+What you say is sent to the browser maker's online speech service (Google for Chrome, Microsoft for Edge, Apple for Safari) and returned as text. Abhify.AI doesn't record or upload your voice itself.
+
+"On this computer" (Whisper) keeps your voice on this computer and works offline.`;
 /** 7.1.1: is this computer's Abhify.AI (local Whisper) reachable? Independent of which AI answers (on-device AI still uses it). */
 const transcriberReachable = () => PLATFORM !== 'web' && state.apiBase !== null && state.online === true;
 state.voiceEngine = store.get(VOICE_LS.engine) === 'browser' ? 'browser' : 'local';
@@ -1271,10 +1469,13 @@ function speechChunks(markdown, max = 220) {
  *  Every start cancels what was playing and bumps a generation number, so a late event from older speech can't
  *  advance or duplicate the new one. onchange(reader) after every state change. 7.1: [voice] = the chosen system voice. */
 function makeReader(synth, Utterance) {
-  const r = { ok: Boolean(synth && Utterance), parts: [], i: 0, state: 'idle', rate: 1, lang: 'en-US', voice: null, error: null, gen: 0, onchange: null, owner: null };
+  const r = { ok: Boolean(synth && Utterance), parts: [], i: 0, state: 'idle', rate: 1, lang: 'en-US', voice: null, error: null, gen: 0, onchange: null, owner: null,
+    streaming: false, waiting: false, sid: 0 };
   const emit = () => r.onchange?.(r);
   const next = (g) => {
     if (g !== r.gen) return;
+    if (r.i >= r.parts.length && r.streaming) { r.waiting = true; emit(); return; }   // 8.13: the answer is still being written
+    r.waiting = false;
     if (r.i >= r.parts.length) { r.state = 'ended'; r.i = 0; emit(); return; }
     const u = new Utterance(r.parts[r.i].text); u.rate = r.rate; u.pitch = r.pitch ?? 1; u.volume = r.volume ?? 1; u.lang = r.voice?.lang || r.lang;
     if (r.voice) u.voice = r.voice;
@@ -1290,13 +1491,32 @@ function makeReader(synth, Utterance) {
     synth.speak(u); emit();
   };
   r.load = (parts, owner = null) => { r.stop(); r.parts = parts; r.i = 0; r.error = null; r.owner = owner; emit(); };
+  /* 8.13 speak while the answer is written: stream(owner) starts an empty "playing" queue, push(parts, sid) adds the sentences
+     that are complete (reading starts with the first one), end(sid) says nothing more will come. A stopped or replaced stream
+     ignores late pushes, so an interrupted answer is never read on. */
+  r.stream = (owner = null) => {
+    if (!r.ok) return 0;
+    r.stop(); r.parts = []; r.i = 0; r.error = null; r.owner = owner; r.streaming = true; r.waiting = true; r.state = 'playing'; r.gen++;
+    emit(); return ++r.sid;
+  };
+  r.push = (parts, sid) => {
+    if (!r.streaming || sid !== r.sid || !parts?.length) return;
+    const base = r.parts.length ? r.parts[r.parts.length - 1].item + 1 : 0;
+    parts.forEach((x) => r.parts.push({ text: x.text, item: x.item + base }));
+    if (r.state === 'playing' && r.waiting) { r.waiting = false; synth.cancel(); next(r.gen); }
+  };
+  r.end = (sid) => {
+    if (!r.streaming || sid !== r.sid) return;
+    r.streaming = false;
+    if (r.state === 'playing' && r.waiting) { r.waiting = false; r.state = r.parts.length ? 'ended' : 'idle'; r.i = 0; emit(); }
+  };
   r.play = (from = r.i) => {
     if (!r.ok || !r.parts.length) { r.state = 'error'; r.error = r.ok ? 'Nothing to read.' : 'Read aloud is not available in this browser.'; emit(); return; }
     const g = ++r.gen; synth.cancel(); r.i = Math.min(Math.max(0, from), r.parts.length - 1); r.state = 'playing'; r.error = null; next(g);
   };
-  r.pause = () => { if (r.state !== 'playing') return; r.gen++; synth.cancel(); r.state = 'paused'; emit(); };
+  r.pause = () => { if (r.state !== 'playing' || r.waiting) return; r.gen++; synth.cancel(); r.state = 'paused'; emit(); };
   r.resume = () => { if (r.state === 'paused') r.play(r.i); };
-  r.stop = () => { if (r.state === 'idle') return; r.gen++; if (r.ok) synth.cancel(); r.state = 'idle'; r.i = 0; emit(); };
+  r.stop = () => { r.streaming = false; r.waiting = false; if (r.state === 'idle') return; r.gen++; if (r.ok) synth.cancel(); r.state = 'idle'; r.i = 0; emit(); };
   r.toggle = () => (r.state === 'playing' ? r.pause() : r.state === 'paused' ? r.resume() : r.play(0));
   r.item = () => r.parts[r.i]?.item ?? 0;
   r.items = () => (r.parts.length ? r.parts[r.parts.length - 1].item + 1 : 0);
@@ -1308,7 +1528,35 @@ function makeReader(synth, Utterance) {
   return r;
 }
 
-const reader = makeReader(window.speechSynthesis, window.SpeechSynthesisUtterance);
+/* 8.9 natural voice (Windows app): a speaker with the browser's speak/cancel shape, so the shared reader (pause, resume,
+   skip, speed) works unchanged. It asks the local backend for each part (Piper, on this computer) and plays the audio;
+   when the natural voice is off, not downloaded or fails, that part is read by the browser voice exactly as before. */
+const NV_KEY = 'abhify.naturalVoice.v1';
+const nvSettings = () => ({ on: false, gender: 'female', lang: 'auto', ...(store.json(NV_KEY, {}) || {}) });
+const naturalSynth = (() => {
+  let audio = null, ctrl = null, url = null;
+  const browser = window.speechSynthesis;
+  const stop = () => { ctrl?.abort(); ctrl = null; if (audio) { audio.onended = audio.onerror = null; audio.pause(); audio = null; } if (url) { URL.revokeObjectURL(url); url = null; } };
+  return {
+    speak(u) {
+      const s = nvSettings();
+      if (!s.on || PLATFORM === 'web' || !state.online) { browser?.speak(u); return; }
+      stop(); ctrl = new AbortController(); const mine = ctrl;
+      fetch(state.apiBase + '/voice/natural/speak', { method: 'POST', signal: mine.signal, headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ text: u.text, gender: s.gender === 'jarvis' ? 'male' : s.gender, lang: s.lang, rate: u.rate || 1, ...(s.gender === 'jarvis' ? { voice: 'en-gb-male' } : {}) }) })
+        .then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.blob(); }).then((blob) => {
+          if (mine !== ctrl) return;
+          url = URL.createObjectURL(blob); audio = new Audio(url); audio.volume = u.volume ?? 1;
+          audio.onended = () => { stop(); u.onend?.(); };
+          audio.onerror = () => { stop(); browser?.speak(u); };
+          audio.play().catch(() => { stop(); browser?.speak(u); });
+        })
+        .catch((e) => { if (e?.name === 'AbortError' || mine !== ctrl) return; ctrl = null; browser?.speak(u); });   // fall back to the browser voice
+    },
+    cancel() { stop(); browser?.cancel(); },
+  };
+})();
+const reader = makeReader(window.speechSynthesis ? naturalSynth : null, window.SpeechSynthesisUtterance);
 
 /** 7.1: the voice used for reading aloud. The saved choice if it still exists; otherwise a voice installed on this device
  *  (localService: the text stays here) in the page's language, then any local voice, then the browser's default. */
@@ -1328,6 +1576,37 @@ function applyTtsVoice() {
   reader.voice = pickVoice(window.speechSynthesis.getVoices(), store.get(VOICE_LS.ttsVoice), navigator.language);
 }
 if (reader.ok) { applyTtsVoice(); window.speechSynthesis.addEventListener?.('voiceschanged', applyTtsVoice); }
+
+/** 8.13 (owner: "slow in answering"): a spoken answer starts with its first sentence instead of waiting for the whole answer.
+ *  feed(text so far) hands complete sentences to the reader (never inside an unfinished code block); finish(final answer)
+ *  reads the rest. Pure apart from the reader it is given (tested with a fake). */
+function speechFeed(rd, owner, minFirst = 24) {
+  const sid = rd.stream(owner);
+  let done = 0, said = false;
+  const cut = (t) => {
+    let at = -1;
+    const re = /[.!?;:](?=\s)|\n/g; let m;
+    while ((m = re.exec(t))) if (m.index + 1 >= (said ? 1 : minFirst)) at = m.index + 1;
+    return at;
+  };
+  return {
+    sid,
+    feed(acc) {
+      if (!sid || ((acc.match(/```/g) || []).length % 2)) return;
+      const rest = acc.slice(done), at = cut(rest);
+      if (at <= 0) return;
+      const parts = speechChunks(rest.slice(0, at));
+      done += at;
+      if (parts.length) { said = true; rd.push(parts, sid); }
+    },
+    finish(final, acc) {
+      if (!sid) return;
+      const tail = said && acc && String(final || '').startsWith(acc.slice(0, done)) ? String(final).slice(done) : (said ? String(acc || '').slice(done) : final);
+      rd.push(speechChunks(tail), sid); rd.end(sid);
+    },
+    cancel() { if (sid && rd.sid === sid && rd.streaming) rd.stop(); },
+  };
+}
 
 /** Reads text aloud (voice answers, voice commands): the whole text, in parts, through the shared reader. */
 function speak(text, owner = 'voice') {
@@ -1389,6 +1668,7 @@ function voicePlan(engine, st, hasSR, backend, platform = 'desktop') {
  *  wrong device); below MIC_QUIET it's real but very quiet sound (e.g. laptop microphone arrays with noise suppression), which
  *  Whisper can still understand, so it is sent, never discarded. */
 const MIC_SILENT = 0.0005;
+const VOICE_END_MS = 1200;                                             // 8.13: pause that ends a spoken turn
 const MIC_QUIET = 0.004;
 /** Pure: 'unknown' (the level meter never ran) | 'silent' | 'very-quiet' | 'quiet' | 'ok'. */
 function micVerdict(peak, meterRan = true) {
@@ -1397,9 +1677,12 @@ function micVerdict(peak, meterRan = true) {
   if (peak < MIC_QUIET) return 'very-quiet';
   return peak < 0.04 ? 'quiet' : 'ok';
 }
-function micSilentMessage(label) {
-  return `No sound reached Abhify.AI from the microphone${label ? ` (“${label}”)` : ''}. Check: it isn't muted (some laptops have a microphone mute key); `
-    + 'Windows Settings → Privacy & security → Microphone → “Let desktop apps access your microphone” is on; or choose another microphone in Settings → Voice → Test microphone.';
+function micSilentMessage(label, noneWorked = typeof voice !== 'undefined' && Boolean(voice.micDead)) {
+  const bt = /bluetooth|hands-?free|buds|airpods|headset/i.test(label || '');
+  return `No sound reached Abhify.AI from the microphone${label ? ` (“${label}”)` : ''}${noneWorked ? ', and no other microphone sent sound either' : ''}. Check: it isn't muted (some laptops have a microphone mute key); `
+    + 'Windows Settings → Privacy & security → Microphone → “Microphone access” and “Let desktop apps access your microphone” are on'
+    + (bt ? '; for Bluetooth earbuds: close other apps that use them (Teams, Zoom, Phone Link), turn Bluetooth off and on, and in Windows Settings → System → Sound → Input pick the earbuds’ “Headset” or “Hands-Free” microphone (or use the laptop’s own microphone)' : '')
+    + '; or choose another microphone in Settings → Voice → Test microphone.';
 }
 
 function makeVad({ threshold = MIC_QUIET, silenceMs = 1600, noSpeechMs = 8000, maxMs = 60000 } = {}) {
@@ -1431,6 +1714,7 @@ async function voiceStatus(force = false) {
 async function startListening(mode) {
   if (voice.listening) { stopListening(); return; }
   if (voice.starting) return;                                        // 7.1.1: a second click while the first is still starting
+  stopBargeIn(); voskStop(); releaseKeptMic();                        // 8.11: the watchers hand the microphone over
   if (reader.state === 'playing' && reader.owner !== 'news') reader.stop();          // talking over an answer interrupts it
   voice.mode = mode;
   voice.starting = true;
@@ -1468,7 +1752,7 @@ function startWebSpeech() {
     voice.conversation = false;
     toast(srErrorMessage(failed || 'no-speech'), 8000);
   };
-  voice.rec.onstart = () => { $('#voiceText').textContent = 'Listening… speak now'; };
+  voice.rec.onstart = () => { $('#voiceText').textContent = 'Listening… speak now · browser speech service (online: Google/Microsoft)'; };   // 8.13: always says where the audio goes
   voice.listening = true;
   clearTimeout(voice.maxTimer);
   voice.maxTimer = setTimeout(stopListening, 60000);                   // same safety limit as the local recorder
@@ -1477,8 +1761,9 @@ function startWebSpeech() {
 
 async function openMic() {
   if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('insecure'), { name: window.isSecureContext ? 'NotFoundError' : 'insecure' });
-  const id = store.get(VOICE_LS.mic) || '';
-  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  const id = voice.micOverride || store.get(VOICE_LS.mic) || '';           // 8.11.1: a microphone that worked this session
+  const audio = voice.micRaw ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+    : { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
   if (!id) return navigator.mediaDevices.getUserMedia({ audio });
   try { return await navigator.mediaDevices.getUserMedia({ audio: { ...audio, deviceId: { exact: id } } }); }
   catch (e) {
@@ -1486,6 +1771,66 @@ async function openMic() {
     toast('The selected microphone isn\'t connected; using the default microphone.', 6000);
     return navigator.mediaDevices.getUserMedia({ audio });
   }
+}
+
+/* 8.11.1: some microphones (seen with Bluetooth earbuds on a Windows laptop) give the app a stream of digital silence: every
+   sample exactly 0. A working microphone always has a little noise, even in a quiet room, so this is detected in a second or
+   three without anyone speaking (Bluetooth needs a moment to switch to its hands-free mode, hence the wait). Then the same
+   microphone is tried without the browser's voice processing (some Bluetooth hands-free inputs go silent with it), then the
+   other microphones; the one that works is used for this session and the user is told. Nothing is recorded while checking. */
+const MIC_DEAD = 0.00002;
+async function probeStream(stream, maxMs = 3000) {
+  const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return { peak: 1, ran: false };
+  const ctx = new Ctx(); try { await ctx.resume?.(); } catch { /* judged below */ }
+  let peak = 0, ran = false;
+  try {
+    const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize), t0 = performance.now();
+    while (performance.now() - t0 < maxMs) {
+      await new Promise((r) => setTimeout(r, 60));
+      if (ctx.state !== 'running') continue;
+      ran = true; an.getFloatTimeDomainData(buf);
+      for (let i = 0; i < buf.length; i++) { const a = Math.abs(buf[i]); if (a > peak) peak = a; }
+      if (peak > MIC_DEAD) break;
+    }
+  } catch { ran = false; } finally { try { ctx.close(); } catch { /* closed */ } }
+  return { peak, ran };
+}
+const micName = (label) => String(label || '').replace(/^(Default|Communications)\s*-\s*/i, '').trim();
+async function openWorkingMic(onStatus = () => {}) {
+  voice.micDead = null;
+  const first = await openMic();
+  const p = await probeStream(first);
+  if (!p.ran || p.peak > MIC_DEAD) return first;                       // sound arrives (or it can't be judged): use it
+  const track = first.getAudioTracks()[0], label = micName(track?.label) || 'the microphone', id = track?.getSettings?.().deviceId || '';
+  first.getTracks().forEach((t) => t.stop());
+  const gum = (audio) => navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, ...audio } });
+  onStatus(`No sound from “${label}”: trying it without voice processing…`);
+  try {                                                                  // 1. the same microphone, raw
+    const raw = await gum({ ...(id && !['default', 'communications'].includes(id) ? { deviceId: { exact: id } } : {}), echoCancellation: false, noiseSuppression: false, autoGainControl: false });
+    if ((await probeStream(raw, 2500)).peak > MIC_DEAD) {
+      voice.micRaw = true;
+      toast(`“${label}” works without the browser's echo cancellation, so it's used that way for now. (Interrupting by speaking works best with headphones.)`, 9000);
+      return raw;
+    }
+    raw.getTracks().forEach((t) => t.stop());
+  } catch { /* next */ }
+  let devs = [];
+  try { devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId && !['default', 'communications'].includes(d.deviceId) && d.deviceId !== id && micName(d.label) !== label); } catch { /* none */ }
+  for (const d of devs) {                                                // 2. another microphone (e.g. the laptop's own)
+    onStatus(`No sound from “${label}”: trying “${micName(d.label) || 'another microphone'}”…`);
+    try {
+      const s2 = await gum({ deviceId: { exact: d.deviceId }, echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+      if ((await probeStream(s2, 2500)).peak > MIC_DEAD) {
+        voice.micOverride = d.deviceId; voice.micRaw = false;
+        toast(`No sound came from “${label}”, so Abhify is using “${micName(d.label)}” for now. Choose the microphone in Settings → Voice.`, 10000);
+        return s2;
+      }
+      s2.getTracks().forEach((t) => t.stop());
+    } catch { /* next */ }
+  }
+  voice.micDead = label;                                                 // nothing worked: the caller reports it (with Bluetooth advice)
+  return openMic();
 }
 
 function stopMeter() {
@@ -1496,14 +1841,14 @@ function stopMeter() {
 
 async function startRecorder() {
   let stream;
-  try { stream = await openMic(); } catch (e) { showVoiceUI(false); voice.conversation = false; toast(micErrorMessage(e), 9000); return; }
+  try { stream = await openWorkingMic((m) => { $('#voiceText').textContent = m; }); } catch (e) { showVoiceUI(false); voice.conversation = false; toast(micErrorMessage(e), 9000); return; }   // 8.11.1
   if (!$('#voiceOverlay') || $('#voiceOverlay').classList.contains('hidden')) { stream.getTracks().forEach((t) => t.stop()); return; }   // cancelled meanwhile
   voice.stream = stream; voice.chunks = []; voice.discard = false; voice.peak = 0;
   voice.micLabel = stream.getAudioTracks()[0]?.label || '';
   const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm'].find((t) => window.MediaRecorder?.isTypeSupported?.(t)) || '';
   voice.mediaRec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
   voice.mediaRec.ondataavailable = (e) => e.data.size && voice.chunks.push(e.data);
-  const vad = makeVad();
+  const vad = makeVad({ silenceMs: VOICE_END_MS });                       // 8.13: 1.2 s of quiet ends your turn (was 1.6 s)
   stream.getAudioTracks().forEach((t) => { t.onended = () => { if (voice.listening) { toast('The microphone was disconnected.', 6000); stopListening(); } }; });
   try {                                                                    // level meter + silence detection (best effort)
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -1532,17 +1877,23 @@ async function startRecorder() {
     }, 100);
   } catch { /* no Web Audio: Stop button and the 60 s limit still end it */ }
   voice.mediaRec.onstop = async () => {
-    stream.getTracks().forEach((t) => t.stop()); voice.stream = null; stopMeter();
+    // 8.13 (owner: "mic stays open after a question"): in a voice conversation the microphone is handed to the interruption
+    // watcher of the answer (no new start-up delay, so even an instant interruption keeps every word); released after 20 s unused
+    if (voice.conversation && bargeOn() && !voice.discard) keepMic(stream); else stream.getTracks().forEach((t) => t.stop());
+    voice.stream = null; stopMeter();
     if (voice.discard) { voice.discard = false; showVoiceUI(false); return; }
-    $('#voiceText').textContent = 'Transcribing on this computer…';
+    $('#voiceText').textContent = 'Turning your words into text on this computer…';   // 8.13 (Whisper works after you stop talking)
     const blob = new Blob(voice.chunks, { type: voice.mediaRec?.mimeType || 'audio/webm' });
     const form = new FormData(); form.append('file', blob, 'speech.webm');
+    if (voice.lastLang) form.append('hint', voice.lastLang);             // 8.7: short clips stay in the language of earlier turns
     try {
       const r = await api('/transcribe', { method: 'POST', form, timeout: 120000 });
+      if (r.text && r.language && !r.hinted && (r.language_probability ?? 0) >= 0.8) voice.lastLang = r.language;   // a hinted result never confirms itself
+      maybeSuggestAccurate(r);                                           // 8.13
       showVoiceUI(false);
       if (r.text) deliverTranscript(r.text);
       else {
-        voice.conversation = false;
+        voice.conversation = false; releaseKeptMic();
         // 7.2.1: say what happened: nothing reached the app, very quiet sound, or sound without recognisable speech
         const verdict = micVerdict(voice.peak, voice.meterRan);
         toast(verdict === 'silent' ? micSilentMessage(voice.micLabel)
@@ -1568,7 +1919,8 @@ async function testMicrophone() {
   const out = $('#micTestOut'), bar = $('#micTestBar'), btn = $('#micTest');
   if (voice.listening) { out.textContent = 'Stop listening first.'; return; }
   let stream;
-  try { stream = await openMic(); } catch (e) { out.textContent = micErrorMessage(e); return; }
+  voice.micOverride = null; voice.micRaw = false; voice.micDead = null;   // 8.11.1: the test starts from the chosen microphone
+  try { stream = await openWorkingMic((m) => { out.textContent = m; }); } catch (e) { out.textContent = micErrorMessage(e); return; }
   const label = stream.getAudioTracks()[0]?.label || 'the default microphone';
   btn.disabled = true; out.textContent = `Listening to “${label}” for 5 seconds: say something…`;
   let peak = 0, ctx, ran = false;                                   // 7.2.1: ran = the level meter really sampled
@@ -1599,6 +1951,7 @@ async function testMicrophone() {
 
 /** Stop listening. The audio heard so far is transcribed (unless [discard]); the microphone is released immediately. */
 function stopListening(discard = false) {
+  if (voice.bargeRec) { finishBargeCapture(discard); return; }        // 8.13: an interruption captured on the watching microphone
   clearTimeout(voice.maxTimer);
   voice.listening = false;
   if (discard) voice.discard = true;
@@ -1614,6 +1967,7 @@ function showVoiceUI(on, text) {
   $('#chatMic').classList.toggle('rec', on);
   $('#voiceHandsFree')?.classList.toggle('hidden', !(on && voice.conversation));
   if (text) $('#voiceText').textContent = text;
+  if (on) setVoicePhase('listening'); else if (voice.phase === 'listening') setVoicePhase('idle');   // 8.11
   if (!on) voice.listening = false;
   updateOrb();
 }
@@ -1691,7 +2045,7 @@ function deliverTranscript(raw) {
   if (voice.first) { voiceFirstTurn(text); return; }                  // 8.0 Voice-first mode (stop phrases, silence limit)
   if (!text) return;
   if (voice.mode === 'command' && voiceCommand(text)) { voice.conversation = false; return; }
-  if (voice.conversation) return sendChat(text, { speakAnswer: true });
+  if (voice.conversation) { setVoicePhase('processing'); return sendChat(text, { speakAnswer: true, interrupt: true }); }   // 8.11: phase shown; 8.13: replaces a running answer
   switchTab('chat');
   const ta = $('#chatText');
   ta.value = ta.value.trim() ? `${ta.value.trim()} ${text}` : text;
@@ -1706,6 +2060,223 @@ function clearVoiceReview(discard = false) {
 /** Kept for older callers: a transcript from anywhere. */
 function handleTranscript(raw) { deliverTranscript(raw); }
 
+/* ---------- 8.11 Voice interruption (barge-in) ----------
+   In a voice conversation, while Abhi reads its answer aloud, the microphone listens with the browser's echo cancellation
+   and voice-core.js's rule (learnt room/echo level, 3x above it for 300 ms). When you start talking: the voice stops at once,
+   whatever was still to be read is cancelled, the conversation (same chat) stays, and Abhi listens to your new request.
+   Nothing is recorded while it watches: only the level is measured, in this page. Settings → Voice → Interrupt by speaking. */
+const BARGE_LS = 'abhify_barge_in';
+const bargeOn = () => store.get(BARGE_LS) !== '0';
+let voiceCoreMod = null;
+async function voiceCore() { voiceCoreMod ??= await import('./voice-core.js'); return voiceCoreMod; }
+voice.metrics = voice.metrics || {};
+function setVoicePhase(phase) {                              // idle | listening | processing | speaking | interrupted
+  voice.phase = phase; document.body.dataset.voice = phase;
+  const label = $('#speakChip span');
+  if (label) label.textContent = reader.waiting && !reader.i ? (voice.barge ? '💭 Thinking · talk to interrupt' : '💭 Thinking')   // 8.13
+    : phase === 'speaking' && voice.barge ? '🔊 Speaking · talk to interrupt' : '🔊 Reading aloud';
+}
+async function startBargeIn() {
+  if (!bargeOn() || voice.barge || voice.bargeStarting || voice.listening || !navigator.mediaDevices?.getUserMedia) return;
+  voice.bargeStarting = true;
+  let stream;
+  if (voice.keptPending) await voice.keptPending;                         // 8.13: a microphone being opened for this answer
+  let kept = takeKeptMic();                                                // 8.13: the question's microphone, already listening
+  try { stream = kept ? kept.stream : await openMic(); } catch { voice.bargeStarting = false; return; }   // no microphone: Stop still works
+  voice.bargeStarting = false;
+  if (reader.state !== 'playing' || reader.owner !== 'voice' || voice.listening) { stream.getTracks().forEach((t) => t.stop()); try { kept?.ctx?.close(); } catch { /* closed */ } return; }
+  const { makeBargeIn, BARGE } = await voiceCore();
+  // 8.13: while Abhi is still thinking nothing plays, so there is no echo to learn: listen at once (no 300 ms calibration that
+  // could learn your own voice as "background"); once the voice is audible the echo level is learnt, unless you are already talking
+  let audible = false, last = 'quiet', lastLoud = -1e9, learn = null;          // already speaking: the echo is learnt on the first tick
+  // the echo learnt while Abhi speaks is capped lower here (0.04, so the trigger is at most 0.12): if you start talking exactly
+  // when its voice starts, your voice can't be learnt as "echo" (seen in testing); echo after the browser's canceller is < 0.02
+  const ECHO = { ...BARGE, floorCap: 0.04 };
+  let det = makeBargeIn({ ...BARGE, calibMs: 0 });
+  let ctx;
+  try {
+    // 8.13 (owner: "the new question must not be lost"): the last PREROLL_S of sound is kept in memory only (never saved or
+    // sent) so the words said before the interruption was recognised (300 ms + the hand-over) start the new question.
+    const g = kept?.ctx ? kept : micTap(stream); kept = null;
+    ctx = g.ctx; const { src, ring, tap } = g;
+    const an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);
+    const buf = new Float32Array(an.fftSize);
+    voice.barge = { stream, ctx, tap, src, ring, timer: setInterval(() => {
+      if (ctx.state !== 'running') return;
+      an.getFloatTimeDomainData(buf); let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const level = Math.sqrt(sum / buf.length), now = performance.now();
+      if (voice.bargeRec) { bargeCaptureTick(level); return; }           // capturing your new question
+      if (audible !== !reader.waiting) {
+        audible = !reader.waiting;
+        // relearn the echo once Abhi's voice is audible, but never while you are talking (before it speaks, loud = you): the
+        // levels of the next 300 ms are collected and their quietest fifth is the echo (speech has pauses, echo doesn't); meanwhile
+        // the previous detector keeps listening with a raised minimum, so a sentence that starts right now is not missed
+        if (audible && last !== 'rising' && now - lastLoud > 400) learn = { until: now + BARGE.calibMs, levels: [], keep: makeBargeIn({ ...BARGE, calibMs: 0, minLevel: 0.05 }) };
+      }
+      if (!audible && level >= BARGE.minLevel) lastLoud = now;
+      if (learn) {
+        learn.levels.push(level);
+        if (learn.keep.feed(level, now) === 'barge') { learn = null; last = 'barge'; }
+        else if (now >= learn.until) {
+          const q = learn.levels.slice().sort((a, b) => a - b)[Math.floor(learn.levels.length * 0.2)] ?? 0;
+          det = makeBargeIn({ ...ECHO, calibMs: 0, initFloor: Math.min(q, ECHO.floorCap) }); learn = null;
+        }
+        if (last !== 'barge') return;
+      }
+      if (last !== 'barge') last = det.feed(level, now);
+      if (voice.barge) { voice.barge.level = level; voice.barge.state = last; }   // shown in diagnostics only
+      if (last !== 'barge') return;
+      const t0 = performance.now();
+      if (tap) startBargeCapture(ring.take(), ctx.sampleRate);          // 8.13: first, so this microphone keeps listening (nothing lost)
+      reader.stop();                                                     // the voice stops and nothing queued is read
+      naturalSynth.cancel?.();                                           // 8.13: also a natural-voice clip that is playing or loading
+      voice.metrics.ttsCancelMs = Math.round(performance.now() - t0);
+      setVoicePhase('interrupted');
+      voice.conversation = true;                                          // 8.13: what you say now is sent at once and answered aloud
+      if (tap) { setVoicePhase('listening'); return; }
+      stopBargeIn();
+      startListening(voice.mode);                                         // same conversation: your new request is heard
+    }, 50) };
+    setVoicePhase('speaking');
+  } catch { stream.getTracks().forEach((t) => t.stop()); try { ctx?.close(); } catch { /* closed */ } }
+}
+/* 8.13 (owner): Standard (base) doesn't understand Hindi well (measured: wrong script or translated into English). When it hears
+   Hindi, Urdu-script or another Indian language, Abhi offers once to switch to More accurate; nothing downloads unless you agree. */
+const SUGGEST_LS = 'abhify_suggest_accurate_v1';
+function suggestAccurate(status, r, asked) {                              // pure (tested)
+  return Boolean(status && status.model === 'base' && !asked && r && r.text && ['hi', 'ur', 'mr', 'pa', 'bn', 'gu'].includes(r.language));
+}
+function maybeSuggestAccurate(r) {
+  if (!suggestAccurate(voice.status, r, store.get(SUGGEST_LS))) return;
+  store.set(SUGGEST_LS, '1');
+  const small = (voice.status.choices || []).find((c) => c.model === 'small');
+  const el = addMsg('bot', '');
+  el.querySelector('.bubble').innerHTML = `<div class="app-reply" role="status"><p>🎙 I heard Hindi. The <b>More accurate</b> speech model understands Hindi and Hinglish much better than Standard and still works offline${small && !small.installed ? ` (one-time download, about ${small.mb} MB)` : ''}.</p>
+    <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-stt-accurate="yes">Switch to More accurate</button><button type="button" class="btn btn-ghost btn-sm" data-stt-accurate="no">Not now</button></div></div>`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-stt-accurate]'); if (!b) return;
+  const row = b.closest('.row-tight'); row?.remove();
+  if (b.dataset.sttAccurate !== 'yes') return;
+  await chooseWhisper('small');
+  if (voice.status && !voice.status.ready) downloadVoiceModel();          // the user just agreed (size shown above)
+});
+
+/* 8.13: the microphone of a spoken question, kept for the answer's interruption watcher (nothing is recorded meanwhile). */
+const KEEP_MIC_MS = 20000;
+/** A microphone stream with its audio graph and the in-memory pre-roll ring (started at once, so words said while Abhi
+ *  transcribes or starts thinking are already kept when an interruption is recognised). */
+function micTap(stream) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx(); ctx.resume?.().catch(() => {});
+  const src = ctx.createMediaStreamSource(stream), ring = makePcmRing(ctx.sampleRate, PREROLL_S);
+  let tap = null;
+  if (canCaptureHere()) {
+    try {
+      tap = ctx.createScriptProcessor(4096, 1, 1); const mute = ctx.createGain(); mute.gain.value = 0;
+      tap.onaudioprocess = (e) => { const x = new Float32Array(e.inputBuffer.getChannelData(0)); if (voice.bargeRec) voice.bargeRec.pcm.push(x); else ring.push(x); };
+      src.connect(tap); tap.connect(mute); mute.connect(ctx.destination);
+    } catch { tap = null; }
+  }
+  return { stream, ctx, src, ring, tap };
+}
+function keepMic(stream) {
+  releaseKeptMic();
+  try { voice.keptMic = micTap(stream); } catch { voice.keptMic = { stream }; }
+  voice.keptTimer = setTimeout(releaseKeptMic, KEEP_MIC_MS);
+}
+function takeKeptMic() {
+  const k = voice.keptMic; clearTimeout(voice.keptTimer); voice.keptMic = null;
+  if (k && k.stream.getAudioTracks().some((t) => t.readyState === 'live')) return k;
+  if (k) { k.stream.getTracks().forEach((t) => t.stop()); try { k.ctx?.close(); } catch { /* closed */ } }
+  return null;
+}
+/** 8.13: for a spoken answer, the microphone (and its in-memory pre-roll) is opened when the question is sent, so words said
+ *  the very moment Abhi starts thinking are kept. Only when interrupting by speaking is on and this computer transcribes. */
+function prepareBargeMic() {
+  if (voice.keptMic || voice.keptPending || !bargeOn() || !canCaptureHere() || !navigator.mediaDevices?.getUserMedia) return;
+  if (voice.barge && !voice.bargeRec) {                                   // the previous answer's watcher hands over its microphone
+    const b = voice.barge; voice.barge = null; clearInterval(b.timer);
+    voice.keptMic = { stream: b.stream, ctx: b.ctx, src: b.src, ring: b.ring, tap: b.tap };
+    voice.keptTimer = setTimeout(releaseKeptMic, KEEP_MIC_MS);
+    return;
+  }
+  if (voice.barge) return;
+  voice.keptPending = openMic().then((st) => keepMic(st)).catch(() => {}).finally(() => { voice.keptPending = null; });
+}
+function releaseKeptMic() {
+  clearTimeout(voice.keptTimer); const k = voice.keptMic; voice.keptMic = null; if (!k) return;
+  k.stream.getTracks().forEach((t) => t.stop()); try { k.tap?.disconnect(); k.ctx?.close(); } catch { /* closed */ }
+}
+
+/* 8.13 interruption without losing words: a small in-memory ring of the latest microphone samples (pure, tested). */
+const PREROLL_S = 1.2;
+function makePcmRing(rate, seconds) {
+  const max = Math.round(rate * seconds); let parts = [], n = 0;
+  return {
+    push(x) { parts.push(x); n += x.length; while (parts.length > 1 && n - parts[0].length >= max) n -= parts.shift().length; },
+    take() { const out = parts; parts = []; n = 0; return out; },
+    get length() { return n; },
+  };
+}
+/** 16-bit mono WAV at 16 kHz from Float32 chunks at [rate] (pure, tested). */
+function pcmToWav(chunks, rate, outRate = 16000) {
+  const total = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(total);
+  let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+  const step = rate / outRate, n = Math.floor(total / step), pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * step), b = Math.min(total, Math.floor((i + 1) * step)); let sum = 0;
+    for (let k = a; k < b; k++) sum += all[k];
+    const v = Math.max(-1, Math.min(1, b > a ? sum / (b - a) : 0)); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  const buf = new ArrayBuffer(44 + pcm.length * 2), d = new DataView(buf);
+  const str = (off, t) => { for (let i = 0; i < t.length; i++) d.setUint8(off + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); d.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE'); str(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true);
+  d.setUint16(22, 1, true); d.setUint32(24, outRate, true); d.setUint32(28, outRate * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true);
+  str(36, 'data'); d.setUint32(40, pcm.length * 2, true); new Int16Array(buf, 44).set(pcm);
+  return new Blob([buf], { type: 'audio/wav' });
+}
+/** The interruption is captured here only with this computer's Whisper ready; otherwise the normal listening start is used. */
+function canCaptureHere() {
+  return PLATFORM !== 'web' && state.voiceEngine === 'local' && transcriberReachable() && Boolean(voice.status?.ready) && Boolean(window.AudioContext || window.webkitAudioContext);
+}
+function startBargeCapture(preroll, rate) {
+  voice.bargeRec = { pcm: preroll, rate, vad: makeVad({ silenceMs: VOICE_END_MS }), t0: performance.now(), peak: 0 };
+  voice.listening = true; voice.discard = false;
+  showVoiceUI(true, 'Listening… (stops when you pause)');
+  clearTimeout(voice.maxTimer); voice.maxTimer = setTimeout(() => stopListening(), 60000);
+}
+function bargeCaptureTick(level) {
+  const r = voice.bargeRec; if (!r) return;
+  r.peak = Math.max(r.peak, level);
+  $('#voiceOverlay')?.style.setProperty('--lvl', Math.min(1, level * 12).toFixed(2));
+  const v = r.vad.feed(level, performance.now());
+  if (v.startsWith('stop:')) stopListening();
+}
+async function finishBargeCapture(discard) {
+  const r = voice.bargeRec; voice.bargeRec = null; stopBargeIn(); clearTimeout(voice.maxTimer); voice.listening = false;
+  if (!r || discard) { showVoiceUI(false); return; }
+  $('#voiceText').textContent = 'Turning your words into text on this computer…';
+  const form = new FormData(); form.append('file', pcmToWav(r.pcm, r.rate), 'speech.wav');
+  if (voice.lastLang) form.append('hint', voice.lastLang);
+  try {
+    const res = await api('/transcribe', { method: 'POST', form, timeout: 120000 });
+    if (res.text && res.language && !res.hinted && (res.language_probability ?? 0) >= 0.8) voice.lastLang = res.language;
+    maybeSuggestAccurate(res);                                           // 8.13
+    showVoiceUI(false);
+    if (res.text) deliverTranscript(res.text);
+    else { voice.conversation = false; toast('No speech was recognised. Speak a little closer to the microphone and try again.', 8000); }
+  } catch (e) { showVoiceUI(false); voice.conversation = false; toast(`Transcription failed: ${e.message}`, 8000); }
+}
+
+function stopBargeIn() {
+  const b = voice.barge; if (!b) return;
+  voice.barge = null; clearInterval(b.timer);
+  try { b.tap?.disconnect(); } catch { /* gone */ }
+  b.stream.getTracks().forEach((t) => t.stop());
+  try { b.ctx.close(); } catch { /* closed */ }
+}
+
 /** 7.1: after the reader changes: the "Reading aloud · Stop" chip, and Hands-free conversation listens again when a spoken
  *  answer has been read to the end. */
 function onReaderChange() {
@@ -1716,14 +2287,69 @@ function onReaderChange() {
     b.classList.toggle('active', on); const l = b.querySelector('span'); if (l) l.textContent = on ? 'Stop' : 'Listen';
   });
   if (reader.state === 'error' && reader.owner !== 'news' && reader.error) toast(reader.error, 6000);
+  if (reader.state === 'playing' && reader.owner === 'voice') startBargeIn(); else if (!voice.bargeRec) stopBargeIn();   // 8.11; 8.13: every spoken answer; kept while capturing
+  if (reader.state === 'playing' && reader.owner === 'voice') setVoicePhase(voice.barge ? 'speaking' : voice.phase);         // 8.13: Thinking/Speaking label
+  if (reader.state !== 'playing' && voice.phase === 'speaking') setVoicePhase('idle');
   if (reader.state === 'ended' && reader.owner === 'voice' && voice.conversation && (state.handsFree || voice.first) && !voice.listening)
     setTimeout(() => { if (voice.conversation && !voice.listening && reader.state !== 'playing') startListening(voice.mode); }, 350);
 }
 
 /** Settings → Voice: engine, model status/download, microphone, read-aloud mode and voice, Hands-free. */
+async function renderNaturalVoice() {
+  const box = $('#naturalVoice'); if (!box) return;
+  if (PLATFORM === 'web') { box.remove(); return; }
+  const s = nvSettings();
+  $('#nvOn').checked = s.on; $('#nvGender').value = s.gender; $('#nvLang').value = s.lang;
+  let st; try { st = await api('/voice/natural', { timeout: 8000 }); } catch (e) { $('#nvList').innerHTML = `<p class="small muted">${esc(e.message === 'offline' ? 'Needs the Abhify.AI app on this computer.' : e.message)}</p>`; return; }
+  const mb = (b) => `${Math.round(b / 1048576)} MB`;
+  $('#nvList').innerHTML = st.voices.map((v) => { const d = v.download || {};
+    const busy = d.state === 'downloading', pct = busy && d.total ? Math.round(100 * (d.done || 0) / d.total) : 0;
+    return `<div class="list-item" data-nv="${esc(v.id)}"><div class="text"><b>${esc(v.label)}</b> <span class="muted">${esc(v.name)}</span>
+      <div class="meta">${v.installed ? 'Downloaded' : `${mb(v.bytes)}${st.engine.installed ? '' : ` + engine ${mb(st.engine.bytes)}`}`} · licence ${esc(v.license)}${d.state === 'error' ? ` · <span class="err">${esc(d.error)}</span>` : ''}${busy ? ` · downloading ${pct}%` : ''}</div>
+      ${d.state === 'error' && !v.installed ? `<div class="meta nv-manual">Download in your browser, then press Import below:${(v.urls || []).map((u, i) => (v.have?.[i ? 'json' : 'onnx'] ? ` ✓ ${i ? 'settings file' : 'voice file'}` : ` <a href="${esc(u)}" target="_blank" rel="noopener">${i ? 'settings file (.onnx.json)' : `voice file (.onnx, ${mb(v.bytes)})`}</a>`)).join(' ·')}${st.engine.installed ? '' : ` · <a href="${esc(st.engine.url)}" target="_blank" rel="noopener">engine (.whl, ${mb(st.engine.bytes)})</a>`}</div>` : ''}</div>
+      <span class="actions">${v.installed ? `<button type="button" class="btn btn-ghost btn-sm" data-nvact="del">Remove</button>` : `<button type="button" class="btn btn-primary btn-sm" data-nvact="get" ${busy ? 'disabled' : ''}>${busy ? 'Downloading…' : 'Download'}</button>`}</span></div>`; }).join('')
+    + `<p class="muted small">Engine: Piper 1.3 (${esc(st.engine.license)}), from ${esc(st.engine.source)}; voices from huggingface.co/rhasspy/piper-voices. Every file is checked against its published SHA-256 before use. Non-commercial (NC) voices are for your personal use.</p>`
+    + '<div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="nvImport">Import downloaded files…</button><span class="small muted">If downloads fail on this network: files you downloaded in a browser are checked (SHA-256) and installed.</span></div>';
+  if (st.voices.some((v) => v.download?.state === 'downloading')) setTimeout(() => { if (!$('#naturalVoice')?.offsetParent) return; renderNaturalVoice(); }, 1500);
+}
+function bindNaturalVoice() {
+  const box = $('#naturalVoice'); if (!box || PLATFORM === 'web') return;
+  const save = () => { store.setJson(NV_KEY, { on: $('#nvOn').checked, gender: $('#nvGender').value, lang: $('#nvLang').value }); };
+  ['#nvOn', '#nvGender', '#nvLang'].forEach((id) => $(id).addEventListener('change', save));
+  const imp = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.onnx,.json,.whl', hidden: true });   // 8.11.1
+  box.appendChild(imp);
+  imp.addEventListener('change', async () => {
+    for (const f of [...imp.files]) {
+      const form = new FormData(); form.append('file', f);
+      try { const r = await api('/voice/natural/import', { method: 'POST', form, timeout: 300000 }); toast(`✓ Imported ${r.matched}`, 5000); }
+      catch (err) { toast(`${f.name}: ${err.message}`, 9000); }
+    }
+    imp.value = ''; renderNaturalVoice();
+  });
+  $('#nvList').addEventListener('click', async (e) => {
+    if (e.target.closest('#nvImport')) { imp.click(); return; }
+    const b = e.target.closest('[data-nvact]'), row = e.target.closest('[data-nv]'); if (!b || !row) return;
+    const id = row.dataset.nv;
+    try {
+      if (b.dataset.nvact === 'get') {
+        const v = (await api('/voice/natural')).voices.find((x) => x.id === id);
+        if (!confirm(`Download the ${v.label} voice (${Math.round(v.bytes / 1048576)} MB${(await api('/voice/natural')).engine.installed ? '' : ' plus the Piper engine, 13 MB'})?\nLicence: ${v.license}. It runs on this computer; the text you hear never leaves it.`)) return;
+        await api(`/voice/natural/download/${id}`, { method: 'POST' });
+      } else if (confirm('Remove this voice from this computer? You can download it again later.')) await api(`/voice/natural/${id}`, { method: 'DELETE' });
+    } catch (err) { toast(err.message); }
+    renderNaturalVoice();
+  });
+  $('#nvTest').addEventListener('click', () => {
+    const s = nvSettings();
+    const text = s.lang === 'hi' ? 'नमस्ते! मैं अभि हूँ। आज आपका दिन कैसा रहा?' : s.lang === 'en' ? "Hello! I'm Abhi. How was your day?" : 'Hello! नमस्ते! I\'m Abhi, your companion.';
+    if (!s.on) $('#nvMsg').textContent = 'Turn on "Use the natural voice" first; the browser voice is used until then.';
+    speak(text, 'test');
+  });
+}
+
 async function renderVoiceSettings() {
   const box = $('#voiceSettings'); if (!box || $('#settingsSheet').classList.contains('hidden')) return;
-  $('#setVoiceEngine').value = state.voiceEngine; $('#setSpeak').value = state.speakMode; $('#setHandsFree').checked = state.handsFree;
+  $('#setVoiceEngine').value = state.voiceEngine; $('#setSpeak').value = state.speakMode; $('#setHandsFree').checked = state.handsFree; if ($('#setBargeIn')) $('#setBargeIn').checked = bargeOn();
   const backend = transcriberReachable();
   const st = backend ? await voiceStatus() : null;
   const line = $('#voiceEngineStatus'), dl = $('#voiceSetDl');
@@ -1739,6 +2365,7 @@ async function renderVoiceSettings() {
   else if (st.download?.state === 'downloading') { line.textContent = `Downloading Whisper ${st.model} (about ${st.download_mb} MB)…`; pollVoiceDownload(); }
   else { line.textContent = `Whisper ${st.model} isn't installed (one-time download, about ${st.download_mb} MB from Hugging Face).` + (st.download?.error ? ` ${st.download.error}` : ''); dl.classList.remove('hidden'); dl.textContent = `Download (${st.download_mb} MB)`; }
   $('#voiceBrowserNote').classList.toggle('hidden', state.voiceEngine !== 'browser');
+  renderWhisperChoice(st);                                               // 8.13
   const mic = $('#setMic'), saved = store.get(VOICE_LS.mic) || '';
   try {
     const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
@@ -1748,7 +2375,82 @@ async function renderVoiceSettings() {
   } catch { mic.innerHTML = '<option value="">System default microphone</option>'; $('#micHint').textContent = 'The microphone list isn\'t available on this page.'; }
   renderVoiceProfile();                                             // 7.1.0-dev.2: voices, styles, speed, pitch
 }
+/* 9.0 AI Privacy Firewall (owner: "personal data must never reach an online provider or search service"). The rule is in
+   privacy-core.js (same as the backend and Android). The page's network gateway is installed at start-up: every request goes
+   only to approved destinations (this site, your own Abhify computer, the model files), and an external request may never carry
+   text. The Windows app enforces the firewall again in its backend before anything goes online. */
+let privacyMod = null;
+async function privacyCore() { privacyMod ??= await import('./privacy-core.js'); return privacyMod; }
+privacyCore().then((m) => m.installGateway(window, { ownServer: () => (state.apiBase ? state.apiBase : null) })).catch(() => { /* module missing: nothing external is called by the page */ });
+const PF_REASON = { EMAIL: 'email address', PHONE: 'phone number', ADDRESS: 'address', SECRET: 'password or key', CARD_NUMBER: 'card number', ID_NUMBER: 'ID number',
+  ACCOUNT_NUMBER: 'account number', LOCAL_PATH: 'file path', PERSONAL_IDENTIFIER: 'your name, contact or project', SENSITIVE_PERSONAL: 'personal health or money',
+  PERSONAL_REFERENCE: 'something personal', PRIVATE_CONTEXT_REFERENCE: 'your earlier or private context', DESTINATION_NOT_ALLOWED: 'destination not approved',
+  NO_VALID_PASS: 'not inspected', INSPECTION_FAILED: 'inspection failed', EXTERNAL_BODY: 'text to an outside site' };
+function pfReasons(list) { return [...new Set((list || []).map((r) => r.split('@')[0].split(':')[0]).map((r) => PF_REASON[r] || (r.startsWith('PRIVATE_SOURCE') ? 'private context' : r.toLowerCase().replace(/_/g, ' '))))].join(', '); }
+async function renderPrivacyFirewall() {
+  const box = $('#privacyFirewall'); if (!box) return;
+  let rows = [], online = null;
+  if (PLATFORM === 'web') {
+    $('#pfOnline').textContent = 'Not available in the Web app';
+    $('#pfNote').textContent = 'The Web app has no online AI providers: a browser can\'t keep an API key secret (anything on this page could read it), so keys are never stored here and no prompt is sent to an AI service. The AI runs in this browser. Every request this page makes goes only to approved destinations (this site and the model files); an outside request may never carry text. A compromised browser or a malicious extension can\'t be protected against by any web page.';
+    rows = (await privacyCore()).activity();
+  } else {
+    try { const r = await api('/privacy/firewall', { timeout: 8000 }); rows = r.activity || []; online = r.online_ai; } catch { rows = []; }
+    $('#pfOnline').textContent = online === null ? 'Unknown (backend not reachable)' : online ? 'On (public requests only, after the check)' : 'Off (Privacy Center)';
+    try { rows = rows.concat((await privacyCore()).activity()); } catch { /* none */ }
+  }
+  $('#pfActivity').innerHTML = rows.length ? `<table class="pf-table"><thead><tr><th>Time</th><th>Destination</th><th>Decision</th><th>Why</th></tr></thead><tbody>${rows.slice(0, 20).map((r) =>
+    `<tr><td>${esc(new Date(r.ts * 1000).toLocaleString())}</td><td>${esc(r.destination)}</td><td class="${r.decision === 'ALLOWED' ? 'ok' : 'err'}">${esc(r.decision === 'ALLOWED' ? 'Allowed' : 'Blocked')}</td><td>${esc(r.decision === 'ALLOWED' ? 'no personal context found' : pfReasons(r.reasons) || r.classification)}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="small muted">No online requests yet. Only the time, destination, decision and reason are kept here, on this device; never what you wrote.</p>';
+}
+async function testPrivacyFirewall() {
+  const out = $('#pfTestOut'); out.textContent = 'Running synthetic checks (fabricated data, no network)…';
+  try {
+    let r;
+    if (PLATFORM === 'web') {
+      const m = await privacyCore(); const cases = (await (await fetch('privacy-cases.json')).json()).cases;
+      const failed = cases.filter((c) => { const d = m.decide(c.items.map((i) => ({ source: i.source, text: i.text, approved: i.approved })), c.terms); return d.allowed !== c.allowed || d.classification !== c.classification; }).map((c) => c.name);
+      r = { passed: cases.length - failed.length, failed, total: cases.length };
+    } else r = await api('/privacy/firewall/selftest', { method: 'POST', timeout: 15000 });
+    out.textContent = r.failed.length ? `⚠️ ${r.failed.length} of ${r.total} checks failed: ${r.failed.join(', ')}` : `✓ All ${r.total} privacy checks passed on this device.`;
+  } catch (e) { out.textContent = `The test couldn't run: ${e.message}`; }
+}
+
+/* 8.13 "What's new": once after an update (a browser that already held Abhify.AI data), never on a new install. */
+const WHATS_NEW = { version: '9.0', key: 'abhify_whatsnew_seen' };
+function whatsNewDue(seen, hadData, version = WHATS_NEW.version) { return seen !== version && (Boolean(seen) || hadData); }   // pure (tested)
+function initWhatsNew() {
+  const card = $('#whatsNew'); if (!card) return;
+  const seen = store.get(WHATS_NEW.key);
+  if (!whatsNewDue(seen, PRE_EXISTING_DATA)) { if (!seen) store.set(WHATS_NEW.key, WHATS_NEW.version); return; }
+  if (PLATFORM === 'web') card.querySelectorAll('[data-desktop]').forEach((x) => x.remove());   // the Web app has no computer speech model
+  $('#whatsNewVer').textContent = WHATS_NEW.version; card.classList.remove('hidden');
+  const done = () => { store.set(WHATS_NEW.key, WHATS_NEW.version); card.classList.add('hidden'); };
+  $('#whatsNewOk').addEventListener('click', done);
+  $('#whatsNewVoice').addEventListener('click', () => { done(); openSettings(); showSettingsFor($('#voiceSettings')); setTimeout(() => $('#voiceSettings')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); });
+}
+
+/** 8.13: Settings → Voice → Speech model (Standard / More accurate / Most accurate). Choosing saves; Download fetches it. */
+function renderWhisperChoice(st) {
+  const f = $('#whisperModelField'), sel = $('#setWhisperModel'); if (!f || !sel) return;
+  const show = PLATFORM !== 'web' && state.voiceEngine === 'local' && Boolean(st?.choices?.length);
+  f.classList.toggle('hidden', !show); if (!show) return;
+  sel.innerHTML = st.choices.map((c) => `<option value="${esc(c.model)}">${esc(c.label)} · ${c.mb >= 1000 ? (c.mb / 1024).toFixed(1) + ' GB' : c.mb + ' MB'}${c.installed ? ' · installed' : ''}</option>`).join('');
+  sel.value = st.model;
+}
+async function chooseWhisper(model) {
+  try { voice.status = await api('/voice/model', { method: 'PUT', body: { model }, timeout: 15000 }); voice.statusAt = Date.now(); }
+  catch (e) { toast(`Not changed: ${e.message}`, 7000, 'err'); return; }
+  toast(voice.status.ready ? `Speech model: ${model}. Used from your next voice request.` : `Speech model: ${model}. Press Download (${voice.status.download_mb} MB) to install it.`, 7000, voice.status.ready ? 'ok' : 'info');
+  renderVoiceSettings();
+}
+
 function bindVoice() {
+  try { initWhatsNew(); } catch { /* never blocks the app */ }        // 8.13
+  $('#pfTest')?.addEventListener('click', testPrivacyFirewall);         // 9.0
+  $('#pfRefresh')?.addEventListener('click', renderPrivacyFirewall);
+  bindNaturalVoice();
+  $('#setWhisperModel')?.addEventListener('change', (e) => chooseWhisper(e.target.value));   // 8.13                                                   // 8.9 natural voice (Piper) settings
   $('#voiceFab').addEventListener('click', () => startListening('command'));
   $('#chatMic').addEventListener('click', () => startListening('dictate'));
   $('#voiceStop').addEventListener('click', () => { voice.conversation = false; stopListening(); });
@@ -1757,11 +2459,14 @@ function bindVoice() {
   $('#voiceUseBrowser').addEventListener('click', useBrowserVoice);
   $('#voiceSetupClose').addEventListener('click', closeVoiceOverlay);
   $('#voiceReviewDiscard').addEventListener('click', () => clearVoiceReview(true));
-  $('#speakStop').addEventListener('click', () => { voice.conversation = false; reader.stop(); });
+  $('#speakStop').addEventListener('click', () => { voice.conversation = false; reader.stop(); releaseKeptMic(); });
   $('#chatText').addEventListener('input', (e) => { if (!e.target.value.trim()) clearVoiceReview(); });
   $('#voiceSetDl').addEventListener('click', downloadVoiceModel);
-  $('#setVoiceEngine').addEventListener('change', (e) => { state.voiceEngine = e.target.value === 'browser' ? 'browser' : 'local'; store.set(VOICE_LS.engine, state.voiceEngine);
-    if (state.voiceEngine === 'browser') store.set(VOICE_LS.srOk, '1');                  // chosen next to the note that says where the audio goes
+  $('#setVoiceEngine').addEventListener('change', (e) => {
+    // 8.13 (owner: "never enable it silently"): the browser's recognition is turned on only after this explicit question
+    if (e.target.value === 'browser' && !srConsented() && !confirm(SR_CONSENT_TEXT)) { e.target.value = 'local'; return; }
+    state.voiceEngine = e.target.value === 'browser' ? 'browser' : 'local'; store.set(VOICE_LS.engine, state.voiceEngine);
+    if (state.voiceEngine === 'browser') store.set(VOICE_LS.srOk, '1');                  // agreed in the question above
     renderVoiceSettings(); });
   // 7.1.1: the big orb in the middle of Home and the Assistant is a real "tap to talk" button (it looked like one before, but did nothing)
   [['#chatOrb', 'dictate'], ['#homeOrb', 'command']].forEach(([sel, mode]) => {
@@ -1770,10 +2475,11 @@ function bindVoice() {
     o.addEventListener('click', () => startListening(mode));
     o.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startListening(mode); } });
   });
-  $('#setMic').addEventListener('change', (e) => store.set(VOICE_LS.mic, e.target.value));
+  $('#setMic').addEventListener('change', (e) => { store.set(VOICE_LS.mic, e.target.value); voice.micOverride = null; voice.micRaw = false; voice.micDead = null; });   // 8.11.1
   $('#micTest')?.addEventListener('click', testMicrophone);
   $('#setSpeak').addEventListener('change', (e) => { state.speakMode = e.target.value; store.set(VOICE_LS.speak, state.speakMode); });
   $('#setTtsVoice').addEventListener('change', (e) => { saveVoiceProfile({ voiceURI: e.target.value }); renderVoiceProfile(); });
+  $('#setBargeIn')?.addEventListener('change', (e) => { store.set(BARGE_LS, e.target.checked ? '1' : '0'); if (!e.target.checked) stopBargeIn(); });   // 8.11
   $('#setHandsFree').addEventListener('change', (e) => { state.handsFree = e.target.checked; store.set(VOICE_LS.handsFree, state.handsFree ? '1' : '0'); if (!state.handsFree) voice.conversation = false; });
   $('#voiceTestTts').addEventListener('click', () => speak(previewText(), 'test'));
   navigator.mediaDevices?.addEventListener?.('devicechange', () => renderVoiceSettings());
@@ -1954,7 +2660,7 @@ async function cloudConsent(id) {
    Each installation keeps its own settings: on the Windows desktop the backend stores the name and voice profile (so they
    survive updates and port changes); the standalone Web app keeps them in this browser. Nothing is shared or synced. */
 const ID_DEFAULT = 'Abhify';
-const ID_SUGGESTIONS = ['Abhi', 'Aira', 'Nova', 'Astra', 'Ava', 'Alex', 'Echo', 'Aria', 'Orion', 'Athena', 'Jarvis', 'Neo', 'Friday'];
+const ID_SUGGESTIONS = ['Abhify', 'Abhi'];                                   // 8.12 (owner): the two names; anything else via Custom
 const ID_LS = 'abhify_assistant_name', VP_LS = 'abhify_voice_profile';
 /** Names the Windows offline recognizer detected as "Hey/Hello <name>" in the 7.1.0-dev.2 measurement (synthetic speech, 2 voices,
  *  no false activations). Others may still work: "Test my wake phrase" checks your own voice. "Abhify", "Abhi" and "Aira" weren't recognised. */
@@ -2087,6 +2793,7 @@ async function wakeTick() {
     if (!voice.listening) startListening('command');
   }
   renderWakeChip();
+  voskManage();                                                             // 8.11: Vosk listens through this window
   if (!$('#settingsSheet').classList.contains('hidden')) renderWakeSettings();
 }
 function wakeLoop() {
@@ -2133,6 +2840,22 @@ function renderWakeSettings() {
   $('#wakePhrases').textContent = s.phrases.map((p) => `“${p}”`).join(' or ');
   $('#wakeWhy').textContent = !s.availability.supported ? s.availability.why : (s.incompatible || '');
   $('#wakeResume').classList.toggle('hidden', s.state !== 'paused_after_update');
+  // 8.11: engine choice and the Vosk download
+  const vk = s.settings.engine === 'vosk', vs = s.vosk || {};
+  if (document.activeElement !== $('#wakeEngine')) $('#wakeEngine').value = s.settings.engine || 'windows';
+  $('#wakeVosk').classList.toggle('hidden', !vk);
+  $('#wakeEnabled').disabled = !s.availability.supported;
+  if (vk) {
+    const d = vs.download || {}, busy = d.state === 'downloading';
+    $('#wakeVoskState').textContent = vs.installed ? '✓ Vosk is installed on this computer.' : busy
+      ? `Downloading… ${d.total ? Math.round(100 * (d.done || 0) / d.total) : 0}% (${d.file || ''})` : `Not downloaded yet (about ${vs.mb || 53} MB).` + (d.state === 'error' ? ` Last attempt: ${d.error}` : '');
+    $('#wakeVoskDl').classList.toggle('hidden', Boolean(vs.installed) || busy);
+    $('#wakeVoskRm').classList.toggle('hidden', !vs.installed);
+    $('#wakeVoskHeard').textContent = vs.installed && Array.isArray(vosk.heard) && vosk.heard[0]?.phrase
+      ? 'Listens for: ' + vosk.heard.map((h) => h.heard_as ? `“${h.phrase}”${h.heard_as !== h.phrase.toLowerCase() ? ` (as “${h.heard_as}”)` : ''}` : `“${h.phrase}” (can't be recognised: choose another name)`).join(', ')
+      : '';
+    if (vs.installed && vosk.heard === null) { vosk.heard = []; voskCheckHeard(); }
+  }
 }
 async function wakeUpdate(body) {
   try { wake.status = await api('/voice/wake', { method: 'PUT', body }); } catch (e) { toast(e.message, 8000); }
@@ -2142,7 +2865,8 @@ async function wakeEnable(on) {
   if (!on) return wakeUpdate({ enabled: false });
   const ok = confirm(`Turn on the wake phrase “${(wake.status?.phrases || ['Hey ' + state.assistantName])[0]}”?\n\n`
     + '• The microphone listens for the phrase only while an Abhify.AI window is open and visible on this computer.\n'
-    + '• Recognition runs offline on this computer (Windows speech recognizer); no audio is sent anywhere or saved.\n'
+    + (wake.status?.settings?.engine === 'vosk' ? '• Recognition runs offline on this computer (Vosk); no audio is sent anywhere or saved.\n'
+      : '• Recognition runs offline on this computer (Windows speech recognizer); no audio is sent anywhere or saved.\n')
     + '• Windows shows its microphone indicator while it listens. You can pause or turn it off at any time.');
   if (!ok) { renderWakeSettings(); return; }
   return wakeUpdate({ enabled: true, confirm: true });
@@ -2151,6 +2875,15 @@ async function wakeTest() {
   if (wake.testing) return;
   wake.testing = true; const btn = $('#wakeTest'), out = $('#wakeTestOut');
   btn.disabled = true; out.textContent = `Say “${(wake.status?.phrases || [])[0] || 'Hey ' + state.assistantName}” now (listening for 8 seconds)…`;
+  if (wake.status?.settings?.engine === 'vosk') {                      // 8.11: the Vosk test listens through this window
+    voskStop();
+    const heard = await new Promise((done) => {
+      const t = setTimeout(() => { voskStop(); done(null); }, 8000);
+      voskStart({ test: true, onWake: (d) => { clearTimeout(t); done(d.phrase); }, onEnd: () => {} }).then((ok) => { if (!ok) { clearTimeout(t); done(null); } });
+    });
+    out.textContent = heard ? `✓ Vosk recognised “${heard}”.` : '✗ Not recognised in 8 seconds. Speak clearly and close to the microphone, raise the sensitivity, or choose another name or phrase.';
+    btn.disabled = false; wake.testing = false; return;
+  }
   try {
     const r = await api('/voice/wake/test', { method: 'POST', body: { seconds: 8 }, timeout: 40000 });
     out.textContent = !r.ok ? r.error : r.detected ? `✓ Recognised “${r.best.phrase}” (confidence ${r.best.confidence}, threshold ${r.threshold}).`
@@ -2159,20 +2892,223 @@ async function wakeTest() {
   btn.disabled = false; wake.testing = false;
 }
 
+/* ---- 8.11 Vosk wake word: this visible window streams its microphone (16 kHz, echo cancellation on) to the local backend,
+   where Vosk listens only for the wake phrase. Runs while the wake word is on and listening; stops when the window is hidden,
+   while Abhi listens or speaks, after a detection (the backend pauses) and when paused or turned off. Nothing is stored. ---- */
+const vosk = { ws: null, stream: null, ctx: null, node: null, starting: false, heard: null, poll: 0 };
+function voskWsUrl(test = false) {
+  const base = state.apiBase || location.origin;
+  return base.replace(/^http/, 'ws') + '/voice/wake/stream' + (test ? '?test=true' : '');
+}
+async function voskStart({ test = false, onWake, onEnd } = {}) {
+  if (vosk.ws || vosk.starting) return false;
+  vosk.starting = true;
+  let stream;
+  try { stream = await openMic(); } catch (e) { vosk.starting = false; toast(micErrorMessage(e), 8000); return false; }
+  const ws = new WebSocket(voskWsUrl(test)); ws.binaryType = 'arraybuffer';
+  const Ctx = window.AudioContext || window.webkitAudioContext; const ctx = new Ctx(); ctx.resume?.().catch(() => {});
+  const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1), mute = ctx.createGain(); mute.gain.value = 0;
+  const ratio = ctx.sampleRate / 16000; let pending = [], ready = false;
+  node.onaudioprocess = (e) => {
+    if (!ready || ws.readyState !== 1) return;
+    const inp = e.inputBuffer.getChannelData(0);
+    for (let i = 0; i < inp.length / ratio; i++) { const v = Math.max(-1, Math.min(1, inp[Math.floor(i * ratio)])); pending.push(v < 0 ? v * 0x8000 : v * 0x7fff); }
+    while (pending.length >= 1600) { ws.send(Int16Array.from(pending.splice(0, 1600)).buffer); }   // 100 ms per message
+  };
+  src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+  Object.assign(vosk, { ws, stream, ctx, node, starting: false });
+  ws.onmessage = (m) => {
+    let ev; try { ev = JSON.parse(m.data); } catch { return; }
+    if (ev.type === 'ready') { ready = true; vosk.heard = ev.heard_as; }
+    else if (ev.type === 'wake') { voskStop(); onWake?.(ev); }
+    else if (ev.type === 'error') { voskStop(); toast(ev.message, 8000); }
+    else if (ev.type === 'stopped') voskStop();
+  };
+  ws.onclose = () => { voskStop(); onEnd?.(); };
+  ws.onerror = () => voskStop();
+  return true;
+}
+function voskStop() {
+  const { ws, stream, ctx, node } = vosk;
+  Object.assign(vosk, { ws: null, stream: null, ctx: null, node: null });
+  try { node && (node.onaudioprocess = null); } catch { /* gone */ }
+  stream?.getTracks().forEach((t) => t.stop());
+  try { ctx?.close(); } catch { /* closed */ }
+  try { if (ws && ws.readyState <= 1) ws.close(); } catch { /* closed */ }
+}
+/** Called after every wake status poll: streams exactly while the backend says the Vosk wake word is listening. */
+function voskManage() {
+  const s = wake.status;
+  const want = s?.settings?.engine === 'vosk' && s.settings.enabled && ['listening', 'starting'].includes(s.state) && !document.hidden
+    && !voice.listening && !voice.starting && reader.state !== 'playing' && !state.busy.chat && !wake.testing;
+  if (want && !vosk.ws) voskStart({ onWake: (d) => {
+    wake.lastId = d.id; wake.active = true;
+    toast(`👂 Heard “${d.phrase}”`, 2500);
+    if (!voice.listening) startListening('command');
+  } });
+  else if (!want && vosk.ws) voskStop();
+}
+async function voskDownload() {
+  if (!confirm('Download the Vosk wake word engine?\n\n• Vosk 0.3.45 engine from pypi.org (14 MB) and the small English model from alphacephei.com (41 MB).\n'
+    + '• Each file\'s SHA-256 is checked before it is unpacked; only the engine\'s DLLs and the model are kept.\n• Recognition then runs offline on this computer. You can remove it at any time.')) return;
+  try { await api('/voice/wake/vosk/download', { method: 'POST', body: { confirm: true } }); } catch (e) { toast(e.message, 8000); return; }
+  clearInterval(vosk.poll);
+  vosk.poll = setInterval(async () => {
+    let st; try { st = await api('/voice/wake/vosk'); } catch { return; }
+    if (wake.status) wake.status.vosk = st;
+    renderWakeSettings();
+    if (st.download.state !== 'downloading') {
+      clearInterval(vosk.poll);
+      if (st.download.state === 'error') toast(st.download.error, 9000); else { toast('✅ Vosk is installed. Turn on the wake word to use it.'); wakeTick(); }
+    }
+  }, 1000);
+}
+async function voskCheckHeard() {
+  try { const r = await api('/voice/wake/vosk/check', { timeout: 40000 }); vosk.heard = r.phrases; } catch { vosk.heard = null; }
+  renderWakeSettings();
+}
+
+/* ---------- 8.12 Appearance: theme, accent colour, layout density, text size, motion (this device; instant) ---------- */
+const AP = { accent: 'abhify_accent', density: 'abhify_density', text: 'abhify_textsize', motion: 'abhify_motion' };
+function applyAppearance() {
+  const r = document.documentElement;
+  const set = (k, v, def) => { if (v && v !== def) r.dataset[k] = v; else delete r.dataset[k]; };
+  set('accent', store.get(AP.accent), 'blue'); set('density', store.get(AP.density), 'comfortable');
+  set('textsize', store.get(AP.text), 'm'); set('motion', store.get(AP.motion) === 'reduce' ? 'reduce' : '', '');
+}
+applyAppearance();
+function renderAppearance() {
+  const mark = (id, v) => $$(`#${id} [data-v]`).forEach((b) => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+  mark('apTheme', themeNow()); mark('apAccent', store.get(AP.accent) || 'blue');
+  mark('apDensity', store.get(AP.density) || 'comfortable'); mark('apText', store.get(AP.text) || 'm');
+  if ($('#apMotion')) $('#apMotion').checked = store.get(AP.motion) === 'reduce';
+}
+function bindAppearance() {
+  const box = $('#appearanceBox'); if (!box) return;
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-v]'); if (!b) return;
+    const grp = b.parentElement.id, v = b.dataset.v;
+    if (grp === 'apTheme') applyTheme(v);                                  // the same as the header button
+    else if (grp === 'apAccent') store.set(AP.accent, v === 'blue' ? '' : v);
+    else if (grp === 'apDensity') store.set(AP.density, v === 'comfortable' ? '' : v);
+    else if (grp === 'apText') store.set(AP.text, v === 'm' ? '' : v);
+    applyAppearance(); renderAppearance(); toast('✓ Appearance updated', 1600);
+  });
+  $('#apMotion')?.addEventListener('change', (e) => { store.set(AP.motion, e.target.checked ? 'reduce' : ''); applyAppearance(); });
+  $('#apHome')?.addEventListener('click', () => { $('#settingsSheet').classList.add('hidden'); openHomeLayout(); });
+}
+
+/* ---------- 8.12 Settings in categories: one category at a time (or search across all), same settings as before ---------- */
+const SET_CATS = [
+  ['appearance', 'Appearance', '🎨', ['Appearance']],
+  ['ai', 'AI & models', '🧠', ['AI & models', 'Adaptive AI', 'AI providers']],
+  ['answers', 'Answers', '💬', ['Answer style']],
+  ['assistant', 'Assistant & voice', '🎙️', ['AI personalization', 'Voice & audio']],
+  ['live', 'Live info', '🌐', ['Live information']],
+  ['data', 'Privacy & data', '🔒', ['AI Privacy Firewall', 'System & your data']],
+  ['app', 'App & connection', '⚙️', ['General', 'Application']],
+];
+function buildSettingsCats() {
+  const sheet = $('#settingsSheet .sheet'); if (!sheet || sheet.dataset.cats) return;
+  sheet.dataset.cats = '1';
+  const heads = [...sheet.children].filter((el) => el.matches('h3.set-h') || el.matches('div#adaptiveBox'));
+  const catOf = (title) => (SET_CATS.find((c) => c[3].includes(title.trim())) || SET_CATS[SET_CATS.length - 1])[0];
+  for (const h of heads) {
+    const title = (h.matches('h3') ? h : h.querySelector('h3.set-h'))?.textContent || '';
+    const sec = document.createElement('section'); sec.className = 'set-sec'; sec.dataset.cat = catOf(title);
+    h.before(sec);
+    let n = h;
+    while (n && n !== sec) { const next = n.nextElementSibling; sec.appendChild(n); n = next; if (!n || n.matches('h3.set-h') || n.matches('div#adaptiveBox') || n.matches('.row.end') || n.id === 'installHint') break; }
+  }
+  const nav = document.createElement('div'); nav.className = 'set-cats'; nav.setAttribute('role', 'tablist'); nav.setAttribute('aria-label', 'Settings categories');
+  nav.innerHTML = `<input type="search" class="set-search" id="setSearch" placeholder="Search settings" aria-label="Search settings">`
+    + SET_CATS.map(([id, label, ico]) => `<button type="button" role="tab" data-cat="${id}"><span aria-hidden="true">${ico}</span>${esc(label)}</button>`).join('');
+  sheet.querySelector('h2').after(nav);
+  nav.addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { $('#setSearch').value = ''; showSettingsCat(b.dataset.cat); } });
+  $('#setSearch').addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    if (!q) { showSettingsCat(store.get('abhify_set_cat') || 'appearance'); return; }
+    $$('#settingsSheet .set-sec').forEach((s) => s.classList.toggle('hidden', !s.textContent.toLowerCase().includes(q)));
+    $$('#settingsSheet .set-cats [data-cat]').forEach((b) => b.setAttribute('aria-selected', 'false'));
+  });
+}
+function showSettingsCat(cat) {
+  if (!SET_CATS.some((c) => c[0] === cat)) cat = 'appearance';
+  $$('#settingsSheet .set-sec').forEach((s) => s.classList.toggle('hidden', s.dataset.cat !== cat));
+  $$('#settingsSheet .set-cats [data-cat]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.cat === cat)));
+  store.set('abhify_set_cat', cat);
+  $('#settingsSheet .sheet')?.scrollTo?.({ top: 0 });
+  $(`#settingsSheet .set-cats [data-cat="${cat}"]`)?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
+}
+function showSettingsFor(el) { const sec = el?.closest?.('.set-sec'); if (sec) showSettingsCat(sec.dataset.cat); }
+
+/* ---------- 8.12 Voices: star the voices you like; only starred voices are listed ---------- */
+const FAV_LS = 'abhify_voice_favs';
+const voiceFavs = () => store.json(FAV_LS, []) || [];
+function renderVoiceFavs(showAll = false) {
+  const box = $('#voiceFavs'); if (!box || !reader.ok) return;
+  const favs = voiceFavs(), all = window.speechSynthesis.getVoices();
+  const cur = voiceForProfile(all, state.voiceProfile, navigator.language);
+  const list = all.filter((v) => showAll || !favs.length || favs.includes(v.voiceURI))
+    .sort((a, b) => (favs.includes(b.voiceURI) - favs.includes(a.voiceURI)) || String(a.lang).localeCompare(String(b.lang)) || a.name.localeCompare(b.name));
+  box.innerHTML = (favs.length ? '' : '<p class="muted small">Tap ☆ to keep the voices you like; then only those are listed here.</p>')
+    + list.map((v) => { const fav = favs.includes(v.voiceURI), on = cur && cur.voiceURI === v.voiceURI;
+      return `<div class="vfav${on ? ' on' : ''}" data-uri="${esc(v.voiceURI)}">
+        <button type="button" class="vstar" data-act="star" aria-pressed="${fav}" aria-label="${fav ? 'Remove from' : 'Add to'} your voices">${fav ? '★' : '☆'}</button>
+        <button type="button" class="vpick" data-act="use" aria-pressed="${on}"><b>${esc(v.name.replace(/^Microsoft\s+/, '').replace(/\s+-\s+.*$/, ''))}</b>
+          <small>${esc(v.lang || '')}${v.localService ? ' · on this device' : ' · <span class="vonline">online</span>'}</small></button>
+        <button type="button" class="mini-btn" data-act="play" aria-label="Preview ${esc(v.name)}">▶</button></div>`; }).join('')
+    + (favs.length && !showAll ? '<button type="button" class="btn btn-ghost btn-sm" data-act="all">Show all voices</button>' : favs.length ? '<button type="button" class="btn btn-ghost btn-sm" data-act="mine">Only my voices</button>' : '');
+  box.dataset.all = showAll ? '1' : '';
+}
+function bindVoiceFavs() {
+  $('#voiceFavs')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const act = b.dataset.act, row = b.closest('[data-uri]'), uri = row?.dataset.uri;
+    const v = uri && window.speechSynthesis.getVoices().find((x) => x.voiceURI === uri);
+    if (act === 'all' || act === 'mine') { renderVoiceFavs(act === 'all'); return; }
+    if (!v) return;
+    if (act === 'star') { const f = voiceFavs(); store.setJson(FAV_LS, f.includes(uri) ? f.filter((x) => x !== uri) : [...f, uri]); }
+    else if (act === 'use' || act === 'play') {
+      if (!v.localService && !store.get('abhify_online_voice_ok')) {
+        if (!confirm(`“${v.name}” is an online voice: the text it reads (Abhi's answers) is sent to its provider (Microsoft or Google) to be spoken. Use it?`)) return;
+        store.set('abhify_online_voice_ok', '1');
+      }
+      if (act === 'use') { saveVoiceProfile({ style: 'assistant', voiceURI: uri, lang: v.lang || '' }); toast(`✓ Voice: ${v.name}`, 2000); }
+      else { const u = new SpeechSynthesisUtterance(previewText()); u.voice = v; u.lang = v.lang; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); }
+    }
+    renderVoiceFavs($('#voiceFavs').dataset.all === '1');
+  });
+}
+
+/* ---------- 8.12 the desktop sidebar: the long Workspace list in small groups (labels only; same buttons, same order) ---------- */
+const SIDE_GROUPS = [['overview', 'Plan'], ['skills', 'Learn & grow'], ['actions', 'Assistant'], ['projects', 'Library']];
+function groupSidebar() {
+  const g = $('.side-group'); if (!g || g.dataset.grouped) return;
+  g.dataset.grouped = '1';
+  for (const [first, label] of SIDE_GROUPS) {
+    const btn = g.querySelector(`[data-go="${first}"]`);
+    if (btn) btn.insertAdjacentHTML('beforebegin', `<span class="side-sub" aria-hidden="true">${esc(label)}</span>`);
+  }
+}
+
 /* ---- the Settings section ---- */
 function renderIdentitySettings() {
   const box = $('#persIdentity'); if (!box) return;
   const draft = $('#idName').value || state.assistantName;
   $('#idSuggest').innerHTML = ID_SUGGESTIONS.map((n) => `<button type="button" class="chip${n === draft ? ' active' : ''}" data-id-name="${esc(n)}"${ID_WAKE_TESTED.includes(n) ? ' title="Recognised in our wake-phrase test"' : ''}>${esc(n)}${ID_WAKE_TESTED.includes(n) ? ' <span aria-hidden="true">👂</span>' : ''}</button>`).join('');
+  $('#idSuggest').insertAdjacentHTML('beforeend', `<button type="button" class="chip${ID_SUGGESTIONS.includes(draft) ? '' : ' active'}" data-id-custom>Custom…</button>`);   // 8.12
   $('#idPreviewName').textContent = draft;
   $('#idWakeHint').textContent = `Wake phrase with this name: “Hey ${draft}”. ` + (ID_WAKE_TESTED.includes(draft) ? '👂 Recognised in our wake-phrase test.'
-    : 'Not verified for the wake phrase: use “Test my wake phrase” below (Windows desktop).');
+    : ['Abhify', 'Abhi'].includes(draft) ? 'Use the Vosk engine in Wake word below: it hears this name by a sound-alike spelling (the Windows recognizer doesn\'t).'
+      : 'Not verified for the wake phrase: use “Test my wake phrase” below (Windows desktop).');
 }
 function openIdentitySettings() {
   $('#idName').value = state.assistantName; $('#idErr').textContent = ''; renderIdentitySettings();
 }
 function renderVoiceProfile() {
   const box = $('#persVoice'); if (!box) return;
+  renderVoiceFavs($('#voiceFavs')?.dataset.all === '1');                  // 8.12
   const p = state.voiceProfile, voices = reader.ok ? window.speechSynthesis.getVoices() : [];
   $('#voiceCats').innerHTML = Object.entries(VOICE_STYLES).map(([k, s]) => {
     const avail = !s.gender || voices.some((v) => voiceGender(v) === s.gender);
@@ -2194,7 +3130,9 @@ function renderVoiceProfile() {
   $('#voiceUnavailable').classList.toggle('hidden', reader.ok && voices.length > 0);
 }
 function bindPersonalization() {
-  $('#idSuggest')?.addEventListener('click', (e) => { const b = e.target.closest('[data-id-name]'); if (!b) return; $('#idName').value = b.dataset.idName; $('#idErr').textContent = ''; renderIdentitySettings(); });
+  $('#idSuggest')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-id-custom]')) { const f = $('#idName'); if (ID_SUGGESTIONS.includes(f.value)) f.value = ''; f.focus(); renderIdentitySettings(); return; }   // 8.12
+    const b = e.target.closest('[data-id-name]'); if (!b) return; $('#idName').value = b.dataset.idName; $('#idErr').textContent = ''; renderIdentitySettings(); });
   $('#idName')?.addEventListener('input', () => { $('#idErr').textContent = ''; try { validateAssistantName($('#idName').value); } catch (e) { $('#idErr').textContent = e.message; } renderIdentitySettings(); });
   $('#idSave')?.addEventListener('click', async () => {
     const before = state.assistantName;
@@ -2223,6 +3161,10 @@ function bindPersonalization() {
   $('#wakeUseName')?.addEventListener('change', (e) => wakeUpdate({ use_name: e.target.checked }));
   $('#wakePhrase')?.addEventListener('change', (e) => wakeUpdate({ phrase: e.target.value.trim() }));
   $('#wakeTest')?.addEventListener('click', wakeTest);
+  $('#wakeEngine')?.addEventListener('change', (e) => { voskStop(); vosk.heard = null; wakeUpdate(e.target.value === 'vosk' ? { engine: 'vosk', enabled: false } : { engine: 'windows' }); });   // 8.11
+  $('#wakeVoskDl')?.addEventListener('click', voskDownload);
+  $('#wakeVoskRm')?.addEventListener('click', async () => { if (!confirm('Remove the Vosk engine and model from this computer? The wake word switches back to the Windows recognizer (off).')) return;
+    voskStop(); try { const r = await api('/voice/wake/vosk', { method: 'DELETE' }); if (r.note) toast(r.note, 7000); } catch (e) { toast(e.message); } vosk.heard = null; wakeTick(); });
   $('#wakeResume')?.addEventListener('click', () => wakeEnable(true));
   $('#wakeChipPause')?.addEventListener('click', () => api('/voice/wake/pause', { method: 'POST' }).then((s) => { wake.status = s; renderWakeChip(); }).catch((e) => toast(e.message)));
   $$('[data-open-pers]').forEach((b) => b.addEventListener('click', openPersonalization));
@@ -2231,6 +3173,7 @@ function bindPersonalization() {
 }
 function openPersonalization() {
   if ($('#settingsSheet').classList.contains('hidden')) openSettings();
+  showSettingsFor($('#aiPersonalization'));                                    // 8.12: its category
   setTimeout(() => $('#aiPersonalization')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
 }
 function renderPersonalization() { openIdentitySettings(); renderVoiceProfile(); renderWakeSettings(); }
@@ -2270,6 +3213,8 @@ function applyServerProgress(p) {
 }
 
 function openSettings() {
+  buildSettingsCats(); showSettingsCat(store.get('abhify_set_cat') || 'appearance'); renderAppearance();   // 8.12
+  renderPrivacyFirewall().catch(() => {});                              // 9.0
   $('#setName').value = state.userName;
   $('#setApi').value = store.get(LS.api) || '';
   $('#setToken').value = store.get(LS.token) || '';
@@ -2278,10 +3223,14 @@ function openSettings() {
   if (state.online) api('/preferences').then((p) => {                       // 5.2 answer style (desktop backend)
     $('#setDetail').value = p.answer_detail || 'auto'; $('#setDepth').value = p.answer_depth || 'auto';
     $('#setStyle').value = p.answer_style || 'auto'; $('#setLanguage').value = p.answer_language || '';
+    if ($('#setPersona')) $('#setPersona').value = p.persona || 'assistant';                                   // 8.9 Friend mode
+    if ($('#prefAdaptiveModel')) { $('#prefAdaptiveModel').checked = Boolean(p.adaptive_model); $('#prefAdaptiveCtx').checked = Boolean(p.adaptive_context); }   // 8.8
+    if ($('#prefOnlineFallback')) $('#prefOnlineFallback').checked = Boolean(p.online_fallback);                // 8.9
   }).catch(() => {});
   $('#testResult').textContent = '';
   loadLiveSettings();
   setTimeout(renderVoiceSettings, 0);                                       // 7.1 Settings → Voice
+  setTimeout(renderNaturalVoice, 0);                                        // 8.9 natural voice (Piper)
   setTimeout(renderPersonalization, 0);                                     // 7.1.0-dev.2 AI personalization
   if (PLATFORM === 'web') { $('#setEngine').value = 'device'; $('#setEngine').disabled = true; }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone;
@@ -2469,6 +3418,11 @@ function bindEvents() {
   // Voice
   bindVoice();                                                     // 7.1 voice pipeline (section 8)
   bindPersonalization();                                           // 7.1.0-dev.2 identity, voice & speech, wake word
+  bindAppearance(); bindVoiceFavs(); groupSidebar();                       // 8.12
+  setTimeout(() => $('#launch')?.remove(), 6000);                          // 8.12 opening: always gone, even without CSS animations (8.13: it waits up to 4.5 s)
+  setTimeout(() => startupReady('timeout'), 4000);                          // 8.13: never waits for a slow backend
+  setTimeout(() => { try { initMemorySaver(); } catch { /* never blocks the app */ } }, 1500);   // 8.13: model ready while open, freed when closed
+  if (PLATFORM === 'web') startupReady('web');                               // the Web app has nothing to load: the opening ends at its minimum
   bindProviders();                                                 // 7.1 AI providers
 
   // Settings / install
@@ -2506,6 +3460,8 @@ function tickClock() { $('#clock').textContent = new Date().toLocaleTimeString([
 async function boot() {
   $('#chatImage')?.classList.toggle('hidden', PLATFORM === 'web');                 // 7.9: local image model (Windows app only)
   $('#chatImage')?.addEventListener('click', () => openVision());
+  $('#chatAttach')?.classList.toggle('hidden', PLATFORM === 'web');                // 8.11: files in Chat need the backend (Windows app)
+  bindChatFiles();
   $('.side-btn[data-go="vision"]')?.classList.toggle('hidden', PLATFORM === 'web');
   $('.launch-item[data-go="vision"]')?.classList.toggle('hidden', PLATFORM === 'web');   // 8.2: the launcher lists every page
   $('#voiceFirstEnd')?.addEventListener('click', () => endVoiceFirst(false));     // 8.0
@@ -2544,7 +3500,7 @@ async function boot() {
     setOnline(state.online, state.health);
   }
   if (!state.remote && state.health && state.health.setup_completed === false) openSetup();   // first run on this computer
-  else setTimeout(maybeShowTour, 1200);                                                      // 8.2: three short cards, once
+  else { setTimeout(maybeShowTour, 1200); updateCheckpoint(); }                              // 8.2: tour once; 8.2.1: backup note after an update
 
   // Deep links from manifest shortcuts, e.g. ./?tab=mcq; 6.1: also /assistant, /study, #news … and a refresh keeps the page
   const tab = tabFromUrl();
@@ -2820,9 +3776,15 @@ async function samplePerf() {
     const l = p.last_inference;
     $('#perfLast').innerHTML = l ? `<b>${esc(l.model)}</b> · ${l.tokens_per_second} tokens/s · ${l.output_tokens} tokens · ${l.total_seconds} s total` +
       (l.load_seconds > 0.5 ? ` (of which ${l.load_seconds} s loading the model)` : '') : 'No answer yet since the backend started.';
+    const sp = await api('/models/speed', { timeout: 5000 }).catch(() => null);          // 8.8 speed by model
+    const rows = Object.entries(sp?.models || {}).sort((a, b) => (b[1].tps || 0) - (a[1].tps || 0));
+    $('#perfSpeed').innerHTML = rows.length ? rows.map(([name, m]) => `<div class="list-item"><div class="text"><b>${esc(name)}</b>
+        <div class="meta">${m.tps} tokens/s · first words after ${m.first_s ?? '–'} s · ${m.answers} answer${m.answers === 1 ? '' : 's'} measured</div></div></div>`).join('')
+      : '<div class="muted small">No speeds measured yet. Each local answer adds one.</div>';
   } catch (e) { $('#perfStats').innerHTML = `<p class="small err">${esc(e.message)}</p>`; }
 }
 function openPerf() {
+  if (!openPerf.wired) { openPerf.wired = true; $('#perfSpeedClear')?.addEventListener('click', async () => { if (confirm('Reset the measured speeds of all models?')) { await api('/models/speed', { method: 'DELETE' }).catch((e) => toast(e.message)); samplePerf(); } }); }
   closePages(); openSheet('perfSheet'); samplePerf();                // one page at a time, from any path (Settings, launcher, System)
   clearInterval(perfTimer); perfTimer = setInterval(() => { if ($('#perfSheet').classList.contains('hidden')) { clearInterval(perfTimer); perfTimer = null; } else samplePerf(); }, 3000);
 }
@@ -2836,8 +3798,16 @@ function orbState() {
   if (state.engine !== 'device' && !state.online) return ['error', 'AI unavailable'];
   return ['idle', 'Ready'];
 }
+/* 8.8 living aurora: the part of the day and the assistant's state, for the background (styles.css section 11) */
+function setDaypart() {
+  const h = new Date().getHours();
+  document.documentElement.dataset.daypart = h >= 5 && h < 8 ? 'dawn' : h >= 8 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'dusk' : 'night';
+}
+setDaypart(); setInterval(setDaypart, 5 * 60000);
+if (store.get('abhify_has_chatted')) document.getElementById('homeHero')?.classList.add('compact');   // 8.10: returning users get the compact hero
 function updateOrb() {
   const [s, label] = orbState();
+  document.documentElement.dataset.ai = s;
   $$('.orb[id]').forEach((o) => { o.dataset.state = s; o.setAttribute('aria-label', `${state.assistantName || 'Abhify'}: ${label.toLowerCase()}${o.classList.contains('orb-talk') ? (voice.listening ? ' · tap to stop' : ' · tap to talk') : ''}`); });
   const t = $('#homeOrbState'); if (t) t.textContent = label;
   renderSideModel();
@@ -3278,7 +4248,9 @@ async function showTask(id) {
     <div class="task-head"><div><b>${esc(t.title)}</b><br><small class="muted">${esc(statusText)} · model ${esc(t.model || 'default')}</small></div>
       <div class="row-tight">${running ? '<button class="btn btn-ghost btn-sm" data-tact="cancel">Cancel</button>' : ''}
       ${t.status === 'failed' || t.status === 'cancelled' ? '<button class="btn btn-primary btn-sm" data-tact="resume">Retry</button>' : ''}
-      ${!running && t.steps.some((s) => s.ai && s.result) ? '<button class="btn btn-ghost btn-sm" data-tact="export" title="Download the results as Markdown">Export</button>' : ''}</div></div>
+      ${!running && t.steps.some((s) => s.ai && s.result) ? '<button class="btn btn-ghost btn-sm" data-tact="export" title="Download the results as Markdown">Export</button>' : ''}
+      ${t.status === 'completed' ? '<button class="btn btn-ghost btn-sm" data-tact="routine" title="Run this task again on a schedule">Repeat as routine</button>' : ''}</div></div>
+    <div id="routineForm"></div>
     <div class="meter" role="progressbar" aria-valuenow="${t.progress}" aria-valuemin="0" aria-valuemax="100" aria-label="Task progress"><i style="width:${t.progress}%"></i></div>
     ${t.error ? `<p class="small err">${esc(t.error)}</p>` : ''}
     <ol class="task-steps">${t.steps.map((s) => `<li class="tstep" data-status="${s.status}" data-step="${s.id}">
@@ -3303,6 +4275,7 @@ function renderTaskQuiz(quiz) {
       ${q.quote ? `<blockquote>“${esc(q.quote)}”</blockquote><small class="${q.quote_found ? 'muted' : 'err'}">${q.quote_found ? 'Quote found in the source.' : 'This quote was not found in the source: check the answer yourself.'}</small>` : ''}</div></div>`).join('')}</div>`;
 }
 async function renderTaskHistory() {
+  renderRoutines();
   try {
     const { tasks: list } = await api('/tasks');
     $('#taskHistory').innerHTML = list.length ? list.slice(0, 12).map((t) => `<div class="list-item" data-tid="${t.id}"><div class="text"><b>${esc(t.title)}</b>
@@ -3311,6 +4284,93 @@ async function renderTaskHistory() {
       : '<p class="muted small">No tasks yet.</p>';
   } catch { /* shown elsewhere */ }
 }
+/* ---------- 8.6 routines: a finished task repeated on your schedule while the app is open (backend routines_service) ---------- */
+const RT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const routineOffset = () => -new Date().getTimezoneOffset();
+function scheduleText(s) { return s.type === 'weekdays' ? `${s.days.map((d) => RT_DAYS[d]).join(', ')} at ${s.time}` : `Every day at ${s.time}`; }
+function routineForm(t) {
+  const box = $('#routineForm'); if (!box) return;
+  box.innerHTML = `<form class="card prio-form" id="routineNew" aria-label="Repeat as routine">
+    <label class="field">Name<input id="rtName" maxlength="60" value="${esc(t.title)}"></label>
+    <label class="field">Time<input id="rtTime" type="time" value="08:00" required></label>
+    <div class="chips wrap" id="rtDays" role="group" aria-label="Days (none chosen = every day)">${RT_DAYS.map((d, i) => `<button type="button" class="chip" data-day="${i}" aria-pressed="false">${d}</button>`).join('')}</div>
+    <p class="muted small">No day chosen = every day. It uses the same source, settings and model as this task, and runs only while Abhify is open. Each run appears in AI tasks.</p>
+    <div class="row"><button type="submit" class="btn btn-primary btn-sm">Save routine</button><button type="button" class="btn btn-ghost btn-sm" id="rtCancel">Cancel</button><span class="small err" id="rtErr"></span></div></form>`;
+  $('#rtDays').onclick = (e) => { const b = e.target.closest('[data-day]'); if (b) { b.classList.toggle('active'); b.setAttribute('aria-pressed', String(b.classList.contains('active'))); } };
+  $('#rtCancel').onclick = () => { box.innerHTML = ''; };
+  $('#routineNew').onsubmit = async (e) => {
+    e.preventDefault();
+    const days = [...$$('#rtDays .chip.active')].map((b) => +b.dataset.day);
+    const schedule = days.length ? { type: 'weekdays', days, time: $('#rtTime').value } : { type: 'daily', time: $('#rtTime').value };
+    try {
+      const r = await api(`/routines?offset=${routineOffset()}`, { method: 'POST', body: { task_id: t.id, name: $('#rtName').value, schedule } });
+      box.innerHTML = ''; toast(`Routine saved: ${r.name} · ${scheduleText(r.schedule)}`); renderRoutines();
+    } catch (err) { $('#rtErr').textContent = err.message; }
+  };
+}
+async function renderRoutines() {
+  const box = $('#routineList'); if (!box) return;
+  try {
+    const { routines } = await api('/routines');
+    box.innerHTML = routines.length ? routines.map((r) => { const last = (r.runs || [])[0];
+      return `<div class="list-item" data-rid="${esc(r.id)}"><div class="text"><b>${esc(r.name)}</b>
+      <div class="meta">${esc(scheduleText(r.schedule))}${r.enabled ? '' : ' · paused'}${last ? ` · last run ${new Date(last.at).toLocaleString()}${last.error ? ` (failed: ${esc(last.error)})` : ''}` : ' · not run yet'}</div></div>
+      <span class="actions">${last?.task_id ? `<button class="mini-btn" data-ract="open" data-task="${esc(last.task_id)}" aria-label="Open the last run">↗</button>` : ''}
+      <button class="btn btn-ghost btn-sm" data-ract="run">Run now</button><button class="btn btn-ghost btn-sm" data-ract="toggle" data-on="${r.enabled ? '0' : '1'}">${r.enabled ? 'Pause' : 'Resume'}</button>
+      <button class="mini-btn" data-ract="del" aria-label="Delete routine">✕</button></span></div>`; }).join('')
+      : '<p class="muted small">No routines yet.</p>';
+  } catch { box.innerHTML = ''; }
+}
+async function routineAct(e) {
+  const b = e.target.closest('[data-ract]'), row = e.target.closest('[data-rid]'); if (!b || !row) return;
+  const id = row.dataset.rid, a = b.dataset.ract;
+  try {
+    if (a === 'open') { showTask(b.dataset.task); return; }
+    if (a === 'run') { const r = await api(`/routines/${id}/run`, { method: 'POST' }); if (r.run.task_id) showTask(r.run.task_id); else toast(r.run.error || 'The routine could not start.'); }
+    if (a === 'toggle') await api(`/routines/${id}?offset=${routineOffset()}`, { method: 'PUT', body: { enabled: b.dataset.on === '1' } });
+    if (a === 'del') { if (!confirm('Delete this routine? The AI tasks it already ran stay in AI tasks.')) return; await api(`/routines/${id}`, { method: 'DELETE' }); }
+    renderRoutines();
+  } catch (err) { toast(err.message); }
+}
+/* ---------- 8.7 transcribe an audio or video file (Windows app: the local Whisper model; the file isn't kept) ---------- */
+let mediaResult = null;
+async function transcribeMedia(file) {
+  const out = $('#mediaOut'); if (!file) return;
+  out.innerHTML = stateHtml('loading', `Transcribing "${file.name}" on this computer…`, 'Long recordings take a while: about a minute of work per 5–10 minutes of audio on a typical CPU.');
+  const form = new FormData(); form.append('file', file, file.name);
+  try {
+    const r = await api('/media/transcribe', { method: 'POST', form, timeout: 3600000 });
+    mediaResult = r;
+    out.innerHTML = `<div class="card"><p class="small"><b>${esc(r.name)}</b> · ${r.segments.length} part${r.segments.length === 1 ? '' : 's'} · language ${esc(r.language || 'unknown')}</p>
+      ${r.text ? `<pre class="media-text">${esc(r.markdown.split('\n').slice(4).join('\n').slice(0, 4000))}${r.markdown.length > 4000 ? '\n…' : ''}</pre>` : '<p class="small muted">No speech was recognised in this file.</p>'}
+      ${r.text ? `<div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-media="ask">Ask Abhi about it</button><button type="button" class="btn btn-ghost btn-sm" data-media="copy">Copy</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-media="download">Download .md</button><button type="button" class="btn btn-ghost btn-sm" data-media="save">Save to Knowledge</button></div>` : ''}
+      <p class="muted small">Speech recognition can mishear names and numbers: check anything important against the recording.</p></div>`;
+  } catch (e) {
+    mediaResult = null;
+    out.innerHTML = e.status === 409 ? stateHtml('error', 'The speech model isn\'t installed yet', `${e.message}`) : stateHtml('error', "Couldn't transcribe this file", e.message === 'offline' ? 'This needs the Abhify.AI app on this computer.' : e.message);
+  }
+}
+async function mediaAct(e) {
+  const a = e.target.closest('[data-media]')?.dataset.media, r = mediaResult; if (!a || !r) return;
+  const base = r.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'recording';
+  if (a === 'copy') { await navigator.clipboard?.writeText(r.markdown); toast('Copied'); }
+  if (a === 'download') {
+    const url = URL.createObjectURL(new Blob([r.markdown], { type: 'text/markdown' }));
+    Object.assign(document.createElement('a'), { href: url, download: `${base} (transcript).md` }).click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  if (a === 'save') {
+    if (!confirm('Save this transcript to Knowledge? It becomes a note the chat can answer from (not your personal memory).')) return;
+    const form = new FormData(); form.append('file', new Blob([r.markdown], { type: 'text/markdown' }), `${base} (transcript).md`);
+    try { await api('/knowledge/upload', { method: 'POST', form, timeout: 120000 }); toast('Saved to Knowledge'); } catch (err) { toast(err.message); }
+  }
+  if (a === 'ask') {
+    closeSheet('knowledgeSheet'); newChat(); switchTab('chat');
+    const box = $('#chatText');
+    box.value = `Summarize this transcript of "${r.name}" and list the key points and any action items:\n\n${r.text.slice(0, 12000)}`;
+    box.dispatchEvent(new Event('input')); box.focus();
+  }
+}
 function bindTasks() {
   $('#openTasks').addEventListener('click', openTasks);
   $('#tasksClose').addEventListener('click', () => closeSheet('tasksSheet'));
@@ -3318,6 +4378,12 @@ function bindTasks() {
   $('#taskSrcKinds').addEventListener('click', (e) => { const b = e.target.closest('[data-kind]'); if (b) pickSourceKind(b.dataset.kind); });
   $('#taskNews').addEventListener('click', (e) => e.target.closest('.chip')?.classList.toggle('active'));
   $('#taskStart').addEventListener('click', startTask);
+  $('#routineList').addEventListener('click', routineAct);
+  if (PLATFORM === 'web') $('#mediaBox')?.remove();                    // 8.7: needs the Windows app's speech model
+  else {
+    $('#mediaFile')?.addEventListener('change', (e) => { transcribeMedia(e.target.files[0]); e.target.value = ''; });
+    $('#mediaOut')?.addEventListener('click', mediaAct);
+  }
   $('#taskHistory').addEventListener('click', async (e) => {
     const row = e.target.closest('[data-tid]'); if (!row) return;
     if (e.target.closest('[data-hact=del]')) { if (confirm('Delete this task from the history? (Anything you saved to Knowledge stays.)')) { await api(`/tasks/${row.dataset.tid}`, { method: 'DELETE' }); renderTaskHistory(); } }
@@ -3350,6 +4416,7 @@ function bindTasks() {
         Object.assign(document.createElement('a'), { href: url, download: `${t.title.replace(/[^\w -]+/g, '').trim().slice(0, 50) || 'task'}.md` }).click();
         setTimeout(() => URL.revokeObjectURL(url), 2000); return;
       }
+      if (a === 'routine') { routineForm(t); return; }
       if (a === 'save') {
         if (!confirm('Save this result to Knowledge? It becomes a note in your knowledge folder index (not your personal memory).')) return;
         const r = await api(`/tasks/${t.id}/save`, { method: 'POST', body: { step, confirm: true } });
@@ -3370,7 +4437,7 @@ function palCommands(q) {
     ['Home', 'Go to', go('home')], ['Chat', 'Go to', go('chat')], ['Study · Discover', 'Go to', go('study')], ['News', 'Go to', go('news')], ['More', 'Go to', go('more')],
     ['Question Bank (interview practice)', 'Go to', go('interview')], ['MCQs (quiz)', 'Go to', go('mcq')], ['New chat', 'Command', () => { newChat(); switchTab('chat'); }],
     ['Knowledge (your documents)', 'Open', click('openKnowledge')], ['Memory (and chat history)', 'Open', click('openMemory')], ['System & data', 'Open', click('openSystem')],
-    ['Performance', 'Open', () => openPerf()], ['AI tasks', 'Open', () => openTasks()], ['Calendar (import .ics)', 'Open', () => openCalendar()], ['Focus (Pomodoro timer)', 'Open', () => openFocus()], ['Goals & habits', 'Open', () => openGoals()], ['Habits (check in)', 'Open', () => openGoals()], ['Skills & jobs', 'Open', () => openSkills()], ['Weekly learning report', 'Open', () => openSkills('week')], ['Saved jobs', 'Open', () => openSkills('jobs')], ['Research notebooks', 'Open', () => openResearch()], ['Abhi actions', 'Open', () => openActions()], ['Abhi overview (monthly review)', 'Open', () => openOverview()], ['Monthly review', 'Open', () => openOverview()], ['Voice-first mode', 'Start', () => startVoiceFirst()], ...(PLATFORM === 'web' ? [] : [['Ask about an image', 'Open', () => openVision()]]), ['Projects (workspaces)', 'Open', () => openProjects()], ['AI models', 'Open', () => LAUNCH.models()],
+    ['Performance', 'Open', () => openPerf()], ['AI tasks', 'Open', () => openTasks()], ['Calendar (import .ics)', 'Open', () => openCalendar()], ['Focus (Pomodoro timer)', 'Open', () => openFocus()], ['Goals & habits', 'Open', () => openGoals()], ['Habits (check in)', 'Open', () => openGoals()], ['Skills & jobs', 'Open', () => openSkills()], ['Weekly learning report', 'Open', () => openSkills('week')], ['Saved jobs', 'Open', () => openSkills('jobs')], ['Research notebooks', 'Open', () => openResearch()], ['Abhi actions', 'Open', () => openActions()], ['Abhi overview (monthly review)', 'Open', () => openOverview()], ['Monthly review', 'Open', () => openOverview()], ['Voice-first mode', 'Start', () => startVoiceFirst()], ...(PLATFORM === 'web' ? [] : [['Ask about an image', 'Open', () => openVision()], ['Transcribe audio or video', 'Open', () => { $('#openKnowledge').click(); setTimeout(() => $('#mediaBox')?.scrollIntoView({ block: 'center' }), 300); }], ['Routines (repeat an AI task on a schedule)', 'Open', () => openTasks().then(() => $('#routineList')?.scrollIntoView({ block: 'center' }))]]), ['Connections (related chats, notes and research)', 'Open', () => openOverview()], ['Projects (workspaces)', 'Open', () => openProjects()], ['AI models', 'Open', () => LAUNCH.models()],
     ['Open the Abhify navigation', 'Command', () => openLauncher($('#brandLauncher').offsetParent ? $('#brandLauncher') : $('#brandLauncherMobile'))],
     ...tasks.templates.map((t) => [`New task: ${t.title}`, 'Task', () => openTasks().then(() => pickTemplate(t.id))]), ['Settings', 'Open', click('settingsBtn')], ['News sources', 'Open', () => { switchTab('news'); newsSources(); }],
     ['Customize Home', 'Command', () => openHomeLayout()], ['Switch theme (system → light → dark)', 'Command', click('themeBtn')],
@@ -3471,6 +4538,21 @@ function maybeShowTour() {
   document.body.appendChild(box); draw();
 }
 window.maybeShowTour = maybeShowTour;
+
+/* 8.2.1 backup checkpoint: the first time the app opens after an update, say which backup the installer made before it
+   (the "pre-upgrade" backup in System & data), so nobody wonders whether their data is safe. Windows app only; once per version. */
+async function updateCheckpoint() {
+  if (PLATFORM === 'web' || state.remote || !state.health?.version) return;
+  const v = state.health.version, seen = store.get('abhify_seen_version');
+  store.set('abhify_seen_version', v);
+  if (!seen || seen === v) return;                                   // first run, or no update since last time
+  let note = '';
+  try {
+    const pre = ((await api('/backup', { timeout: 8000 })).backups || []).find((b) => /pre-upgrade/i.test(b.name || ''));
+    if (pre) note = ` Your data was backed up first (${pre.created}). Backups: More → System & data.`;
+  } catch { /* the list is optional */ }
+  toast(`Updated to Abhify.AI ${v}.${note}`, 12000);
+}
 
 // 8.2: whole Home sections can be hidden too, and the cards that only repeated a shortcut (Quiz, Your documents, Interview
 // practice) start hidden for a calmer Home. Everything can be shown again here; a saved layout is always kept as it is.
@@ -3849,6 +4931,7 @@ function openConversation(id) {
   if (!id) { switchTab('chat'); return; }
   state.threadId = id; store.set(LS.thread, id);
   $('#chatLog').querySelectorAll('.msg').forEach((m, i) => { if (i > 0) m.remove(); });
+  loadChatFiles(id);                                                           // 8.11
   loaded.chat = false; switchTab('chat');
 }
 /** 5.6 Assistant history: the recent conversations (GET /conversations, local) in a popover next to New. */
@@ -3974,13 +5057,24 @@ function applyModelCommand(c) {
   toast(`Model switched to ${c.model}`);
 }
 
-async function loadModels() {
+/* 8.13 the model picker opens instantly: the last list from this computer is shown at once (also right after a restart) and
+   refreshed quietly; the backend answers from memory too. Choosing a model is still checked against Ollama. */
+const MODELS_LS = 'abhify_models_cache_v1';
+function primeModels() {
+  if (state.models.loaded || state.engine === 'device' || state.apiBase === null || state.remote) return;
+  const c = store.json(MODELS_LS, null);
+  if (!c || c.api !== state.apiBase || !Array.isArray(c.list)) return;
+  Object.assign(state.models, { list: c.list, def: c.def || null, ollama: true, error: null, locked: !!c.locked, loaded: true, forbidden: false, cloud: c.cloud || [], stale: true });
+}
+async function loadModels(fresh = false) {
   if (state.engine === 'device' || state.apiBase === null) { renderModelChip(); return; }
+  primeModels();
   state.models.loading = true; renderModelChip();
   try {
-    const r = await api('/models', { timeout: 8000 });
+    const r = await api(fresh ? '/models?fresh=1' : '/models', { timeout: 8000 });
     Object.assign(state.models, { list: r.models || [], def: r.default || null, ollama: r.ollama, error: r.error || null,
-      locked: !!r.locked, loaded: true, forbidden: false, cloud: r.cloud || [] });                   // 7.1: connected cloud models
+      locked: !!r.locked, loaded: true, forbidden: false, cloud: r.cloud || [], stale: false });     // 7.1: connected cloud models
+    if (r.ollama) store.set(MODELS_LS, JSON.stringify({ api: state.apiBase, list: state.models.list, def: state.models.def, locked: state.models.locked, cloud: state.models.cloud }));
   } catch (e) {
     const forbidden = /computer|local|403|PC/i.test(e.message);
     Object.assign(state.models, { list: [], loaded: true, forbidden, error: forbidden ? null : e.message });
@@ -4062,7 +5156,9 @@ function renderModelPop() {
 }
 
 function openModelPop() {
-  if (state.engine !== 'device' && !state.models.loaded && !state.models.loading) loadModels().then(renderModelPop);
+  primeModels();                                                          // 8.13: shown at once from the last list
+  if (state.engine !== 'device' && !state.models.loading && !state.models.forbidden)
+    loadModels().then(() => { if (!$('#modelPop').classList.contains('hidden')) renderModelPop(); });   // refreshed behind
   renderModelPop();
   $('#modelPop').classList.remove('hidden'); $('#modelChip').setAttribute('aria-expanded', 'true');
   ($('#modelPop').querySelector('[aria-selected="true"]') || $('#modelPop').querySelector('button') || $('#modelPop')).focus();
@@ -4087,6 +5183,7 @@ async function pickChatModel(name) {
 }
 function bindModelPicker() {
   $('#modelChip').addEventListener('click', () => ($('#modelPop').classList.contains('hidden') ? openModelPop() : closeModelPop()));
+  ['pointerenter', 'focus'].forEach((ev) => $('#modelChip').addEventListener(ev, () => { primeModels(); renderModelChip(); }));   // 8.13
   $('#modelPop').addEventListener('click', (e) => {
     const opt = e.target.closest('[data-model]'); if (opt) return pickChatModel(opt.dataset.model);
     const act = e.target.closest('[data-model-act]')?.dataset.modelAct;
@@ -4123,20 +5220,41 @@ function adviceFor(name) {
   return all.find((r) => [r.name, ...(r.aliases || [])].some((n) => sameModel(n, name))) || null;
 }
 /** 7.1.0: the verified catalog's models that aren't installed, with whether each fits this computer, and a Download button. */
+/* 9.0 Model Hub (Windows): search, filters and recommendation categories for THIS computer over the verified catalog. Traits
+   are the publishers' (labelled), memory and speed are estimates; nothing downloads without confirmation. */
+const hub = { q: '', f: new Set() };
+const HUB_TRAITS = [['coder', 'coding'], ['deepseek-r1', 'reasoning'], ['qwen', 'multilingual'], ['gemma', 'multilingual']];
+function hubTraits(name) { const n = String(name || '').toLowerCase(); return [...new Set(HUB_TRAITS.filter(([k]) => n.includes(k)).map(([, t]) => t))]; }
+function hubMatch(r, fits) {                                             // pure (tested)
+  const text = [r.name, r.family, r.use, r.license, r.parameters, r.parameter_size].filter(Boolean).join(' ').toLowerCase();
+  if (hub.q && !hub.q.toLowerCase().split(/\s+/).every((w) => text.includes(w))) return false;
+  if (hub.f.has('fits') && !fits) return false;
+  for (const t of ['coding', 'reasoning', 'multilingual']) if (hub.f.has(t) && !hubTraits(r.name).includes(t)) return false;
+  if (hub.f.has('small')) { const b = parseFloat(String(r.parameters || r.parameter_size || '').replace(/[^\d.]/g, '')); if (!(b <= 3)) return false; }
+  return true;
+}
+function renderHubCats() {
+  const box = $('#hubCats'); if (!box) return;
+  const cats = state.advice?.categories || [];
+  box.innerHTML = cats.length ? cats.map((c) => `<div class="hub-cat" title="${esc(c.basis)}"><small class="muted">${esc(c.label)}</small><b class="mono">${esc(c.name)}</b>
+      <small>${esc(c.why)}</small><small class="muted">${c.installed ? 'Installed' : `Download ${c.download_gb} GB · about ${c.memory_required_gb} GB memory (estimate)`}</small></div>`).join('')
+    : '<p class="muted small">Recommendations appear once this computer has been checked.</p>';
+}
 function renderModelAvail() {
   const box = $('#modelLibAvail'); if (!box) return;
   const a = state.advice;
+  renderHubCats();                                                       // 9.0
   if (!a) { box.innerHTML = '<p class="muted small">Checking this computer…</p>'; return; }
   const installed = (r) => r.installed || state.models.list.some((x) => [r.name, ...(r.aliases || [])].some((n) => sameModel(n, x.name)));
-  const fits = [a.primary, ...(a.alternatives || [])].filter((r) => r && !installed(r));
-  const too = (a.incompatible || []).filter((r) => !installed(r));
+  const fits = [a.primary, ...(a.alternatives || [])].filter((r) => r && !installed(r) && hubMatch(r, true));
+  const too = (a.incompatible || []).filter((r) => !installed(r) && hubMatch(r, false));
   const row = (r, ok) => `<div class="lib-row${ok ? '' : ' dim'}" data-avail="${esc(r.name)}">
       <div class="lib-main"><span class="lib-title"><b class="mono">${esc(r.name)}</b>${a.primary && r.name === a.primary.name ? '<span class="badge rec">Recommended for this computer</span>' : ''}
         ${ok ? `<span class="badge">${esc(r.mode || '')}${r.comfortable ? '' : ' · may be slow'}</span>` : '<span class="badge">Too large here</span>'}</span>
         <small class="muted">${esc(r.parameters)} · ${esc(r.quantization)} · download ${r.download_gb} GB · needs about ${r.memory_required_gb} GB memory · ${esc(r.license)}</small>
-        <small class="opt-use">${esc(r.use || '')}${ok ? '' : ` · ${esc((r.reasons || []).join('; '))}`}</small></div>
+        <small class="opt-use">${esc(r.use || '')}${hubTraits(r.name).length ? ` · ${esc(hubTraits(r.name).join(', '))} (publisher)` : ''}${ok ? '' : ` · ${esc((r.reasons || []).join('; '))}`}</small></div>
       <div class="lib-acts">${ok ? `<button type="button" class="btn btn-primary btn-sm" data-avail-act="pull">Download ${r.download_gb} GB…</button>` : ''}</div></div>`;
-  box.innerHTML = (fits.map((r) => row(r, true)).join('') || '<p class="muted small">Every catalog model that fits this computer is already installed.</p>')
+  box.innerHTML = (fits.map((r) => row(r, true)).join('') || `<p class="muted small">${hub.q || hub.f.size ? 'No model matches this search or filter.' : 'Every catalog model that fits this computer is already installed.'}</p>`)
     + (too.length ? `<details><summary class="small">Too large for this computer (${too.length})</summary>${too.map((r) => row(r, false)).join('')}</details>` : '');
 }
 
@@ -4181,7 +5299,11 @@ async function pollModelPulls() {
   if (rows.some((p) => p.status === 'downloading')) modelLibTimer = setTimeout(pollModelPulls, 1500);
 }
 function bindModelLib() {
-  $('#modelLibRefresh').addEventListener('click', () => loadModels().then(() => { renderModelLib(); toast('Model list refreshed'); }));
+  $('#hubSearch')?.addEventListener('input', (e) => { hub.q = e.target.value.trim(); renderModelAvail(); });   // 9.0 Model Hub
+  $$('[data-hub-f]').forEach((b) => b.addEventListener('click', () => {
+    const f = b.dataset.hubF; hub.f.has(f) ? hub.f.delete(f) : hub.f.add(f); b.setAttribute('aria-pressed', String(hub.f.has(f))); b.classList.toggle('active', hub.f.has(f)); renderModelAvail();
+  }));
+  $('#modelLibRefresh').addEventListener('click', () => loadModels(true).then(() => { renderModelLib(); toast('Model list refreshed'); }));
   $('#modelLibSetup').addEventListener('click', () => { closeSheet('modelLibSheet'); $('#rerunSetup').click(); });
   $('#modelLibList').addEventListener('click', async (e) => {
     const act = e.target.closest('[data-lib-act]')?.dataset.libAct, name = e.target.closest('[data-lib]')?.dataset.lib;
@@ -4275,6 +5397,7 @@ async function loadChatHistory() {
 function newChat(project = null) {
   state.threadId = null; store.set(LS.thread, ''); store.set(LS.deviceThread, '');
   state.chatModel = null; renderModelChip();                                   // new chats start on the default model
+  clearChatFiles();                                                            // 8.11: a new chat starts without files
   setChatProject(project?.id ? project : null);                               // a new chat is outside any project unless started from one
   $('#chatLog').querySelectorAll('.msg').forEach((m, i) => { if (i > 0) m.remove(); });   // keep the welcome bubble
   toast('New conversation started');
@@ -4826,7 +5949,7 @@ function bindV2Events() {
     try { await (await memStore()).closeReview(); renderMemoryReview(null); toast('See you next week.'); } catch (err) { toast(err.message); }
   });
   $('#prefMemory').addEventListener('change', (e) => savePref({ memory_enabled: e.target.checked }));
-  [['#setDetail', 'answer_detail'], ['#setDepth', 'answer_depth'], ['#setStyle', 'answer_style']].forEach(([sel, key]) =>
+  [['#setDetail', 'answer_detail'], ['#setDepth', 'answer_depth'], ['#setStyle', 'answer_style'], ['#setPersona', 'persona']].forEach(([sel, key]) =>
     $(sel)?.addEventListener('change', (e) => savePref({ [key]: e.target.value })));
   $('#setLanguage')?.addEventListener('change', (e) => {
     const v = e.target.value.trim();
@@ -4834,6 +5957,12 @@ function bindV2Events() {
     savePref({ answer_language: v });
   });
   $('#prefHistory').addEventListener('change', (e) => savePref({ save_history: e.target.checked }));
+  if (PLATFORM === 'web') $('#adaptiveBox')?.remove();                 // 8.8: the Windows app's local models
+  else {
+    $('#prefAdaptiveModel')?.addEventListener('change', (e) => savePref({ adaptive_model: e.target.checked }));
+    $('#prefAdaptiveCtx')?.addEventListener('change', (e) => savePref({ adaptive_context: e.target.checked }));
+    $('#prefOnlineFallback')?.addEventListener('change', (e) => savePref({ online_fallback: e.target.checked }));
+  }
   $('#prefRetention').addEventListener('change', (e) => savePref({ history_retention_days: +e.target.value }));
   $('#clearHistory').addEventListener('click', async () => {
     if (!confirm('Delete ALL saved chat conversations on this computer?')) return;

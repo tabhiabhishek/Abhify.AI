@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -174,6 +175,43 @@ fun AiOrb(state: OrbState, size: Int = 48, modifier: Modifier = Modifier, still:
     }
 }
 
+/**
+ * 8.8 dynamic pages: each page body (PageBody) counts its top-level groups and cards, so they rise in one after another
+ * (45 ms apart, at most 6 steps) when the page opens. Draw phase only (graphicsLayer); instant with reduced motion.
+ */
+class Stagger { var next = 0 }
+val LocalStagger = androidx.compose.runtime.compositionLocalOf<Stagger?> { null }
+
+fun Modifier.enterRise(): Modifier = composed {
+    val st = LocalStagger.current ?: return@composed this
+    val reduced = reducedMotion()
+    val index = remember { st.next++ }.coerceAtMost(6)
+    val a = remember { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (a.value < 1f) { kotlinx.coroutines.delay(index * 45L); a.animateTo(1f, Motion.tween(Motion.EMPHASIS, reduced, Motion.Emphasized)) }
+    }
+    val rise = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.toPx() }
+    this.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * rise }
+}
+
+/** 8.10: the assistant's thinking indicator: three dots rising in turn (brand colour). Static "Thinking…" with reduced motion. */
+@Composable
+fun ThinkingDots() {
+    val x = LocalExtra.current
+    if (reducedMotion()) { Text("Thinking…", color = x.muted, style = MaterialTheme.typography.bodyMedium); return }
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "thinking")
+    val phase by t.animateFloat(0f, 3f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing)), label = "dots")
+    val dot = if (x.dark) Brand.Lavender else Color(0xFF2456E0)
+    Row(Modifier.height(20.dp).semantics { contentDescription = "Thinking…" }, verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        repeat(3) { i ->
+            val d = ((phase - i + 3f) % 3f)                              // 0..3: this dot's turn is 0..1
+            val lift = if (d < 1f) kotlin.math.sin(d * Math.PI).toFloat() else 0f
+            Box(Modifier.size(7.dp).graphicsLayer { translationY = -lift * 5.dp.toPx(); alpha = 0.45f + 0.55f * lift }.clip(androidx.compose.foundation.shape.CircleShape).background(dot))
+        }
+    }
+}
+
 /** Press feedback for anything clickable: a quick scale to 97 % while held (instant with reduced motion). */
 fun Modifier.pressScale(source: MutableInteractionSource): Modifier = composed {
     val pressed by source.collectIsPressedAsState()
@@ -230,6 +268,33 @@ fun accentOf(t: AppViewModel.Tab): Accent = when (t) {
     AppViewModel.Tab.CAREER -> Accent.CAREER
     AppViewModel.Tab.KNOWLEDGE -> Accent.KNOWLEDGE
     AppViewModel.Tab.MORE, AppViewModel.Tab.SETTINGS -> Accent.SYSTEM
+}
+
+/** 8.10: the same tabs as a vertical rail for wide screens (same pill, colours and animation as the bottom bar). */
+@Composable
+fun AuroraNavRail(selected: AppViewModel.Tab, items: List<AppViewModel.Tab>, icon: (AppViewModel.Tab) -> Int, onPick: (AppViewModel.Tab) -> Unit) {
+    val x = LocalExtra.current
+    val reduced = reducedMotion()
+    val pillOn = if (x.dark) Brand.Synapse.copy(alpha = 0.24f) else Color(0xFFE3EBFF)
+    val iconOn = if (x.dark) Brand.Lavender else Color(0xFF1E4FD0)
+    Column(Modifier.fillMaxHeight().width(88.dp).background(if (x.dark) Color(0xFF090A13) else x.glassStrong)
+        .drawBehind { drawLine(x.line, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) }
+        .padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+        items.forEach { t ->
+            val on = selected == t
+            val pill by animateColorAsState(if (on) pillOn else Color.Transparent, Motion.tween(Motion.BASE, reduced), label = "rpill")
+            val tint by animateColorAsState(if (on) iconOn else x.muted, Motion.tween(Motion.BASE, reduced), label = "rtint")
+            Column(Modifier.width(76.dp).heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp))
+                .clickable(onClickLabel = t.label) { onPick(t) }.semantics { this.selected = on; role = Role.Tab }.padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Box(Modifier.size(width = 56.dp, height = 32.dp).clip(RoundedCornerShape(16.dp)).background(pill), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Icon(painterResource(icon(t)), contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+                }
+                Text(t.label, style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.onSurface else x.muted, maxLines = 1,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+            }
+        }
+    }
 }
 
 /**

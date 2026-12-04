@@ -121,7 +121,8 @@ class PremiumRedesignTest {
         // More + Settings (opened from More; the AI and System groups moved there in the stability milestone) + the project list
         val nav = ui.getValue("V3Screens.kt").substringAfter("fun SettingsTab(").substringBefore("\n}\n") + ui.getValue("V45Screens.kt") +
             ui.getValue("ManageScreens.kt").substringAfter("fun SettingsScreen(").substringBefore("\n}\n") +
-            ui.getValue("ProjectState.kt").substringAfter("fun openList()").substringBefore("\n")
+            ui.getValue("ProjectState.kt").substringAfter("fun openList()").substringBefore("\n") +
+            ui.getValue("CareerScreens.kt") + ui.getValue("HomeScreens.kt")         // 8.8: Resume Assistant (Career) and Search (header icon) left More
         assertTrue(ui.getValue("V3Screens.kt").substringAfter("fun SettingsTab(").contains("vm.go(AppViewModel.Route.SETTINGS)"))   // Settings is reachable from More
         val onboarding = setOf("WELCOME", "PROFILE", "LOGIN", "REGISTER", "FORGOT", "LINK", "HOME", "SETUP")
         for (r in AppViewModel.Route.entries.map { it.name } - onboarding) assertTrue("Route $r", nav.contains("Route.$r"))
@@ -133,8 +134,8 @@ class PremiumRedesignTest {
     }
 
     @Test fun launchIsShortSkippableThemeAwareAndRespectsReducedMotion() {
-        assertTrue(SplashTiming.TOTAL + SplashTiming.FADE_OUT <= 900)
-        assertTrue(SplashTiming.REDUCED <= 300)
+        assertTrue(SplashTiming.TOTAL in 2000L..3000L && SplashTiming.MAX <= 4500L)   // 8.13 (owner): long enough to see, never long
+        assertTrue(SplashTiming.REDUCED <= 1500 && SplashTiming.MAX_SHORT <= 3000)       // still lockup with "Remove animations"; returning users: shorter
         val splash = ui.getValue("Splash.kt")
         assertTrue(splash.contains("reducedMotion()") && splash.contains("onClickLabel = \"Skip\""))
         assertFalse(splash.contains("ensureModel") || splash.contains("drive") || splash.contains("cloud"))   // never waits for I/O
@@ -146,7 +147,7 @@ class PremiumRedesignTest {
     @Test fun gradientIsSelectiveAndPinkIsRetired() {
         assertFalse(ui.values.any { it.contains("Brand.Pink") })
         val users = ui.filter { (n, t) -> n != "Theme.kt" && t.contains("Brand.Accent") }.keys
-        assertEquals(setOf("Splash.kt", "V45Screens.kt", "HomeScreens.kt"), users)               // 4.6: launch ring, send buttons (icons only)
+        assertEquals(setOf("V45Screens.kt", "HomeScreens.kt"), users)               // 4.6: send buttons (icons only); 8.12: the launch uses the halo dots instead of the ring
         assertEquals(1, Regex("Brand\\.Accent").findAll(ui.getValue("HomeScreens.kt")).count())
         assertTrue(ui.getValue("Theme.kt").contains("SolidColor(Brand.Bg1), Brand.Deep,"))                // your chat bubble: white text >= 6:1
         assertTrue(ui.getValue("Components.kt").contains("background(if (enabled) Accent.CHAT.brush else"))   // primary buttons: violet -> purple

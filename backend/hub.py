@@ -235,3 +235,31 @@ def extend_briefing(result: dict[str, Any], offset_min: int | None = None) -> di
     extra = hub_core.sections(inputs(offset_min))
     secs = result.get("sections", []) + [{"title": s["title"], "items": s["items"], "id": s["id"]} for s in extra]
     return {**result, "sections": secs, "empty": not secs}
+
+
+# --------------------------------------------------------------------------- 8.3 today's top 3 priorities
+PRIORITIES_EMPTY = {"schema": 1, "day": "", "items": []}
+
+
+def priorities(offset_min: int | None = None) -> dict[str, Any]:
+    """Today's priorities (data/priorities.json, in every backup). A new day starts empty; yesterday's list is not carried over."""
+    import os_core
+    off = local_offset() if offset_min is None else offset_min
+    today = hub_core.iso_of(hub_core.today(productivity._now(), off))
+    d = productivity._load("priorities.json", PRIORITIES_EMPTY)
+    items = d.get("items") if d.get("day") == today else []
+    try:
+        items = os_core.clean_priorities(items)
+    except ValueError:                                          # an edited file with too many: keep the first 3, cleaned
+        items = os_core.clean_priorities((items or [])[:os_core.MAX_PRIORITIES])
+    return {"day": today, "items": items}
+
+
+def set_priorities(items: Any, offset_min: int | None = None) -> dict[str, Any]:
+    import os_core
+    off = local_offset() if offset_min is None else offset_min
+    today = hub_core.iso_of(hub_core.today(productivity._now(), off))
+    clean = os_core.clean_priorities(items)                 # ValueError -> 422
+    with _lock:
+        productivity._save("priorities.json", {"schema": 1, "day": today, "items": clean})
+    return {"day": today, "items": clean}

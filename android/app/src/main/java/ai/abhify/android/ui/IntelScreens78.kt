@@ -105,6 +105,13 @@ fun SkillsScreen(vm: AppViewModel) {
                     @Suppress("UNCHECKED_CAST") val c = s["counts"] as Map<String, Any?>
                     Text("Overall ${s["overall"]} · ${c["strong"]} strong · ${c["developing"]} developing · ${c["needs_work"]} need work", style = MaterialTheme.typography.bodyMedium)
                     (s["focus"] as List<*>).takeIf { it.isNotEmpty() }?.let { Text("Focus next: ${it.joinToString(", ")}", style = MaterialTheme.typography.titleSmall) }
+                    // 8.4: the learning path (what to practise next and why), same rule as Windows and Web
+                    @Suppress("UNCHECKED_CAST") val path = ai.abhify.android.learn.SkillsCore.learningPath(rows, emptyList())["steps"] as List<Map<String, Any?>>
+                    if (path.isNotEmpty()) SettingsGroup("Your learning path") {
+                        path.forEachIndexed { i, st -> Text("${i + 1}. ${st["skill"]} · ${if (st["action"] == "learn") "Start learning" else "Practise"}", style = MaterialTheme.typography.bodyMedium)
+                            Text(st["reason"] as String, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted) }
+                        TextButton({ vm.home(); vm.tab.value = AppViewModel.Tab.STUDY }) { Text("Open Study") }
+                    }
                     rows.forEach { r -> Glass {
                         val score = (r["score"] as Number).toInt()
                         Text("${r["skill"]} · ${r["level"]}", style = MaterialTheme.typography.titleSmall)

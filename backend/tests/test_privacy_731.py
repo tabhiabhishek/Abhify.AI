@@ -126,6 +126,12 @@ def test_every_local_permission_granted_still_sends_nothing_personal_online(clou
     _plant()
     for cell in consent.offered():
         consent.set_grant(cell, True)
+    import privacy_firewall as pf
+    if pf.classify_text(question).classification != pf.PUBLIC:      # 9.0 AI Privacy Firewall: not sent at all
+        with pytest.raises(pf.PrivacyBlocked):
+            run(agent.run_cloud(question, None, CLOUD))
+        assert cloud.calls == 0
+        return
     run(agent.run_cloud(question, None, CLOUD))
     payload = json.dumps(cloud.sent)
     assert cloud.calls == 1

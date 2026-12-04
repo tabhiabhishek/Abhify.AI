@@ -665,6 +665,163 @@
    "expect": "error"
   }
  ],
+ "path": [
+  {
+   "rows": [
+    {
+     "skill": "Python",
+     "score": 85
+    },
+    {
+     "skill": "SQL",
+     "score": 35
+    },
+    {
+     "skill": "Statistics",
+     "score": 55
+    },
+    {
+     "skill": "Docker",
+     "score": null
+    },
+    {
+     "skill": "Excel",
+     "score": 20
+    },
+    {
+     "skill": "Git",
+     "score": 70
+    }
+   ],
+   "matches": [
+    {
+     "required": [
+      {
+       "skill": "SQL",
+       "status": "weak"
+      },
+      {
+       "skill": "Kubernetes",
+       "status": "missing"
+      },
+      {
+       "skill": "Python",
+       "status": "have"
+      }
+     ],
+     "preferred": [
+      {
+       "skill": "Statistics",
+       "status": "weak"
+      }
+     ]
+    },
+    {
+     "required": [
+      {
+       "skill": "Kubernetes",
+       "status": "missing"
+      }
+     ],
+     "preferred": [
+      {
+       "skill": "SQL",
+       "status": "weak"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "skill": "Kubernetes",
+      "action": "learn",
+      "score": null,
+      "reason": "Asked for by 2 saved jobs · not practised yet"
+     },
+     {
+      "skill": "SQL",
+      "action": "practise",
+      "score": 35,
+      "reason": "Asked for by 2 saved jobs · your score 35 (Needs work)"
+     },
+     {
+      "skill": "Statistics",
+      "action": "practise",
+      "score": 55,
+      "reason": "Asked for by 1 saved job · your score 55 (Developing)"
+     },
+     {
+      "skill": "Excel",
+      "action": "practise",
+      "score": 20,
+      "reason": "Your score 20 (Needs work)"
+     }
+    ],
+    "jobs_considered": 2
+   }
+  },
+  {
+   "rows": [
+    {
+     "skill": "Python",
+     "score": 85
+    },
+    {
+     "skill": "SQL",
+     "score": 35
+    },
+    {
+     "skill": "Statistics",
+     "score": 55
+    },
+    {
+     "skill": "Docker",
+     "score": null
+    },
+    {
+     "skill": "Excel",
+     "score": 20
+    },
+    {
+     "skill": "Git",
+     "score": 70
+    }
+   ],
+   "matches": [],
+   "expect": {
+    "steps": [
+     {
+      "skill": "Excel",
+      "action": "practise",
+      "score": 20,
+      "reason": "Your score 20 (Needs work)"
+     },
+     {
+      "skill": "SQL",
+      "action": "practise",
+      "score": 35,
+      "reason": "Your score 35 (Needs work)"
+     },
+     {
+      "skill": "Statistics",
+      "action": "practise",
+      "score": 55,
+      "reason": "Your score 55 (Developing)"
+     }
+    ],
+    "jobs_considered": 0
+   }
+  },
+  {
+   "rows": [],
+   "matches": [],
+   "expect": {
+    "steps": [],
+    "jobs_considered": 0
+   }
+  }
+ ],
  "levels": [
   {
    "score": 0,

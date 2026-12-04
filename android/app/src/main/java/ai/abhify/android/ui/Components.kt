@@ -36,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,7 +72,7 @@ fun Logo(size: Int) {
 /** The product name and the official tagline (v4.3). One place, so every screen says the same thing. */
 object BrandText {
     const val NAME = "Abhify.AI"
-    const val TAGLINE = "Learn AI. Think Deeper. Build the Future"
+    const val TAGLINE = "Think. Learn. Create. Achieve."           // 8.12 (owner): the fixed brand line
 }
 
 /** Logo mark, "Abhify.AI" and the tagline, centred: launch screen, welcome, about. Uses the existing logo asset. */
@@ -94,7 +96,10 @@ fun PageBody(modifier: Modifier = Modifier, maxWidth: androidx.compose.ui.unit.D
              content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.gutter, vertical = Dimens.small),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = maxWidth).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) { content(); Spacer(Modifier.height(24.dp)) }
+        val stagger = remember { Stagger() }                                   // 8.8: groups and cards rise in one after another
+        androidx.compose.runtime.CompositionLocalProvider(LocalStagger provides stagger) {
+            Column(Modifier.widthIn(max = maxWidth).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) { content(); Spacer(Modifier.height(24.dp)) }
+        }
     }
 }
 
@@ -153,11 +158,13 @@ fun Glass(modifier: Modifier = Modifier, padding: Int = 16, onClick: (() -> Unit
     val x = LocalExtra.current
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     // 7.0 Synapse card: the surface with a faint top-light (white 4 % → 1 %) and a violet-tinted hairline
-    Column(modifier.fillMaxWidth().let { if (onClick != null) it.pressScale(src) else it }.clip(RoundedCornerShape(Brand.Radius)).background(x.glass)
+    Column(modifier.fillMaxWidth().enterRise().let { if (onClick != null) it.pressScale(src) else it }.clip(RoundedCornerShape(Brand.Radius)).background(x.glass)
         .let { if (x.dark) it.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.04f), Color.White.copy(alpha = 0.012f)))) else it }
         .border(1.dp, x.line, RoundedCornerShape(Brand.Radius))
         .let { if (onClick != null) it.clickable(src, indication = androidx.compose.material3.ripple(), onClick = onClick) else it }.padding(padding.dp),
-        verticalArrangement = Arrangement.spacedBy(Dimens.cardGap), content = content)
+        verticalArrangement = Arrangement.spacedBy(Dimens.cardGap)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalStagger provides null) { content() }   // cards inside a card don't rise again
+    }
 }
 
 @Composable
@@ -206,7 +213,11 @@ fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, enabled
 
 @Composable
 fun NavRow(icon: String, title: String, subtitle: String? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = Dimens.rowHeight).clip(RoundedCornerShape(Dimens.fieldRadius)).clickable(onClick = onClick)
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }      // 8.8: rows press in, the arrow nudges
+    val pressed by src.collectIsPressedAsState()
+    val nudge by androidx.compose.animation.core.animateFloatAsState(if (pressed && !reducedMotion()) 4f else 0f, Motion.tween(Motion.FAST, reducedMotion()), label = "nudge")
+    Row(Modifier.fillMaxWidth().heightIn(min = Dimens.rowHeight).pressScale(src).clip(RoundedCornerShape(Dimens.fieldRadius))
+        .clickable(src, indication = androidx.compose.material3.ripple(), onClick = onClick)
         .padding(horizontal = 6.dp, vertical = Dimens.small), verticalAlignment = Alignment.CenterVertically) {
         val accent = LocalRowAccent.current                                     // 4.6: rows wear their group's colour
         if (accent != null) AccentIcon(accent, icon, 40)
@@ -217,7 +228,8 @@ fun NavRow(icon: String, title: String, subtitle: String? = null, onClick: () ->
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
-        androidx.compose.material3.Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = LocalExtra.current.muted, modifier = Modifier.size(20.dp))
+        androidx.compose.material3.Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = LocalExtra.current.muted,
+            modifier = Modifier.size(20.dp).graphicsLayer { translationX = nudge * density })
     }
 }
 

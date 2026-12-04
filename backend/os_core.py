@@ -316,6 +316,126 @@ def monthly(inp: dict[str, Any], today: int) -> dict[str, Any]:
             "habits": habits, "actions": acts, "highlights": hl[:6]}
 
 
+# --------------------------------------------------------------------------- 8.3 weekly progress
+def weekly(inp: dict[str, Any], today: int) -> dict[str, Any]:
+    """The last 7 days (today-6 .. today) next to the 7 days before, from the same records as monthly(): study (skills
+    events), focus sessions, habit check-ins, goals completed and Abhi actions done. Read-only. Same rules and cases as
+    frontend/os-core.js weekly and Android OsCore.weekly (tests/data/os_cases.json "weekly")."""
+    off = int(inp.get("offset") or 0)
+    lo, prev_lo = today - 6, today - 13
+    learn = {"this": kc._period(inp.get("events") or [], lo, today), "last": kc._period(inp.get("events") or [], prev_lo, lo - 1)}
+
+    def focus_in(a: int, b: int) -> dict[str, int]:
+        s = m = 0
+        for h in inp.get("focus") or []:
+            if h.get("kind") == "focus" and h.get("state") == "completed" and h.get("ended_at") is not None:
+                d = _ms_day(h["ended_at"], off)
+                if d is not None and a <= d <= b:
+                    s += 1
+                    m += (fc.elapsed(h, h["ended_at"]) + fc.MIN // 2) // fc.MIN
+        return {"sessions": s, "minutes": m}
+    focus = {"this": focus_in(lo, today), "last": focus_in(prev_lo, lo - 1)}
+    h_this = h_last = 0
+    for h in inp.get("habits") or []:
+        if h.get("archived"):
+            continue
+        for c in h.get("checkins") or []:
+            try:
+                d = hc.day_of(str(c))
+            except ValueError:
+                continue
+            if lo <= d <= today:
+                h_this += 1
+            elif prev_lo <= d < lo:
+                h_last += 1
+    goals_done = sum(1 for g in inp.get("goals") or [] if g.get("status") == "done" and lo <= (_ms_day(g.get("updated_at"), off) or -1) <= today)
+    acts = 0
+    for e in inp.get("actions") or []:
+        d = _ms_day(e.get("at"), off)
+        if d is not None and lo <= d <= today and e.get("status") in ("done", "undone"):
+            acts += 1
+
+    def vs(diff: int) -> str:
+        return f" ({_signed(diff)} vs last week)." if diff else " (same as last week)."
+    hl: list[str] = []
+    lt, ll = learn["this"], learn["last"]
+    if lt["active_days"]:
+        hl.append(f"You studied on {_pl(lt['active_days'], 'day')} this week" + vs(lt["active_days"] - ll["active_days"]))
+    if lt["answered"]:
+        hl.append(f"{_pl(lt['answered'], 'practice answer')}, {lt['accuracy']}% correct.")
+    if focus["this"]["minutes"]:
+        hl.append(f"{focus['this']['minutes']} minutes of focus" + vs(focus["this"]["minutes"] - focus["last"]["minutes"]))
+    if h_this:
+        hl.append(_pl(h_this, "habit check-in") + vs(h_this - h_last))
+    if goals_done:
+        hl.append(f"{_pl(goals_done, 'goal')} completed.")
+    if acts:
+        hl.append(f"{_pl(acts, 'Abhi action')} done.")
+    if not hl:
+        hl.append("Nothing recorded this week yet. Study, focus, goals and habits will appear here.")
+    return {"from": hc.iso_of(lo), "to": hc.iso_of(today), "learning": learn, "focus": focus,
+            "habits": {"this": h_this, "last": h_last}, "goals_done": goals_done, "actions_done": acts, "highlights": hl[:6]}
+
+
+# --------------------------------------------------------------------------- 8.3 today's top 3 priorities
+MAX_PRIORITIES = 3
+
+
+def clean_priorities(items: Any) -> list[dict[str, Any]]:
+    """Up to 3 priorities for today: text trimmed (spaces collapsed, at most 120 characters), empty ones dropped, duplicates
+    (ignoring case) dropped, done as a bool. More than 3 is an error. Same rule in os-core.js and OsCore.kt."""
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for it in items or []:
+        text = it.get("text") if isinstance(it, dict) else it
+        t = " ".join(("" if text is None or isinstance(text, bool) else str(text)).split())[:120]
+        if not t or t.lower() in seen:
+            continue
+        seen.add(t.lower())
+        out.append({"text": t, "done": bool(it.get("done")) if isinstance(it, dict) else False})
+    if len(out) > MAX_PRIORITIES:
+        raise ValueError("Up to 3 priorities a day: keep the ones that matter most.")
+    return out
+
+
+# --------------------------------------------------------------------------- 8.5 connections (explainable links between your items)
+STOP_WORDS = frozenset("""that this with from have what your about they will would there their which when were been into more some than them
+then these like just also only over such very make made each most other does here much many well could should after before because while
+where being using used need want know help please thanks thank abhi abhify chat question answer hello okay sure yes""".split())
+MAX_LINKS = 20
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", str(text or "").lower()) if len(w) >= 4 and w not in STOP_WORDS and not w.isdigit()}
+
+
+def relate(items: list[dict[str, Any]], limit: int = MAX_LINKS) -> dict[str, Any]:
+    """Links between your own items (chats, documents, projects, notes, lessons, research) that share distinctive words:
+    words found in at least two items but in no more than 30% of them (at least 2). A link needs 2 shared words; its
+    reason names up to 3 of them (the rarest first). Local and read-only; same rule and cases as os-core.js relate and
+    Android OsCore.relate (os_cases.json "relate")."""
+    its = [it for it in items or [] if it.get("id")][:400]
+    ws = [_words(f"{it.get('title') or ''} {it.get('text') or ''}") for it in its]
+    df: dict[str, int] = {}
+    for w in ws:
+        for x in w:
+            df[x] = df.get(x, 0) + 1
+    cap = max(2, (len(its) * 3) // 10)
+    links = []
+    for i in range(len(its)):
+        for j in range(i + 1, len(its)):
+            shared = [w for w in ws[i] & ws[j] if 2 <= df[w] <= cap]
+            if len(shared) < 2:
+                continue
+            shared.sort(key=lambda w: (df[w], w))
+            links.append({"a": its[i]["id"], "b": its[j]["id"], "score": len(shared), "words": shared[:3],
+                          "reason": "Both mention " + ", ".join(shared[:3])})
+    links.sort(key=lambda l: (-l["score"], l["a"], l["b"]))
+    links = links[:limit]
+    used = {x for l in links for x in (l["a"], l["b"])}
+    return {"links": links, "items": {it["id"]: {"kind": it.get("kind"), "title": it.get("title")} for it in its if it["id"] in used}}
+
+
 # --------------------------------------------------------------------------- habit reminders
 def clean_remind(v: Any) -> str | None:
     """A habit's optional reminder time: "HH:MM" (24-hour) or None. Raises ValueError for anything else."""
@@ -347,6 +467,70 @@ def due_reminders(habits: list[dict], today: int, now_min: int, fired: list[str]
     return out
 
 
+# --------------------------------------------------------------------------- 8.6 routines (a saved AI task on a schedule you choose)
+MAX_ROUTINES = 10
+
+
+def clean_schedule(s: Any) -> dict[str, Any]:
+    """{"type": "daily", "time": "HH:MM"} or {"type": "weekdays", "days": [0 = Monday .. 6], "time": "HH:MM"}."""
+    s = s if isinstance(s, dict) else {}
+    try:
+        t = clean_remind(s.get("time"))
+    except ValueError:
+        t = None
+    if not t:
+        raise ValueError("Choose a time for the routine, like 08:30.")
+    if s.get("type") == "weekdays":
+        raw = s.get("days")
+        def day(d: Any) -> int | None:                     # whole numbers, or digit strings; never booleans
+            if isinstance(d, bool):
+                return None
+            if isinstance(d, int):
+                return d
+            if isinstance(d, str) and d.strip().isdigit() and d.strip().isascii():
+                return int(d.strip())
+            return None
+        vals = [day(d) for d in raw] if isinstance(raw, list) else [None]
+        days = [] if any(v is None for v in vals) else sorted(set(vals))
+        if not days or any(d < 0 or d > 6 for d in days):
+            raise ValueError("Choose at least one weekday.")
+        return {"type": "weekdays", "days": days, "time": t}
+    if s.get("type") not in (None, "daily"):
+        raise ValueError("A routine runs daily or on chosen weekdays.")
+    return {"type": "daily", "time": t}
+
+
+def routine_slot(schedule: dict[str, Any], today: int, now_min: int) -> str | None:
+    """Today's run slot ("YYYY-MM-DD HH:MM") once its time has passed and today is a scheduled day; else None."""
+    try:
+        s = clean_schedule(schedule)
+    except ValueError:
+        return None
+    if s["type"] == "weekdays" and hc.weekday(today) not in s["days"]:
+        return None
+    mins = int(s["time"][:2]) * 60 + int(s["time"][3:])
+    return f"{hc.iso_of(today)} {s['time']}" if mins <= now_min else None
+
+
+def new_routine_slot(schedule: dict[str, Any], today: int, now_min: int) -> str | None:
+    """The slot to record as already handled when a routine is created or rescheduled: today's slot if its time has passed,
+    so a new routine first runs at its next scheduled time (never immediately)."""
+    return routine_slot(schedule, today, now_min)
+
+
+def due_routines(routines: list[dict[str, Any]], today: int, now_min: int) -> list[dict[str, Any]]:
+    """Routines to run now: switched on, today's slot reached and not run for that slot yet (one run per slot; a slot
+    missed while the app was closed runs once when it opens later the same day, never for earlier days)."""
+    out = []
+    for r in routines or []:
+        if r.get("enabled", True) is False:
+            continue
+        slot = routine_slot(r.get("schedule") or {}, today, now_min)
+        if slot and r.get("last_slot") != slot:
+            out.append({"id": r.get("id"), "slot": slot})
+    return out
+
+
 def prune_fired(fired: list[str], today: int) -> list[str]:
     iso = hc.iso_of(today)
     return [k for k in fired if k.endswith("|" + iso)]
@@ -363,7 +547,7 @@ _CLAIM_PATTERNS = [
     re.compile(r"\bi(?:'ve| have| just)\s+(?:successfully\s+)?(?:created|added|scheduled|set up|set|saved|booked|logged|started|"
                r"deleted|removed|updated|cancell?ed|marked|checked off)\b", re.I),
     re.compile(r"^[\s>*_#✅✔-]*(?:task|to-?do|reminder|event|meeting|appointment|goal|habit|alarm|timer|focus session)s?\b[\s*_]*"
-               r"(?:has been|have been|was|were|is now)?\s*(?:successfully\s+)?(?:created|added|scheduled|set|saved|booked|started)\b", re.I | re.M),
+               r"(?:(?:has been|have been|was|were|is now)\s*)?(?:successfully\s+)?(?:created|added|scheduled|set|saved|booked|started)\b", re.I | re.M),
     re.compile(r"\b(?:task|to-?do|reminder|event|meeting|appointment|goal|habit|alarm|timer)s?\b[^.!?\n]{0,40}?\b(?:has|have)\s+been\s+"
                r"(?:successfully\s+)?(?:created|added|scheduled|saved|booked|set)\b", re.I),
 ]

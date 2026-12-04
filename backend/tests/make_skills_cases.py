@@ -112,6 +112,20 @@ def _valid(job):
 
 assert _valid(VALID[0]["job"])["title"] == "Data Engineer" and [_valid(c["job"]) for c in VALID[1:]] == ["error"] * 4
 
+# ---------------------------------------------------------------- 8.4 learning path (hand-checked)
+PROWS = [{"skill": "Python", "score": 85}, {"skill": "SQL", "score": 35}, {"skill": "Statistics", "score": 55}, {"skill": "Docker", "score": None},
+         {"skill": "Excel", "score": 20}, {"skill": "Git", "score": 70}]
+PMATCH = [{"required": [{"skill": "SQL", "status": "weak"}, {"skill": "Kubernetes", "status": "missing"}, {"skill": "Python", "status": "have"}],
+           "preferred": [{"skill": "Statistics", "status": "weak"}]},
+          {"required": [{"skill": "Kubernetes", "status": "missing"}], "preferred": [{"skill": "SQL", "status": "weak"}]}]
+P1 = kc.learning_path(PROWS, PMATCH)
+assert [x["skill"] for x in P1["steps"]] == ["Kubernetes", "SQL", "Statistics", "Excel"]      # jobs first (weight 4, 3, 1), then weak Excel
+assert P1["steps"][0] == {"skill": "Kubernetes", "action": "learn", "score": None, "reason": "Asked for by 2 saved jobs · not practised yet"}
+assert P1["steps"][1]["reason"] == "Asked for by 2 saved jobs · your score 35 (Needs work)" and P1["steps"][3]["reason"] == "Your score 20 (Needs work)"
+P2 = kc.learning_path(PROWS, [])
+assert [x["skill"] for x in P2["steps"]] == ["Excel", "SQL", "Statistics"] and P2["jobs_considered"] == 0      # Git 70 = Strong, Docker no score
+PATH = [{"rows": PROWS, "matches": PMATCH}, {"rows": PROWS, "matches": []}, {"rows": [], "matches": []}]
+
 out = {
     "today": TODAY,
     "scores": [{"name": c["name"], "args": c["args"], "expect": kc.score_of(*c["args"])} for c in SCORES],
@@ -122,6 +136,7 @@ out = {
     "match": [{**c, "expect": kc.job_match(c["text"], TAX, c["rows"], c["declared"])} for c in MATCH],
     "pipeline": {"jobs": JOBS, "today": T, "expect": p},
     "validate": [{**c, "expect": _valid(c["job"])} for c in VALID],
+    "path": [{**c, "expect": kc.learning_path(c["rows"], c["matches"])} for c in PATH],
     "levels": [{"score": s, "expect": kc.level(s)} for s in (0, 39, 40, 69, 70, 100)],
 }
 assert study_core.MAX_GAPS == 12

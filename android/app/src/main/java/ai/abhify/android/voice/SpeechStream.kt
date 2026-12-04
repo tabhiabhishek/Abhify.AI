@@ -37,15 +37,19 @@ class SpeechStream(val turn: Int, private val minChars: Int = 40) {
 
     private fun emit(chunk: String): List<String> {
         // 6.2: citations ([S1], [W2], [L1]) and links are never read aloud; the chips stay in the conversation
-        val t = Markdown.toSpeech(chunk.replace(Regex("\\s*\\[(?:S|C|W|L)?\\d+]"), "").replace(Regex("\\s*\\[unsupported]"), "").replace(Regex("\\s*\\(?https?://\\S+"), ""))
-            .replace(Regex("\\s+"), " ").trim()
+        val t = Markdown.toSpeech(chunk.replace(CITE, "").replace(UNSUPPORTED, "").replace(URL, ""))
+            .replace(SPACES, " ").trim()
         if (t.none { it.isLetterOrDigit() }) return emptyList()
         return ai.abhify.android.voice.Voice.parts(t, Voice.MAX_PART).also { spoken += it }
     }
 
-    private fun inCodeBlock(s: String) = Regex("```").findAll(s).count() % 2 == 1
+    /** Odd number of ``` fences so far (counted without a regex; same result as the earlier findAll count). */
+    private fun inCodeBlock(s: String): Boolean { var n = 0; var i = s.indexOf("```"); while (i >= 0) { n++; i = s.indexOf("```", i + 3) }; return n % 2 == 1 }
 
     companion object {
+        // 8.8: compiled once (they ran for every sentence of every spoken answer)
+        private val CITE = Regex("\\s*\\[(?:S|C|W|L)?\\d+]"); private val UNSUPPORTED = Regex("\\s*\\[unsupported]")
+        private val URL = Regex("\\s*\\(?https?://\\S+"); private val SPACES = Regex("\\s+")
         /** Sentence ends: . ! ? and the Devanagari danda (।), followed by space/newline; or a paragraph break. */
         val BOUNDARY = Regex("(?<=[.!?।])[\"')\\]]?\\s+|\\n\\s*\\n")
     }

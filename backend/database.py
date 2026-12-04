@@ -214,7 +214,7 @@ MIGRATIONS: list[tuple[str, str]] = [
 SCHEMA_VERSION = len(MIGRATIONS)
 
 DEFAULT_PREFS: dict[str, Any] = {
-    "user_name": "Abhi",
+    "user_name": "",                 # 8.2.1: no default name (it was "Abhi", the assistant's own name, so every new user was called that); a saved name is kept
     "assistant_name": "Abhify",
     "voice_profile": {},             # 7.1.0-dev.2: style, voice, language, speed, pitch, volume for read-aloud (this computer)      # 7.1.0-dev.2: the assistant's personal name (identity.py); the product stays Abhify.AI
     "memory_enabled": True,          # long-term personal memory (injection + save_memory tool)
@@ -225,6 +225,10 @@ DEFAULT_PREFS: dict[str, Any] = {
     "answer_depth": "auto",          # auto | beginner | intermediate | expert
     "answer_style": "auto",          # auto | direct | steps | examples
     "answer_language": "",           # a language name, or "" = the language the user writes in
+    "persona": "assistant",          # 8.9: assistant (default) | friend (warm companion; same text as Android)
+    "adaptive_model": False,         # 8.8: pick the best installed model for each question (off by default)
+    "adaptive_context": False,
+    "online_fallback": False,        # 8.9: when the local model fails, a connected online provider answers (off by default)       # 8.8: size the context window to the model and free memory (off by default)
 }
 
 

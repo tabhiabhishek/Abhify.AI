@@ -42,6 +42,10 @@ class SkillsCore76Test {
         assertEquals(norm(e.getJSONObject("expect")), norm(SkillsCore.weekly(emptyList(), e.getLong("today"))))
     }
 
+    @Test fun learningPath84() {
+        each("path") { c -> assertEquals(norm(c.getJSONObject("expect")), norm(SkillsCore.learningPath(maps(c.getJSONArray("rows")), maps(c.getJSONArray("matches"))))) }
+    }
+
     @Test fun jobs() {
         each("match") { c -> val dec = c.getJSONArray("declared").let { j -> (0 until j.length()).map { j.getString(it) } }
             assertEquals(c.getString("name"), norm(c.getJSONObject("expect")), norm(SkillsCore.jobMatch(c.getString("text"), tax, maps(c.getJSONArray("rows")), dec))) }

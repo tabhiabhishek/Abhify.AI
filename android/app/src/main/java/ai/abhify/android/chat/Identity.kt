@@ -8,7 +8,7 @@ package ai.abhify.android.chat
 object Identity {
     const val DEFAULT_NAME = "Abhify"
     const val MAX_LEN = 24
-    val SUGGESTIONS = listOf("Abhi", "Aira", "Nova", "Astra", "Ava", "Alex", "Echo", "Aria", "Orion", "Athena", "Jarvis", "Neo", "Friday")
+    val SUGGESTIONS = listOf("Abhify", "Abhi")          // 8.12 (owner): the two names; any other name through Custom
 
     /** The clean name, or IllegalArgumentException with a message for the user. */
     fun validate(raw: String?): String {

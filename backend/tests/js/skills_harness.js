@@ -26,6 +26,7 @@ function check(name, got, want) { if (canon(got) === canon(want)) passed++; else
   check('weekly', k.weekly(C.weekly.events, C.weekly.today), C.weekly.expect);
   check('weekly empty', k.weekly([], C.weekly_empty.today), C.weekly_empty.expect);
   for (const c of C.match) check(`match: ${c.name}`, k.jobMatch(c.text, TAX, c.rows, c.declared), c.expect);
+  for (const [i, c] of C.path.entries()) check(`path ${i}`, k.learningPath(c.rows, c.matches), c.expect);   // 8.4
   check('pipeline', k.pipeline(C.pipeline.jobs, C.pipeline.today), C.pipeline.expect);
   for (const c of C.validate) {
     let got;

@@ -241,7 +241,7 @@ class ProviderClientTest {
 }
 
 class HybridProviderFlowTest {
-    private val prompt = listOf(PromptBuilder.Msg("user", "What is overfitting?"))
+    private val prompt = listOf(PromptBuilder.Msg("user", "What is overfitting?")).also { p -> ai.abhify.android.privacy.PrivacyFirewall.approve(p.map { it.content }) }   // 9.0: the chat approves after its privacy check
 
     private fun ai(http: Http, store: ProviderStore) = HybridAi(CloudClient(http, TokenStore(MemKv(), MemBox())), ProviderClient(http, store),
         LlmEngine("/nonexistent"), { "no model" }, { null }, { p -> store.config(p).model })

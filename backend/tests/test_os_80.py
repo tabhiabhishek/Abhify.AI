@@ -29,6 +29,26 @@ def test_os_cases():
         assert oc.plan(c["text"], T, c["platform"], c["enabled"]) == c["want"], c["text"]
     for c in OC["monthly"]:
         assert oc.monthly(c["input"], T) == c["want"]
+    for c in OC["weekly"]:                                                       # 8.3
+        assert oc.weekly(c["input"], T) == c["want"]
+    for c in OC["schedule"]:                                                     # 8.6
+        if c.get("error"):
+            with pytest.raises(ValueError):
+                oc.clean_schedule(c["value"])
+        else:
+            assert oc.clean_schedule(c["value"]) == c["want"]
+    for c in OC["routines_due"]:
+        assert oc.due_routines(c["routines"], OC["today"], c["now_min"]) == c["want"]
+    for c in OC["routine_slot"]:
+        assert oc.routine_slot(c["schedule"], OC["today"], c["now_min"]) == c["want"]
+    for c in OC["relate"]:                                                       # 8.5
+        assert oc.relate(c["items"], c["limit"]) == c["want"]
+    for c in OC["priorities"]:                                                   # 8.3
+        if c.get("error"):
+            with pytest.raises(ValueError):
+                oc.clean_priorities(c["items"])
+        else:
+            assert oc.clean_priorities(c["items"]) == c["want"]
     for c in OC["remind_due"]:
         assert oc.due_reminders(c["habits"], T, c["now_min"], c["fired"]) == c["want"]
 
@@ -165,8 +185,10 @@ def test_monthly_review_and_overview_are_read_only(migrated):
     before = sorted(p.name for p in lfs.data_dir().glob("*.json"))
     m = c.get("/os/monthly?offset=0").json()
     assert m["goals"]["active"] == 1 and m["highlights"]
+    w = c.get("/os/weekly?offset=0").json()                                               # 8.3
+    assert set(w) == {"from", "to", "learning", "focus", "habits", "goals_done", "actions_done", "highlights"} and w["highlights"]
     o = c.get("/os/overview?offset=0").json()
-    assert set(o) == {"today", "monthly", "skills", "research", "actions"}
+    assert set(o) == {"today", "monthly", "weekly", "skills", "research", "actions"}      # 8.3: + weekly
     assert o["actions"] == {"permission": False, "suggest": False, "enabled": 0}
     assert sorted(p.name for p in lfs.data_dir().glob("*.json")) == before                 # nothing new written
 
@@ -272,3 +294,103 @@ def test_recommendation_route_is_local_only_and_read_only(migrated, monkeypatch)
     c = TestClient(main.app)
     r = c.get("/setup/recommendation").json()
     assert r["recommendation"]["name"] == "qwen2.5:14b" and "Nothing is downloaded" in r["note"]
+
+
+def test_8_3_priorities_route_saves_today_and_a_new_day_starts_empty(migrated, monkeypatch):
+    from fastapi.testclient import TestClient
+    import local_file_service as lfs
+    import main
+    import productivity
+    c = TestClient(main.app)
+    assert c.get("/hub/priorities?offset=0").json()["items"] == []
+    r = c.put("/hub/priorities?offset=0", json={"items": ["Ship report", {"text": "Gym", "done": True}]}).json()
+    assert r["items"] == [{"text": "Ship report", "done": False}, {"text": "Gym", "done": True}]
+    assert c.get("/hub/priorities?offset=0").json()["items"] == r["items"]
+    assert c.put("/hub/priorities?offset=0", json={"items": ["a", "b", "c", "d"]}).status_code == 422
+    assert "data/priorities.json" in lfs.BACKUP_INCLUDE
+    real = productivity._now()
+    monkeypatch.setattr(productivity, "_now", lambda: real + 86_400_000)      # tomorrow
+    assert c.get("/hub/priorities?offset=0").json()["items"] == []          # yesterday's list is not carried over
+
+
+def test_8_5_connections_link_a_chat_and_a_project_and_memories_follow_the_memory_switch(migrated, monkeypatch):
+    from fastapi.testclient import TestClient
+    import database as db
+    import main
+    import memory_service as mem
+    import projects
+    cid = mem.ensure_conversation(None, "kubernetes autoscaling")
+    mem.add_message(cid, "user", "How do I tune the horizontal autoscaler for kubernetes pods?")
+    p = projects.create("Cluster", "Kubernetes autoscaling with the horizontal pod autoscaler")
+    mem.add_memory("I like gardening tomatoes and basil", "general")
+    c = TestClient(main.app)
+    r = c.get("/graph/connections").json()
+    pair = {f"conversation:{cid}", f"project:{p['id']}"}
+    hit = [l for l in r["links"] if {l["a"], l["b"]} == pair]
+    assert hit and hit[0]["reason"].startswith("Both mention ") and "autoscaler" in hit[0]["words"]
+    assert r["items"][f"project:{p['id']}"]["ref"] == p["id"] and r["counts"]["memory"] == 1
+    assert c.get(f"/graph/connections?focus=project:{p['id']}").json()["links"] == hit
+    db.set_prefs(memory_enabled=False)
+    assert "memory" not in c.get("/graph/connections").json()["counts"]
+
+
+def test_8_6_routines_repeat_an_approved_task_once_per_slot_and_keep_history(migrated, monkeypatch):
+    from fastapi.testclient import TestClient
+    import local_file_service as lfs
+    import main
+    import routines_service as rs
+    import task_runner
+    started = []
+    monkeypatch.setattr(task_runner, "start", lambda tid: started.append(tid) or task_runner.get(tid))
+    t = task_runner.create("summary", "", {"type": "text", "text": "Kubernetes autoscaling notes " * 5}, None)
+    clock = {"ms": 1796198400000}                                       # 2026-12-02 08:00 UTC (a Wednesday)
+    monkeypatch.setattr(rs, "_now_ms", lambda: clock["ms"])
+    c = TestClient(main.app)
+    assert c.post("/routines?offset=0", json={"task_id": t["id"], "schedule": {"time": "25:00"}}).status_code == 400
+    r = c.post("/routines?offset=0", json={"task_id": t["id"], "schedule": {"time": "08:00"}}).json()
+    assert r["name"] == "Document summary" and r["source"]["type"] == "text" and r["last_slot"] == "2026-12-02 08:00"
+    assert c.post("/routines/check?offset=0").json()["ran"] == []        # created after today's time: first run is tomorrow
+    clock["ms"] += 86400000                                             # Thursday 08:00
+    ran = c.post("/routines/check?offset=0").json()["ran"]
+    assert len(ran) == 1 and ran[0]["task_id"] and ran[0]["error"] is None and started == [ran[0]["task_id"]]
+    assert task_runner.get(ran[0]["task_id"])["source"] == r["source"]   # an ordinary AI task with the same source
+    assert c.post("/routines/check?offset=0").json()["ran"] == []        # once per slot
+    assert c.put(f"/routines/{r['id']}?offset=0", json={"enabled": False}).json()["enabled"] is False
+    clock["ms"] += 86400000
+    assert c.post("/routines/check?offset=0").json()["ran"] == []        # paused
+    assert c.post(f"/routines/{r['id']}/run").json()["run"]["task_id"]   # run now on request
+    got = c.get("/routines").json()["routines"][0]
+    assert len(got["runs"]) == 2 and got["runs"][0]["slot"] is None
+    assert c.delete(f"/routines/{r['id']}").json() == {"deleted": True} and task_runner.get(ran[0]["task_id"])   # its tasks stay
+    assert "data/routines.json" in lfs.BACKUP_INCLUDE
+
+
+def test_8_8_review_connections_follow_the_privacy_center_and_a_bad_routines_file_is_moved_aside(migrated):
+    import consent
+    import graph_service
+    import local_file_service as lfs
+    import memory_service as mem
+    import projects
+    import routines_service as rs
+    mem.add_memory("kubernetes autoscaling is my job", "general")
+    projects.create("Cluster", "Kubernetes autoscaling runbook")
+    counts = graph_service.connections()["counts"]
+    assert counts.get("memory") == 1 and counts.get("project") == 1
+    for cell in ("assistant.memories.local", "assistant.records.local", "assistant.documents.local"):
+        consent.set_grant(cell, False)
+    counts = graph_service.connections()["counts"]
+    assert "memory" not in counts and "project" not in counts and "document" not in counts
+    (lfs.data_dir() / "routines.json").write_text("[]", encoding="utf-8")
+    assert rs.list_all() == [] and any(p.name.startswith("routines.corrupt-") for p in lfs.data_dir().iterdir())
+
+
+def test_8_8_regex_worst_cases_stay_fast():
+    """Audit 8.8: long whitespace runs (small models do loop on spaces) or long unbroken tokens must not stall a regex."""
+    import time
+    import agent
+    import os_core as oc
+    t = time.perf_counter()
+    assert oc.claims_action("task" + " " * 20000 + "x") is False
+    assert oc.claims_action("Task" + " " * 50 + "created: Buy milk") is True          # same meaning as before
+    assert agent.CODE_HINT.search("a" * 20000) is None and agent.CODE_HINT.search("call foo.bar(x)")
+    assert time.perf_counter() - t < 0.5

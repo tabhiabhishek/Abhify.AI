@@ -83,6 +83,12 @@ const local = {
     for (const s of list || []) { const t = String(s).split(/\s+/).filter(Boolean).join(' ').slice(0, 80); if (t && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t); }
     const d = this.data(); d.declared = out.slice(0, 100); store.setJson(JOBS_KEY, d); return { declared: d.declared };
   },
+  async path() {                                            // 8.4: My skills + every saved job with a description
+    const d = this.data(), s = await this.skills();
+    const matches = [];
+    for (const j of d.jobs) if (String(j.text || '').trim()) matches.push(await this.match(j.id));
+    return kc.learningPath(s.skills, matches);
+  },
   async match(id) {
     const d = this.data(), j = d.jobs.find((x) => x.id === id); if (!j) throw new Error('Job not found');
     return kc.jobMatch(j.text || '', await taxonomy(), (await this.skills()).skills, d.declared);
@@ -98,6 +104,7 @@ const K = {
   deleteJob: (id) => (web() ? local.deleteJob(id) : api(`/career/jobs/${encodeURIComponent(id)}`, { method: 'DELETE' })),
   setDeclared: (skills) => (web() ? local.setDeclared(skills) : api('/career/declared', { method: 'PUT', body: { skills } })),
   match: (id) => (web() ? local.match(id) : api(`/career/jobs/${encodeURIComponent(id)}/match`)),
+  path: () => (web() ? local.path() : api('/career/path')),                                                    // 8.4
 };
 
 /* ---------- views ---------- */
@@ -105,9 +112,18 @@ let TAB = 'skills', J = null;
 const bar = (v, label) => `<div class="hub-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v}" aria-label="${esc(label)}"><span style="width:${v}%"></span></div>`;
 const delta = (n) => (n > 0 ? `+${n}` : String(n));
 
-function skillsView(s) {
-  if (!s.skills.length) return stateHtml('empty', 'No skills yet', 'Answer some Study or career practice questions, finish lessons or review flashcards. Your skills appear here, scored from that practice.', true);
-  return `<p class="small">Overall <b>${s.overall}</b> · ${s.counts.strong} strong · ${s.counts.developing} developing · ${s.counts.needs_work} need work</p>
+/* 8.4: the learning path (what to learn next, with the reason) above My skills */
+function pathView(p) {
+  if (!p || !p.steps.length) return '';
+  return `<section class="card path-card" aria-label="Your learning path"><div class="card-head"><h3 class="set-h">Your learning path</h3>
+      <span class="muted small">${p.jobs_considered ? `from My skills and ${p.jobs_considered} saved job${p.jobs_considered === 1 ? '' : 's'}` : 'from My skills'}</span></div>
+    <ol class="path-list">${p.steps.map((st) => `<li><b>${esc(st.skill)}</b> <span class="tag">${st.action === 'learn' ? 'Start learning' : 'Practise'}</span><br><span class="muted small">${esc(st.reason)}</span></li>`).join('')}</ol>
+    <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" data-path-study>Open Study</button></div></section>`;
+}
+
+function skillsView(s, p) {
+  if (!s.skills.length) return pathView(p) + stateHtml('empty', 'No skills yet', 'Answer some Study or career practice questions, finish lessons or review flashcards. Your skills appear here, scored from that practice.', true);
+  return pathView(p) + `<p class="small">Overall <b>${s.overall}</b> · ${s.counts.strong} strong · ${s.counts.developing} developing · ${s.counts.needs_work} need work</p>
     ${s.focus.length ? `<p class="small">Focus next: <b>${s.focus.map(esc).join(', ')}</b></p>` : ''}
     <div class="list">${s.skills.map((r) => `<div class="card"><div class="card-head"><b>${esc(r.skill)}</b><span class="tag">${esc(r.level)}</span></div>
       <p class="small">${r.score} / 100 · evidence ${esc(r.confidence)}${r.answered ? ` · ${r.correct} of ${r.answered} answers right` : ''}${r.lessons_total ? ` · lessons ${r.lessons_done} of ${r.lessons_total}` : ''}${r.cards ? ` · flashcards ${r.cards_learned} of ${r.cards} learned` : ''}${r.to_review ? ` · ${r.to_review} to review` : ''}</p>
@@ -172,7 +188,7 @@ async function render() {
   $$('#skillsTabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === TAB)));
   box.innerHTML = skeleton(2);
   try {
-    if (TAB === 'skills') box.innerHTML = skillsView(await K.skills());
+    if (TAB === 'skills') { const [s, p] = await Promise.all([K.skills(), K.path().catch(() => null)]); box.innerHTML = skillsView(s, p); }
     else if (TAB === 'week') box.innerHTML = weekView(await K.weekly());
     else { J = await K.jobs(); box.innerHTML = jobsView(J); }
   } catch (e) { box.innerHTML = stateHtml('error', "Couldn't load this view", errText(e)); }
@@ -187,6 +203,7 @@ function click(ev) {
   const b = ev.target.closest('button'); if (!b) return;
   const run = (p) => Promise.resolve().then(p).then(render).catch((e) => toast(errText(e)));
   if (b.dataset.tab) { TAB = b.dataset.tab; render(); return; }
+  if (b.dataset.pathStudy !== undefined) { closeSheet('skillsSheet'); window.switchTab?.('study'); return; }   // 8.4
   if (b.dataset.cancel !== undefined) { b.closest('.card').remove(); return; }
   if (b.id === 'jobAdd') { $('#jobFormBox').innerHTML = jobForm(); $('#jobFormBox [data-f="title"]').focus(); return; }
   if (b.id === 'jobDeclaredSave') { run(() => K.setDeclared($('#jobDeclared').value.split(','))); return; }

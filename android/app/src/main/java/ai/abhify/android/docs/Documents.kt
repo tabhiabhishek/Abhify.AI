@@ -26,12 +26,15 @@ object Documents {
     val TEXT_EXT = setOf("txt", "md", "markdown", "csv", "tsv", "json", "log", "py", "kt", "java", "js", "ts", "html", "xml", "yaml", "yml", "ipynb")
     /** MIME types offered in the system picker. */
     val PICKER_TYPES = arrayOf("text/*", "application/json", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "image/jpeg", "image/png", "image/webp")
+        "image/jpeg", "image/png", "image/webp", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation")      // 8.11: + Excel, PowerPoint
+    const val MAX_FILES = 5                          // 8.11: files attached to one chat at once
 
     fun kindOf(name: String, mime: String?): String? {
         val ext = name.substringAfterLast('.', "").lowercase()
         return when {
             ext == "docx" || mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "DOCX"
+            ext == "xlsx" || mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "XLSX"                      // 8.11
+            ext == "pptx" || mime == "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "PPTX"                      // 8.11
             ext == "pdf" || mime == "application/pdf" -> "PDF"
             ext in TEXT_EXT || mime?.startsWith("text/") == true || mime == "application/json" -> "Text"
             else -> null
@@ -44,8 +47,9 @@ object Documents {
         if ((ext == "pdf" || mime == "application/pdf") && pdf == null) throw DocumentException("PDF reading isn't available yet. Save the PDF as TXT or DOCX and attach that.")
         if (mime?.startsWith("image/") == true || ext in setOf("png", "jpg", "jpeg", "webp", "gif", "heic"))
             throw DocumentException("Reading text from images (OCR) isn't available yet.")
-        val kind = kindOf(name, mime) ?: throw DocumentException("$name isn't a supported document. Use TXT, MD, CSV or DOCX.")
-        val raw = when (kind) { "DOCX" -> docx(bytes); "PDF" -> pdf!!(bytes); else -> text(bytes) }
+        if (ext == "doc" || mime == "application/msword") throw DocumentException("Old Word (.doc) files aren't supported. Save it as .docx and attach that.")   // 8.11
+        val kind = kindOf(name, mime) ?: throw DocumentException("$name isn't a supported document. Use PDF, TXT, MD, CSV, DOCX, XLSX or PPTX.")
+        val raw = when (kind) { "DOCX" -> docx(bytes); "XLSX" -> xlsx(bytes); "PPTX" -> pptx(bytes); "PDF" -> pdf!!(bytes); else -> text(bytes) }
         val clean = raw.replace("\r\n", "\n").replace(Regex("[ \t]+\n"), "\n").replace(Regex("\n{3,}"), "\n\n").trim()
         if (clean.isEmpty()) throw DocumentException("$name has no readable text.")
         return DocText(name, kind, clean.take(MAX_CHARS), clean.length > MAX_CHARS)
@@ -61,6 +65,91 @@ object Documents {
             runCatching { dec.decode(java.nio.ByteBuffer.wrap(b)).toString() }.getOrElse { String(b, Charsets.ISO_8859_1) }
         }
     }.replace("\u0000", "")
+
+    // ------------------------------------------------------------------ 8.11 Excel and PowerPoint (zip of XML, no library)
+    /** Every zip member whose name matches [want], unpacked with the same zip-bomb guard as DOCX. XML that declares entities is refused. */
+    private fun members(bytes: ByteArray, label: String, want: (String) -> Boolean): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        try {
+            ZipInputStream(ByteArrayInputStream(bytes)).use { z ->
+                var total = 0L; var count = 0
+                while (true) {
+                    val e = z.nextEntry ?: break
+                    if (++count > 4000) throw DocumentException("This $label has too many parts to open safely.")
+                    if (!want(e.name)) continue
+                    val buf = ByteArray(16 * 1024); val o = java.io.ByteArrayOutputStream()
+                    while (true) {
+                        val n = z.read(buf); if (n < 0) break
+                        total += n; if (total > MAX_UNZIPPED) throw DocumentException("This $label is too large when unpacked (possible zip bomb).")
+                        o.write(buf, 0, n)
+                    }
+                    val xml = o.toString("UTF-8")
+                    if (xml.take(4096).contains("<!ENTITY")) throw DocumentException("This $label contains XML entity definitions, so it wasn't opened.")
+                    out[e.name] = xml
+                }
+            }
+        } catch (e: DocumentException) { throw e } catch (e: Exception) { throw DocumentException("This file isn't a valid $label.") }
+        return out
+    }
+
+    private val SI = Regex("""<si>(.*?)</si>""", RegexOption.DOT_MATCHES_ALL)
+    private val T = Regex("""<(?:\w+:)?t(?:\s[^>]*)?>([^<]*)</(?:\w+:)?t>""")
+    private val SHEET = Regex("""<sheet\b[^>]*\bname="([^"]*)"""")
+    private val CELL = Regex("""<c\b([^>]*?)(?:/>|>(.*?)</c>)""", RegexOption.DOT_MATCHES_ALL)
+    private val V = Regex("""<v>([^<]*)</v>""")
+    private val ROW = Regex("""<row\b[^>]*>(.*?)</row>""", RegexOption.DOT_MATCHES_ALL)
+    private fun attr(a: String, n: String) = Regex("""\b$n="([^"]*)"""").find(a)?.groupValues?.get(1)
+
+    /** XLSX: each sheet as "[Sheet: Sales]" then rows of "A2=North | B2=4200" (cell references kept, so answers can cite them). */
+    fun xlsx(bytes: ByteArray): String {
+        val m = members(bytes, "Excel workbook") { it == "xl/sharedStrings.xml" || it == "xl/workbook.xml" || Regex("xl/worksheets/sheet\\d+\\.xml").matches(it) }
+        val wb = m["xl/workbook.xml"] ?: throw DocumentException("This file isn't a valid Excel workbook.")
+        val shared = m["xl/sharedStrings.xml"]?.let { s -> SI.findAll(s).map { si -> T.findAll(si.groupValues[1]).joinToString("") { unescape(it.groupValues[1]) } }.toList() }.orEmpty()
+        val sb = StringBuilder()
+        SHEET.findAll(wb).forEachIndexed { i, sh ->
+            val xml = m["xl/worksheets/sheet${i + 1}.xml"] ?: return@forEachIndexed
+            sb.append("[Sheet: ").append(unescape(sh.groupValues[1])).append("]\n")
+            var rows = 0
+            for (r in ROW.findAll(xml)) {
+                if (++rows > 2000) break
+                val cells = CELL.findAll(r.groupValues[1]).mapNotNull { c ->
+                    val a = c.groupValues[1]; val body = c.groupValues[2]; val ref = attr(a, "r") ?: ""
+                    val v = V.find(body)?.groupValues?.get(1)
+                    val value = when (attr(a, "t")) {
+                        "s" -> v?.toIntOrNull()?.let { shared.getOrNull(it) }
+                        "inlineStr" -> T.findAll(body).joinToString("") { unescape(it.groupValues[1]) }
+                        else -> v?.let(::unescape)
+                    }
+                    if (value.isNullOrEmpty()) null else "$ref=$value"
+                }.toList()
+                if (cells.isNotEmpty()) sb.append(cells.joinToString(" | ")).append('\n')
+            }
+            sb.append('\n')
+        }
+        return sb.toString()
+    }
+
+    /** PPTX: each slide as "[Slide 3]" then its text paragraphs, in slide-number order. */
+    fun pptx(bytes: ByteArray): String {
+        val m = members(bytes, "PowerPoint presentation") { Regex("ppt/slides/slide\\d+\\.xml").matches(it) }
+        val para = Regex("""<a:p\b[^>]*>(.*?)</a:p>""", RegexOption.DOT_MATCHES_ALL)
+        val sb = StringBuilder()
+        m.entries.sortedBy { Regex("\\d+").findAll(it.key).last().value.toInt() }.forEach { (k, xml) ->
+            val lines = para.findAll(xml).map { p -> T.findAll(p.groupValues[1]).joinToString("") { unescape(it.groupValues[1]) }.trim() }.filter { it.isNotEmpty() }.toList()
+            if (lines.isNotEmpty()) sb.append("[Slide ").append(Regex("\\d+").findAll(k).last().value).append("]\n").append(lines.joinToString("\n")).append("\n\n")
+        }
+        return sb.toString()
+    }
+
+    /** 8.11: several attached files as one document for the chat: each starts with "=== name (KIND) ===". */
+    fun combine(docs: List<DocText>): DocText = if (docs.size == 1) docs[0] else {
+        val text = docs.joinToString("\n\n") { "=== ${it.name} (${it.kind}) ===\n${it.text}" }
+        DocText("${docs.size} files: " + docs.joinToString(", ") { it.name }, docs.joinToString("+") { it.kind }, text.take(MAX_CHARS),
+            docs.any { it.truncated } || text.length > MAX_CHARS)
+    }
+
+    const val SUMMARY_REQUEST = "Summarise the attached file(s): a short overview; the main points; key findings; important names, dates and figures; " +
+        "action items; conclusions; and any warnings or missing information. Mention the page, sheet or slide when you can."
 
     /** DOCX = a zip whose word/document.xml holds paragraphs (w:p) of text runs (w:t). */
     fun docx(bytes: ByteArray): String {

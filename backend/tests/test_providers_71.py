@@ -146,8 +146,21 @@ def test_stream_and_failure_never_falls_back(prov, monkeypatch):
     install(monkeypatch, groq_ok)
     run(P.save_key("groq", "gsk_" + "a" * 40))
 
-    async def collect(model):
-        return [t async for t in P.stream_chat(model, [{"role": "user", "content": "hi"}])]
+    import privacy_firewall as pf
+    msgs = [{"role": "user", "content": "hi"}]
+
+    def ok_pass(model):                                               # 9.0: the firewall's pass for exactly these messages
+        p = P.provider(P.split(model)[0])
+        return pf.Pass("ai", p.chat_url.split("/")[2], pf.payload_digest([m["content"] for m in msgs]))
+
+    async def collect(model, with_pass=True):
+        return [t async for t in P.stream_chat(model, msgs, privacy_pass=ok_pass(model) if with_pass else None)]
+    blocked = []
+    install(monkeypatch, lambda r: blocked.append(r.url.host) or groq_ok(r))
+    with pytest.raises(pf.PrivacyBlocked):
+        run(collect("@groq:llama-3.3-70b-versatile", with_pass=False))   # 9.0: no pass, no request at all
+    assert blocked == []
+    install(monkeypatch, groq_ok)
     assert run(collect("@groq:llama-3.3-70b-versatile")) == ["Hello", " there"]
     calls = []
     install(monkeypatch, lambda r: calls.append(r.url.host) or httpx.Response(429, json={"error": {"message": "slow down"}}, headers={"retry-after": "30"}))
@@ -181,9 +194,21 @@ def test_cloud_chat_sends_no_memories_or_documents_and_names_the_model(prov, mon
     run(P.save_key("groq", "gsk_" + "a" * 40))
     monkeypatch.setattr(agent, "record_inference", lambda *a, **k: None)
     monkeypatch.setattr(agent, "document_context", lambda *a, **k: ("SECRET DOCUMENT TEXT", ["doc.pdf"]))
+    # 9.0 AI Privacy Firewall: a question about the user's own things is not sent at all (answered on this computer)
+    real = agent._run_agent
+
+    async def local_answer(message, conversation_id, guest=False, model=None, *a, **k):
+        if model is None:                                             # the local model's answer (no real Ollama in tests)
+            return {"answer": "local", "served_by": "qwen2.5", "conversation_id": "c-local"}
+        return await real(message, conversation_id, guest, model, *a, **k)
+    monkeypatch.setattr(agent, "_run_agent", local_answer)
     r = run(agent.run_agent("Where do I live? Also what's in my documents?", None, model="@groq:llama-3.3-70b-versatile"))
+    assert r["served_by"] == "qwen2.5"
+    assert sent == [] and r["privacy"]["blocked"] is True and "blocked" in r["model_notice"]
+    # a public question goes online, and still without memories or documents
+    r = run(agent.run_agent("Explain recursion with one short example.", None, model="@groq:llama-3.3-70b-versatile"))
     body = json.dumps(sent)
-    assert "4321" not in body and "Secret Road" not in body and "SECRET DOCUMENT" not in body
+    assert sent and "4321" not in body and "Secret Road" not in body and "SECRET DOCUMENT" not in body
     assert r["served_by"] == "@groq:llama-3.3-70b-versatile" and r["cloud"] and r["answer"] == "Hello there"
     assert mem.recent_messages(r["conversation_id"])[-1]["model"] == "@groq:llama-3.3-70b-versatile"
     with pytest.raises(ValueError, match="Project chats use your local models"):

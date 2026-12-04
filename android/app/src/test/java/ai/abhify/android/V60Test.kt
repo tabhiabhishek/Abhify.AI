@@ -79,7 +79,7 @@ class BrainTest {
         assertTrue(vm.contains("docsConsented = docsConsented"))                                                             // 7.3.2: decided in the view model,
         assertTrue(java.io.File("src/main/java/ai/abhify/android/chat/ChatPromptAssembler.kt").readText()
             .contains("(if (i.grants.docsConsented) ragDoc(i.docs, i.docs.onlineRagText, i.docs.workspaceOnlineText) else null)"))   // applied by the assembler   // private docs only after consent
-        assertTrue(vm.contains("val webItems = if (!brainPlan.web) emptyList()"))                                            // Google News only in Research
+        assertTrue(vm.contains("val webItems = if (!brainPlan.web || !searchAllowed) emptyList()"))                          // Google News only in Research; 9.0: only for public questions
         assertTrue(vm.contains("g.hybrid.tuneNext(") && vm.contains("g.hybrid.generate(local, onlinePrompt, routeInputs())"))
         val hy = main6("ai/HybridAi.kt")
         assertTrue(hy.contains("tuning?.maxTokens?.coerceIn(64, deviceMaxTokens)") && hy.contains("tuning ?: nextTuning.getAndSet(null)"))

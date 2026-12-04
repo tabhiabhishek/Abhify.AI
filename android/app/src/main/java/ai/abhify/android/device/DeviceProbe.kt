@@ -20,7 +20,7 @@ object DeviceProbe {
                 ?.substringAfter(':')?.trim()?.split(Regex("\\s+"))?.toSet()
         }.getOrNull() ?: emptySet()
         val pm = context.packageManager
-        val vulkan = pm.systemAvailableFeatures.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }?.version
+        val vulkan = runCatching { pm.systemAvailableFeatures.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }?.version }.getOrNull()   // 8.2.1: the screen-test runtime has no feature list
             ?.let { v -> "${v shr 22}.${(v shr 12) and 0x3ff}.${v and 0xfff}" }
         val soc = if (Build.VERSION.SDK_INT >= 31) "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}".trim() else Build.HARDWARE
         return DeviceInfo(

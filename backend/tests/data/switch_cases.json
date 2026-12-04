@@ -1,0 +1,208 @@
+{
+ "cases": [
+  {
+   "q": "Switch to Groq",
+   "want": {
+    "kind": "route",
+    "target": "provider",
+    "value": "groq",
+    "scope": "conversation",
+    "rest": ""
+   }
+  },
+  {
+   "q": "switch to groq and explain decorators",
+   "want": {
+    "kind": "route",
+    "target": "provider",
+    "value": "groq",
+    "scope": "conversation",
+    "rest": "explain decorators"
+   }
+  },
+  {
+   "q": "Use Gemini for this question: what is RAG?",
+   "want": {
+    "kind": "route",
+    "target": "provider",
+    "value": "gemini",
+    "scope": "once",
+    "rest": "what is RAG?"
+   }
+  },
+  {
+   "q": "Back to my local model",
+   "want": {
+    "kind": "route",
+    "target": "local",
+    "value": "",
+    "scope": "conversation",
+    "rest": ""
+   }
+  },
+  {
+   "q": "go back to my default model",
+   "want": {
+    "kind": "route",
+    "target": "local",
+    "value": "",
+    "scope": "conversation",
+    "rest": ""
+   }
+  },
+  {
+   "q": "switch back to my local model",
+   "want": {
+    "kind": "route",
+    "target": "local",
+    "value": "",
+    "scope": "conversation",
+    "rest": ""
+   }
+  },
+  {
+   "q": "Use the fastest model",
+   "want": {
+    "kind": "route",
+    "target": "fastest",
+    "value": "",
+    "scope": "conversation",
+    "rest": ""
+   }
+  },
+  {
+   "q": "use the best model on this device",
+   "want": {
+    "kind": "route",
+    "target": "best",
+    "value": "",
+    "scope": "conversation",
+    "rest": ""
+   }
+  },
+  {
+   "q": "Use OpenRouter for this conversation",
+   "want": {
+    "kind": "route",
+    "target": "provider",
+    "value": "openrouter",
+    "scope": "conversation",
+    "rest": ""
+   }
+  },
+  {
+   "q": "Switch to Claude",
+   "want": {
+    "kind": "route",
+    "target": "family",
+    "value": "claude",
+    "scope": "conversation",
+    "rest": ""
+   }
+  },
+  {
+   "q": "use openai for this question: hi",
+   "want": {
+    "kind": "route",
+    "target": "family",
+    "value": "gpt",
+    "scope": "once",
+    "rest": "hi"
+   }
+  },
+  {
+   "q": "use groq for the next question",
+   "want": {
+    "kind": "route",
+    "target": "provider",
+    "value": "groq",
+    "scope": "next",
+    "rest": ""
+   }
+  },
+  {
+   "q": "Abhi, switch to groq please",
+   "want": {
+    "kind": "route",
+    "target": "provider",
+    "value": "groq",
+    "scope": "conversation",
+    "rest": ""
+   }
+  },
+  {
+   "q": "hey abhi can you switch to gemini",
+   "want": {
+    "kind": "route",
+    "target": "provider",
+    "value": "gemini",
+    "scope": "conversation",
+    "rest": ""
+   }
+  },
+  {
+   "q": "switch to dark mode",
+   "want": null
+  },
+  {
+   "q": "use the fastest route to work",
+   "want": null
+  },
+  {
+   "q": "switch to llama3.2",
+   "want": null
+  },
+  {
+   "q": "use your judgement",
+   "want": null
+  },
+  {
+   "q": "I use Groq at work",
+   "want": null
+  },
+  {
+   "q": "please use the local model",
+   "want": {
+    "kind": "route",
+    "target": "local",
+    "value": "",
+    "scope": "conversation",
+    "rest": ""
+   }
+  },
+  {
+   "q": "switch to chat gpt for this question - write a haiku",
+   "want": {
+    "kind": "route",
+    "target": "family",
+    "value": "gpt",
+    "scope": "once",
+    "rest": "write a haiku"
+   }
+  },
+  {
+   "q": "change to openrouter then summarise the news",
+   "want": {
+    "kind": "route",
+    "target": "provider",
+    "value": "openrouter",
+    "scope": "conversation",
+    "rest": "summarise the news"
+   }
+  },
+  {
+   "q": "back to groq",
+   "want": {
+    "kind": "route",
+    "target": "provider",
+    "value": "groq",
+    "scope": "conversation",
+    "rest": ""
+   }
+  },
+  {
+   "q": "",
+   "want": null
+  }
+ ]
+}

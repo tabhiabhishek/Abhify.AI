@@ -20,6 +20,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -216,11 +219,24 @@ private val type = Typography().let { t ->
     )
 }
 
+/** 8.12 accent colours: (text-safe colour on the dark theme, on the light theme). "blue" is the Abhify default. Same set as the Web app. */
+val ACCENTS: Map<String, Pair<Color, Color>> = linkedMapOf(
+    "blue" to (Color(0xFF9DBBFF) to Color(0xFF2456E0)), "violet" to (Color(0xFFC9B8FF) to Color(0xFF5B2BD6)),
+    "teal" to (Color(0xFF7EE0E6) to Color(0xFF0B6B74)), "green" to (Color(0xFFA8EC8A) to Color(0xFF2E7D32)),
+    "amber" to (Color(0xFFFCD38A) to Color(0xFF9A4708)), "rose" to (Color(0xFFFFB3CC) to Color(0xFFAD1457)))
+
 @Composable
-fun AbhifyTheme(mode: String, content: @Composable () -> Unit) {
+fun AbhifyTheme(mode: String, accent: String = "blue", content: @Composable () -> Unit) {
     val isDark = when (mode) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true }
-    CompositionLocalProvider(LocalExtra provides if (isDark) darkExtra else lightExtra) {
-        MaterialTheme(colorScheme = if (isDark) dark else light, typography = type,
+    val pair = ACCENTS[accent]
+    val scheme = (if (isDark) dark else light).let { base ->
+        if (pair == null || accent == "blue") base
+        else base.copy(primary = if (isDark) pair.first else pair.second, onPrimary = if (isDark) Color(0xFF14102A) else Color.White,
+            surfaceTint = if (isDark) pair.first else pair.second)
+    }
+    val extra = (if (isDark) darkExtra else lightExtra).let { e -> if (pair == null || accent == "blue") e else e.copy(accent = if (isDark) pair.first else pair.second) }
+    CompositionLocalProvider(LocalExtra provides extra) {
+        MaterialTheme(colorScheme = scheme, typography = type,
             shapes = Shapes(small = RoundedCornerShape(Dimens.fieldRadius), medium = RoundedCornerShape(Brand.Radius), large = RoundedCornerShape(20.dp),
                 extraLarge = RoundedCornerShape(Dimens.dialogRadius)),
             content = content)
@@ -229,20 +245,61 @@ fun AbhifyTheme(mode: String, content: @Composable () -> Unit) {
 
 /**
  * 4.6 Aurora background: the theme's base colour lit by three soft radial lights (violet top-left, azure top-right,
- * mint/coral low). Drawn once per size (drawWithCache), never animated, so it costs nothing while the AI works.
+ * mint/coral low). 8.8: the lights drift slowly, follow the part of the day and glow while the AI works (draw phase only;
+ * still when the phone's "Remove animations" is on).
  * It also provides the theme's text colour: RC.3 drew on this Box without a Material Surface, so any Text without
  * an explicit colour fell back to LocalContentColor's default (black) — dark-on-dark text in the dark theme.
  */
+/** 8.8 living aurora: how strongly the background glows (0 = calm, 1 = Abhi is thinking or listening). */
+val LocalAuraBoost = androidx.compose.runtime.compositionLocalOf { 0f }
+
+/** 8.8 living aurora: the part of the day (0 dawn, 1 day, 2 dusk, 3 night) for the local hour. Pure (tested). */
+fun dayPart(hour: Int): Int = when (hour) { in 5..7 -> 0; in 8..16 -> 1; in 17..19 -> 2; else -> 3 }
+
+/** Per part of the day: strength of the blue light, the green light and the third (ribbon) light. */
+internal fun auroraMix(part: Int): Triple<Float, Float, Float> = when (part) {
+    0 -> Triple(1.15f, 0.9f, 1.3f)      // dawn: brighter blue, a warm ribbon
+    1 -> Triple(1.0f, 1.0f, 1.0f)       // day: as before
+    2 -> Triple(0.9f, 1.25f, 1.2f)      // dusk: more green
+    else -> Triple(0.8f, 1.1f, 0.8f)    // night: deeper and calmer
+}
+
 @Composable
 fun BrandBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val x = LocalExtra.current
+    val reduced = reducedMotion()
+    // 8.8 living aurora: the lights drift slowly (about a minute per cycle), follow the part of the day and glow while Abhi
+    // works. Only the draw phase reads the animated values, so nothing recomposes; "Remove animations" keeps it still.
+    var part by remember { androidx.compose.runtime.mutableIntStateOf(dayPart(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) { kotlinx.coroutines.delay(5 * 60_000L); part = dayPart(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) }
+    }
+    // The drift is a few pixels per second, so it updates 4 times a second (not every frame): it looks the same and keeps
+    // the GPU idle between updates (battery). Compose pauses it while the app is not visible.
+    val t = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    if (!reduced) androidx.compose.runtime.LaunchedEffect(Unit) {
+        val start = System.currentTimeMillis()
+        while (true) {
+            val c = ((System.currentTimeMillis() - start) % 120_000L) / 60_000f       // 0..2 over two minutes
+            t.floatValue = if (c <= 1f) c else 2f - c                                  // there and back
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    val boost by androidx.compose.animation.core.animateFloatAsState(LocalAuraBoost.current, androidx.compose.animation.core.tween(if (reduced) 0 else 1200), label = "boost")
+    val (ma, mb, mc) = auroraMix(part)
     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-        Box(modifier.fillMaxSize().background(x.bg).drawWithCache {
+        Box(modifier.fillMaxSize().background(x.bg).drawBehind {
             val r = size.maxDimension
-            val a = Brush.radialGradient(listOf(x.auroraA, Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width * 0.1f, size.height * 0.02f), radius = r * 0.55f)
-            val b = Brush.radialGradient(listOf(x.auroraB, Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width * 0.95f, size.height * 0.12f), radius = r * 0.5f)
-            val c = Brush.radialGradient(listOf(x.auroraC, Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 1.02f), radius = r * 0.6f)
-            onDrawBehind { drawRect(a); drawRect(b); drawRect(c) }
+            val p = t.floatValue
+            val w = (Math.sin(p * Math.PI * 2).toFloat() + 1f) / 2f          // 0..1, smooth
+            val g = 1f + 0.6f * boost
+            fun lit(c: Color, m: Float) = c.copy(alpha = (c.alpha * m * g).coerceIn(0f, 0.6f))
+            drawRect(Brush.radialGradient(listOf(lit(x.auroraA, ma), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * (0.1f + 0.12f * p), size.height * (0.02f + 0.05f * w)), radius = r * (0.55f + 0.05f * boost)))
+            drawRect(Brush.radialGradient(listOf(lit(x.auroraB, mb), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * (0.95f - 0.15f * w), size.height * (0.12f + 0.06f * p)), radius = r * 0.5f))
+            drawRect(Brush.radialGradient(listOf(lit(x.auroraC, mc), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * (0.5f + 0.2f * (w - 0.5f)), size.height * (1.02f - 0.08f * p)), radius = r * (0.6f + 0.08f * boost)))
         }, content = content)
     }
 }

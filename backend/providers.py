@@ -596,14 +596,17 @@ def label(model: str) -> str:
         return name
 
 
-async def stream_chat(model: str, messages: list[dict[str, str]], temperature: float = 0.4) -> AsyncIterator[str]:
+async def stream_chat(model: str, messages: list[dict[str, str]], temperature: float = 0.4, privacy_pass=None) -> AsyncIterator[str]:
     """Streams answer text from a cloud model. Raises ProviderError (one sentence, no key) on any failure; never retries
-    on another provider."""
+    on another provider. 9.0: refuses to send anything without the AI Privacy Firewall's pass for exactly these messages
+    (privacy_firewall.guard), so no caller can reach a provider around the firewall."""
+    import privacy_firewall as pf
     pid, name = split(model)
     why = problem(pid, name)
     if why:
         raise ProviderError(f"Can't use {name}: {why}.")
     p = provider(pid)
+    pf.verify(privacy_pass, "ai", p.chat_url, [m.get("content", "") for m in messages])   # raises PrivacyBlocked
     if p.id == CUSTOM:
         await _resolve_ok(p.chat_url)
     body = {"model": name, "stream": True, "temperature": temperature, p.max_tokens_field: p.max_tokens, "messages": messages}
@@ -647,6 +650,9 @@ def route(message: str, detection: dict[str, Any] | None) -> tuple[str | None, s
         return None, None
     import consent
     if not consent.allows("providers.access.online"):     # 7.3.2: online providers switched off in the Privacy Center -> stay local
+        return None, None
+    import privacy_firewall as pf                          # 9.0: only clearly public questions are routed online
+    if pf.classify_text(message, pf.private_terms()).classification != pf.PUBLIC:
         return None, None
     focus = (detection or {}).get("focus")
     if focus == "coding" and r["coding"]:

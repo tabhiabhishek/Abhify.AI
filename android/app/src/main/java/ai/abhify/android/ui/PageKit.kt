@@ -1,5 +1,11 @@
 package ai.abhify.android.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.semantics.liveRegion
 import ai.abhify.android.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -121,11 +127,13 @@ fun StatTile(value: String, label: String, modifier: Modifier = Modifier, glyph:
 /** A titled settings/section group: small caps title above one card of rows. */
 @Composable
 fun SettingsGroup(title: String?, modifier: Modifier = Modifier, accent: Accent? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {
+    Column(modifier.fillMaxWidth().enterRise(), verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {   // 8.8: rises in as one block
+      androidx.compose.runtime.CompositionLocalProvider(LocalStagger provides null) {
         title?.let { Text(it.uppercase(), style = MaterialTheme.typography.labelMedium, color = LocalExtra.current.muted, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 4.dp, top = Dimens.small).semantics { heading() }) }
         if (accent != null) androidx.compose.runtime.CompositionLocalProvider(LocalRowAccent provides accent) { Glass(padding = 12, content = content) }
         else Glass(padding = 12, content = content)
+      }
     }
 }
 
@@ -170,6 +178,59 @@ fun ErrorBanner(text: String, onRetry: (() -> Unit)? = null, onDismiss: (() -> U
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         onRetry?.let { TextButton(it) { Text("Try again") } }
         onDismiss?.let { TextButton(it) { Text("Dismiss") } }
+    }
+}
+
+/** 8.12 press feedback: a clickable that shrinks slightly while pressed (none with "Remove animations"). */
+@Composable
+fun Modifier.pressable(onClickLabel: String? = null, onClick: () -> Unit): Modifier {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val reduced = reducedMotion()
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (pressed && !reduced) 0.97f else 1f, label = "press")
+    return this.graphicsLayer { scaleX = sc; scaleY = sc }
+        .clickable(interactionSource = src, indication = androidx.compose.foundation.LocalIndication.current, onClickLabel = onClickLabel, onClick = onClick)
+}
+
+/** 8.12 skeleton: soft shimmering placeholder lines while a card loads (a still placeholder with "Remove animations"). */
+@Composable
+fun SkeletonCard(lines: Int = 3, modifier: Modifier = Modifier) {
+    val x = LocalExtra.current
+    val reduced = reducedMotion()
+    val shift = if (reduced) 0f else androidx.compose.animation.core.rememberInfiniteTransition(label = "sk").animateFloat(0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween<Float>(1300), androidx.compose.animation.core.RepeatMode.Restart), label = "sk").value
+    val base = x.line.copy(alpha = 0.35f); val hi = x.line.copy(alpha = 0.75f)
+    val brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(base, hi, base), start = androidx.compose.ui.geometry.Offset(shift * 900f - 300f, 0f),
+        end = androidx.compose.ui.geometry.Offset(shift * 900f + 300f, 0f))
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(x.glass).padding(16.dp).semantics { contentDescription = "Loading" },
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.fillMaxWidth(0.45f).height(18.dp).clip(RoundedCornerShape(6.dp)).background(brush))
+        repeat(lines) { i -> Box(Modifier.fillMaxWidth(if (i == lines - 1) 0.6f else 1f).height(14.dp).clip(RoundedCornerShape(6.dp)).background(brush)) }
+    }
+}
+
+/** 8.12 notices: one short message at the bottom of the screen, with an icon by kind (success, error, info); slides in, goes after 3 s. */
+data class Notice(val text: String, val kind: Kind = Kind.OK, val id: Long = System.nanoTime()) { enum class Kind { OK, ERROR, INFO } }
+
+@Composable
+fun NoticeHost(notice: androidx.compose.runtime.MutableState<Notice?>) {
+    val n = notice.value
+    androidx.compose.runtime.LaunchedEffect(n?.id) { if (n != null) { kotlinx.coroutines.delay(3000); if (notice.value?.id == n.id) notice.value = null } }
+    Box(Modifier.fillMaxSize().padding(bottom = 96.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.BottomCenter) {
+        androidx.compose.animation.AnimatedVisibility(n != null, enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut()) {
+            val shown = n ?: return@AnimatedVisibility
+            val x = LocalExtra.current
+            val c = when (shown.kind) { Notice.Kind.OK -> x.ok; Notice.Kind.ERROR -> x.bad; Notice.Kind.INFO -> MaterialTheme.colorScheme.primary }
+            Row(Modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 10.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(24.dp).background(c, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(when (shown.kind) { Notice.Kind.OK -> "✓"; Notice.Kind.ERROR -> "!"; Notice.Kind.INFO -> "i" }, color = Color.Black, style = MaterialTheme.typography.labelMedium) }
+                Spacer(Modifier.width(10.dp))
+                Text(shown.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
     }
 }
 

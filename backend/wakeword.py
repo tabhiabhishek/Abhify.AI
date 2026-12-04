@@ -29,7 +29,9 @@ import local_file_service as lfs
 
 log = logging.getLogger(__name__)
 SENSITIVITY = {"low": 0.85, "medium": 0.7, "high": 0.55}          # minimum recognizer confidence for a detection
-DEFAULTS = {"enabled": False, "use_name": True, "phrase": "", "name_only": False, "sensitivity": "medium", "confirmed_version": ""}
+DEFAULTS = {"enabled": False, "use_name": True, "phrase": "", "name_only": False, "sensitivity": "medium", "confirmed_version": "",
+            "engine": "windows"}                                   # 8.11: "windows" (built in) or "vosk" (offline, downloaded on request)
+ENGINES = ("windows", "vosk")
 VISIBLE_GRACE_S = 8.0
 PAUSE_AFTER_DETECTION_S = 90.0
 
@@ -73,6 +75,8 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
     cur.update({k: v for k, v in changes.items() if k in DEFAULTS and v is not None})
     if cur["sensitivity"] not in SENSITIVITY:
         raise ValueError("Sensitivity must be low, medium or high.")
+    if cur["engine"] not in ENGINES:
+        raise ValueError("The wake word engine must be windows or vosk.")
     lfs.update_settings(wake=cur)
     return cur
 
@@ -191,6 +195,7 @@ class Engine:
         self.phrases: list[str] = []
         self.started_at: float | None = None
         self._watch: threading.Thread | None = None
+        self.vosk_live = 0                       # 8.11: pages streaming their microphone to Vosk right now
 
     # the page reports itself; the watchdog starts/stops the process accordingly
     def heartbeat(self, visible: bool) -> None:
@@ -204,14 +209,30 @@ class Engine:
             self._watch.start()
 
     def wanted(self) -> tuple[bool, str]:
+        """Should the Windows recognizer process run? (Never with the Vosk engine: then the page streams, see vosk_wanted.)"""
+        if settings().get("engine") == "vosk":
+            return False, "off"
+        return self._wanted(windows=True)
+
+    def vosk_wanted(self) -> tuple[bool, str]:
+        """8.11: may a visible page stream its microphone to Vosk now? Same rules as the Windows engine."""
+        if settings().get("engine") != "vosk":
+            return False, "off"
+        return self._wanted(windows=False)
+
+    def _wanted(self, windows: bool) -> tuple[bool, str]:
         from version import __version__
         cfg = settings()
         if not cfg["enabled"]:
             return False, "off"
         if cfg.get("confirmed_version") != __version__:
             return False, "paused_after_update"
-        if not availability()["supported"]:
+        if windows and not availability()["supported"]:
             return False, "unsupported"
+        if not windows:
+            import wake_vosk
+            if not wake_vosk.installed():
+                return False, "vosk_missing"
         if compatibility(phrases(cfg)):
             return False, "incompatible"
         if time.time() - self.last_visible > VISIBLE_GRACE_S:
@@ -279,6 +300,13 @@ class Engine:
                     pass
             self.state = "paused" if why == "paused" else ("off" if why in ("off", "page_hidden") else why)
 
+    def note_detection(self, phrase: str, confidence: float = 1.0) -> dict[str, Any]:
+        """8.11: a detection by the Vosk stream (same effect as the Windows engine's: the page reacts, then it pauses)."""
+        self.count += 1
+        self.detection = {"id": self.count, "phrase": phrase, "confidence": round(confidence, 2), "at": time.time(), "engine": "vosk"}
+        self.paused_until = time.time() + PAUSE_AFTER_DETECTION_S
+        return self.detection
+
     def resume(self) -> None:
         self.paused_until = 0.0
         self._ensure_watch()
@@ -287,11 +315,21 @@ class Engine:
         self._stop("off")
 
     def status(self) -> dict[str, Any]:
+        import wake_vosk
         cfg = settings()
+        if cfg.get("engine") == "vosk":                          # 8.11: the page streams while this says "listening"/"starting"
+            want, why = self.vosk_wanted()
+            state = ("listening" if self.vosk_live else "starting") if want else why
+            avail = {"supported": wake_vosk.installed(), "engine": "Vosk (offline, on this computer)",
+                     "why": None if wake_vosk.installed() else "Download the Vosk engine and model first (about 53 MB)."}
+            return {"settings": cfg, "phrases": phrases(cfg), "state": state, "error": None, "detection": self.detection, "availability": avail,
+                    "incompatible": compatibility(phrases(cfg)), "sensitivity_levels": list(SENSITIVITY), "vosk": wake_vosk.status(),
+                    "engines": list(ENGINES)}
         want, why = self.wanted()
         return {"settings": cfg, "phrases": phrases(cfg), "state": self.state if (self.proc or self.state == "error") else why,
                 "error": self.error, "detection": self.detection, "availability": availability(),
-                "incompatible": compatibility(phrases(cfg)), "sensitivity_levels": list(SENSITIVITY)}
+                "incompatible": compatibility(phrases(cfg)), "sensitivity_levels": list(SENSITIVITY), "vosk": wake_vosk.status(),
+                "engines": list(ENGINES)}
 
 
 ENGINE = Engine()

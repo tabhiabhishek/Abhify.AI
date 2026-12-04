@@ -638,9 +638,11 @@ def test_guests_get_external_categories_only(monkeypatch, online, migrated):
             return {"messages": [*inputs["messages"], AIMessage("Here is the news [W1].")]}
     monkeypatch.setattr(agent, "_live_agent", lambda *a, **k: Fake())
     r = run(agent.run_guest("status of my SecretProject project and today's AI news"))
-    assert r["live"]["needed"] == ["news"] and [e["id"] for e in r["live"]["sources"]] == ["W1"]
-    assert touched == [] and "SecretProject" not in json.dumps(r["live"]) and "SecretProject" not in seen["prompt"].split("LIVE INFORMATION")[1]
-    assert any("guest" in n for n in r["live"]["notes"])
+    # 9.0 AI Privacy Firewall: the question names a private project, so no search runs with it (and nothing local is read)
+    assert r["live"]["needed"] == ["news"] and r["live"]["sources"] == [] and touched == []
+    assert "SecretProject" not in json.dumps(r["live"]) and any("blocked" in n for n in r["live"]["notes"])
+    r = run(agent.run_guest("today's AI news"))
+    assert [e["id"] for e in r["live"]["sources"]] == ["W1"]
     for q in ("what are my pending tasks", "is Ollama running?"):
         assert run(R.lookup(q, guest=True))["needed"] == []
 
@@ -842,3 +844,82 @@ def test_markdown_turns_a_models_fake_citation_link_back_into_the_plain_marker()
     assert "[W5]" in html and "[L2]" in html and "](#)" not in html and "]()" not in html
     assert '<a href="https://a.example/x" target="_blank" rel="noopener">docs</a>' in html
     assert '<a href="https://ok.example/y"' in html
+
+
+# --------------------------------------------------------------------------- 8.11 weather answered by the app, not the model
+WX_CASES = json.loads((Path(__file__).parent / "data" / "weather_cases.json").read_text(encoding="utf-8"))["cases"]
+
+
+def test_8_11_weather_rule_matches_the_reference_cases():
+    import weather_core
+    for c in WX_CASES:
+        assert weather_core.reply(c["q"], c["data"]) == c["want"], c["q"]
+
+
+def _wx_handler(req):
+    if req.url.host == "geocoding-api.open-meteo.com":
+        return httpx.Response(200, json={"results": [{"name": "Delhi", "admin1": "Delhi", "country": "India", "latitude": 28.61, "longitude": 77.21}]})
+    return httpx.Response(200, json={"utc_offset_seconds": 19800, "timezone": "Asia/Kolkata",
+                                     "current_units": {"temperature_2m": "°C", "wind_speed_10m": "km/h"},
+                                     "current": {"time": "2026-12-03T14:00", "temperature_2m": 24.0, "apparent_temperature": 25.3,
+                                                 "relative_humidity_2m": 41, "precipitation": 0.0, "weather_code": 2, "wind_speed_10m": 9.4},
+                                     "daily": {"time": ["2026-12-03", "2026-12-04"], "weather_code": [3, 61], "temperature_2m_max": [26.0, 24.5],
+                                               "temperature_2m_min": [12.1, 11.0], "precipitation_probability_max": [10, 70]},
+                                     "hourly": {"time": [f"2026-12-03T{h:02d}:00" for h in range(24)], "precipitation_probability": [0] * 17 + [30, 45, 20, 10, 5, 0, 0]}})
+
+
+def test_8_11_weather_questions_are_answered_from_the_data_without_the_model(monkeypatch, online, data_root, migrated):
+    import agent
+    install_http(monkeypatch, _wx_handler)
+    asked = []
+    orig = R._transport
+
+    class NoModel:
+        async def astream(self, *a, **k):
+            raise AssertionError("the model was asked a weather-only question")
+            yield  # pragma: no cover
+        async def ainvoke(self, *a, **k):
+            raise AssertionError("the model was asked a weather-only question")
+    monkeypatch.setattr(agent, "get_agent", lambda *a, **k: NoModel())
+    monkeypatch.setattr(agent, "_live_agent", lambda *a, **k: NoModel())
+
+    async def collect(q):
+        return [e async for e in agent.stream_agent(q, None)]
+    evs = run(collect("Will it rain in Delhi this evening?"))
+    done = evs[-1]
+    assert done["type"] == "done" and done["answer"].startswith("Weather in **Delhi, Delhi, India**")
+    assert "**This evening (5–10 pm):** chance of rain up to 45%, so rain is possible." in done["answer"] and "http" not in done["answer"]
+    r = run(agent.run_agent("what's the weather in Delhi tomorrow", None))
+    assert "**Tomorrow:** 11–24.5°C, light rain, chance of rain 70%." in r["answer"]
+
+
+def test_8_11_weather_failures_get_the_apps_own_answer(monkeypatch, online, data_root, migrated):
+    """Step 6 (verify, not rebuild): no network, no city, unknown place → an honest app answer; never the model, never a link."""
+    import agent
+
+    class NoModel:
+        async def astream(self, *a, **k):
+            raise AssertionError("the model was asked a weather-only question")
+            yield  # pragma: no cover
+
+        async def ainvoke(self, *a, **k):
+            raise AssertionError("the model was asked a weather-only question")
+    monkeypatch.setattr(agent, "get_agent", lambda *a, **k: NoModel())
+    monkeypatch.setattr(agent, "_live_agent", lambda *a, **k: NoModel())
+
+    def down(req):
+        raise httpx.ConnectError("offline")
+    install_http(monkeypatch, down)
+    r = run(agent.run_agent("weather in Delhi today", None))
+    assert r["answer"].startswith("I couldn't get") and "won't guess" in r["answer"] and "http" not in r["answer"]
+    install_http(monkeypatch, _wx_handler)
+    r = run(agent.run_agent("will it rain this evening?", None))
+    assert r["answer"].startswith("Which city should I check?") and "never reads your device's location" in r["answer"]
+
+    def nowhere(req):
+        if req.url.host == "geocoding-api.open-meteo.com":
+            return httpx.Response(200, json={})
+        return _wx_handler(req)
+    install_http(monkeypatch, nowhere)
+    r = run(agent.run_agent("weather in Qwzxville", None))
+    assert r["answer"].startswith("I couldn't get") and "http" not in r["answer"]

@@ -77,6 +77,57 @@ class TaskState(private val vm: AppViewModel) {
         }
     }
 
+    // ------------------------------------------------------------------ 8.6 routines (a finished task repeated on your schedule)
+    private val routineStore = ai.abhify.android.task.RoutineStore(File(g.context.filesDir, "routines.json"))
+    val routines = mutableStateListOf<Map<String, Any?>>().apply { addAll(routineStore.load()) }
+    private fun clock(): Pair<Long, Int> {
+        val now = System.currentTimeMillis(); val off = java.util.TimeZone.getDefault().getOffset(now) / 60_000
+        return ai.abhify.android.hub.HubCore.today(now, off) to (Math.floorMod(now + off * 60_000L, ai.abhify.android.hub.HubCore.DAY) / 60_000L).toInt()
+    }
+    private fun putRoutines(list: List<Map<String, Any?>>) { routines.clear(); routines.addAll(list); routineStore.save(list) }
+
+    /** Saves [t] as a routine. Returns an error message, or null when saved. A new routine first runs at its next scheduled time. */
+    fun saveRoutine(t: Task, name: String, schedule: Map<String, Any?>): String? {
+        if (routines.size >= ai.abhify.android.agent.OsCore.MAX_ROUTINES) return "Up to ${ai.abhify.android.agent.OsCore.MAX_ROUTINES} routines. Delete one you no longer need first."
+        val s = runCatching { ai.abhify.android.agent.OsCore.cleanSchedule(schedule) }.getOrElse { return it.message }
+        val n = name.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ").take(60).ifBlank { return "Give the routine a name." }
+        val (day, mins) = clock()
+        val r = linkedMapOf<String, Any?>("id" to java.util.UUID.randomUUID().toString().take(12), "name" to n, "template" to t.type, "request" to t.request,
+            "source" to ai.abhify.android.task.RoutineStore.sourceMap(t.source), "options" to t.options, "project_id" to t.projectId, "schedule" to s,
+            "enabled" to true, "created_at" to System.currentTimeMillis(), "last_slot" to ai.abhify.android.agent.OsCore.routineSlot(s, day, mins), "runs" to emptyList<Any>())
+        putRoutines(routines + r)
+        return null
+    }
+    fun setRoutineEnabled(id: String, on: Boolean) {
+        val (day, mins) = clock()
+        putRoutines(routines.map { if (it["id"] != id) it else it + mapOf("enabled" to on) +
+            (if (on) mapOf("last_slot" to (ai.abhify.android.agent.OsCore.routineSlot(it["schedule"], day, mins) ?: it["last_slot"])) else emptyMap()) })
+    }
+    /** Removes the routine only; the AI tasks it already ran stay. */
+    fun deleteRoutine(id: String) = putRoutines(routines.filter { it["id"] != id })
+
+    /** Starts one run (slot null = Run now). False when the AI is busy (the minute check tries again later). */
+    @Suppress("UNCHECKED_CAST")
+    fun runRoutine(id: String, slot: String?): Boolean {
+        val r = routines.firstOrNull { it["id"] == id } ?: return false
+        if (running || vm.taskBusy.value != null || vm.generating.value) { if (slot == null) message.value = "The AI is busy. Try again when it finishes."; return false }
+        val model = ai.abhify.android.ai.ModelChoices.chipLabel(vm.modelInputs())
+        val made = runCatching { TaskRunner.create(Template.of(r["template"] as String), (r["request"] as? String).orEmpty(), ai.abhify.android.task.RoutineStore.sourceOf(r["source"] as? Map<String, Any?>),
+            model, options = (r["options"] as? Map<String, Any?>).orEmpty().mapValues { it.value.toString() }, projectId = (r["project_id"] as? Number)?.toLong()) }
+        val entry = mapOf("at" to System.currentTimeMillis(), "slot" to slot, "task_id" to made.getOrNull()?.id, "error" to made.exceptionOrNull()?.message)
+        putRoutines(routines.map { if (it["id"] != id) it else it + mapOf("runs" to (listOf(entry) + (it["runs"] as? List<Any?>).orEmpty()).take(ai.abhify.android.task.RoutineStore.MAX_RUNS)) +
+            (if (slot != null) mapOf("last_slot" to slot) else emptyMap()) })
+        made.getOrNull()?.let { update(it); start(it) }
+        return true
+    }
+    /** Once a minute while the app is in the foreground: the first due routine starts (one AI task at a time). */
+    fun checkRoutines() {
+        if (routines.isEmpty()) return
+        val (day, mins) = clock()
+        val due = ai.abhify.android.agent.OsCore.dueRoutines(routines.toList(), day, mins).firstOrNull() ?: return
+        if (runRoutine(due["id"] as String, due["slot"] as String)) vm.studio.message.value = "Routine started: ${routines.firstOrNull { it["id"] == due["id"] }?.get("name")}. See AI tasks."
+    }
+
     fun cancel() { job?.cancel(); vm.cancelTask() }
     fun retry(t: Task, step: String? = null) = start(TaskRunner.retry(t, step).also(::update))
     fun open(t: Task?) { current.value = t }

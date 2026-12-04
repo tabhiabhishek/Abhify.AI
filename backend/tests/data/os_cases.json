@@ -1629,6 +1629,1092 @@
    }
   }
  ],
+ "weekly": [
+  {
+   "input": {},
+   "want": {
+    "from": "2026-11-26",
+    "to": "2026-12-02",
+    "learning": {
+     "this": {
+      "active_days": 0,
+      "lessons": 0,
+      "minutes": 0,
+      "answered": 0,
+      "correct": 0,
+      "accuracy": null
+     },
+     "last": {
+      "active_days": 0,
+      "lessons": 0,
+      "minutes": 0,
+      "answered": 0,
+      "correct": 0,
+      "accuracy": null
+     }
+    },
+    "focus": {
+     "this": {
+      "sessions": 0,
+      "minutes": 0
+     },
+     "last": {
+      "sessions": 0,
+      "minutes": 0
+     }
+    },
+    "habits": {
+     "this": 0,
+     "last": 0
+    },
+    "goals_done": 0,
+    "actions_done": 0,
+    "highlights": [
+     "Nothing recorded this week yet. Study, focus, goals and habits will appear here."
+    ]
+   }
+  },
+  {
+   "input": {
+    "offset": 330,
+    "events": [
+     {
+      "day": 20789,
+      "kind": "lesson",
+      "n": 2
+     },
+     {
+      "day": 20786,
+      "kind": "answer",
+      "n": 4,
+      "ok": 3
+     },
+     {
+      "day": 20779,
+      "kind": "active",
+      "n": 0
+     },
+     {
+      "day": 20749,
+      "kind": "lesson",
+      "n": 1
+     },
+     {
+      "day": 20758,
+      "kind": "seconds",
+      "n": 600
+     }
+    ],
+    "focus": [
+     {
+      "id": "f1",
+      "kind": "focus",
+      "state": "completed",
+      "planned_ms": 1500000,
+      "paused_at": null,
+      "started_at": 1796115600000,
+      "ended_at": 1796117100000,
+      "paused_total_ms": 0
+     },
+     {
+      "id": "f2",
+      "kind": "focus",
+      "state": "completed",
+      "planned_ms": 3000000,
+      "paused_at": null,
+      "started_at": 1795770000000,
+      "ended_at": 1795773000000,
+      "paused_total_ms": 0
+     },
+     {
+      "id": "f3",
+      "kind": "short_break",
+      "state": "completed",
+      "planned_ms": 300000,
+      "paused_at": null,
+      "started_at": 1796119200000,
+      "ended_at": 1796119500000,
+      "paused_total_ms": 0
+     },
+     {
+      "id": "f4",
+      "kind": "focus",
+      "state": "cancelled",
+      "planned_ms": 1500000,
+      "paused_at": null,
+      "started_at": 1796029200000,
+      "ended_at": 1796029500000,
+      "paused_total_ms": 0
+     },
+     {
+      "id": "f5",
+      "kind": "focus",
+      "state": "completed",
+      "planned_ms": 1500000,
+      "paused_at": null,
+      "started_at": 1792314000000,
+      "ended_at": 1792315500000,
+      "paused_total_ms": 0
+     }
+    ],
+    "goals": [
+     {
+      "id": "g1",
+      "title": "Ship",
+      "status": "done",
+      "updated_at": 1796040000000,
+      "progress": 100
+     },
+     {
+      "id": "g2",
+      "title": "Run",
+      "status": "active",
+      "target_date": "2026-11-30",
+      "progress": 40,
+      "milestones": []
+     },
+     {
+      "id": "g3",
+      "title": "Read",
+      "status": "active",
+      "target_date": "2027-01-01",
+      "milestones": [
+       {
+        "done": true
+       },
+       {
+        "done": false
+       },
+       {
+        "done": false
+       }
+      ]
+     },
+     {
+      "id": "g4",
+      "title": "Old",
+      "status": "done",
+      "updated_at": 1791892800000
+     },
+     {
+      "id": "g5",
+      "title": "Gone",
+      "status": "archived"
+     }
+    ],
+    "habits": [
+     {
+      "id": "h1",
+      "title": "Walk",
+      "schedule": {
+       "type": "daily"
+      },
+      "created": "2026-11-25",
+      "checkins": [
+       "2026-11-25",
+       "2026-11-26",
+       "2026-11-27",
+       "2026-11-28",
+       "2026-11-29",
+       "2026-11-30",
+       "2026-12-01"
+      ]
+     },
+     {
+      "id": "h2",
+      "title": "Floss",
+      "schedule": {
+       "type": "daily"
+      },
+      "created": "2026-11-28",
+      "checkins": [
+       "2026-11-29"
+      ]
+     },
+     {
+      "id": "h3",
+      "title": "Gym",
+      "schedule": {
+       "type": "weekly",
+       "times": 3
+      },
+      "created": "2026-11-01",
+      "checkins": [
+       "2026-12-01"
+      ]
+     },
+     {
+      "id": "h4",
+      "title": "Hidden",
+      "archived": true,
+      "checkins": []
+     }
+    ],
+    "actions": [
+     {
+      "id": "a1",
+      "action": "goal.create",
+      "status": "done",
+      "at": 1796126400000
+     },
+     {
+      "id": "a2",
+      "action": "focus.start",
+      "status": "undone",
+      "at": 1795953600000
+     },
+     {
+      "id": "a3",
+      "action": "goal.create",
+      "status": "declined",
+      "at": 1795953600000
+     },
+     {
+      "id": "a4",
+      "action": "goal.create",
+      "status": "done",
+      "at": 1792756800000
+     }
+    ]
+   },
+   "want": {
+    "from": "2026-11-26",
+    "to": "2026-12-02",
+    "learning": {
+     "this": {
+      "active_days": 2,
+      "lessons": 2,
+      "minutes": 0,
+      "answered": 4,
+      "correct": 3,
+      "accuracy": 75
+     },
+     "last": {
+      "active_days": 1,
+      "lessons": 0,
+      "minutes": 0,
+      "answered": 0,
+      "correct": 0,
+      "accuracy": null
+     }
+    },
+    "focus": {
+     "this": {
+      "sessions": 2,
+      "minutes": 75
+     },
+     "last": {
+      "sessions": 0,
+      "minutes": 0
+     }
+    },
+    "habits": {
+     "this": 8,
+     "last": 1
+    },
+    "goals_done": 1,
+    "actions_done": 2,
+    "highlights": [
+     "You studied on 2 days this week (+1 vs last week).",
+     "4 practice answers, 75% correct.",
+     "75 minutes of focus (+75 vs last week).",
+     "8 habit check-ins (+7 vs last week).",
+     "1 goal completed.",
+     "2 Abhi actions done."
+    ]
+   }
+  }
+ ],
+ "priorities": [
+  {
+   "items": [
+    "  Ship   the   report ",
+    {
+     "text": "Call mum",
+     "done": true
+    },
+    ""
+   ],
+   "want": [
+    {
+     "text": "Ship the report",
+     "done": false
+    },
+    {
+     "text": "Call mum",
+     "done": true
+    }
+   ]
+  },
+  {
+   "items": [
+    {
+     "text": "a"
+    },
+    {
+     "text": "A"
+    },
+    {
+     "text": "b"
+    }
+   ],
+   "want": [
+    {
+     "text": "a",
+     "done": false
+    },
+    {
+     "text": "b",
+     "done": false
+    }
+   ]
+  },
+  {
+   "items": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "want": [
+    {
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "done": false
+    }
+   ]
+  },
+  {
+   "items": [],
+   "want": []
+  },
+  {
+   "items": null,
+   "want": []
+  },
+  {
+   "items": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀",
+    0,
+    {
+     "text": null
+    }
+   ],
+   "want": [
+    {
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀",
+     "done": false
+    },
+    {
+     "text": "0",
+     "done": false
+    }
+   ]
+  },
+  {
+   "items": [
+    "one",
+    "two",
+    "three",
+    "four"
+   ],
+   "error": true
+  }
+ ],
+ "relate": [
+  {
+   "items": [
+    {
+     "id": "doc:😀",
+     "title": "",
+     "text": "crimson cobalt"
+    },
+    {
+     "id": "doc:～",
+     "title": "",
+     "text": "emerald magenta"
+    },
+    {
+     "id": "doc:q",
+     "title": "",
+     "text": "crimson cobalt"
+    },
+    {
+     "id": "doc:r",
+     "title": "",
+     "text": "emerald magenta"
+    },
+    {
+     "id": "doc:s",
+     "title": "",
+     "text": "walnut"
+    },
+    {
+     "id": "doc:t",
+     "title": "",
+     "text": "maple"
+    },
+    {
+     "id": "doc:u",
+     "title": "",
+     "text": "birch"
+    }
+   ],
+   "limit": 20,
+   "want": {
+    "links": [
+     {
+      "a": "doc:～",
+      "b": "doc:r",
+      "score": 2,
+      "words": [
+       "emerald",
+       "magenta"
+      ],
+      "reason": "Both mention emerald, magenta"
+     },
+     {
+      "a": "doc:😀",
+      "b": "doc:q",
+      "score": 2,
+      "words": [
+       "cobalt",
+       "crimson"
+      ],
+      "reason": "Both mention cobalt, crimson"
+     }
+    ],
+    "items": {
+     "doc:😀": {
+      "kind": null,
+      "title": ""
+     },
+     "doc:～": {
+      "kind": null,
+      "title": ""
+     },
+     "doc:q": {
+      "kind": null,
+      "title": ""
+     },
+     "doc:r": {
+      "kind": null,
+      "title": ""
+     }
+    }
+   }
+  },
+  {
+   "items": [
+    {
+     "id": "c1",
+     "kind": "conversation",
+     "title": "Kubernetes autoscaling",
+     "text": "How do I scale pods with the horizontal autoscaler in kubernetes"
+    },
+    {
+     "id": "d1",
+     "kind": "document",
+     "title": "runbook.pdf",
+     "text": "Kubernetes autoscaling runbook: horizontal pod autoscaler settings"
+    },
+    {
+     "id": "p1",
+     "kind": "project",
+     "title": "Project: Thesis",
+     "text": "Write chapter on transformers attention"
+    },
+    {
+     "id": "n1",
+     "kind": "note",
+     "title": "Attention notes",
+     "text": "transformers attention heads and positional encoding"
+    },
+    {
+     "id": "x1",
+     "kind": "note",
+     "title": "Shopping",
+     "text": "milk bread eggs 2026"
+    },
+    {
+     "id": "",
+     "kind": "note",
+     "title": "no id",
+     "text": "kubernetes autoscaling"
+    }
+   ],
+   "limit": 20,
+   "want": {
+    "links": [
+     {
+      "a": "c1",
+      "b": "d1",
+      "score": 4,
+      "words": [
+       "autoscaler",
+       "autoscaling",
+       "horizontal"
+      ],
+      "reason": "Both mention autoscaler, autoscaling, horizontal"
+     },
+     {
+      "a": "p1",
+      "b": "n1",
+      "score": 2,
+      "words": [
+       "attention",
+       "transformers"
+      ],
+      "reason": "Both mention attention, transformers"
+     }
+    ],
+    "items": {
+     "c1": {
+      "kind": "conversation",
+      "title": "Kubernetes autoscaling"
+     },
+     "d1": {
+      "kind": "document",
+      "title": "runbook.pdf"
+     },
+     "p1": {
+      "kind": "project",
+      "title": "Project: Thesis"
+     },
+     "n1": {
+      "kind": "note",
+      "title": "Attention notes"
+     }
+    }
+   }
+  },
+  {
+   "items": [
+    {
+     "id": "c1",
+     "kind": "conversation",
+     "title": "Kubernetes autoscaling",
+     "text": "How do I scale pods with the horizontal autoscaler in kubernetes"
+    },
+    {
+     "id": "d1",
+     "kind": "document",
+     "title": "runbook.pdf",
+     "text": "Kubernetes autoscaling runbook: horizontal pod autoscaler settings"
+    },
+    {
+     "id": "p1",
+     "kind": "project",
+     "title": "Project: Thesis",
+     "text": "Write chapter on transformers attention"
+    },
+    {
+     "id": "n1",
+     "kind": "note",
+     "title": "Attention notes",
+     "text": "transformers attention heads and positional encoding"
+    },
+    {
+     "id": "x1",
+     "kind": "note",
+     "title": "Shopping",
+     "text": "milk bread eggs 2026"
+    },
+    {
+     "id": "",
+     "kind": "note",
+     "title": "no id",
+     "text": "kubernetes autoscaling"
+    }
+   ],
+   "limit": 1,
+   "want": {
+    "links": [
+     {
+      "a": "c1",
+      "b": "d1",
+      "score": 4,
+      "words": [
+       "autoscaler",
+       "autoscaling",
+       "horizontal"
+      ],
+      "reason": "Both mention autoscaler, autoscaling, horizontal"
+     }
+    ],
+    "items": {
+     "c1": {
+      "kind": "conversation",
+      "title": "Kubernetes autoscaling"
+     },
+     "d1": {
+      "kind": "document",
+      "title": "runbook.pdf"
+     }
+    }
+   }
+  },
+  {
+   "items": [
+    {
+     "id": "i0",
+     "title": "python notes",
+     "text": "python language tips"
+    },
+    {
+     "id": "i1",
+     "title": "python notes",
+     "text": "python language tips"
+    },
+    {
+     "id": "i2",
+     "title": "python notes",
+     "text": "python language tips"
+    },
+    {
+     "id": "i3",
+     "title": "python notes",
+     "text": "python language tips"
+    }
+   ],
+   "limit": 20,
+   "want": {
+    "links": [],
+    "items": {}
+   }
+  }
+ ],
+ "schedule": [
+  {
+   "value": {
+    "time": "7:05"
+   },
+   "want": {
+    "type": "daily",
+    "time": "07:05"
+   }
+  },
+  {
+   "value": {
+    "type": "weekdays",
+    "days": [
+     4,
+     0,
+     0
+    ],
+    "time": "18:00"
+   },
+   "want": {
+    "type": "weekdays",
+    "days": [
+     0,
+     4
+    ],
+    "time": "18:00"
+   }
+  },
+  {
+   "value": {
+    "type": "daily",
+    "time": "00:00"
+   },
+   "want": {
+    "type": "daily",
+    "time": "00:00"
+   }
+  },
+  {
+   "value": {
+    "type": "weekdays",
+    "days": [
+     " 1",
+     "3"
+    ],
+    "time": "8:00"
+   },
+   "want": {
+    "type": "weekdays",
+    "days": [
+     1,
+     3
+    ],
+    "time": "08:00"
+   }
+  },
+  {
+   "value": {},
+   "error": true
+  },
+  {
+   "value": {
+    "time": "25:00"
+   },
+   "error": true
+  },
+  {
+   "value": {
+    "type": "weekdays",
+    "days": [],
+    "time": "08:00"
+   },
+   "error": true
+  },
+  {
+   "value": {
+    "type": "weekdays",
+    "days": [
+     7
+    ],
+    "time": "08:00"
+   },
+   "error": true
+  },
+  {
+   "value": {
+    "type": "hourly",
+    "time": "08:00"
+   },
+   "error": true
+  },
+  {
+   "value": {
+    "type": "weekdays",
+    "days": [
+     "x"
+    ],
+    "time": "08:00"
+   },
+   "error": true
+  },
+  {
+   "value": {
+    "type": "weekdays",
+    "days": "135",
+    "time": "08:00"
+   },
+   "error": true
+  },
+  {
+   "value": {
+    "type": "weekdays",
+    "days": [
+     true
+    ],
+    "time": "08:00"
+   },
+   "error": true
+  },
+  {
+   "value": {
+    "type": "weekdays",
+    "days": [
+     1.5
+    ],
+    "time": "08:00"
+   },
+   "error": true
+  }
+ ],
+ "routines_due": [
+  {
+   "routines": [
+    {
+     "id": "r1",
+     "schedule": {
+      "time": "08:00"
+     },
+     "last_slot": "2026-12-01 08:00"
+    },
+    {
+     "id": "r2",
+     "schedule": {
+      "time": "08:00"
+     },
+     "last_slot": "2026-12-02 08:00"
+    },
+    {
+     "id": "r3",
+     "schedule": {
+      "time": "08:00"
+     },
+     "enabled": false
+    },
+    {
+     "id": "r4",
+     "schedule": {
+      "type": "weekdays",
+      "days": [
+       2
+      ],
+      "time": "09:30"
+     }
+    },
+    {
+     "id": "r5",
+     "schedule": {
+      "time": "23:00"
+     }
+    },
+    {
+     "id": "r6",
+     "schedule": {
+      "time": "bad"
+     }
+    },
+    {
+     "id": "r7",
+     "schedule": {
+      "time": "08:00"
+     },
+     "enabled": null
+    }
+   ],
+   "now_min": 0,
+   "want": []
+  },
+  {
+   "routines": [
+    {
+     "id": "r1",
+     "schedule": {
+      "time": "08:00"
+     },
+     "last_slot": "2026-12-01 08:00"
+    },
+    {
+     "id": "r2",
+     "schedule": {
+      "time": "08:00"
+     },
+     "last_slot": "2026-12-02 08:00"
+    },
+    {
+     "id": "r3",
+     "schedule": {
+      "time": "08:00"
+     },
+     "enabled": false
+    },
+    {
+     "id": "r4",
+     "schedule": {
+      "type": "weekdays",
+      "days": [
+       2
+      ],
+      "time": "09:30"
+     }
+    },
+    {
+     "id": "r5",
+     "schedule": {
+      "time": "23:00"
+     }
+    },
+    {
+     "id": "r6",
+     "schedule": {
+      "time": "bad"
+     }
+    },
+    {
+     "id": "r7",
+     "schedule": {
+      "time": "08:00"
+     },
+     "enabled": null
+    }
+   ],
+   "now_min": 480,
+   "want": [
+    {
+     "id": "r1",
+     "slot": "2026-12-02 08:00"
+    },
+    {
+     "id": "r7",
+     "slot": "2026-12-02 08:00"
+    }
+   ]
+  },
+  {
+   "routines": [
+    {
+     "id": "r1",
+     "schedule": {
+      "time": "08:00"
+     },
+     "last_slot": "2026-12-01 08:00"
+    },
+    {
+     "id": "r2",
+     "schedule": {
+      "time": "08:00"
+     },
+     "last_slot": "2026-12-02 08:00"
+    },
+    {
+     "id": "r3",
+     "schedule": {
+      "time": "08:00"
+     },
+     "enabled": false
+    },
+    {
+     "id": "r4",
+     "schedule": {
+      "type": "weekdays",
+      "days": [
+       2
+      ],
+      "time": "09:30"
+     }
+    },
+    {
+     "id": "r5",
+     "schedule": {
+      "time": "23:00"
+     }
+    },
+    {
+     "id": "r6",
+     "schedule": {
+      "time": "bad"
+     }
+    },
+    {
+     "id": "r7",
+     "schedule": {
+      "time": "08:00"
+     },
+     "enabled": null
+    }
+   ],
+   "now_min": 600,
+   "want": [
+    {
+     "id": "r1",
+     "slot": "2026-12-02 08:00"
+    },
+    {
+     "id": "r4",
+     "slot": "2026-12-02 09:30"
+    },
+    {
+     "id": "r7",
+     "slot": "2026-12-02 08:00"
+    }
+   ]
+  },
+  {
+   "routines": [
+    {
+     "id": "r1",
+     "schedule": {
+      "time": "08:00"
+     },
+     "last_slot": "2026-12-01 08:00"
+    },
+    {
+     "id": "r2",
+     "schedule": {
+      "time": "08:00"
+     },
+     "last_slot": "2026-12-02 08:00"
+    },
+    {
+     "id": "r3",
+     "schedule": {
+      "time": "08:00"
+     },
+     "enabled": false
+    },
+    {
+     "id": "r4",
+     "schedule": {
+      "type": "weekdays",
+      "days": [
+       2
+      ],
+      "time": "09:30"
+     }
+    },
+    {
+     "id": "r5",
+     "schedule": {
+      "time": "23:00"
+     }
+    },
+    {
+     "id": "r6",
+     "schedule": {
+      "time": "bad"
+     }
+    },
+    {
+     "id": "r7",
+     "schedule": {
+      "time": "08:00"
+     },
+     "enabled": null
+    }
+   ],
+   "now_min": 1439,
+   "want": [
+    {
+     "id": "r1",
+     "slot": "2026-12-02 08:00"
+    },
+    {
+     "id": "r4",
+     "slot": "2026-12-02 09:30"
+    },
+    {
+     "id": "r5",
+     "slot": "2026-12-02 23:00"
+    },
+    {
+     "id": "r7",
+     "slot": "2026-12-02 08:00"
+    }
+   ]
+  }
+ ],
+ "routine_slot": [
+  {
+   "schedule": {
+    "time": "08:00"
+   },
+   "now_min": 480,
+   "want": "2026-12-02 08:00"
+  },
+  {
+   "schedule": {
+    "time": "08:00"
+   },
+   "now_min": 479,
+   "want": null
+  },
+  {
+   "schedule": {
+    "type": "weekdays",
+    "days": [
+     0,
+     4
+    ],
+    "time": "08:00"
+   },
+   "now_min": 600,
+   "want": null
+  },
+  {
+   "schedule": {
+    "type": "weekdays",
+    "days": [
+     2
+    ],
+    "time": "08:00"
+   },
+   "now_min": 600,
+   "want": "2026-12-02 08:00"
+  }
+ ],
  "remind_clean": [
   {
    "value": "8:05",

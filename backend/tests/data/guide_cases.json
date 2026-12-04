@@ -1,0 +1,120 @@
+{
+ "questions": [
+  {
+   "q": "how do I turn on the natural voice?",
+   "want": [
+    "Voice and natural voice"
+   ]
+  },
+  {
+   "q": "what is memory in a computer?",
+   "want": []
+  },
+  {
+   "q": "routine kaise banaye",
+   "want": [
+    "AI tasks and routines"
+   ]
+  },
+  {
+   "q": "where is OCR setting",
+   "want": [
+    "Images"
+   ]
+  },
+  {
+   "q": "Tell me a joke",
+   "want": []
+  },
+  {
+   "q": "Abhi, can you connect my notes?",
+   "want": []
+  },
+  {
+   "q": "abhi kya karu yaar",
+   "want": []
+  },
+  {
+   "q": "मैं थका हुआ हूँ",
+   "want": []
+  },
+  {
+   "q": "how to make backup",
+   "want": [
+    "Backups, storage and updates"
+   ]
+  },
+  {
+   "q": "what model am I using in this app",
+   "want": [
+    "Chat and models"
+   ]
+  },
+  {
+   "q": "what can you do?",
+   "want": [
+    "About Abhify.AI"
+   ]
+  },
+  {
+   "q": "How do I set the top 3 priorities on home?",
+   "want": [
+    "Home, Today and top 3"
+   ]
+  },
+  {
+   "q": "where can I see this week progress and connections",
+   "want": [
+    "Abhi overview, weekly progress and connections"
+   ]
+  },
+  {
+   "q": "enable online provider groq api key",
+   "want": [
+    "Privacy Center and online providers",
+    "Adaptive AI and performance"
+   ]
+  },
+  {
+   "q": "",
+   "want": []
+  },
+  {
+   "q": "how do I attach an excel file in chat?",
+   "want": [
+    "Files in Chat",
+    "Chat and models"
+   ]
+  },
+  {
+   "q": "how to switch to groq for one question",
+   "want": [
+    "Switching models by voice or text",
+    "Chat and models"
+   ]
+  },
+  {
+   "q": "can I interrupt abhi while it is speaking?",
+   "want": [
+    "Interrupting Abhi while it speaks"
+   ]
+  },
+  {
+   "q": "how do I set up the vosk wake word",
+   "want": [
+    "Wake word",
+    "Voice and natural voice"
+   ]
+  }
+ ],
+ "block": [
+  {
+   "q": "how to make backup",
+   "want": "\n\nAbout this app (the Abhify.AI guide; use it for questions about the app and point to where things are):\n## Backups, storage and updates\nSystem & data (Windows) or More → Backup & restore (Android): make a backup file, restore (adds only), see storage, clear cache. The Windows installer makes a backup before every update. Deleting data is in the Privacy Center."
+  },
+  {
+   "q": "Tell me a joke",
+   "want": ""
+  }
+ ]
+}

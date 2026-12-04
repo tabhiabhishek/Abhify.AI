@@ -131,4 +131,38 @@ object SkillsCore {
         return mapOf("counts" to counts, "active" to ACTIVE.sumOf { counts[it] ?: 0 }, "overdue" to overdue,
             "upcoming" to upcoming.sortedWith(compareBy({ it.first }, { it.second })).map { it.second })
     }
+
+    // ------------------------------------------------------------------ 8.4 learning path
+    const val MAX_PATH = 6
+    /** Same rule and cases as backend/skills_core.learning_path: the skills saved jobs ask for first (required x2, never
+     *  practised before weak, lower score first), then the weakest practised skills; each step with its reason. */
+    fun learningPath(rows: List<Map<String, Any?>>, matches: List<Map<String, Any?>>, limit: Int = MAX_PATH): Map<String, Any?> {
+        val score = rows.associate { it["skill"] as String to (it["score"] as? Number)?.toInt() }
+        data class Need(var weight: Int = 0, var jobs: Int = 0, var missing: Boolean = false)
+        val need = LinkedHashMap<String, Need>()
+        for (m in matches) {
+            val seen = HashSet<String>()
+            for ((weight, part) in listOf(2 to m["required"], 1 to m["preferred"])) {
+                for (r in (part as? List<*>).orEmpty().filterIsInstance<Map<String, Any?>>()) {
+                    val s = r["skill"] as? String ?: continue
+                    if (s.isEmpty() || r["status"] == "have" || !seen.add(s)) continue
+                    val n = need.getOrPut(s) { Need() }
+                    n.weight += weight; n.jobs += 1; n.missing = n.missing || r["status"] == "missing" || score[s] == null
+                }
+            }
+        }
+        val steps = mutableListOf<Map<String, Any?>>()
+        for ((s, n) in need.entries.sortedWith(compareBy<Map.Entry<String, Need>>({ -it.value.weight }, { !it.value.missing }, { score[it.key] ?: 0 }, { it.key.lowercase() }))) {
+            val sc = if (n.missing) null else score[s]
+            val jobsTxt = "Asked for by ${n.jobs} saved job" + if (n.jobs == 1) "" else "s"
+            steps += linkedMapOf("skill" to s, "action" to (if (sc == null) "learn" else "practise"), "score" to sc,
+                "reason" to jobsTxt + if (sc == null) " · not practised yet" else " · your score $sc (${level(sc)})")
+        }
+        for (r in rows.sortedWith(compareBy({ (it["score"] as? Number)?.toInt() ?: 999 }, { (it["skill"] as String).lowercase() }))) {
+            val s = r["skill"] as String; val v = (r["score"] as? Number)?.toInt()
+            if (v == null || v >= HAVE_AT || s in need) continue
+            steps += linkedMapOf("skill" to s, "action" to "practise", "score" to v, "reason" to "Your score $v (${level(v)})")
+        }
+        return linkedMapOf("steps" to steps.take(limit), "jobs_considered" to matches.size)
+    }
 }

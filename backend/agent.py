@@ -244,6 +244,10 @@ def get_llm(temperature: float | None = None, json_mode: bool = False, model: st
     [num_predict] caps the answer length (6.1 Quick answer mode); None keeps Ollama's default."""
     s = get_settings()
     extra = {"num_predict": num_predict} if num_predict else {}
+    import adaptive_service                                   # 8.8: context sized to the model (only when switched on)
+    ctx = adaptive_service.ctx_hint(model or active_models()["llm"])
+    if ctx:
+        extra["num_ctx"] = ctx
     return ChatOllama(model=model or active_models()["llm"], base_url=s.ollama_base_url,
                       temperature=s.llm_temperature if temperature is None else temperature,
                       format="json" if json_mode else None, **extra)
@@ -262,7 +266,7 @@ NEEDS_WORLD = re.compile(r"\b(?:latest|current(?:ly)?|today|now|recent|news|pric
 
 
 ARITH = re.compile(r"\d\s*(?:[-+*/×÷^]|%)\s*(?:of\s+)?\d|\d\s*%")
-CODE_HINT = re.compile(r"\b\w*(?:Error|Exception)\b|```|\btraceback\b|\bdef \w+\(|\w+\.\w+\(.*\)", re.S)
+CODE_HINT = re.compile(r"\b\w*(?:Error|Exception)\b|```|\btraceback\b|\bdef \w+\(|\b\w+\.\w+\(.*\)", re.S)   # 8.8: \b, so a long unbroken token isn't rescanned from every character
 
 
 # 7.1.0-dev.2 performance: the tools are needed only when a message asks for something a tool does. Documents and memories
@@ -345,7 +349,7 @@ async def run_guest(message: str, refresh_live: bool = False) -> dict:
     """One stateless turn for a member (guest) device: no owner data in, nothing saved. Live information: news, web,
     weather and exchange rates only (never the owner's records or this computer's status)."""
     live = await _live(message, guest=True, refresh=refresh_live)
-    own = realtime.unavailable_reply(live)                                   # 7.1: no model guess for a missing reading
+    own = realtime.unavailable_reply(live) or realtime.weather_answer(live, message)   # 7.1; 8.11 weather from the data
     if own:
         return {"answer": own, "conversation_id": None, "tools_used": [], "sources": [], "guest": True, "live": realtime.public(live)}
     inputs = {"messages": [SystemMessage(identity.named(GUEST_PROMPT, identity.current()) + live.get("block", "")), HumanMessage(message)]}
@@ -480,9 +484,14 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
             agent_ = _mode_agent(model, prof["temperature"], prof["num_predict"])
     if prefs.get("user_name") and consent.allows("assistant.preferences.local"):
         system += f"\n\nThe user's name is {prefs['user_name']}."
+    import chat_files                                         # 8.11: files attached in Chat (local models only; untrusted data)
+    files_block, file_names = chat_files.prompt_block(message, chat_files.FILES_TURN.get())
+    system += files_block
     live = await _live(message, focus, refresh=refresh_live)            # deterministic, not left to the model's tool choice
     system += live.get("block", "")
     if _has_external(live):
+        agent_ = _live_agent(model, (prof or {}).get("temperature"), (prof or {}).get("num_predict"))
+    elif files_block:                                         # 8.11: about the attached files: answered from them, no web tools
         agent_ = _live_agent(model, (prof or {}).get("temperature"), (prof or {}).get("num_predict"))
     elif not (live or {}).get("needed") and not needs_tools(message, detection):
         # 7.1: a calculation, logic or code question with nothing current about it is worked out by the model itself. Asked
@@ -491,12 +500,13 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
     LIVE_TURN.set(live)
     PROJECT_SCOPE.set(project["id"] if project else None)
     # 7.3.1: what a model-written web query may not repeat (the name even when it isn't in the prompt)
-    PERSONAL_TURN.set((str(prefs.get("user_name") or ""), memory_block or "", docs_text or "",
+    PERSONAL_TURN.set((str(prefs.get("user_name") or ""), memory_block or "", (docs_text or "") + files_block,
                        (project.get("instructions") or "") + " " + json.dumps(project.get("status") or {}) if project else "",
                        live.get("block", "") if any(e.get("kind") in ("project", "task", "system") for e in (live or {}).get("sources") or []) else ""))
     WEB_QUERIES.set([])
     USER_TURN.set(message)
-    system += intelligence.instructions(detection) + intelligence.prefs_instruction(prefs)
+    import app_guide                                          # 8.9: questions about the app get the matching guide sections
+    system += intelligence.instructions(detection) + intelligence.prefs_instruction(prefs) + app_guide.for_prompt(message, local=True)
     if prof:
         system += "\n\n" + companion_ai.turn(message, saved, window)
     else:
@@ -507,7 +517,7 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
                      "mode": detection["focus"] if prof else None, "replace": replace,
                      "sampling": ((prof or {}).get("temperature"), (prof or {}).get("num_predict")),   # internal (not returned)
                      "live": live, "consent": consent.status(), "undecided": consent.undecided(),
-                     "used": _used_labels(memory_block or "", doc_sources, project, live)}
+                     "used": _used_labels(memory_block or "", doc_sources, project, live) + [f"📎 {n}" for n in file_names]}
     return prefs, cid, inputs, agent_, doc_sources, project
 
 
@@ -579,8 +589,47 @@ def _finish(message: str, new_msgs: list, prefs: dict, cid: str, doc_sources: li
             "live": realtime.public(live)}
 
 
+# --------------------------------------------------------------------------- 8.9 online fallback (owner-approved, off by default)
+def fallback_cloud(project_id: str | None) -> dict | None:
+    """The cloud model to use when the model on this computer can't answer: only with Settings → Adaptive AI → "Fall back
+    to online" on, online providers allowed in the Privacy Center, a connected provider, and never for project chats.
+    The cloud path itself never sends memories, documents or local records (stream_cloud)."""
+    import providers
+    import chat_files                                         # 8.11: attached files never go online, so no online fallback
+    if project_id or chat_files.FILES_TURN.get() or not db.get_prefs().get("online_fallback", False) or not consent.allows("providers.access.online"):
+        return None
+    models = providers.cloud_models()
+    return models[0] if models else None
+
+
+def _fallback_note(fb: dict, e: Exception) -> str:
+    why = "isn't reachable" if isinstance(e, ConnectionError) or "connect" in type(e).__name__.lower() else "couldn't answer"
+    return f"The model on this computer {why}, so {fb['provider_title']} ({fb['model']}) answered online (Settings → Adaptive AI → Fall back to online)."
+
+
 async def run_agent(message: str, conversation_id: str | None, guest: bool = False, model: str | None = None,
                     project_id: str | None = None, focus: str = "auto", regenerate: bool = False, refresh_live: bool = False) -> dict:
+    """run_agent with the 8.9 online fallback around it (see fallback_cloud); otherwise unchanged."""
+    import providers
+    try:
+        return await _run_agent(message, conversation_id, guest, model, project_id, focus, regenerate, refresh_live)
+    except (ValueError, PermissionError):
+        raise                                                              # the user's own choices (projects, consent): never rerouted
+    except Exception as e:
+        fb = None if guest or providers.is_cloud(model) else fallback_cloud(project_id)
+        if not fb:
+            raise
+        log.info("Local model failed (%s); online fallback to %s", type(e).__name__, fb["provider"])
+        import privacy_firewall as pf
+        try:                                                               # 9.0: a fresh privacy decision before every fallback
+            return await run_cloud(message, conversation_id, fb["id"], focus=focus, regenerate=regenerate, refresh_live=refresh_live,
+                                   route_note=_fallback_note(fb, e))
+        except pf.PrivacyBlocked as b:
+            raise RuntimeError(f"The model on this computer couldn't answer ({type(e).__name__}), and the online fallback was blocked: {b}") from None
+
+
+async def _run_agent(message: str, conversation_id: str | None, guest: bool = False, model: str | None = None,
+                     project_id: str | None = None, focus: str = "auto", regenerate: bool = False, refresh_live: bool = False) -> dict:
     """Run one user turn with [model] (already checked by the caller) or the default, in [project_id]'s context if given.
     Returns {answer, conversation_id, tools_used, sources, model}; guests always use the default model."""
     if guest:
@@ -591,23 +640,67 @@ async def run_agent(message: str, conversation_id: str | None, guest: bool = Fal
             raise ValueError("Project chats use your local models (project documents are never sent to a cloud provider).")
         if not consent.allows("providers.access.online"):             # 7.3.2: the Privacy Center switch for online AI providers
             raise ValueError("Online AI providers are off in Settings → Privacy Center. Turn on \"Use online AI providers\" there, or pick a model on this computer.")
-        return await run_cloud(message, conversation_id, model, focus=focus, regenerate=regenerate, refresh_live=refresh_live)
+        import privacy_firewall as pf
+        try:
+            return await run_cloud(message, conversation_id, model, focus=focus, regenerate=regenerate, refresh_live=refresh_live)
+        except pf.PrivacyBlocked as b:                                    # 9.0: kept on this computer, answered here
+            res = await _run_agent(message, conversation_id, guest, None, project_id, focus, regenerate, refresh_live)
+            return {**res, "model_notice": f"{b} (Answered by the model on this computer.)", "privacy": {"blocked": True, **b.decision.to_dict()}}
     import intelligence
+    import adaptive_service
     label = intelligence.trace(intelligence.detect(message, focus))   # the label shown under the answer (microseconds)
+    adaptive = None
+    if model is None:                                                      # 8.8: only when the chat is on the default model
+        adaptive = await adaptive_service.pick(message, focus)
+        if adaptive and adaptive.get("model"):
+            model = adaptive["model"]
+    await adaptive_service.prepare_context(model or active_models()["llm"])
     prefs, cid, inputs, agent_, doc_sources, project = await _prepare(message, conversation_id, model, project_id, focus, regenerate,
                                                                       refresh_live)
-    own = realtime.unavailable_reply((prefs.get("_ctx") or {}).get("live"))   # 7.1: a reading that couldn't be retrieved
+    own = realtime.unavailable_reply((prefs.get("_ctx") or {}).get("live")) or realtime.weather_answer((prefs.get("_ctx") or {}).get("live"), message)   # 7.1; 8.11
     if own:
-        return _finish(message, [AIMessage(own)], prefs, cid, doc_sources, model, project, label)
+        return _adaptive_note(_finish(message, [AIMessage(own)], prefs, cid, doc_sources, model, project, label), adaptive)
     result = await agent_.ainvoke(inputs, config={"recursion_limit": 12})
     new_msgs = result["messages"][len(inputs["messages"]):]
     if not _has_answer(new_msgs):                                          # 6.1: an empty answer gets one retry without tools
         new_msgs = [*new_msgs, await _fallback_llm(model, prefs).ainvoke([*inputs["messages"], *new_msgs])]
-    return _finish(message, new_msgs, prefs, cid, doc_sources, model, project, label)
+    return _adaptive_note(_finish(message, new_msgs, prefs, cid, doc_sources, model, project, label), adaptive)
+
+
+def _adaptive_note(res: dict, adaptive: dict | None) -> dict:
+    """8.8: which model answered and why, when "Pick the best model for each question" chose it."""
+    if adaptive and adaptive.get("reason"):
+        res["adaptive"] = {"model": adaptive.get("model") or res.get("model"), "kind": adaptive.get("kind"), "reason": adaptive["reason"]}
+    return res
 
 
 async def stream_agent(message: str, conversation_id: str | None, model: str | None = None, project_id: str | None = None, focus: str = "auto",
                        regenerate: bool = False, refresh_live: bool = False):
+    """stream_agent with the 8.9 online fallback: only when the local model fails before any text was shown."""
+    import providers
+    started = False
+    try:
+        async for ev in _stream_agent(message, conversation_id, model, project_id, focus, regenerate, refresh_live):
+            if ev.get("type") == "token":
+                started = True
+            yield ev
+    except (ValueError, PermissionError):
+        raise
+    except Exception as e:
+        fb = None if started or providers.is_cloud(model) else fallback_cloud(project_id)
+        if not fb:
+            raise
+        log.info("Local model failed (%s); online fallback to %s", type(e).__name__, fb["provider"])
+        import privacy_firewall as pf
+        try:                                                               # 9.0: a fresh privacy decision before every fallback
+            async for ev in stream_cloud(message, conversation_id, fb["id"], focus, regenerate, refresh_live, route_note=_fallback_note(fb, e)):
+                yield ev
+        except pf.PrivacyBlocked as b:
+            raise RuntimeError(f"The model on this computer couldn't answer ({type(e).__name__}), and the online fallback was blocked: {b}") from None
+
+
+async def _stream_agent(message: str, conversation_id: str | None, model: str | None = None, project_id: str | None = None, focus: str = "auto",
+                        regenerate: bool = False, refresh_live: bool = False):
     """The same turn as run_agent, streamed: yields {"type": "token", "text"} while the answer is written (tool rounds are
     not shown), then {"type": "done", ...the run_agent result}. Nothing is saved if the stream is cancelled.
     Real-time: when the question needs current information, {"type": "live", "phase": "searching", "needed"} comes first
@@ -618,11 +711,27 @@ async def stream_agent(message: str, conversation_id: str | None, model: str | N
             raise ValueError("Project chats use your local models (project documents are never sent to a cloud provider).")
         if not consent.allows("providers.access.online"):             # 7.3.2: the Privacy Center switch for online AI providers
             raise ValueError("Online AI providers are off in Settings → Privacy Center. Turn on \"Use online AI providers\" there, or pick a model on this computer.")
-        async for ev in stream_cloud(message, conversation_id, model, focus, regenerate, refresh_live):
-            yield ev
-        return
+        import privacy_firewall as pf
+        try:
+            async for ev in stream_cloud(message, conversation_id, model, focus, regenerate, refresh_live):
+                yield ev
+            return
+        except pf.PrivacyBlocked as b:                                    # 9.0: kept on this computer, answered here
+            note = f"{b} (Answered by the model on this computer.)"
+            async for ev in _stream_agent(message, conversation_id, None, project_id, focus, regenerate, refresh_live):
+                if ev.get("type") == "done":
+                    ev = {**ev, "model_notice": note, "privacy": {"blocked": True, **b.decision.to_dict()}}
+                yield ev
+            return
     import intelligence
+    import adaptive_service
     label = intelligence.trace(intelligence.detect(message, focus))
+    adaptive = None
+    if model is None:                                                      # 8.8: only when the chat is on the default model
+        adaptive = await adaptive_service.pick(message, focus)
+        if adaptive and adaptive.get("model"):
+            model = adaptive["model"]
+    await adaptive_service.prepare_context(model or active_models()["llm"])
     needed = realtime.resolve(message, focus)
     if needed:
         yield {"type": "live", "phase": "searching", "needed": needed}
@@ -631,10 +740,10 @@ async def stream_agent(message: str, conversation_id: str | None, model: str | N
     live = (prefs.get("_ctx") or {}).get("live")
     if needed or (live or {}).get("needed"):
         yield {"type": "live", "phase": "done", **realtime.public(live)}
-    own = realtime.unavailable_reply(live)                                   # 7.1: no model guess for a missing reading
+    own = realtime.unavailable_reply(live) or realtime.weather_answer(live, message)   # 7.1 missing reading; 8.11 weather from the data
     if own:
         yield {"type": "token", "text": own}
-        yield {"type": "done", **_finish(message, [AIMessage(own)], prefs, cid, doc_sources, model, project, label)}
+        yield {"type": "done", **_adaptive_note(_finish(message, [AIMessage(own)], prefs, cid, doc_sources, model, project, label), adaptive)}
         return
     final = None
     async for mode, data in agent_.astream(inputs, config={"recursion_limit": 12}, stream_mode=["messages", "values"]):
@@ -652,7 +761,7 @@ async def stream_agent(message: str, conversation_id: str | None, model: str | N
                 text += chunk.content
                 yield {"type": "token", "text": chunk.content}
         new_msgs = [*new_msgs, AIMessage(text)]
-    yield {"type": "done", **_finish(message, new_msgs, prefs, cid, doc_sources, model, project, label)}
+    yield {"type": "done", **_adaptive_note(_finish(message, new_msgs, prefs, cid, doc_sources, model, project, label), adaptive)}
 
 
 # --------------------------------------------------------------------------- 7.1: cloud models (providers.py)
@@ -672,6 +781,12 @@ async def stream_cloud(message: str, conversation_id: str | None, model: str, fo
     No tools. A provider failure is an error event; nothing is retried elsewhere. Events as stream_agent."""
     import intelligence
     import providers
+    import privacy_firewall as pf
+    early = pf.classify_text(message, pf.private_terms())
+    if early.classification != pf.PUBLIC:                   # 9.0: decided before anything is saved, looked up or sent
+        d = pf.Decision(False, early.classification, early.reasons)
+        pf.record("ai", "(not sent)", d, False)
+        raise pf.PrivacyBlocked(d, "ai", "")
     detection = intelligence.detect(message, focus)
     label = intelligence.trace(detection)
     prefs = dict(db.get_prefs())
@@ -682,7 +797,8 @@ async def stream_cloud(message: str, conversation_id: str | None, model: str, fo
         saved, replace = saved[:-2], True
     pname = providers.status_of(providers.split(model)[0]).get("title") or "the online provider"
     local_need = [c for c in realtime.resolve(message, focus) if c in realtime.LOCAL]
-    history, dropped = cloud_history(saved[-companion_ai.HISTORY_WINDOW:])
+    # 9.0 AI Privacy Firewall (owner decision: strict): only the current message goes online, never earlier turns of the chat
+    history, dropped = [], len(saved)
     if local_need:                                              # 7.2.1: local records never go to a cloud model
         prefs["_ctx"] = {"memories": [], "documents": 0, "project": None, "history": 0, "mode": None, "replace": replace, "live": None}
         own = local_records_reply(local_need, pname)
@@ -698,26 +814,36 @@ async def stream_cloud(message: str, conversation_id: str | None, model: str, fo
         yield {"type": "live", "phase": "done", **realtime.public(live)}
     prefs["_ctx"] = {"memories": [], "documents": 0, "project": None, "history": len(history),
                      "mode": None, "replace": replace, "live": live}
-    own = realtime.unavailable_reply(live)
+    own = realtime.unavailable_reply(live) or realtime.weather_answer(live, message)   # 8.11: weather from the data, not the cloud model
     if own:
         yield {"type": "token", "text": own}
         yield {"type": "done", **_finish(message, [AIMessage(own)], prefs, cid, [], model, None, label)}
         return
     # 7.2.1: the user's name is not sent (it becomes an explicit online permission in 7.3)
-    system = identity.named(CLOUD_PROMPT, identity.current(prefs)) + intelligence.instructions(detection) + intelligence.prefs_instruction(prefs) + live.get("block", "")
+    import app_guide                                          # 8.9: the guide only (no live settings) for a cloud model
+    system = identity.named(CLOUD_PROMPT, identity.current(prefs)) + intelligence.instructions(detection) + intelligence.prefs_instruction(prefs) + app_guide.for_prompt(message, local=False) + live.get("block", "")
     msgs = [{"role": "system", "content": system}]
     msgs += history
     msgs.append({"role": "user", "content": message})
+    # 9.0: the complete payload is inspected with its provenance; the provider adapter only accepts this exact text
+    live_block = live.get("block", "")
+    items = [pf.ContextItem("system_generic", system[: len(system) - len(live_block)] if live_block and system.endswith(live_block) else system)]
+    if live_block and system.endswith(live_block):
+        items.append(pf.ContextItem("public_live", live_block))
+    items.append(pf.ContextItem("user_message", message))
+    p = providers.provider(providers.split(model)[0])
+    ok = pf.guard("ai", p.chat_url, items, consent_action=True)
+    ok = pf.Pass(ok.purpose, ok.host, pf.payload_digest([m["content"] for m in msgs]))   # bound to the exact messages sent
     text = ""
-    async for tok in providers.stream_chat(model, msgs, temperature=(intelligence.profile(detection) or {}).get("temperature") or 0.4):
+    async for tok in providers.stream_chat(model, msgs, temperature=(intelligence.profile(detection) or {}).get("temperature") or 0.4, privacy_pass=ok):
         text += tok
         yield {"type": "token", "text": tok}
     done = _finish(message, [AIMessage(text, response_metadata={"model": model})], prefs, cid, [], model, None, label)
     done["provider"] = providers.split(model)[0]
     done["cloud"] = True
     if dropped:
-        done["history_notice"] = (f"{dropped} earlier message{'s' if dropped != 1 else ''} in this chat (answered by a model on this computer) "
-                                  f"{'weren' if dropped != 1 else 'wasn'}'t sent to {pname}, because local answers can include your private records.")
+        done["history_notice"] = (f"Only your current message was sent to {pname}: the {dropped} earlier message{'s' if dropped != 1 else ''} "
+                                  "in this chat stayed on this computer (AI Privacy Firewall).")
     if route_note:
         done["model_notice"] = route_note
     yield {"type": "done", **done}

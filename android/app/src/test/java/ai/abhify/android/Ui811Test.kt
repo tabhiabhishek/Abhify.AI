@@ -39,6 +39,7 @@ class Ui811Test {
         assertFalse(home.contains("HeroBrush"))                                                       // no solid blue card
         assertTrue(home.contains("AiOrb(state, 88)") && home.contains("HeroChip(\"Summarise my day\")"))
         val hub = src("ui/HubScreens.kt")
-        assertTrue(hub.contains("HubLine(\"Agenda\"") && hub.contains("HubLine(\"Focus\"") && hub.contains("HubLine(\"Goals\"") && hub.contains("HubLine(\"Habits\""))
+        // 8.12 (owner): Today as tiles (it was lines in 8.1.1)
+        assertTrue(listOf("Top 3", "Agenda", "Focus", "Goals", "Habits").all { hub.contains("HubTile(\"") && hub.contains("\"$it\"") })
     }
 }

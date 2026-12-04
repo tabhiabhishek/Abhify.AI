@@ -34,7 +34,7 @@ import java.sql.DriverManager
 
 /** RC.5: answers are never cut short by the app, and a partial answer is never shown or stored as complete. */
 class ResponseReliabilityTest {
-    private val prompt = listOf(PromptBuilder.Msg("user", "Explain transformers in depth"))
+    private val prompt = listOf(PromptBuilder.Msg("user", "Explain transformers in depth")).also { p -> ai.abhify.android.privacy.PrivacyFirewall.approve(p.map { it.content }) }   // 9.0: approved like the chat does
     private fun chunk(text: String?, finish: String?) = "data: " + JSONObject().put("choices", org.json.JSONArray().put(JSONObject()
         .put("index", 0).put("delta", JSONObject().apply { if (text == null) put("content", JSONObject.NULL) else put("content", text) })
         .put("finish_reason", finish ?: JSONObject.NULL))).toString()

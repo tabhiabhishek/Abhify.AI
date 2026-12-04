@@ -21,7 +21,7 @@ class UiPolishTest {
 
     @Test fun splashMatchesTheSystemSplashAndDecorationIsSilent() {
         // 4.5: the reveal uses the app's own theme (and the system splash follows the phone's theme: values / values-night)
-        assertTrue(ui.getValue("MainActivity.kt").contains("BrandSplash { splash = false } }"))
+        assertTrue(ui.getValue("MainActivity.kt").contains("first = vm.firstOpening) { splash = false } }"))   // 8.13 (owner): shown while Abhi gets ready
         val c = ui.getValue("Components.kt")
         assertTrue(c.contains("RoundedCornerShape(Dimens.fieldRadius)).clearAndSetSemantics { }"))   // NavRow icon tile: decorative
         assertTrue(c.contains("CircleShape).clearAndSetSemantics { }"))                                 // empty-state icon: decorative

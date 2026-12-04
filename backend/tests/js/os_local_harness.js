@@ -18,9 +18,10 @@ globalThis.PLATFORM = 'web';
 let NOW = Date.UTC(2026, 11, 2, 6, 0, 0); Date.now = () => NOW;
 const GRANTS = new Set();
 globalThis.consentMod = async () => ({ allows: (cell) => GRANTS.has(cell) });
+const MSGS = [], MEMS = [];
 const PROMPTS = []; let REPLY = '{"action":"none"}'; let READY = true;
 globalThis.onDevice = async () => ({ ready: () => READY, chat: async (msgs) => { PROMPTS.push(msgs[1].content); return REPLY; },
-  local: { memories: async () => [], allMessages: async () => [], addMemory: async () => 1, deleteMemory: async () => {} } });
+  local: { memories: async () => MEMS, allMessages: async () => MSGS, addMemory: async () => 1, deleteMemory: async () => {} } });
 globalThis.localMemEvent = () => {};
 let NET = 0; globalThis.api = async () => { NET++; throw new Error('no backend in the Web app'); };
 const TAX = JSON.parse(fs.readFileSync(path.join(FRONT, 'skills-taxonomy.json'), 'utf8'));
@@ -100,10 +101,25 @@ globalThis.state = { device: {} };
   const m = await O.monthly();
   check('monthly review', [m.goals.active, m.actions.done >= 4, m.highlights.length > 0], [1, true, true]);
   const ov = await O.overview();
-  check('overview sections', Object.keys(ov), ['today', 'monthly', 'skills', 'research', 'actions']);
+  check('overview sections', Object.keys(ov), ['today', 'monthly', 'weekly', 'skills', 'research', 'actions']);   // 8.3
   check('overview actions', ov.actions, { permission: true, suggest: true, enabled: 2 });
   check('overview writes nothing', JSON.stringify([...mem.entries()].filter(([k]) => k !== 'abhify.reminders.v1')), before);
   check('no network', NET, 0);
+
+  // ---------------- 8.5 connections: this browser's chats (grouped per chat), memories only with consent, Study, notebooks
+  MSGS.push({ cid: 7, role: 'user', content: 'How do I tune the horizontal autoscaler for kubernetes pods?' },
+    { cid: 7, role: 'assistant', content: 'Use the horizontal pod autoscaler.' }, { cid: 8, role: 'user', content: 'Recipe for bread' });
+  MEMS.push({ id: 1, content: 'kubernetes autoscaler horizontal tuning is my job' });
+  localStorage.setItem('abhify.study.v1', JSON.stringify({ lessons: { k8s: { title: 'Kubernetes autoscaling', markdown: 'The horizontal autoscaler scales pods.' } } }));
+  const beforeConn = JSON.stringify([...mem.entries()]);
+  const cn = await O.connections();
+  check('connections: chat linked to lesson, memory left out without consent', [cn.links.map((l) => [l.a, l.b]), cn.counts.memory, cn.items['conversation:7'].ref],
+    [[['conversation:7', 'lesson:k8s']], undefined, '7']);
+  check('connections: reason names shared words', cn.links[0].reason.startsWith('Both mention ') && cn.links[0].words.includes('autoscaler'), true);
+  GRANTS.add('assistant.memories.local');
+  check('connections: memory joins with consent', (await O.connections()).counts.memory, 1);
+  check('connections write nothing', JSON.stringify([...mem.entries()]), beforeConn);
+  check('connections: no network', NET, 0);
 
   // ---------------- 8.0 model recommendation visibility (dismiss, remind later, quiet for a day after being seen)
   const M = await import(pathToFileURL(path.join(tmp, 'os-ui.js')).href);

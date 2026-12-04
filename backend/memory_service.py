@@ -251,6 +251,7 @@ def _delete_conversation(conversation_id: str) -> bool:
 
 
 def delete_all_conversations() -> int:
+    _forget_in_search("conversation_every", "*")                    # 8.9: the semantic index forgets them at once too
     with db.connect() as c:
         return c.execute("DELETE FROM conversations").rowcount
 
@@ -260,6 +261,10 @@ def purge_expired_history() -> int:
     days = int(db.get_prefs().get("history_retention_days") or 0)
     if days <= 0:
         return 0
+    with db.connect() as c:
+        old = [r[0] for r in c.execute("SELECT id FROM conversations WHERE updated_at < datetime('now', ?)", (f"-{days} days",))]
+    for cid in old:                                                   # 8.9: expired chats leave the semantic index too
+        _forget_in_search("conversation_all", cid)
     with db.connect() as c:
         return c.execute("DELETE FROM conversations WHERE updated_at < datetime('now', ?)", (f"-{days} days",)).rowcount
 

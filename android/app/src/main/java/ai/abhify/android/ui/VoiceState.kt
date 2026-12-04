@@ -70,7 +70,28 @@ class VoiceState(private val vm: AppViewModel) {
         active.value = true; actionReply.value = null; listen()
     }
 
+    // ------------------------------------------------------------------ 8.11 interrupting by speaking (barge-in)
+    private var watcher: ai.abhify.android.voice.BargeWatcher? = null
+    /** Time from detecting speech to the voice being stopped (ms), for the latency report. */
+    @Volatile var lastCancelMs = -1L
+
+    /** Called when speech starts or stops. While Abhi speaks in this conversation (and "Allow interrupting" is on), the microphone
+     *  watches for the user's voice with echo cancellation; speaking interrupts exactly like tapping the core. */
+    fun onSpeakingChanged(on: Boolean) {
+        if (on && active.value && vm.voiceSettings.value.interruptions && micAllowed()) {
+            if (watcher?.active != true) watcher = ai.abhify.android.voice.BargeWatcher {
+                vm.viewModelScope.launch(Dispatchers.Main + guard) {
+                    if (!active.value || !vm.speaking.value) return@launch
+                    val t0 = System.nanoTime(); interrupt(); lastCancelMs = (System.nanoTime() - t0) / 1_000_000
+                }
+            }.also { it.start() }
+        } else if (!on) { watcher?.stop(); watcher = null }
+    }
+    private fun micAllowed() = androidx.core.content.ContextCompat.checkSelfPermission(vm.getApplication(), android.Manifest.permission.RECORD_AUDIO) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
     fun stop() {
+        watcher?.stop(); watcher = null
         firstMode.value = false
         stream?.cancel(); stream = null
         active.value = false; awaitingAnswer = false; pending.value = null

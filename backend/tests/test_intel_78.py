@@ -29,6 +29,8 @@ def test_skills_cases():
     for c in SK["career_skills"]:
         assert kc.career_skills(c["topic"], tax) == c["expect"]
     assert kc.weekly(SK["weekly"]["events"], SK["weekly"]["today"]) == SK["weekly"]["expect"]
+    for c in SK["path"]:                                                         # 8.4 learning path
+        assert kc.learning_path(c["rows"], c["matches"]) == c["expect"]
     for c in SK["match"]:
         assert kc.job_match(c["text"], tax, c["rows"], c["declared"]) == c["expect"], c["name"]
     assert kc.pipeline(SK["pipeline"]["jobs"], SK["pipeline"]["today"]) == SK["pipeline"]["expect"]
@@ -228,3 +230,17 @@ def test_chat_and_agent_behaviour_unchanged_when_off():
     assert "if (web() && !(await local.permission())) return false;" in ui and "catch { return false; }" in ui
     import insights
     assert {t for t in insights.TOOLS} >= {"project.read", "doc.link", "next.add"}                         # Agent 2.0 kept
+
+
+def test_8_4_learning_path_route_reads_skills_and_saved_jobs(tmp_path, monkeypatch):
+    import local_file_service as lfs
+    monkeypatch.setenv("ABHIFY_DATA_DIR", str(tmp_path))
+    from fastapi.testclient import TestClient
+    import main
+    c = TestClient(main.app)
+    r = c.get("/career/path").json()
+    assert set(r) == {"steps", "jobs_considered"} and r["jobs_considered"] == 0
+    c.post("/career/jobs", json={"title": "Data engineer", "text": "Required: Python, SQL, Kubernetes. Nice to have: Docker."})
+    r = c.get("/career/path").json()
+    assert r["jobs_considered"] == 1 and r["steps"] and all(set(s) == {"skill", "action", "score", "reason"} for s in r["steps"])
+    assert any("Asked for by 1 saved job" in s["reason"] for s in r["steps"])

@@ -6,6 +6,13 @@ import ai.abhify.android.chat.workspaces
 import ai.abhify.android.hub.HubCore
 import ai.abhify.android.intel.Briefing
 import ai.abhify.android.learn.StudyAndroid
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -51,6 +58,32 @@ private val WEEKDAYS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 private val GOAL_MEMORY_CATEGORIES = setOf("Learning goals", "Career goals")
 @Composable private fun HubMuted(t: String) = Text(t, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
 
+/** 8.12 (owner): Today as tiles: an icon in its accent colour, the label, the value, an optional progress bar and one action.
+ *  The whole tile is one button (the action), at least 96 dp tall, two tiles per row. */
+@Composable private fun HubTile(glyph: String, label: String, value: String, accent: Accent, action: String?, modifier: Modifier = Modifier,
+                                progress: Float? = null, onClick: () -> Unit) {
+    val x = LocalExtra.current
+    val c = accent.text
+    androidx.compose.foundation.layout.Box(modifier.pressable(onClickLabel = action ?: label, onClick = onClick).heightIn(min = 96.dp)
+        .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+        .background(Brush.linearGradient(listOf(c.copy(alpha = if (x.dark) 0.16f else 0.10f), c.copy(alpha = 0.03f))))
+        .border(1.dp, c.copy(alpha = 0.28f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+        .padding(12.dp)
+        .semantics(mergeDescendants = true) { }) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Box(Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center) { Text(glyph, style = MaterialTheme.typography.bodyMedium) }
+                Text(label, style = MaterialTheme.typography.labelLarge, color = c, modifier = Modifier.padding(start = 8.dp).weight(1f), maxLines = 1)
+            }
+            Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            progress?.let { LinearProgressIndicator(progress = { it.coerceIn(0f, 1f) }, color = c, trackColor = c.copy(alpha = 0.15f),
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp))) }
+            action?.let { Text("$it ›", style = MaterialTheme.typography.labelMedium, color = c) }
+        }
+    }
+}
+
 /** 8.1.1: one compact Today line: the section label, an optional status and an optional action (44 dp tall). */
 @Composable private fun HubLine(label: String, status: String?, action: Pair<String, () -> Unit>?) =
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -82,12 +115,14 @@ fun withHubSections(b: Briefing.Brief, inputs: Map<String, Any?>, skipped: Set<S
         Briefing.Section(s.title, s.items.map { Briefing.Item("hub:${s.id}:${it.text.hashCode()}", it.text, it.source) }.filter { it.key !in skipped }) })
 
 @OptIn(ExperimentalLayoutApi::class)
+private val CHECKIN = listOf("😊 Good" to "I'm feeling good today 😊", "😐 Okay" to "I'm feeling okay today.", "😔 A bit low" to "I'm feeling a bit low today.")   // 8.9
+
 @Composable
 fun TodayWithAbhiCard(vm: AppViewModel) {
     var version by remember { mutableIntStateOf(0) }
     var inputs by remember { mutableStateOf<Map<String, Any?>?>(null) }
     LaunchedEffect(version) { inputs = runCatching { hubInputs(vm) }.getOrNull() }
-    val inp = inputs ?: return
+    val inp = inputs ?: run { SkeletonCard(4); return }                    // 8.12: a placeholder while it loads
     val now = inp["now"] as Long; val off = inp["offset_min"] as Int; val t = HubCore.today(now, off); val tIso = HubCore.isoOf(t)
     @Suppress("UNCHECKED_CAST") val events = inp["events"] as List<Map<String, Any?>>
     @Suppress("UNCHECKED_CAST") val goals = (inp["goals"] as List<Map<String, Any?>>).filter { (it["status"] ?: "active") == "active" }
@@ -95,28 +130,89 @@ fun TodayWithAbhiCard(vm: AppViewModel) {
     @Suppress("UNCHECKED_CAST") val habits = (inp["habits"] as List<Map<String, Any?>>).filter { it["archived"] != true }.map { it to HubCore.habitStats(it, t) }
     @Suppress("UNCHECKED_CAST") val focus = inp["focus"] as Map<String, Any?>?
     val agenda = remember(inp) { HubCore.agenda(events, now, off) }
+    // 8.3: today's top 3 priorities (this phone only; a new day starts empty)
+    var prio by remember(version) { mutableStateOf(loadPriorities(vm, tIso)) }
+    var editingPrio by remember { mutableStateOf(false) }
+    if (editingPrio) PrioritiesDialog(prio, onDismiss = { editingPrio = false }) { items -> savePriorities(vm, tIso, items); prio = loadPriorities(vm, tIso); editingPrio = false }
     // 8.1.1 (owner-approved): the same four sections in a compact layout: one line each (label, what's there, one action)
+    // 8.9 companion check-in: once a day, "how are you feeling?"; a tap starts a chat (Abhi answers as your companion)
+    var checkinDay by remember { mutableStateOf(vm.g.prefs.getString("checkin_day", "") ?: "") }
     BentoCard("✨", "Today with Abhi", action = "Goals & habits", accent = Accent.STUDY, onClick = { vm.go(AppViewModel.Route.GOALS) }) {
-        HubLine("Agenda", if (agenda.isEmpty()) "No events today" else null, if (agenda.isEmpty()) "Import" to { vm.go(AppViewModel.Route.CALENDAR) } else null)
-        agenda.take(3).forEach { a -> Text((if (a.allDay) "All day" else a.start + (a.end?.let { "–$it" } ?: "")) + " · " + a.title, style = MaterialTheme.typography.bodyMedium,
+        if (checkinDay != tIso) {
+            val hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val hello = if (hr < 12) "Good morning" else if (hr < 17) "Good afternoon" else "Good evening"
+            Text("$hello${vm.g.userName.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""}. How are you feeling today?", style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                fun answer(said: String?) { vm.g.prefs.edit().putString("checkin_day", tIso).apply(); checkinDay = tIso
+                    said?.let { vm.tab.value = AppViewModel.Tab.CHAT; vm.send(it) } }
+                CHECKIN.forEach { (label, said) -> androidx.compose.material3.AssistChip({ answer(said) }, { Text(label) }) }
+                androidx.compose.material3.TextButton({ answer(null) }) { Text("Not now") }
+            }
+        }
+        // 8.12 (owner): tiles instead of lines; the details (your top 3, the next events, goals, habits to tick) stay below
+        val wk = (focus?.get("week_minutes") as? Int) ?: 0
+        val due = habits.filter { it.second.dueToday || it.second.doneToday }
+        val doneP = prio.count { it["done"] == true }
+        val avgGoal = if (goals.isEmpty()) null else goals.map { HubCore.goalProgress(it) }.average().toFloat() / 100f
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HubTile("🎯", "Top 3", if (prio.isEmpty()) "What matters most today?" else "$doneP of ${prio.size} done", Accent.CHAT,
+                    if (prio.isEmpty()) "Set" else "Edit", Modifier.weight(1f), progress = if (prio.isEmpty()) null else doneP / prio.size.toFloat()) { editingPrio = true }
+                HubTile("📅", "Agenda", if (agenda.isEmpty()) "No events today" else agenda.first().let { (if (it.allDay) "All day" else it.start) + " · " + it.title },
+                    Accent.DOCS, if (agenda.isEmpty()) "Import" else "Calendar", Modifier.weight(1f)) { vm.go(AppViewModel.Route.CALENDAR) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HubTile("⏱", "Focus", if (wk == 0) "None this week" else "${focus?.get("today_minutes")} min today", Accent.STUDY,
+                    if (wk == 0) "Start" else "Focus", Modifier.weight(1f), progress = if (wk == 0) null else (wk / 300f)) { vm.go(AppViewModel.Route.FOCUS) }
+                HubTile("🏁", "Goals", if (goals.isEmpty()) "None yet" else "${goals.size} active", Accent.CAREER,
+                    if (goals.isEmpty()) "Add" else "Open", Modifier.weight(1f), progress = avgGoal) { vm.go(AppViewModel.Route.GOALS) }
+            }
+            HubTile("🔁", "Habits", if (habits.isEmpty()) "None yet" else if (due.isEmpty()) "Nothing due today" else "${due.count { it.second.doneToday }} of ${due.size} done today",
+                Accent.MEMORY, if (habits.isEmpty()) "Add" else "Habits", Modifier.fillMaxWidth(),
+                progress = if (due.isEmpty()) null else due.count { it.second.doneToday } / due.size.toFloat()) { vm.go(AppViewModel.Route.GOALS) }
+        }
+        if (prio.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            prio.forEachIndexed { i, p -> FilterChip(p["done"] == true, {
+                savePriorities(vm, tIso, prio.mapIndexed { j, q -> if (j == i) q + ("done" to (q["done"] != true)) else q }); prio = loadPriorities(vm, tIso) },
+                { Text((if (p["done"] == true) "✓ " else "") + p["text"]) }, modifier = Modifier.semantics { stateDescription = if (p["done"] == true) "done" else "not done" }) }
+        }
+        agenda.drop(1).take(2).forEach { a -> Text((if (a.allDay) "All day" else a.start + (a.end?.let { "–$it" } ?: "")) + " · " + a.title, style = MaterialTheme.typography.bodyMedium,
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
         if (agenda.size > 3) HubMuted("+${agenda.size - 3} more")
-        val wk = (focus?.get("week_minutes") as? Int) ?: 0
-        HubLine("Focus", if (wk == 0) "None this week" else "${focus?.get("today_minutes")} min today · 7 days $wk min",
-            if (wk == 0) "Start" to { vm.go(AppViewModel.Route.FOCUS) } else null)
-        HubLine("Goals", if (goals.isEmpty()) "None yet" else null, if (goals.isEmpty()) "Add" to { vm.go(AppViewModel.Route.GOALS) } else null)
         goals.take(3).forEach { g -> val p = HubCore.goalProgress(g); val td = (g["target_date"] as? String)?.takeIf { it.isNotEmpty() }
             Text("${g["title"]} · $p%" + (td?.let { if (it < tIso) " · overdue since $it" else " · due $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
             LinearProgressIndicator(progress = { p / 100f }, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "${g["title"]} progress"; stateDescription = "$p percent" }) }
         if (goals.size > 3) HubMuted("+${goals.size - 3} more active")
-        val due = habits.filter { it.second.dueToday || it.second.doneToday }
-        HubLine("Habits", if (habits.isEmpty()) "None yet" else if (due.isEmpty()) "Nothing due today" else "${due.count { it.second.doneToday }} of ${due.size} done today",
-            if (habits.isEmpty()) "Add" to { vm.go(AppViewModel.Route.GOALS) } else null)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             due.forEach { (h, s) -> FilterChip(s.doneToday, { runCatching { vm.personalHub.check(h["id"] as String) }; version++ }, { Text((if (s.doneToday) "✓ " else "") + h["title"]) },
                 modifier = Modifier.semantics { stateDescription = if (s.doneToday) "done today" else "not done today" }) }
         }
     }
+}
+
+// 8.3 priorities storage: one small JSON value in the app's own preferences ({"day": "YYYY-MM-DD", "items": [...]})
+private fun loadPriorities(vm: AppViewModel, today: String): List<Map<String, Any?>> = runCatching {
+    val o = org.json.JSONObject(vm.g.prefs.getString("priorities_v1", null) ?: return emptyList())
+    if (o.optString("day") != today) return emptyList()
+    val a = o.getJSONArray("items")
+    ai.abhify.android.agent.OsCore.cleanPriorities((0 until a.length()).map { i -> a.getJSONObject(i).let { mapOf("text" to it.optString("text"), "done" to it.optBoolean("done")) } })
+}.getOrDefault(emptyList())
+
+private fun savePriorities(vm: AppViewModel, today: String, items: List<Map<String, Any?>>): String? = runCatching {
+    val clean = ai.abhify.android.agent.OsCore.cleanPriorities(items)
+    val a = org.json.JSONArray(); clean.forEach { a.put(org.json.JSONObject().put("text", it["text"]).put("done", it["done"] == true)) }
+    vm.g.prefs.edit().putString("priorities_v1", org.json.JSONObject().put("day", today).put("items", a).toString()).apply(); null
+}.exceptionOrNull()?.message
+
+@Composable
+private fun PrioritiesDialog(current: List<Map<String, Any?>>, onDismiss: () -> Unit, onSave: (List<Map<String, Any?>>) -> Unit) {
+    val fields = remember { List(3) { i -> mutableStateOf((current.getOrNull(i)?.get("text") as? String).orEmpty()) } }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Top 3 today") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            fields.forEachIndexed { i, f -> OutlinedTextField(f.value, { f.value = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("Priority ${i + 1}") }, singleLine = true) }
+        } },
+        confirmButton = { TextButton({ onSave(fields.map { f -> mapOf("text" to f.value, "done" to (current.firstOrNull { it["text"] == f.value.trim() }?.get("done") == true)) }) }) { Text("Save") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
 }
 
 private fun scheduleText(s: Map<*, *>?): String = when (s?.get("type")) {

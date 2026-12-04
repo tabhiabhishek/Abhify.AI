@@ -543,6 +543,9 @@ Total: 213 method+path entries in 35 groups.
 |---|---|---|---|
 | POST | `/chat` | this computer; paired phones only if allow-listed |  |
 | POST | `/chat/stream` | this computer; paired phones only if allow-listed | The same chat as /chat, streamed as newline-delimited JSON: {"type":"token","text"} … then {"type":"done", …}. |
+| POST | `/chat/files` | this computer only | 8.11: attach a PDF, DOCX, TXT, MD, CSV, XLSX or PPTX to a chat (multipart `file`, optional `thread_id`). Read on this computer, kept 24 hours; the chat request lists the ids in `files`. Never sent online. |
+| GET | `/chat/files` | this computer only | 8.11: the files attached to a conversation (`?thread_id=`). |
+| DELETE | `/chat/files/{file_id}` | this computer only | 8.11: removes an attached file. |
 | POST | `/chat/warm` | this computer; paired phones only if allow-listed | Called when the microphone starts: loads the chat model that will answer (the chosen one, never another) and,  |
 
 #### `/companion`
@@ -646,6 +649,8 @@ Total: 213 method+path entries in 35 groups.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | POST | `/knowledge/upload` | this computer; paired phones only if allow-listed |  |
+| GET | `/knowledge/upload/jobs` | | 8.13: uploads indexed in the background (`POST /knowledge/upload?background=true`) with their progress (done/total/percent) and a plain error |
+| GET | `/knowledge/upload/jobs/{jid}` | | 8.13: one background upload: state indexing/done/error, progress, chunks |
 | GET | `/knowledge` | this computer; paired phones only if allow-listed |  |
 | GET | `/knowledge/status` | this computer; paired phones only if allow-listed |  |
 | DELETE | `/knowledge/documents/{name}` | this computer only | 7.2.1: delete a document added through the app: removed from search and answers now, the file kept in Trash fo |
@@ -884,6 +889,9 @@ Total: 213 method+path entries in 35 groups.
 | GET | `/system/diagnostics` | this computer only |  |
 | POST | `/system/data-location` | this computer only |  |
 | GET | `/system/update-check` | this computer only |  |
+| POST | `/system/presence` | this computer only | 8.13: an Abhify.AI window is open, visible, hidden or closed. While one is visible the chat model is kept ready; when none is left the models this app loaded are released (Ollama keep_alive 0, Whisper unloaded) |
+| GET | `/privacy/firewall` | this computer only | 9.0: AI Privacy Firewall: always on, rules, approved destinations and the recent decisions (time, destination, decision, classification, reason codes; never text, keys or identifiers) |
+| POST | `/privacy/firewall/selftest` | this computer only | 9.0: runs the synthetic privacy cases on this computer (fabricated data only; no network) |
 | POST | `/system/shutdown` | this computer only |  |
 
 #### `/tasks`
@@ -926,11 +934,17 @@ Total: 213 method+path entries in 35 groups.
 |---|---|---|---|
 | GET | `/voice/status` | this computer; paired phones only if allow-listed | 7.1: the local speech engine: library present, model installed (checked offline), download size and progress. |
 | POST | `/voice/model/download` | this computer only | 7.1: downloads the local speech model ONLY when the user confirmed it (the size is shown first). Runs in the b |
+| PUT | `/voice/model` | this computer only | 8.13: chooses the speech model (base, small, medium). Nothing is downloaded here; a missing model downloads only after Download is pressed |
 | GET | `/voice/wake` | this computer only | Wake-phrase settings and engine state. The open page calls this about once a second with visible=1: the engine |
 | PUT | `/voice/wake` | this computer only | Turning the wake phrase on needs confirm=true (the page explains microphone use first). Off by default; after  |
 | POST | `/voice/wake/pause` | this computer only | Stop listening now (until Resume or the next app start); the setting stays on. |
 | POST | `/voice/wake/resume` | this computer only | The page finished the interaction that a detection started: listen for the wake phrase again. |
 | POST | `/voice/wake/test` | this computer only | "Test my wake phrase": listens for a few seconds and says whether the phrase was recognised. Nothing is kept. |
+| GET | `/voice/wake/vosk` | this computer only | 8.11: the Vosk wake word engine: installed, download progress, file sizes and sources. |
+| POST | `/voice/wake/vosk/download` | this computer only | 8.11: downloads the Vosk engine (pypi.org, 14 MB) and the small English model (alphacephei.com, 41 MB) only with confirm=true; each file's SHA-256 is checked before unpacking. |
+| DELETE | `/voice/wake/vosk` | this computer only | 8.11: removes the Vosk engine and model (switches the wake word back to the Windows recognizer, off). |
+| GET | `/voice/wake/vosk/check` | this computer only | 8.11: which wake phrases the Vosk model can hear, and the sound-alike spelling it listens for (Abhi → "abby"). |
+| WS | `/voice/wake/stream` | this computer only, same origin | 8.11: the visible page streams 16 kHz microphone audio while the Vosk wake word listens; recognised in memory and dropped. `?test=true` for "Test my wake phrase". |
 | POST | `/voice` | this computer; paired phones only if allow-listed |  |
 
 ---
@@ -1438,3 +1452,55 @@ Reports: `docs/ABHIFY_8_1_0_FINAL_REPORT.md`, `ABHIFY_8_1_1_FINAL_REPORT.md`, `A
   - **Tour:** three cards, shown once (`abhify_tour_v1` on Web, pref `tour_v1_done` on Android).
 - **8.2.0 is the stable baseline** (owner physical validation, 2026-12-02, tag `v8.2.0`). The rules for future work are in
   `docs/ABHIFY_DEVELOPMENT_BASELINE.md`, and the proposed next milestones in `docs/ABHIFY_POST_8_2_0_ROADMAP.md`.
+
+## 39. 8.3–8.8: personal intelligence, connections, routines, transcripts, adaptive AI (8.8.0)
+
+One cumulative build on top of 8.2.1. Every feature is additive; nothing was removed, hidden or renamed. Shared rules have one Python
+reference with hand-checked cases (`backend/tests/data/*.json`), and the JS and Kotlin versions are tested against the same cases.
+
+- **8.3 Weekly progress and today's top 3** (all platforms). Rules: `os_core.weekly` / `clean_priorities` (`os-core.js`, `OsCore.kt`).
+  Storage: Windows `data/priorities.json` (in backups), Web `abhify.priorities.v1`, Android pref `priorities_v1`.
+- **8.4 Learning path** (all platforms). Rule: `skills_core.learning_path` (`skills-core.js`, `SkillsCore.kt`): job needs first, then
+  weak skills, at most 6 steps, each with a reason.
+- **8.5 Connections** (all platforms). Rule: `os_core.relate` (`os-core.js`, `OsCore.kt`): two items link when they share at least two
+  distinctive words (in at least two items, in no more than 30% of them); the reason names up to three. Windows `graph_service.py` reads
+  chats, memories (only while memory is on), lessons, stories, projects, research notebooks and documents; read-only, nothing stored.
+- **8.6 Routines** (Windows, Android). Rule: `os_core.clean_schedule` / `routine_slot` / `due_routines` (`os-core.js`, `OsCore.kt`).
+  Windows `routines_service.py` (`data/routines.json`, in backups), checked once a minute by the open app; Android `task/Routines.kt` +
+  `TaskState` (`routines.json`), checked once a minute only in the foreground. Each run is an ordinary AI task.
+- **8.7 Transcripts** (Windows). `transcribe.transcribe_media` with the local Whisper model; the uploaded file is copied to
+  `cache/media/` for the transcription and removed afterwards. `transcribe.use_hint`: a short, unsure clip is re-run in the language
+  of earlier voice turns (never when a language was chosen).
+- **8.8 Adaptive AI.** Rules: `adaptive_core.py` (`speed_update`, `context_for`, `adaptive_pick`); Android `ai/SpeedStats.kt` (speed).
+  Windows `adaptive_service.py`: `data/model_speed.json` (numbers only); preferences `adaptive_model` and `adaptive_context`, both
+  off by default. Android: speed by model in preferences (`model_speed_v1`), shown on AI models.
+
+**API (Windows, this computer only):**
+- `GET /os/weekly`; `GET /hub/priorities`, `PUT /hub/priorities`;
+- `GET /career/path`;
+- `GET /graph/connections` (optional `focus`, `limit`);
+- `GET /routines`, `POST /routines`, `PUT /routines/{rid}`, `DELETE /routines/{rid}`, `POST /routines/check`, `POST /routines/{rid}/run`;
+- `POST /media/transcribe` (multipart file, optional `language`); `POST /transcribe` accepts an optional `hint`;
+- `GET /models/speed`, `DELETE /models/speed`.
+
+## 40. 8.9: Abhi, your companion (natural voice, Friend mode, app guide, online fallback)
+
+- **Natural voice (Windows):** `natural_voice.py`. Piper neural text-to-speech on the computer, **downloaded on request only** (owner decision):
+  - the engine is a GPL-3.0 wheel from PyPI, extracted to `<data>/voices/piper-1.3.0`;
+  - the voices come from Hugging Face rhasspy/piper-voices: Hindi female/male (CC BY-NC-SA), English female alba (CC BY), English male ryan (CC BY-NC-SA);
+  - every file is checked against a pinned SHA-256 before use;
+  - the app chooses the voice by the text's script (Devanagari → Hindi) and the chosen gender, with fallbacks; at most two voices are kept in memory;
+  - the Web reader uses it through a speaker with the browser's speak/cancel shape, so pause, resume, skip and speed are unchanged; any failure falls back to the browser voice.
+- **Friend mode:** preference `persona` (`assistant` | `friend`) on Windows and `PromptBuilder.Personality.FRIEND` on Android, with the same text (a test compares them).
+- **App guide:** `frontend/app-guide.md` (copied to the Android assets; a test keeps them identical).
+  - The rule is in `app_guide.py`, `app-guide.js` and `intel/AppGuide.kt`, with shared cases in `guide_cases.json`.
+  - A question about the app gets the 1–2 best-matching sections.
+  - Windows adds a read-only line of live settings for local models only.
+- **Online fallback (off by default):** Windows preference `online_fallback` (`agent.fallback_cloud`).
+  - It applies only when the local model fails before any text was shown, never for project chats, and needs the Privacy Center switch and a connected provider. The cloud path never sends memories or documents.
+  - Android: "Online backup for On this phone" (`RouteInputs.onlineBackup`) tries the selected provider after the phone model.
+- **Other:**
+  - Android repaints a streaming answer at most every 60 ms.
+  - A companion check-in on Home ("How are you feeling today?") starts a chat; it can be hidden for the day.
+
+**API (Windows, this computer only):** `GET /voice/natural`, `POST /voice/natural/download/{vid}` (under `/voice/natural/download`), `DELETE /voice/natural/{vid}`, `POST /voice/natural/speak` (WAV), `POST /voice/natural/import` (8.11.1: a file downloaded in the browser; used only if its SHA-256 matches a published file).

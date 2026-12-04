@@ -5,7 +5,9 @@
    - Habit reminders: a habit can have a reminder time (Goals & habits). While Abhify is open, it checks once a minute and
      shows each due reminder once per day (a toast and a note on the overview). Windows: the local backend
      (/os/overview, /os/monthly, /os/reminders/check). Web app: the same rules (os-core.js) in this browser only.
-   Uses app.js globals ($, esc, api, toast, openSheet, closeSheet, closePages, store, stateHtml, PLATFORM, state). */
+   Uses app.js globals ($, esc, api, toast, openSheet, closeSheet, closePages, store, stateHtml, PLATFORM, state,
+   onDevice, consentMod, openConversation, openMemory, openProjects, showProject, switchTab).
+   8.5 Connections: links between your own items that share distinctive words (os-core.js relate), with the reason. */
 import * as oc from './os-core.js';
 import * as hc from './hub-core.js';
 
@@ -23,14 +25,46 @@ const local = {
     return oc.monthly({ offset: offsetMin(), events: C.events(), focus: P.focusData().history, goals: H.goalsData().goals,
       habits: H.habitsData().habits, actions: A.data().log }, todayDay());
   },
+  async weekly() {                                                         // 8.3: the same records, a 7-day window
+    const [H, C, P, A] = await Promise.all([mod('hub-ui'), mod('career-ui'), mod('productivity-ui'), mod('actions-ui')]);
+    return oc.weekly({ offset: offsetMin(), events: C.events(), focus: P.focusData().history, goals: H.goalsData().goals,
+      habits: H.habitsData().habits, actions: A.data().log }, todayDay());
+  },
   async overview() {
     const [H, C, R, A] = await Promise.all([mod('hub-ui'), mod('career-ui'), mod('research-ui'), mod('actions-ui')]);
-    const [today, monthly, sk, st] = await Promise.all([H.today(), this.monthly(), C.skills().catch(() => null), A.settings()]);
+    const [today, monthly, weekly, sk, st] = await Promise.all([H.today(), this.monthly(), this.weekly(), C.skills().catch(() => null), A.settings()]);
     const nbs = R.list().notebooks;
-    return { today, monthly,
+    return { today, monthly, weekly,
       skills: sk ? { overall: sk.overall, counts: sk.counts, strongest: sk.strongest, focus: sk.focus, rated: sk.skills.length } : { overall: 0, counts: null, strongest: [], focus: [], rated: 0 },
       research: { notebooks: nbs.length, recent: nbs.slice(0, 3).map((n) => ({ id: n.id, title: n.title, sources: n.sources })) },
       actions: { permission: st.permission, suggest: st.suggest, enabled: Object.values(st.enabled).filter(Boolean).length } };
+  },
+  async connections() {                                                    // 8.5: this browser's own chats, memories, Study and notebooks
+    const [od, cm, R] = await Promise.all([onDevice(), consentMod(), mod('research-ui')]);
+    const items = [], chats = new Map();
+    for (const m of (await od.local.allMessages()) || []) {
+      if (m.role !== 'user') continue;
+      const k = String(m.cid ?? 'chat'), c = chats.get(k) || { first: m.content, text: [] };
+      c.text.push(m.content); chats.set(k, c);
+    }
+    for (const [k, c] of chats) items.push({ id: `conversation:${k}`, kind: 'conversation', ref: k, title: String(c.first || 'Chat').slice(0, 60), text: c.text.slice(-12).join(' ').slice(0, 3000) });
+    if (cm.allows('assistant.memories.local')) for (const m of (await od.local.memories()) || []) {
+      if (m.expires_at && m.expires_at < Date.now()) continue;
+      items.push({ id: `memory:${m.id}`, kind: 'memory', ref: String(m.id), title: `Memory (${m.category || 'general'})`, text: String(m.content || '').slice(0, 3000) });
+    }
+    try {
+      const sd = JSON.parse(localStorage.getItem('abhify.study.v1') || '{}');
+      for (const [k, e] of Object.entries(sd.lessons || {})) items.push({ id: `lesson:${k}`, kind: 'lesson', ref: k, title: e.title || 'Lesson', text: String(e.markdown || '').slice(0, 3000) });
+      for (const st of sd.stories || []) items.push({ id: `story:${st.id}`, kind: 'story', ref: st.id, title: st.title || 'Story', text: `${st.situation || ''} ${st.task || ''} ${st.action || ''} ${st.result || ''}`.slice(0, 3000) });
+    } catch { /* no Study data */ }
+    for (const n of R.data?.().notebooks || []) {
+      const pins = (n.pins || []).map((p) => `${p.title || ''} ${p.excerpt || ''}`).join(' ');
+      items.push({ id: `research:${n.id}`, kind: 'research', ref: n.id, title: `Research: ${n.title || 'Notebook'}`, text: `${n.question || ''} ${n.notes || ''} ${pins}`.slice(0, 3000) });
+    }
+    const res = oc.relate(items), refs = Object.fromEntries(items.map((it) => [it.id, it.ref])), counts = {};
+    for (const it of items) counts[it.kind] = (counts[it.kind] || 0) + 1;
+    for (const [k, v] of Object.entries(res.items)) v.ref = refs[k];
+    return { ...res, scanned: items.length, counts, focus: null };
   },
   async checkReminders() {
     const H = await mod('hub-ui'), t = todayDay(), now = new Date(Date.now());
@@ -44,6 +78,7 @@ const local = {
 
 const O = {
   overview: () => (web() ? local.overview() : api(`/os/overview?offset=${offsetMin()}`, { timeout: 10000 })),
+  connections: () => (web() ? local.connections() : api('/graph/connections', { timeout: 20000 })),
   reminders: () => (web() ? local.checkReminders() : api(`/os/reminders/check?offset=${offsetMin()}`, { method: 'POST', timeout: 5000 })),
 };
 
@@ -57,6 +92,11 @@ async function tick() {
     shown = [...shown.filter((s) => s.key !== x.key), x].slice(-10);
     toast(`⏰ Habit reminder: ${x.title} (${x.time}). Check it off in Goals & habits.`, 12000);
   }
+  if (web()) return;                                                       // 8.6 routines: AI tasks run in the Windows app only
+  try {
+    const rr = await api(`/routines/check?offset=${offsetMin()}`, { method: 'POST', timeout: 8000 });
+    for (const x of rr.ran || []) toast(x.error ? `Routine "${x.name}" couldn't start: ${x.error}` : `Routine "${x.name}" started. See AI tasks for the result.`, 10000);
+  } catch { /* the next minute tries again */ }
 }
 let timer = null;
 export function startReminders() {
@@ -77,6 +117,15 @@ function render(o) {
       <p class="small">Focus today: ${n(t.focus?.today_minutes)} min · Habits still due: ${dueHabits.length ? dueHabits.map((h) => esc(h.title)).join(', ') : 'none'}</p>
       ${shown.length ? `<p class="small">Reminders shown today: ${shown.map((s) => `${esc(s.title)} (${esc(s.time)})`).join(', ')}</p>` : ''}
       <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" data-go="goals">Goals & habits</button><button type="button" class="btn btn-ghost btn-sm" data-go="focus">Focus</button><button type="button" class="btn btn-ghost btn-sm" data-go="calendar">Calendar</button></div></div></section>
+    ${o.weekly ? `<section aria-label="This week"><h3 class="set-h">This week <span class="muted small">${esc(o.weekly.from)} – ${esc(o.weekly.to)}</span></h3><div class="card">
+      <ul>${o.weekly.highlights.map((h) => `<li class="small">${esc(h)}</li>`).join('')}</ul>
+      <div class="os-grid" role="list">
+        <div role="listitem"><b>${o.weekly.learning.this.active_days}</b>${diff(o.weekly.learning.this.active_days, o.weekly.learning.last.active_days)}<br><span class="muted small">study days</span></div>
+        <div role="listitem"><b>${o.weekly.focus.this.minutes}</b>${diff(o.weekly.focus.this.minutes, o.weekly.focus.last.minutes)}<br><span class="muted small">focus minutes</span></div>
+        <div role="listitem"><b>${o.weekly.habits.this}</b>${diff(o.weekly.habits.this, o.weekly.habits.last)}<br><span class="muted small">habit check-ins</span></div>
+        <div role="listitem"><b>${o.weekly.goals_done}</b><br><span class="muted small">goals completed</span></div>
+      </div>
+      <p class="muted small">Numbers in brackets: compared with the week before.</p></div></section>` : ''}
     <section aria-label="Monthly review"><h3 class="set-h">Monthly review <span class="muted small">${esc(m.from)} – ${esc(m.to)}</span></h3><div class="card">
       <ul>${m.highlights.map((h) => `<li class="small">${esc(h)}</li>`).join('')}</ul>
       <div class="os-grid" role="list">
@@ -99,9 +148,40 @@ function render(o) {
     <section aria-label="Research"><h3 class="set-h">Research</h3><div class="card">
       <p class="small">${o.research.notebooks} notebook${o.research.notebooks === 1 ? '' : 's'}${o.research.recent.length ? `: ${o.research.recent.map((r) => `${esc(r.title)} (${r.sources} source${r.sources === 1 ? '' : 's'})`).join(', ')}` : ''}</p>
       <button type="button" class="btn btn-ghost btn-sm" data-go="research">Research</button></div></section>
+    <section aria-label="Connections"><h3 class="set-h">Connections</h3><div class="card" id="osConn">
+      <p class="small">Find chats, notes, lessons, research${web() ? '' : ', projects and documents'} that talk about the same things, with the reason for each link.</p>
+      <button type="button" class="btn btn-ghost btn-sm" data-conn>Find connections</button></div></section>
     <section aria-label="Abhi actions"><h3 class="set-h">Abhi actions</h3><div class="card">
       <p class="small">${o.actions.permission ? `On · ${o.actions.enabled} action type${o.actions.enabled === 1 ? '' : 's'} switched on${o.actions.suggest ? ' · AI suggestions on' : ''}` : 'Off (nothing is ever proposed)'}</p>
       <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" data-go="actions">Abhi actions</button><button type="button" class="btn btn-ghost btn-sm" data-go="voicefirst">Voice-first mode</button></div></div></section>`;
+}
+/* ---------- 8.5 connections ---------- */
+const KIND = { conversation: 'Chat', memory: 'Memory', lesson: 'Lesson', story: 'Story', project: 'Project', document: 'Document', research: 'Research' };
+/* 8.9 quality: "Hide this link" for a connection that isn't useful; remembered on this device, never shown again */
+const HIDDEN_KEY = 'abhify.connections.hidden.v1';
+const hiddenLinks = () => new Set(store.json(HIDDEN_KEY, []) || []);
+function withoutHidden(r) {
+  const h = hiddenLinks(); const links = r.links.filter((l) => !h.has(`${l.a}|${l.b}`));
+  return { ...r, links, hidden: r.links.length - links.length };
+}
+function connHtml(r) {
+  if (!r.links.length) return `<p class="small muted">No connections yet (${r.scanned} item${r.scanned === 1 ? '' : 's'} checked). Links appear when two items share at least two distinctive words.</p>`;
+  const it = (id) => { const x = r.items[id] || {}; return `<button type="button" class="btn btn-ghost btn-sm conn-item" data-open="${esc(x.kind || '')}" data-ref="${esc(x.ref ?? '')}"><span class="muted">${esc(KIND[x.kind] || x.kind || '')}</span> ${esc(String(x.title || '').slice(0, 60))}</button>`; };
+  return `<ul class="conn-list">${r.links.map((l) => `<li>${it(l.a)}<span aria-hidden="true">↔</span>${it(l.b)}
+      <button type="button" class="mini-btn conn-hide" data-hide="${esc(l.a)}|${esc(l.b)}" aria-label="Hide this link" title="Hide this link (not useful)">✕</button>
+      <p class="muted small">${esc(l.reason)}</p></li>`).join('')}</ul>
+    <p class="muted small">${r.links.length} link${r.links.length === 1 ? '' : 's'} from ${r.scanned} items${r.hidden ? ` (${r.hidden} hidden by you)` : ''}. Computed on this ${web() ? 'device' : 'computer'} from shared words; nothing is stored or sent.</p>`;
+}
+async function loadConnections() {
+  const box = $('#osConn'); if (!box) return;
+  box.innerHTML = stateHtml('loading', 'Finding connections…');
+  try { box.innerHTML = connHtml(withoutHidden(await O.connections())); } catch (e) { box.innerHTML = stateHtml('error', "Couldn't find connections", errText(e)); }
+}
+function openItem(kind, ref) {
+  closeSheet('osSheet');
+  const go = { conversation: () => openConversation(web() ? null : ref), memory: () => openMemory(), lesson: () => switchTab('study'), story: () => switchTab('study'),
+    project: async () => { await openProjects(); showProject(ref); }, document: () => $('#openKnowledge')?.click(), research: () => window.openResearch?.() }[kind];
+  go?.();
 }
 async function load() {
   const box = $('#osBody');
@@ -109,6 +189,10 @@ async function load() {
   try { box.innerHTML = render(await O.overview()); } catch (e) { box.innerHTML = stateHtml('error', "Couldn't build the overview", errText(e)); }
 }
 function click(ev) {
+  if (ev.target.closest('[data-conn]')) { loadConnections(); return; }
+  const hb = ev.target.closest('[data-hide]');
+  if (hb) { const h = hiddenLinks(); h.add(hb.dataset.hide); store.setJson(HIDDEN_KEY, [...h].slice(-500)); hb.closest('li')?.remove(); toast("Hidden. It won't be suggested again."); return; }
+  const o = ev.target.closest('[data-open]'); if (o) { openItem(o.dataset.open, o.dataset.ref); return; }
   const b = ev.target.closest('[data-go]'); if (!b) return;
   closeSheet('osSheet');
   const go = { goals: () => window.openGoals?.(), focus: () => window.openFocus?.(), calendar: () => window.openCalendar?.(), skills: () => window.openSkills?.(),

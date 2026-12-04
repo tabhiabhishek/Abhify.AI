@@ -177,3 +177,40 @@ def pipeline(jobs: list[dict], today: int) -> dict[str, Any]:
                 upcoming.append((d, j["id"]))
     return {"counts": counts, "active": sum(counts[s] for s in ACTIVE), "overdue": overdue,
             "upcoming": [i for _, i in sorted(upcoming)]}
+
+
+# --------------------------------------------------------------------------- 8.4 learning path
+MAX_PATH = 6
+
+
+def learning_path(rows: list[dict], matches: list[dict], limit: int = MAX_PATH) -> dict[str, Any]:
+    """What to learn next, in order, each step with its reason. First the skills your saved jobs ask for and you don't
+    have yet (required counts double, never-practised before weak, then the lower score), then your weakest practised
+    skills (My skills below Strong). action: "learn" (no practice yet) or "practise" (a score exists). Read-only; same
+    rule and cases as skills-core.js learningPath and Android SkillsCore.learningPath (skills_cases.json "path")."""
+    score = {r["skill"]: r.get("score") for r in rows}
+    need: dict[str, dict[str, Any]] = {}
+    for m in matches or []:
+        seen: set[str] = set()
+        for weight, part in ((2, m.get("required") or []), (1, m.get("preferred") or [])):
+            for r in part:
+                s = r.get("skill")
+                if not s or r.get("status") == "have" or s in seen:
+                    continue
+                seen.add(s)
+                n = need.setdefault(s, {"weight": 0, "jobs": 0, "missing": False})
+                n["weight"] += weight
+                n["jobs"] += 1
+                n["missing"] = n["missing"] or r.get("status") == "missing" or score.get(s) is None
+    steps: list[dict[str, Any]] = []
+    for s, n in sorted(need.items(), key=lambda kv: (-kv[1]["weight"], not kv[1]["missing"], score.get(kv[0]) or 0, kv[0].lower())):
+        sc_ = None if n["missing"] else score.get(s)
+        jobs_txt = f"Asked for by {n['jobs']} saved job" + ("" if n["jobs"] == 1 else "s")
+        steps.append({"skill": s, "action": "learn" if sc_ is None else "practise", "score": sc_,
+                      "reason": jobs_txt + (" · not practised yet" if sc_ is None else f" · your score {sc_} ({level(sc_)})")})
+    for r in sorted(rows, key=lambda r: (r.get("score") if r.get("score") is not None else 999, str(r["skill"]).lower())):
+        s, v = r["skill"], r.get("score")
+        if v is None or v >= HAVE_AT or s in need:
+            continue
+        steps.append({"skill": s, "action": "practise", "score": v, "reason": f"Your score {v} ({level(v)})"})
+    return {"steps": steps[:limit], "jobs_considered": len(matches or [])}

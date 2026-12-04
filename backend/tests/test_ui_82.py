@@ -53,5 +53,17 @@ def test_recent_items_lead_search_and_the_tour_shows_once():
     app = _r("app.js")
     assert "else out.unshift(...(palConvs || []).slice(0, 5).map((c) => [c.title, 'Recent chat'" in app
     assert "const TOUR_KEY = 'abhify_tour_v1';" in app and "store.set(TOUR_KEY, '1'); box.remove();" in app
-    assert "else setTimeout(maybeShowTour, 1200);" in app                            # never during first-run setup
+    assert "else { setTimeout(maybeShowTour, 1200);" in app                          # never during first-run setup
     assert "if (navigator.webdriver || /HeadlessChrome/.test(navigator.userAgent)) return;" in app
+
+
+def test_8_2_1_no_default_user_name_and_backup_checkpoint():
+    """8.2.1: a new Windows install has no user name (it was "Abhi", the assistant's own name, sent to the AI as the
+    user's name); a saved name is kept. After an update the app says which pre-upgrade backup the installer made."""
+    import database
+    assert database.DEFAULT_PREFS["user_name"] == ""
+    app = _r("app.js")
+    assert "else { setTimeout(maybeShowTour, 1200); updateCheckpoint(); }" in app
+    assert "find((b) => /pre-upgrade/i.test(b.name || ''))" in app and "store.set('abhify_seen_version', v);" in app
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "permissions:\n  contents: read" in ci and "testDebugUnitTest lintDebug" in ci and "python -m pytest" in ci

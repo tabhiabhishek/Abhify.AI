@@ -27,11 +27,43 @@
        short logo reveal in styles.css (html.intro). Both are best effort: storage may be blocked. */
     (function () {
       try { var t = localStorage.getItem('abhify_theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
-      try { if (!sessionStorage.getItem('abhify_intro')) { document.documentElement.classList.add('intro'); sessionStorage.setItem('abhify_intro', '1'); } } catch (e) {}
+      try { if (!sessionStorage.getItem('abhify_intro')) { document.documentElement.classList.add('intro'); sessionStorage.setItem('abhify_intro', '1');
+        if (localStorage.getItem('abhify_intro_full')) document.documentElement.classList.add('intro-short');   // 8.13: returning users: a shorter opening
+        else localStorage.setItem('abhify_intro_full', '1'); } } catch (e) {}
     })();
   </script>
 </head>
 <body>
+  <!-- 8.12 opening: once per session (html.intro). The halo of dots gathers around the official mark, the name is revealed,
+       and the tagline travels the logo's blue-to-green gradient word by word. 8.13: 2.4-4.5 s while Abhi gets ready, click to skip. -->
+  <div class="launch" id="launch" role="img" aria-label="Abhify.AI. Think. Learn. Create. Achieve.">
+    <div class="launch-mark">
+      <span class="launch-light" aria-hidden="true"></span>
+      <svg class="launch-halo" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88"/></svg>
+      <img src="brand/logo-mark-96.png" alt="" width="96" height="96" decoding="async">
+    </div>
+    <div class="launch-name" aria-hidden="true">Abhify<span>.AI</span></div>
+    <div class="launch-tag" aria-hidden="true"><span>Think.</span> <span>Learn.</span> <span>Create.</span> <span>Achieve.</span></div>
+    <div class="launch-bar" aria-hidden="true"><i></i></div>
+    <p class="launch-status" id="launchStatus" aria-live="polite">Starting Abhi…</p>
+  </div>
+  <script>
+    /* 8.12: the opening leaves on a timer (never only on CSS animations, which "reduce motion" switches off); a click skips it.
+       8.13 (owner): the first launch gets the complete introduction (at least 2.4 s, until the app says it's ready, at most 4.5 s);
+       returning users a shorter one (1.2 s, at most 3 s); reduced motion: a still lockup (1.2 s / 0.6 s). Click, Enter, Space or
+       Escape skips it at once. Ready (window.abhifyReady) = backend found, models listed, the chat model warming. */
+    (function () {
+      var l = document.getElementById('launch'); if (!l || !document.documentElement.classList.contains('intro')) return;
+      var r = false; try { r = (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || localStorage.getItem('abhify_motion') === 'reduce'; } catch (e) {}
+      function done() { l.classList.add('done'); setTimeout(function () { if (l.parentNode) l.parentNode.removeChild(l); }, 400); }
+      var short = document.documentElement.classList.contains('intro-short');
+      var t0 = Date.now(), min = short ? (r ? 600 : 1200) : (r ? 1200 : 2400), max = short ? 3000 : 4500, over = false;
+      function end() { if (over) return; over = true; done(); document.removeEventListener('keydown', key, true); }
+      function key(e) { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); end(); } }
+      l.addEventListener('click', end); document.addEventListener('keydown', key, true);
+      (function tick() { if (over) return; var t = Date.now() - t0; if (t >= max || (window.abhifyReady && t >= min)) end(); else setTimeout(tick, 100); })();
+    })();
+  </script>
   <!-- 7.0 Synapse core, 8.1 logo orb: gradients shared by every orb on the page (the orbs reference them with CSS fill: url(#…)).
        Disc and glow colours come from the theme tokens (--core-disc, --core-blue, …), so light mode gets a white disc. -->
   <svg class="core-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
@@ -107,6 +139,17 @@
           <div><p class="eyebrow" id="homeDate"></p><h2 id="homeGreet">Hello</h2></div>
           <div class="row-tight home-tools scroll-x"><button class="chip" id="openTasks" title="AI tasks"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22,5.18L10.59,16.6l-4.24-4.24l1.41-1.41l2.83,2.83l10-10L22,5.18z M19.79,10.22C19.92,10.79,20,11.39,20,12 c0,4.42-3.58,8-8,8s-8-3.58-8-8c0-4.42,3.58-8,8-8c1.58,0,3.04,0.46,4.28,1.25l1.44-1.44C16.1,2.67,14.13,2,12,2C6.48,2,2,6.48,2,12 c0,5.52,4.48,10,10,10s10-4.48,10-10c0-1.19-0.22-2.33-0.6-3.39L19.79,10.22z"/></svg>Tasks</button><button class="chip" id="openProjects" title="Projects"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2zm10 14H4V8h16v10zm-8-8h6v2h-6zm0 3h6v2h-6zM6 10h4v5H6z"/></svg>Projects</button><button class="chip" id="paletteBtn" title="Search and commands (Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>Search</button><button class="chip" id="homeCustomize">Customize</button></div>
         </div>
+        <!-- 8.13: shown once after an update (never on a new install); Got it hides it for good -->
+        <section class="card card--raised whats-new hidden" id="whatsNew" aria-labelledby="whatsNewTitle">
+          <div class="card-head"><h3 class="card-title" id="whatsNewTitle"><span class="wn-badge">New</span> What's new in Abhify.AI <span id="whatsNewVer"></span></h3></div>
+          <ul class="wn-list">
+            <li><b>Talk to Abhi</b> · Abhi starts speaking while it writes. Talk at any time and it stops and answers your new question.</li>
+            <li data-desktop><b>Better listening</b> · choose a more accurate speech model in Settings → Voice. It's better with accents and names and still works offline.</li>
+            <li><b>Faster</b> · the model menu opens instantly.</li>
+            <li><b>Your style</b> · settings in categories, accent colours, compact layout and text size in Settings → Appearance.</li>
+          </ul>
+          <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="whatsNewOk">Got it</button><button type="button" class="btn btn-ghost btn-sm" id="whatsNewVoice">Voice settings</button></div>
+        </section>
         <div class="hero" id="homeHero">
           <div class="orb" id="homeOrb" data-state="idle" role="img" aria-label="Abhify.AI: ready"><svg class="core" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="core-glow" cx="60" cy="60" r="58"/><g class="core-r3"><circle class="core-dots" cx="60" cy="60" r="54"/></g><g class="core-r2"><circle class="core-dots" cx="60" cy="60" r="46"/></g><g class="core-r1"><circle class="core-dots" cx="60" cy="60" r="38.5"/></g><g class="core-face"><circle class="core-sphere" cx="60" cy="60" r="30"/><path class="core-a1" d="M50 76 L60 44"/><path class="core-a2" d="M60 44 L70 76"/><path class="core-swoosh" d="M43 71 Q60 82 79 62"/></g></svg></div>
           <div class="hero-main"><h3>Ask <span data-assistant-name>Abhify</span></h3><span class="hero-state" id="homeOrbState">Ready</span><p class="hero-tag">Your personal AI assistant, powered by Abhify.AI. Private by default: it runs on your own device.</p></div>
@@ -292,10 +335,21 @@
         </div>
         <div class="voice-review hidden" id="voiceReview" role="status"><span>🎙 Transcribed: check or edit it, then press Send. The answer will be read aloud.</span>
           <button type="button" class="mini-btn" id="voiceReviewDiscard">Discard</button></div>
+        <!-- 8.11: files attached to this chat (read on this computer; never sent online) -->
+        <div id="chatFiles" class="chat-files hidden" aria-live="polite" aria-label="Attached files"></div>
+        <input type="file" id="chatFileInput" multiple accept=".pdf,.docx,.txt,.md,.markdown,.csv,.xlsx,.pptx" hidden>
         <form id="chatForm" class="chat-input">
+          <button type="button" class="icon-btn" id="chatAttach" aria-label="Attach files to this chat (PDF, Word, text, CSV, Excel, PowerPoint)" title="Attach files"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>
           <button type="button" class="icon-btn mic" id="chatMic" aria-label="Speak your question"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg></button>
           <button type="button" class="icon-btn" id="chatImage" aria-label="Ask about an image (local image model)" title="Ask about an image"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 7"/></svg></button>
           <textarea id="chatText" rows="1" placeholder="Ask a question…" aria-label="Message" enterkeyhint="send"></textarea>
+          <!-- 8.10: the voice-conversation button lives in Chat only (it used to float over every page) -->
+        <button type="button" class="voice-fab" id="voiceFab" aria-label="Talk with Abhi (voice conversation)" title="Talk with Abhi">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </button>
           <button type="submit" class="icon-btn send" aria-label="Send"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
         </form>
       </section>
@@ -342,13 +396,7 @@
     <!-- Footer -->
     <footer class="footer glass">
       <span class="status"><span class="dot" id="statusDot"></span><span id="statusText">Connecting…</span></span>
-      <!-- Voice button lives in the footer so it never covers content -->
-      <button class="voice-fab" id="voiceFab" aria-label="Voice command">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-          <line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
-        </svg>
-      </button>
+
       <span class="muted" id="clock"></span>
     </footer>
   </div>
@@ -386,6 +434,23 @@
     <div class="sheet glass" role="dialog" aria-label="Settings">
       <h2>Settings</h2>
       <!-- Settings is the one place for AI, models, performance and system configuration; each opens its existing page -->
+      <!-- 8.12: Appearance (theme, accent, layout, text size, motion, Home); the sections below are shown as categories -->
+      <h3 class="set-h">Appearance</h3>
+      <div class="appearance" id="appearanceBox">
+        <div class="ap-row"><span class="ap-k">Theme</span><div class="seg" id="apTheme" role="radiogroup" aria-label="Theme">
+          <button type="button" data-v="system" role="radio">System</button><button type="button" data-v="light" role="radio">Light</button><button type="button" data-v="dark" role="radio">Dark</button></div></div>
+        <div class="ap-row"><span class="ap-k">Accent colour</span><div class="swatches" id="apAccent" role="radiogroup" aria-label="Accent colour">
+          <button type="button" data-v="blue" role="radio" aria-label="Abhify blue" style="--sw:#2F6BFF"></button><button type="button" data-v="violet" role="radio" aria-label="Violet" style="--sw:#7C4DFF"></button>
+          <button type="button" data-v="teal" role="radio" aria-label="Teal" style="--sw:#14A3AE"></button><button type="button" data-v="green" role="radio" aria-label="Green" style="--sw:#43A047"></button>
+          <button type="button" data-v="amber" role="radio" aria-label="Amber" style="--sw:#E08A14"></button><button type="button" data-v="rose" role="radio" aria-label="Rose" style="--sw:#E0457B"></button></div></div>
+        <div class="ap-row"><span class="ap-k">Layout</span><div class="seg" id="apDensity" role="radiogroup" aria-label="Layout density">
+          <button type="button" data-v="comfortable" role="radio">Comfortable</button><button type="button" data-v="compact" role="radio">Compact</button></div></div>
+        <div class="ap-row"><span class="ap-k">Text size</span><div class="seg" id="apText" role="radiogroup" aria-label="Text size">
+          <button type="button" data-v="s" role="radio">Small</button><button type="button" data-v="m" role="radio">Default</button><button type="button" data-v="l" role="radio">Large</button><button type="button" data-v="xl" role="radio">Largest</button></div></div>
+        <div class="ap-preview" aria-hidden="true"><b>Preview</b><p>Abhi answers look like this, with <code>code</code> and a <a>link</a>.</p><span class="ap-chip">Accent</span></div>
+        <label class="field check"><input type="checkbox" id="apMotion"><span>Reduce animations (also follows your system setting)</span></label>
+        <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="apHome">Customize Home…</button></div>
+      </div>
       <h3 class="set-h">AI &amp; models</h3>
       <div class="row">
         <button class="btn btn-ghost" data-settings-go="models">🔧 AI models</button>
@@ -395,11 +460,19 @@
       <div class="row answer-style">
         <label class="field">Detail<select id="setDetail" class="select"><option value="auto">Auto</option><option value="concise">Concise</option><option value="detailed">Detailed</option></select></label>
         <label class="field">Technical depth<select id="setDepth" class="select"><option value="auto">Auto</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="expert">Expert</option></select></label>
+        <label class="field">Personality<select id="setPersona" class="select"><option value="assistant">Assistant (default)</option><option value="friend">Friend: warm, casual, your language</option></select></label>
         <label class="field">Explanation style<select id="setStyle" class="select"><option value="auto">Auto</option><option value="direct">Direct</option><option value="steps">Step by step</option><option value="examples">Examples first</option></select></label>
       </div>
       <label class="field">Preferred language <span class="muted small">(empty = the language you write in)</span>
         <input id="setLanguage" maxlength="30" autocomplete="off" placeholder="e.g. Hindi"></label>
       <p class="muted small">Added to every desktop answer. Auto adds nothing. The chat mode (Coding, Learning, Career, Research, Quick answer, Deep think, Planning, Creative) is chosen next to the model in chat; it never changes the model.</p>
+      <div id="adaptiveBox"><h3 class="set-h">Adaptive AI</h3>
+        <label class="field check"><input type="checkbox" id="prefAdaptiveModel"><span>Pick the best model for each question</span></label>
+        <p class="muted small">When a chat uses the default model: a quick question can go to your fastest model, and a detailed one (coding, research, a long question) to your largest model that is still fast enough here. Only models with speeds measured on this computer are chosen; each answer says which model answered and why. A model you pick for a chat is never changed. Off by default.</p>
+        <label class="field check"><input type="checkbox" id="prefAdaptiveCtx"><span>Size the context to the model</span></label>
+        <p class="muted small">Lets a model read longer chats and documents (8k or 16k tokens instead of the default) when it supports that and enough memory is free. Uses more memory. Off by default.</p>
+        <label class="field check"><input type="checkbox" id="prefOnlineFallback"><span>Fall back to online when the model on this computer can't answer</span></label>
+        <p class="muted small">If the local model is missing, not running or fails before it writes anything, an online provider you connected (AI providers) answers instead, and the answer says so. Needs "Use online AI providers" in the Privacy Center. Never for project chats; memories, documents and local records are never sent. Off by default.</p></div>
       <h3 class="set-h">AI providers</h3>
       <p class="muted small">Ollama runs on this computer. Optionally add Google Gemini, Groq, OpenRouter or your own OpenAI-compatible server.</p>
       <div class="row"><button type="button" class="btn btn-ghost" data-open-providers>AI providers…</button></div>
@@ -421,6 +494,21 @@
           <input id="rtPlace" maxlength="80" autocomplete="off" placeholder="e.g. Pune"></label>
         <label class="field check"><input type="checkbox" id="rtFx"><span>Exchange rates <small class="muted">· uses Frankfurter / ECB daily reference rates (published once per working day, not live prices)</small></span></label>
         <ul class="rt-status" id="rtStatus" aria-live="polite" aria-label="Live sources"></ul>
+      </div>
+      <h3 class="set-h">AI Privacy Firewall</h3>
+      <div id="privacyFirewall" class="pf-box">
+        <ul class="pf-rules">
+          <li><b>Privacy Firewall</b><span class="pf-on">Always ON</span></li>
+          <li><b>Default AI processing</b><span>Local</span></li>
+          <li><b>Online AI access</b><span id="pfOnline">…</span></li>
+          <li><b>Private memories, documents, files and earlier messages</b><span>Never sent online</span></li>
+          <li><b>Uncertain content</b><span>Always local</span></li>
+          <li><b>Online fallback and search</b><span>A fresh privacy check every time</span></li>
+        </ul>
+        <p class="small muted" id="pfNote">Every online request (AI providers, web and news search, weather) is checked on this device first. Only your current message can be sent, and only when it contains nothing personal or unclear; your name, contacts, projects, files and anything from your memories or documents keep the whole request local. The check is deterministic: no AI decides it. No checker can promise to find every personal detail, so anything unclear stays local.</p>
+        <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="pfTest">Test Privacy Firewall</button><button type="button" class="btn btn-ghost btn-sm" id="pfRefresh">Recent decisions</button></div>
+        <p class="small" id="pfTestOut" role="status" aria-live="polite"></p>
+        <div id="pfActivity" class="pf-activity"></div>
       </div>
       <h3 class="set-h">System &amp; your data</h3>
       <div class="row">
@@ -456,6 +544,10 @@
         <input id="setToken" type="password" placeholder="Paste the token shown on your computer" autocomplete="off">
         <small class="muted">Leave empty to use the server this app was loaded from.</small>
       </label>
+      <div class="row">
+        <button class="btn btn-ghost" id="testApi">Test connection</button>
+        <span class="muted small" id="testResult"></span>
+      </div>
       <h3 class="set-h" id="aiPersonalization">AI personalization</h3>
       <p class="muted small">Stored on this installation only. Your other Abhify.AI apps keep their own name, voice and settings.</p>
       <div class="pers" id="persIdentity">
@@ -473,7 +565,9 @@
       </div>
       <div class="pers" id="persVoice">
         <h4>Voice &amp; speech</h4>
-        <div class="vcats" id="voiceCats" role="group" aria-label="Voice style"></div>
+        <div class="vcats hidden" id="voiceCats" role="group" aria-label="Voice style"></div>
+        <!-- 8.12 (owner): your voices: star the ones you like; only starred voices are listed (Show all to add more) -->
+        <div id="voiceFavs" class="voice-favs" aria-live="polite"></div>
         <small class="muted" id="voiceStyleNote"></small>
         <small class="err hidden" id="voiceUnavailable">Read aloud isn't available in this browser (no speech voices).</small>
         <label class="field">Language <select id="setTtsLang"></select></label>
@@ -485,6 +579,17 @@
         <label class="field">Pitch <span class="muted small" id="ttsPitchVal">1.00</span><input type="range" id="setTtsPitch" min="0.3" max="1.7" step="0.05">
           <small class="muted">Pitch and volume are adjustable with the Custom style. Pitch changes how high the voice sounds; it doesn't turn one voice into another.</small></label>
         <label class="field">Volume <span class="muted small" id="ttsVolVal">100%</span><input type="range" id="setTtsVolume" min="0.2" max="1" step="0.05"></label>
+        <div id="naturalVoice" class="natural-voice">
+          <h4>Natural voice <span class="tag">on this computer</span></h4>
+          <p class="muted small">A human-sounding voice (Piper) that runs on this computer: the text never leaves it. Download the voices you want; nothing downloads until you tap Download.</p>
+          <label class="field check"><input type="checkbox" id="nvOn"><span>Use the natural voice for answers and read-aloud</span></label>
+          <div class="row">
+            <label class="field">Voice<select id="nvGender" class="select"><option value="female">Female</option><option value="male">Male</option><option value="jarvis">Calm UK male (Jarvis-like style)</option></select></label>
+            <label class="field">Language<select id="nvLang" class="select"><option value="auto">Same as the answer (Hindi or English)</option><option value="hi">Hindi</option><option value="en">English</option></select></label>
+          </div>
+          <div id="nvList" class="list small" aria-live="polite"></div>
+          <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="nvTest">▶ Test the voice</button><span class="small muted" id="nvMsg"></span></div>
+        </div>
         <label class="field">Read answers aloud
           <select id="setSpeak">
             <option value="voice">Answers to spoken questions</option>
@@ -501,6 +606,14 @@
         <p class="muted small hidden" id="wakeUnsupported"></p>
         <div id="wakeBody">
           <p class="small" id="wakeState">Checking…</p>
+          <!-- 8.11: the wake word engine: the built-in Windows recognizer, or Vosk (offline, downloaded on request) -->
+          <label class="field">Engine <select id="wakeEngine"><option value="windows">Windows speech recognizer (built in)</option><option value="vosk">Vosk (offline; one-time download of about 53 MB)</option></select></label>
+          <div id="wakeVosk" class="hidden">
+            <p class="small" id="wakeVoskState"></p>
+            <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="wakeVoskDl">Download Vosk</button>
+              <button type="button" class="btn btn-ghost btn-sm hidden" id="wakeVoskRm">Remove Vosk</button></div>
+            <small class="muted" id="wakeVoskHeard"></small>
+          </div>
           <label class="field check"><input type="checkbox" id="wakeEnabled"><span>Listen for <b id="wakePhrases">“Hey Abhify”</b> while an Abhify.AI window is open and visible</span></label>
           <button type="button" class="btn btn-primary btn-sm hidden" id="wakeResume">Turn the wake phrase on again</button>
           <label class="field check"><input type="checkbox" id="wakeUseName" checked><span>Use the assistant's name ("Hey …" / "Hello …")</span></label>
@@ -510,6 +623,7 @@
           <small class="err" id="wakeWhy"></small>
           <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="wakeTest">Test my wake phrase</button></div>
           <p class="small" id="wakeTestOut" aria-live="polite"></p>
+          <p class="muted small">Vosk: the engine (from pypi.org) and the small English model (from alphacephei.com) are downloaded only when you press Download, and each file's SHA-256 is checked. While it listens, this window sends its microphone sound (echo cancellation on) to Abhify.AI on this computer, where Vosk listens only for the wake phrase; the sound is not saved or sent anywhere. Names the model doesn't know are listened for by a sound-alike spelling (for example Abhi as "abby").</p>
           <p class="muted small">Privacy: off by default. Recognition runs offline with the Windows speech recognizer on this computer; no audio is sent anywhere or saved. It listens only while an Abhify.AI window is visible (Windows shows its microphone indicator), pauses after each activation, and after an app update it waits until you turn it on again. The microphone button always works as push-to-talk. Unusual names may not be recognised; use "Test my wake phrase".</p>
         </div>
       </div>
@@ -523,6 +637,10 @@
           <small class="muted" id="voiceEngineStatus"></small>
           <small class="muted hidden" id="voiceBrowserNote">Your voice recordings go to the browser maker's speech service. Choose "On this computer" to keep them here.</small>
         </label>
+        <label class="field" id="whisperModelField">Speech model (on this computer)
+          <select id="setWhisperModel"></select>
+          <small class="muted">Your phone uses its own online recognizer. On this computer, "More accurate" understands accents and names much better than "Standard", and still works offline. A model is downloaded only when you press Download.</small>
+        </label>
         <div class="row"><button type="button" class="btn btn-ghost hidden" id="voiceSetDl">Download</button></div>
         <label class="field">Microphone
           <select id="setMic"><option value="">System default microphone</option></select>
@@ -535,10 +653,10 @@
           <input type="checkbox" id="setHandsFree">
           <span>Hands-free conversation: after an answer is read aloud, listen again (until you press Stop)</span>
         </label>
-      </div>
-      <div class="row">
-        <button class="btn btn-ghost" id="testApi">Test connection</button>
-        <span class="muted small" id="testResult"></span>
+        <label class="field check">
+          <input type="checkbox" id="setBargeIn" checked>
+          <span>Interrupt by speaking: in a voice conversation, start talking while Abhi speaks and it stops and listens (echo cancellation on; only the sound level is measured, nothing is recorded)</span>
+        </label>
       </div>
       <h3 class="set-h">Application</h3>
       <div class="row">
@@ -593,8 +711,20 @@
         <p class="muted small" id="modelLibStatus">Models installed in Ollama on this computer.</p></div>
         <button type="button" class="btn btn-ghost btn-sm" id="modelLibRefresh">Refresh</button></div>
       <div id="modelLibList" class="list" aria-live="polite"></div>
+      <h3 class="set-h">Discover models</h3>
+      <div id="hubCats" class="hub-cats" aria-live="polite"></div>
+      <div class="row-tight hub-filters">
+        <input id="hubSearch" class="input grow" type="search" placeholder="Search by name, family, use or licence" aria-label="Search models">
+        <div class="chips" role="group" aria-label="Filter models">
+          <button type="button" class="chip" data-hub-f="fits" aria-pressed="false">Fits this computer</button>
+          <button type="button" class="chip" data-hub-f="coding" aria-pressed="false">Coding</button>
+          <button type="button" class="chip" data-hub-f="reasoning" aria-pressed="false">Reasoning</button>
+          <button type="button" class="chip" data-hub-f="multilingual" aria-pressed="false">Languages</button>
+          <button type="button" class="chip" data-hub-f="small" aria-pressed="false">Small (≤ 3B)</button>
+        </div>
+      </div>
       <h3 class="set-h">Available to download</h3>
-      <p class="muted small">Checked against this computer's memory, GPU and free disk. Sizes and licences come from the Ollama registry. Nothing downloads without your confirmation.</p>
+      <p class="muted small">Checked against this computer's memory, GPU and free disk. Sizes, licences and checksums come from the Ollama registry; traits are what the publishers report, and memory needs are estimates, not measurements on this computer. Nothing downloads without your confirmation.</p>
       <div id="modelLibAvail" class="list" aria-live="polite"></div>
       <h3 class="eyebrow-h">Download a model</h3>
       <form class="row" id="modelLibPull">
@@ -712,6 +842,9 @@
         </div>
       </div>
       <div id="taskView" class="hidden" aria-live="polite"></div>
+      <h3>Routines</h3>
+      <p class="muted small">A routine repeats a task you set up on your schedule, while Abhify is open on this computer. Open a finished task and choose “Repeat as routine”.</p>
+      <div class="list" id="routineList"></div>
       <h3>Recent tasks</h3>
       <div class="list" id="taskHistory"></div>
     </div>
@@ -870,6 +1003,10 @@
       <div class="list" id="perfLoaded"></div>
       <h3>Last answer</h3>
       <div id="perfLast" class="muted small">No answer yet since the backend started.</div>
+      <h3>Speed by model</h3>
+      <div id="perfSpeed" class="list"></div>
+      <p class="muted small">Average over the last 50 answers of each model on this computer (Ollama's own numbers). Only numbers are kept, never what was asked.
+        <button type="button" class="btn btn-ghost btn-sm" id="perfSpeedClear">Reset</button></p>
       <div class="row end"><button class="btn btn-primary" id="perfClose">Done</button></div>
     </div>
   </div>
@@ -901,7 +1038,12 @@
         <span class="muted small" id="kListInfo"></span>
       </div>
       <div id="kFiles" class="list small"></div>
+        <div id="kUploadJobs" aria-live="polite"></div>
         <div id="kUploads"></div>
+      <section id="mediaBox" aria-label="Transcribe audio or video"><h3 class="set-h">Transcribe audio or video</h3>
+        <p class="muted small">Turn a recording, or the sound of a video, into text with the speech model on this computer. The file isn't kept or sent anywhere.</p>
+        <label class="btn btn-ghost btn-sm">Choose a file…<input type="file" id="mediaFile" accept="audio/*,video/*,.mkv,.m4a,.opus" class="sr-only"></label>
+        <div id="mediaOut" aria-live="polite"></div></section>
       <div class="row end"><button class="btn btn-primary" data-close="knowledgeSheet">Done</button></div>
     </div>
   </div>

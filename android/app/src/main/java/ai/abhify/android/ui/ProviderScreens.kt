@@ -185,6 +185,8 @@ private fun RoutingCard(vm: AppViewModel) {
         SwitchRow("Try other providers in Auto", "Off by default: your text only goes to the first provider. On: if it fails before answering, the next ready provider is tried (shown in the chat).",
             vm.fallbackProviders.value) { vm.setFallbackProviders(it) }
         SwitchRow("Fall back to this phone's AI", "When online AI isn't available in Auto mode.", vm.fallbackToDevice.value) { vm.setFallbackToDevice(it) }
+        SwitchRow("Online backup for \"On this phone\"", "Off by default. On: when the phone's model is missing or fails before writing anything, your selected provider answers (shown in the chat). Needs online AI allowed in Privacy; memories and documents follow your Privacy settings as always.",
+            vm.onlineBackup.value) { vm.setOnlineBackup(it) }
         Text("Online mode uses exactly one:", style = MaterialTheme.typography.labelLarge)
         val options = Provider.entries.map<Provider, Pair<String?, String>> { it.id to it.title } +
             (if (vm.account.value is Account.SignedIn) listOf("shared" to "Shared access (Abhify server)") else emptyList())

@@ -28,6 +28,18 @@ function check(name, got, want) { if (canon(got) === canon(want)) passed++; else
   for (const c of C.model) check(`model: ${c.name}`, o.fromModel(c.reply, c.text, T, c.platform, c.enabled), c.want);
   for (const c of C.plans) check(`plan: ${c.text} ${c.platform} ${c.enabled}`, o.plan(c.text, T, c.platform, c.enabled), c.want);
   for (const [i, c] of C.monthly.entries()) check(`monthly ${i}`, o.monthly(c.input, T), c.want);
+  for (const [i, c] of C.weekly.entries()) check(`weekly ${i}`, o.weekly(c.input, T), c.want);   // 8.3
+  for (const [i, c] of C.priorities.entries()) {                                                 // 8.3
+    if (c.error) { let threw = false; try { o.cleanPriorities(c.items); } catch { threw = true; } check(`priorities bad ${i}`, threw, true); }
+    else check(`priorities ${i}`, o.cleanPriorities(c.items), c.want);
+  }
+  for (const [i, c] of C.relate.entries()) check(`relate ${i}`, o.relate(c.items, c.limit), c.want);   // 8.5
+  for (const c of C.schedule) {                                                                  // 8.6
+    if (c.error) { let threw = false; try { o.cleanSchedule(c.value); } catch { threw = true; } check(`schedule bad: ${JSON.stringify(c.value)}`, threw, true); }
+    else check(`schedule: ${JSON.stringify(c.value)}`, o.cleanSchedule(c.value), c.want);
+  }
+  for (const [i, c] of C.routines_due.entries()) check(`routines due ${i}`, o.dueRoutines(c.routines, T, c.now_min), c.want);
+  for (const [i, c] of C.routine_slot.entries()) check(`routine slot ${i}`, o.routineSlot(c.schedule, T, c.now_min), c.want);
   for (const c of C.remind_clean) {
     if (c.error) { let threw = false; try { o.cleanRemind(c.value); } catch { threw = true; } check(`remind bad: ${c.value}`, threw, true); }
     else check(`remind: ${c.value}`, o.cleanRemind(c.value), c.want);

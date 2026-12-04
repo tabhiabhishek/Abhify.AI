@@ -188,3 +188,6 @@ fun ChatDb.deleteStudioData() = writableDatabase.apply {
     if (ftsReady) runCatching { execSQL("DELETE FROM doc_chunks_fts") }
     for (t in listOf("plan_items", "study_plans", "card_reviews", "flashcards", "tasks", "notes", "workspace_links", "resume_versions", "doc_chunks", "chunk_vectors", "library_docs", "workspaces")) delete(t, null, null)
 }
+
+/** 9.0: project names for the AI Privacy Firewall's private terms (read locally, never sent). */
+object StudioDbAccess { fun ChatDb.names(): List<String> = workspaces().map { it.name } }

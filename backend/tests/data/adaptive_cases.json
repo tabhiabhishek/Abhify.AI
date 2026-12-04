@@ -1,0 +1,335 @@
+{
+ "speed": [
+  {
+   "entry": null,
+   "tps": 20.0,
+   "first_s": 0.5,
+   "want": {
+    "answers": 1,
+    "tps": 20.0,
+    "first_s": 0.5
+   }
+  },
+  {
+   "entry": {
+    "answers": 1,
+    "tps": 20.0,
+    "first_s": 0.5
+   },
+   "tps": 10.0,
+   "first_s": 1.5,
+   "want": {
+    "answers": 2,
+    "tps": 15.0,
+    "first_s": 1.0
+   }
+  },
+  {
+   "entry": {
+    "answers": 2,
+    "tps": 15.0,
+    "first_s": 1.0
+   },
+   "tps": null,
+   "first_s": 1.0,
+   "want": {
+    "answers": 2,
+    "tps": 15.0,
+    "first_s": 1.0
+   }
+  },
+  {
+   "entry": {
+    "answers": 2,
+    "tps": 15.0,
+    "first_s": 1.0
+   },
+   "tps": 30.0,
+   "first_s": null,
+   "want": {
+    "answers": 3,
+    "tps": 20.0,
+    "first_s": 1.0
+   }
+  },
+  {
+   "entry": {
+    "answers": 80,
+    "tps": 10.0,
+    "first_s": 1.0
+   },
+   "tps": 60.0,
+   "first_s": 1.0,
+   "want": {
+    "answers": 81,
+    "tps": 11.0,
+    "first_s": 1.0
+   }
+  },
+  {
+   "entry": null,
+   "tps": 12.345,
+   "first_s": null,
+   "want": {
+    "answers": 1,
+    "tps": 12.35,
+    "first_s": null
+   }
+  }
+ ],
+ "context": [
+  {
+   "model_ctx": 32768,
+   "params_b": 7.0,
+   "free_gb": 4.0,
+   "want": 4096
+  },
+  {
+   "model_ctx": 32768,
+   "params_b": 7.0,
+   "free_gb": 6.0,
+   "want": 8192
+  },
+  {
+   "model_ctx": 32768,
+   "params_b": 7.0,
+   "free_gb": 9.0,
+   "want": 16384
+  },
+  {
+   "model_ctx": 8192,
+   "params_b": 1.5,
+   "free_gb": 32.0,
+   "want": 8192
+  },
+  {
+   "model_ctx": 2048,
+   "params_b": 0.5,
+   "free_gb": 32.0,
+   "want": 2048
+  },
+  {
+   "model_ctx": null,
+   "params_b": null,
+   "free_gb": null,
+   "want": 4096
+  }
+ ],
+ "pick": [
+  {
+   "text": "what time is it in Tokyo?",
+   "focus": null,
+   "default": "qwen2.5:7b",
+   "models": [
+    {
+     "name": "qwen2.5:14b",
+     "params_b": 14.8
+    },
+    {
+     "name": "qwen2.5:7b",
+     "params_b": 7.6
+    },
+    {
+     "name": "qwen2.5:1.5b",
+     "params_b": 1.5
+    }
+   ],
+   "speed": {
+    "qwen2.5:14b": {
+     "answers": 5,
+     "tps": 9.0
+    },
+    "qwen2.5:7b": {
+     "answers": 9,
+     "tps": 22.0
+    },
+    "qwen2.5:1.5b": {
+     "answers": 3,
+     "tps": 61.5
+    }
+   },
+   "want": {
+    "model": "qwen2.5:1.5b",
+    "kind": "quick",
+    "reason": "Quick question: qwen2.5:1.5b is the fastest model measured here (61.5 tokens/s)."
+   }
+  },
+  {
+   "text": "explain this traceback",
+   "focus": null,
+   "default": "qwen2.5:7b",
+   "models": [
+    {
+     "name": "qwen2.5:14b",
+     "params_b": 14.8
+    },
+    {
+     "name": "qwen2.5:7b",
+     "params_b": 7.6
+    },
+    {
+     "name": "qwen2.5:1.5b",
+     "params_b": 1.5
+    }
+   ],
+   "speed": {
+    "qwen2.5:14b": {
+     "answers": 5,
+     "tps": 9.0
+    },
+    "qwen2.5:7b": {
+     "answers": 9,
+     "tps": 22.0
+    },
+    "qwen2.5:1.5b": {
+     "answers": 3,
+     "tps": 61.5
+    }
+   },
+   "want": {
+    "model": "qwen2.5:14b",
+    "kind": "deep",
+    "reason": "Detailed question: qwen2.5:14b is the largest model that is fast enough here (9 tokens/s)."
+   }
+  },
+  {
+   "text": "hi",
+   "focus": "coding",
+   "default": "qwen2.5:14b",
+   "models": [
+    {
+     "name": "qwen2.5:14b",
+     "params_b": 14.8
+    },
+    {
+     "name": "qwen2.5:7b",
+     "params_b": 7.6
+    },
+    {
+     "name": "qwen2.5:1.5b",
+     "params_b": 1.5
+    }
+   ],
+   "speed": {
+    "qwen2.5:14b": {
+     "answers": 5,
+     "tps": 9.0
+    },
+    "qwen2.5:7b": {
+     "answers": 9,
+     "tps": 22.0
+    },
+    "qwen2.5:1.5b": {
+     "answers": 3,
+     "tps": 61.5
+    }
+   },
+   "want": {
+    "model": "qwen2.5:14b",
+    "kind": "deep",
+    "reason": null
+   }
+  },
+  {
+   "text": "Tell me about the history of the Roman empire and why it fell over the centuries please",
+   "focus": null,
+   "default": "qwen2.5:7b",
+   "models": [
+    {
+     "name": "qwen2.5:14b",
+     "params_b": 14.8
+    },
+    {
+     "name": "qwen2.5:7b",
+     "params_b": 7.6
+    },
+    {
+     "name": "qwen2.5:1.5b",
+     "params_b": 1.5
+    }
+   ],
+   "speed": {
+    "qwen2.5:14b": {
+     "answers": 5,
+     "tps": 9.0
+    },
+    "qwen2.5:7b": {
+     "answers": 9,
+     "tps": 22.0
+    },
+    "qwen2.5:1.5b": {
+     "answers": 3,
+     "tps": 61.5
+    }
+   },
+   "want": {
+    "model": "qwen2.5:7b",
+    "kind": "normal",
+    "reason": null
+   }
+  },
+  {
+   "text": "hi",
+   "focus": null,
+   "default": "qwen2.5:7b",
+   "models": [
+    {
+     "name": "qwen2.5:14b",
+     "params_b": 14.8
+    },
+    {
+     "name": "qwen2.5:7b",
+     "params_b": 7.6
+    },
+    {
+     "name": "qwen2.5:1.5b",
+     "params_b": 1.5
+    }
+   ],
+   "speed": {},
+   "want": {
+    "model": "qwen2.5:7b",
+    "kind": "quick",
+    "reason": "No speeds measured yet on this computer, so the default model answered."
+   }
+  },
+  {
+   "text": "hi",
+   "focus": null,
+   "default": "qwen2.5:1.5b",
+   "models": [
+    {
+     "name": "qwen2.5:14b",
+     "params_b": 14.8
+    },
+    {
+     "name": "qwen2.5:7b",
+     "params_b": 7.6
+    },
+    {
+     "name": "qwen2.5:1.5b",
+     "params_b": 1.5
+    }
+   ],
+   "speed": {
+    "qwen2.5:14b": {
+     "answers": 5,
+     "tps": 9.0
+    },
+    "qwen2.5:7b": {
+     "answers": 9,
+     "tps": 22.0
+    },
+    "qwen2.5:1.5b": {
+     "answers": 3,
+     "tps": 61.5
+    }
+   },
+   "want": {
+    "model": "qwen2.5:1.5b",
+    "kind": "quick",
+    "reason": null
+   }
+  }
+ ]
+}

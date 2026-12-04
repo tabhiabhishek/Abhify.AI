@@ -42,8 +42,12 @@ class AuroraDesignTest {
 
     @Test fun backgroundIsStaticAndCheap() {
         val t = ui.getValue("Theme.kt").substringAfter("fun BrandBackground(").substringBefore("\n}\n")
-        assertTrue(t.contains("drawWithCache"))
-        assertFalse(t.contains("rememberInfiniteTransition") || t.contains("animate"))
+        // 8.8 owner-approved living aurora replaces the 4.6 static background. It must stay cheap: animated values are read
+        // only in the draw phase (drawBehind, no recomposition), and it is completely still with "Remove animations".
+        assertTrue(t.contains("val reduced = reducedMotion()") && t.contains("if (!reduced) androidx.compose.runtime.LaunchedEffect(Unit)"))
+        assertTrue(t.contains(".drawBehind {") && t.contains("val p = t.floatValue") && t.contains("tween(if (reduced) 0 else 1200)"))
+        assertTrue(t.contains("kotlinx.coroutines.delay(250)"))                            // 4 updates a second, not every frame (battery)
+        assertFalse(t.contains("rememberInfiniteTransition"))
     }
 
     @Test fun navigationIsColouredAnimatedAndComplete() {

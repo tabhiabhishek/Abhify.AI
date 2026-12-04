@@ -3,6 +3,293 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [9.0.0]: stable: AI Privacy Firewall, faster two-way voice, Model Hub and final polish (2026-12-04)
+
+Android 9.0.0 = versionCode **9000099**. The same development certificate as before. The Windows installer is not signed. SHELL_REV `ui900.0`. Built during development as 8.13.0, which was never released; 9.0.0 is the stable build of all 8.10–8.13 work. No feature removed; no database, permission or network change. Requested by the owner after validating 8.12.0 on the phone and the laptop.
+
+- **AI Privacy Firewall** (Android, Windows and Web; owner brief "Cross-Platform Privacy Firewall"): personal data must never reach an online AI provider, the Abhify server's AI or an online search service.
+  - **Always on and deterministic** (no AI decides). Every outbound AI and search request is inspected with its provenance:
+    - only the current message, Abhi's generic instructions, public live results and a setting configured for that use (the weather place) can leave the device;
+    - earlier messages, memories, documents, attachments, knowledge, projects, profile and tool data block the whole request;
+    - PUBLIC may go online after consent; UNCERTAIN and PRIVATE stay local; mixed content is blocked whole, never stripped;
+    - inspection errors fail closed.
+  - **Classification:** emails, phone numbers, addresses and PIN codes, keys, passwords and tokens, card numbers (Luhn), ID, PAN and account numbers, local paths, the user's own name, project names and computer name, first-person health or money details, and references to personal or earlier context.
+  - **One shared rule:** Python reference, 48 synthetic cases (`tests/data/firewall_cases.json`), the same verdicts in JS and Kotlin, and a self-test copy shipped with each app.
+  - **Windows:**
+    - `privacy_firewall.guard` checks the destination against an allow-list plus the full payload;
+    - the provider adapter (`providers.stream_chat`) refuses anything without a pass bound to the exact messages, which covers streaming, retries, model switches, the Auto router and the online fallback (a fresh check each time);
+    - live-information lookups (web and news search, weather, rates) are checked in the one lookup path;
+    - a test fails if any module gains an HTTP client or provider SDK without review.
+  - **Android:**
+    - the online prompt is built only from provenance-tagged parts (name, history, memories, documents and projects are never added, whatever the older online-sharing switches say);
+    - `HybridAi` sends to a provider or the Abhify server only messages the firewall approved;
+    - `GuardedHttp` wraps the provider client (approved hosts only, approved messages only);
+    - news search and live lookups run only for public questions;
+    - Continue and AI tasks with online routes run on the phone.
+  - **Web:**
+    - no online AI providers, because a browser can't keep an API key secret;
+    - every request the page makes goes through a gateway (fetch, XMLHttpRequest, sendBeacon): this site, your own Abhify computer, model files only;
+    - an outside request may never carry text.
+  - **Behaviour change** (owner decision): online requests carry only the current message. Earlier messages of the chat are no longer sent, even ones a cloud model answered.
+  - **Settings → Privacy & data → AI Privacy Firewall** (all platforms): Always ON, what may leave, recent decisions (time, destination, decision, reason; never content) and "Test Privacy Firewall" with synthetic data.
+  - **Network-level checks:**
+    - a real backend with a fake provider on the same computer: only public questions arrived, carrying a system and a user message and nothing else;
+    - headless Chrome on the Web app: only the site itself was contacted;
+    - no fake secret appeared in any request or log. A log that kept a blocked address's query was found and fixed before release.
+- **Model Hub, first step** (Windows): Discover models in AI models.
+  - Search, plus filters (fits this computer, coding, reasoning, languages, small).
+  - Recommendations for this computer, each with its reason: best overall, fastest, coding, reasoning, Hindi and other languages, low memory.
+  - Publisher traits are labelled as such, and memory and speed are estimates, never benchmarks. Nothing downloads without confirmation.
+- **Model picker opens instantly** (Windows/Web): Ollama's model list took 0.2–0.7 s on every open and every switch.
+  - The backend remembers the last list and refreshes it in the background.
+  - The page also remembers it, so the menu is drawn at once, even right after a restart.
+  - A model that isn't in the list is still checked against Ollama. Downloads and removals refresh the list at once.
+- **Two-way voice** (Windows/Web):
+  - Abhi starts speaking with the first complete sentence, while the rest is still being written. Before, it waited for the whole answer.
+  - Any spoken answer can be interrupted by talking, also while Abhi is still thinking. Before, this worked only in Hands-free conversation.
+  - What you say then is sent at once, and the running answer stops: "↪ Interrupted: you asked something new".
+  - A spoken turn ends after 1.2 s of quiet (was 1.6 s).
+- **More accurate speech recognition** (Windows): Settings → Voice → Speech model offers three choices.
+
+  | Choice | Model | Size |
+  |---|---|---|
+  | Standard | base, still the default | 145 MB |
+  | More accurate | small, better with accents and names | 484 MB |
+  | Most accurate | medium, slow without an NVIDIA GPU | 1.5 GB |
+
+  - A model downloads only when Download is pressed, from the same source as before, and it works offline.
+  - Whisper is now given the names "Abhify, Abhi" as a hint, so they are written correctly. The hint alone is never taken as a request.
+- **Compact layout** (Android): Settings → Appearance → Layout: Comfortable or Compact, like the desktop. Spacing is about 10 % tighter; text keeps its size.
+- **What's new** (all platforms): a short card on Home, once after an update, never on a new install. "Got it" hides it for good.
+- **Opening while Abhi gets ready** (all platforms):
+  - **First launch:** the complete introduction, at least 2.4 s.
+  - **Returning users:** a shorter one, at least 1.2 s.
+  - It stays until the app is ready (backend found, models listed, the chat model warming up), at most 4.5 s or 3 s.
+  - A thin line in the logo's gradient and a status line ("Loading your AI model…") show progress.
+  - Click, tap, Enter, Space or Escape skips it. With reduced motion it is a still lockup.
+  - Android loads the phone's model behind it, with the voice warm-up's rules: only when the phone answers itself and isn't low on memory.
+- **Memory is freed when Abhify isn't open:**
+  - **Windows:** while a window is visible, the chat model is kept ready. About 20 s after the last window closes (or 3 min after it stops reporting), the chat model loaded by this app (Ollama keep_alive 0) and the Whisper model are released. Other apps' models are never touched.
+  - **On-device AI in the browser:** freed after 5 min in a hidden tab, and loaded again on return.
+  - **Android:** the phone's model is unloaded after 3 min in the background (never during an answer, a task or voice), and loaded again on return.
+- **Interruption keeps your first words** (Windows): while Abhi speaks, the last 1.2 s of microphone sound is kept in memory only, so the start of your new question is not cut off. Interrupting now also works while Abhi is still thinking (verified while thinking, writing and speaking).
+- **Speech-model hints measured:**
+  - Standard keeps a short name hint.
+  - More accurate and Most accurate use hotwords (Abhify, Abhi, PyTorch, TensorFlow, scikit-learn), because a prompt made them drop a leading "Abhi,".
+  - Synthetic-voice test: word error 48 % (Standard) vs 30 % (More accurate). Standard fails on Hindi; More accurate gets it right.
+- **Privacy:** choosing the browser's speech recognition in Settings now asks first, saying where the audio goes. The listening screen always names the online speech service.
+- **Large documents:** text is embedded in batches of 64. A 16 MB file used to crash Ollama's embedding process. A failed indexing leaves no half-indexed copy.
+- **Plain error messages:** Ollama not running, a crashed model process or a timeout are explained in one sentence, instead of raw connection errors.
+- **Owner's extras before 9.0:**
+  - **Documents index in the background with progress** ("Indexing notes.pdf: 42 % (2,048 of 4,900 parts) · you can keep working"), in a notice and in Knowledge. A failure gives a plain reason (`POST /knowledge/upload?background=true`, `GET /knowledge/upload/jobs[/id]`).
+  - **The microphone stays open after a spoken question:** it is handed to the answer's interruption watcher, and the in-memory 1.2 s pre-roll starts at once. Interrupting at the very moment Abhi starts thinking keeps every word (verified: "What is the capital of France?"). It is released after 20 s unused, on Stop, or when nothing was recognised.
+  - **Suggests "More accurate"** once, when Standard hears Hindi or another Indian language: a note in the chat with "Switch to More accurate" / "Not now". The 484 MB download starts only after "Switch".
+
+## [8.12.0]: premium look and feel (2026-12-03)
+
+Android 8.12.0 = versionCode **8120099**. The same development certificate as before. The Windows installer is not signed. SHELL_REV `ui812.0`. No feature removed; no database, permission or network change. **Not yet validated on a physical device.**
+
+- **Home (Android):** "Today with Abhi" is now tiles instead of a list.
+  - Top 3, Agenda, Focus, Goals and Habits each get an icon, a value, a progress bar where it fits, and one action, two tiles per row.
+  - Tiles shrink slightly when pressed. A shimmering placeholder shows while the card loads.
+  - Web/Windows: Top 3 joins the cards; the cards get icons and animated progress bars.
+- **Settings in categories** (Windows/Web and Android): Appearance, AI & models, Answers, Assistant & voice, Live info, Privacy & data, App & connection, one at a time.
+  - Windows/Web also has **Search settings**.
+  - Every setting is where it was inside its category; "Test connection" now sits with the connection settings.
+- **Appearance:**
+  - Theme (System/Light/Dark) is now in Settings on Windows/Web, not only behind the header button.
+  - **Accent colour**, six choices on all platforms. The Abhify blue stays the default; each colour has a light-theme version with readable contrast.
+  - Windows/Web also gets **Comfortable/Compact** layout, **text size** (Small–Largest), **Reduce animations** and a shortcut to Customize Home.
+  - Android: **choose which Home cards show**.
+- **Notifications that say what happened:**
+  - Windows/Web toasts show success, error, warning or info with an icon, a colour and a countdown bar.
+  - Android has a new bottom notice (success/error/info) that slides in and goes after 3 s.
+- **Desktop sidebar:** Workspace is split into Plan, Learn & grow, Assistant and Library. Each item has an icon tile, the active page is highlighted in the accent colour, and rows are roomier. The sidebar still collapses to icons.
+- **Assistant name:** the choices are now **Abhify**, **Abhi** and **Custom…** (13 names before). Windows explains that the Vosk wake word hears both names.
+- **Voices (owner request):** star ☆ the voices you like; then only your starred voices are listed (Show all to add more).
+  - Saved by the voice's real name, so it survives speech-engine updates.
+  - Online voices (Google/Microsoft) are allowed after a one-time note that the answer text goes to that service.
+  - Windows/Web: this replaces the Female/Male/AI Robot/Deep… buttons, which only changed pitch and speed and often sounded the same.
+- **Jarvis-like style (Windows natural voice):** "Calm UK male" is a calm British male Piper voice (northern_english_male, CC BY-SA 4.0, 63 MB, downloaded on request, SHA-256 checked). It is not a copy of any actor's voice.
+- **New opening (brand identity, all platforms):** direction "from thought to achievement".
+  - The halo's dots gather around the official Abhify mark and one soft light brightens once.
+  - "Abhify.AI" is revealed left to right (Space Grotesk, ".AI" in the accent colour).
+  - The fixed tagline **Think. Learn. Create. Achieve.** appears word by word, each word one colour stop of the logo's blue→green gradient (darker stops in light theme).
+  - It shows once per cold start (Android) or session (Windows/Web) and lasts about 1.3 s; tap to skip; nothing waits for it.
+  - Reduced motion (system or app setting) gives a still lockup for 0.3 s. The Android tagline constant changed to this text (it was "Learn AI. Think Deeper. Build the Future").
+- **Feedback everywhere:** buttons, chips and tabs shrink slightly when pressed; cards lift on hover; progress bars animate. Answers get more line spacing, accent list markers, rules and striped tables.
+
+## [8.11.1]: stabilisation after physical validation (2026-12-03)
+
+Android 8.11.1 = versionCode **8110199**. The Android code is unchanged from 8.11.0, which passed the owner's phone validation; only the version moved, so all platforms share one version. The Windows installer is not signed. SHELL_REV `ui811.1`. No new feature; no database, API-removal or permission change.
+
+- **Microphone that sends no sound (Windows laptop, Bluetooth earbuds):** found in the owner's laptop test. Voice input stopped with "No sound reached Abhify.AI".
+  - Now a microphone that sends only digital silence is detected within a few seconds, without anyone speaking (a working microphone always has a little noise).
+  - Abhify then tries the same microphone without the browser's echo cancellation and noise suppression (some Bluetooth hands-free inputs go silent with them), then the other microphones, such as the laptop's own.
+  - It uses the first one that sends sound for this session and says which one. Choosing a microphone in Settings → Voice resets this.
+  - If nothing sends sound, the message adds Bluetooth advice (close Teams/Zoom/Phone Link, turn Bluetooth off and on, pick the earbuds' "Headset/Hands-Free" input) and the full Windows privacy path.
+  - A working microphone starts as before: the check adds about 0.07 s.
+- **Natural-voice downloads failing ("ConnectError") on the laptop:**
+  - Downloads now use the Windows proxy settings; the old downloader ignored them, while the Vosk downloader already used them.
+  - They retry up to three times and resume a partial file.
+  - An error now names the host and the reason ("huggingface.co couldn't be found (DNS)", "didn't answer in time", a refused or intercepted connection).
+  - If this network still blocks the download: the voice row shows links to the exact files, and **Import downloaded files…** installs files downloaded in a browser. Each file is accepted only if its SHA-256 matches a published file.
+
+## [8.11.0]: conversational intelligence (2026-12-03)
+
+Android 8.11.0 = versionCode **8110099**. The same development certificate as before, so it installs over 8.2.x–8.10.x. The Windows installer is not signed. SHELL_REV `ui811.0`. No feature removed; no database schema change and no new Android permission. **Not yet validated on a physical device.**
+
+- **Files in Chat:**
+  - Windows: a paperclip button in the composer (or drop files on the chat). Android: the + button now takes several files at once.
+  - Formats: PDF, Word (.docx), text, Markdown, CSV, Excel (.xlsx) and PowerPoint (.pptx). Old .doc files are refused with a clear message; save them as .docx.
+  - Abhi summarises at once (overview, main points, findings, names/dates/figures, action items, conclusions, warnings). Follow-up answers cite the page, section, sheet or slide.
+  - Long files are split into parts, and each question gets the parts that match it.
+  - Each file shows reading → ready (or why it failed), with Cancel, Retry and Remove.
+  - Read on the device with no new library. Damaged, oversized, zip-bomb and XML-entity files are refused. Text inside a file is treated as data, never as instructions.
+  - Windows keeps attached files for 24 hours, or until removed or the chat is deleted. They never go to Knowledge or memory, and never to an online model (the chat says so); with files attached there is no online fallback. Android keeps its existing consent question before a file goes online.
+- **Switching models by voice or text** (Windows and Android): "switch to Groq", "use Gemini for this question: …", "back to my local model", "use the fastest / best model", "use OpenRouter for this conversation".
+  - Only providers that are set up and allowed. "For this question" switches for one answer only.
+  - Abhi never claims a switch that didn't happen. Claude and OpenAI work only through a connected provider that offers them.
+- **Interrupt Abhi by speaking (barge-in)** on Windows, Web and Android: in a voice conversation, start talking while Abhi speaks.
+  - The voice stops at once (1–5 ms in the browser test), the rest of the answer is dropped and Abhi listens, in the same conversation.
+  - Echo cancellation plus a shared voice-activity rule (learnt room/echo level, 300 ms of speech) keep it from hearing itself.
+  - Only the sound level is measured; nothing is recorded. On by default; Windows/Web Settings → Voice → "Interrupt by speaking", Android "Allow interrupting".
+- **Vosk wake word on Windows** (owner-approved, downloaded on request):
+  - Settings → Voice → Wake word → Engine: Vosk. The engine (14 MB, pypi.org) and the small English model (41 MB, alphacephei.com) are SHA-256 checked; only the engine's DLLs and the model are kept.
+  - The visible window streams its microphone to the local backend, where Vosk listens only for the wake phrase; nothing is saved or sent. Pause, the hidden-window rule and "paused after an update" work as before.
+- **Names the model doesn't know** (Windows and Android): "Abhi" and "Abhify" aren't in Vosk's English vocabulary, so the wake word listens for sound-alike spellings ("abby", "abby fi"). The detection still reports your name.
+- **Weather answered from the data** (Windows and Android): a weather-only question is answered by the app from Open-Meteo (now, today, tomorrow, this evening's rain chance), with the attribution and no link, and without asking the model. In the comparison the model had read the evening rain chance wrongly (10% instead of up to 45%); the app answer is correct and takes about 60 ms instead of 2.5 s. No network, no city or an unknown place gets an honest answer.
+- **Faster local AI on Windows:** the default Ollama address is now `127.0.0.1` instead of `localhost`. On Windows, "localhost" tries IPv6 first and each new connection waited about 2 s. A custom `OLLAMA_BASE_URL` is unchanged.
+- **Fix:** "back to my local model" picked the first installed model when the default was saved without its `:latest` tag.
+- **Abhi's app guide** has four new sections (files in Chat, switching models, interrupting, wake word).
+
+## [8.10.0]: fast and polished (2026-12-03)
+
+Android 8.10.0 = versionCode **8100099**. The same development certificate as before, so it installs over 8.2.x–8.9.x. The Windows installer is not signed. SHELL_REV `ui810.0`. No feature removed; no database, API or permission change. **Not yet validated on a physical device.**
+
+- **Optional smaller Android build:** an "optimized" build type shrinks unused library code and carries only the phone's chip type (arm64): 85 MB → 29 MB. It was checked on an emulator (every screen, plus a real on-device chat).
+  - **The release ships the original full-size APK with every feature (owner's choice).** Make the small one with `./gradlew assembleOptimized` if ever wanted.
+- **Tablets and landscape (Android):** on wide screens the tabs move to a side rail; phones keep the bottom bar.
+- **Calmer Home:** after your first chat, the greeting sits beside a small orb (Android) or the tagline goes (Windows/Web), so Today, Top 3 and the check-in show without scrolling. First-time users keep the full welcome.
+- **Microphone (Windows/Web):** the voice-conversation button now lives in the Chat composer, next to dictation, image and Send. It no longer floats over every page. Voice is still one tap away on Home (the orb) and through Voice-first mode.
+- **Premium polish (owner brief):**
+  - Typography: balanced headings, better paragraph rhythm and line height in answers, styled quotes and links, readable tables with a header that stays visible.
+  - States: loading states show a spinner (they showed the empty "∅" sign), and there is a new success state.
+  - Feedback: consistent hover and press feedback and clear focus states.
+  - Accessibility: the thinking dots are announced to screen readers.
+  - Android: an animated thinking indicator (still text with "Remove animations").
+  - Small phones (320–380 px): three Home shortcuts per row with readable 12 px labels that no longer break mid-word.
+- **Responsive audit:** 12 widths (320–1920 px) × 9 pages × dark and light: no horizontal overflow, no JS errors, and the microphone only in Chat.
+
+## [8.9.0]: Abhi, your companion (2026-12-02)
+
+Android 8.9.0 = versionCode **8090099**. It uses the same development certificate and installs over 8.2.x / 8.8.x. The Windows installer is not signed. SHELL_REV `ui89.0`. Database schemas and Android permissions are unchanged. **Not yet validated on a physical device.**
+
+- **Natural voice (Windows):** a human-sounding voice that runs on the computer (Piper).
+  - Settings → Voice & speech → Natural voice offers Hindi female, Hindi male, English female and English male.
+  - The engine (GPL-3.0) and the voices (CC BY or CC BY-NC-SA, personal use) are **downloaded only when you tap Download**, never part of the installer. Each file is checked against its published SHA-256.
+  - Choose Female or Male. Language Auto speaks Hindi for Hindi answers and English otherwise.
+  - About 0.3 s to prepare a sentence once the voice is loaded. Any failure falls back to the browser voice.
+- **Friend mode:** Personality → Friend (Windows: Settings → Answer style; Android: next to Patient tutor and Socratic).
+  - A warm, casual companion that shows interest, asks a gentle follow-up and replies in your language and mix (Hindi, English or Hinglish).
+  - It is supportive on sensitive topics and always honest that it is an AI.
+- **Abhi knows the app:** a built-in guide (the same file on all platforms) answers questions like "how do I turn on the natural voice?" or "routine kaise banaye", pointing to where things are.
+  - On Windows, local models also see your current settings (read-only).
+- **Online fallback (off by default):**
+  - Windows: Settings → Adaptive AI → "Fall back to online…". When the local model is missing or fails before writing anything, a provider you connected answers and the answer says so.
+  - Android: AI providers → "Online backup for On this phone".
+  - Both need online AI allowed in the Privacy Center. It is never used for project chats; memories and documents follow your Privacy settings.
+- **Companion check-in:** Home asks "How are you feeling today?" once a day. A tap starts a friendly chat; "Not now" hides it until tomorrow.
+- **Smoother long answers on Android:** the streaming answer is repainted at most every 60 ms.
+- **Quality pass (owner checklist A–D):**
+  - Connections links can be hidden ("not useful") and stay hidden.
+  - Deleting all conversations, expired history or a project now also clears the local semantic index at once.
+  - New tests cover a 3,000-message conversation (bounded prompt), large inputs (capped), database upgrade integrity, consistent deletion, and Connections and recommendations with the network blocked.
+
+## [8.8.1]: fixes, faster chat formatting, a living look, a tidier More (2026-12-02)
+
+Android 8.8.1 = versionCode **8080199**. It uses the same development certificate and installs over 8.2.x / 8.8.0. The Windows installer is not signed. SHELL_REV `ui88.1`. Database schemas and Android permissions are unchanged. **Not yet validated on a physical device.**
+
+- **Fixes from an independent review of 8.3–8.8:**
+  - Windows Connections now respects the Privacy Center switches for memories, projects and documents.
+  - "Size the context to the model" no longer flips size between answers (each flip reloaded the model).
+  - The voice language hint can no longer lock onto one language.
+  - A damaged routines file is moved aside instead of failing every minute.
+  - Routine, priority and Connections rules now give identical results on Windows, Web and Android for unusual input (emoji, booleans, digit strings, sort ties).
+  - A clear message for a wrong language code in transcription.
+- **Faster, smoother chat on Android (regex audit):**
+  - Chat formatting re-reads the answer on every streamed word. A heading pattern that could stall for seconds on long runs of spaces is now linear.
+  - The link check no longer scans to the end of the paragraph at every word starting with "h".
+  - Link and HTML patterns are compiled once.
+  - On desktop, a streamed 8k answer measured 3.7 s of formatting work before and 0.12 s after.
+  - The "claimed action" check (all platforms) and the code-question hint (Windows) no longer slow down on long whitespace or long unbroken text.
+  - Output is unchanged; new tests guard both speed and output.
+- **Living aurora (all platforms):**
+  - The background follows the part of the day (dawn, day, dusk, night) and glows while Abhi is thinking or listening.
+  - Android updates it 4 times a second, not every frame, to save battery.
+  - Off with "reduce motion".
+- **Dynamic pages (Android):**
+  - Page groups and cards rise in one after another; list rows press in and their arrow nudges forward.
+  - **Quick access** on More shows the pages you open most, once you have opened them twice. Counts stay on the phone.
+  - Off with "Remove animations".
+- **A tidier More (owner-approved):**
+  - Removed the duplicate rows Documents (it is in Knowledge), Search everything (the search icon on every tab) and Resume Assistant (classic) (it is in Career).
+  - The text recognition (OCR) settings moved to Settings.
+  - Storage has its own icon.
+  - Nothing was removed from the app itself.
+
+## [8.8.0]: Personal Intelligence, Connections, Routines, Transcripts, Adaptive AI (2026-12-02)
+
+One cumulative build of 8.3 to 8.8, on top of 8.2.1 (below). Android 8.8.0 = versionCode **8080099**. It uses the same development certificate as 8.2.x and installs over it. The Windows installer is not signed. SHELL_REV `ui88.0`. Database schemas and Android permissions are unchanged; new data lives in new JSON files. No screen or feature was removed or renamed. **Not yet validated on a physical device.**
+
+- **8.3 Personal Intelligence Hub (all platforms).**
+  - **This week** on Abhi overview: study days, practice answers, focus minutes, habit check-ins, goals completed and Abhi actions, each compared with the week before.
+  - **Top 3 today** on Today with Abhi: up to three priorities for today, ticked off as you go. A new day starts empty. Windows: `data/priorities.json` (in backups).
+- **8.4 Learning & Career Intelligence (all platforms).** **Your learning path** in My skills: up to 6 next steps, from the skills your saved jobs need first, then your weakest skills, each with the reason. Windows/Web: one tap opens Study.
+- **8.5 Personal Knowledge Graph (all platforms).** **Connections** on Abhi overview: chats, notes, memories, lessons, stories, research notebooks, projects and documents that talk about the same things. Each link says why, for example "Both mention autoscaler, autoscaling, horizontal". Tap an item to open it.
+  - Computed on request from your own data on the device; nothing is stored or sent.
+  - Memories are included only while memory is on (Windows) or allowed in the Privacy Center (Web, Android).
+- **8.6 Intelligent Automation Hub (Windows, Android).** **Routines**: open a finished AI task and choose **Repeat as routine** (Android: **Repeat**). Pick a time and, optionally, weekdays.
+  - Each run is an ordinary AI task, with its result, retry and cancel in AI tasks.
+  - Routines run only while Abhify is open (Android: in the foreground). One run per scheduled time; a time missed while the app was closed runs once when it opens later that day.
+  - A new or resumed routine never runs immediately. Pause, Run now and Delete; deleting keeps the tasks it ran.
+  - Windows: `data/routines.json` (in backups). Android: `routines.json`.
+  - Not on the Web app, which has no AI tasks.
+- **8.7 Multimodal (Windows).**
+  - **Transcribe audio or video** (Knowledge page or Ctrl+K): mp3, m4a, wav, ogg, flac, mp4, mkv, mov, webm and more, up to 1 GB. It uses the speech model already on this computer (Whisper).
+  - The result has timestamps, with Ask Abhi about it, Copy, Download .md and Save to Knowledge (asks first). The uploaded file is not kept.
+  - **Better short voice turns:** when Whisper is unsure about the language of a short clip ("yes", "next one"), it is transcribed again in the language of your earlier voice turns. A language you chose is never overridden.
+  - Android voice is unchanged (it has no Whisper model; adding one would need a large download).
+- **8.8 Adaptive Personal AI.**
+  - **Speed by model.** Windows: on the Performance page. Android: on AI models. The average speed and time to the first words over each model's last 50 answers, measured on your device. Numbers only.
+  - **Adaptive AI (Windows, Settings, both off by default):**
+    - **Pick the best model for each question.** When a chat uses the default model, a quick question can go to your fastest model and a detailed one to your largest model that is still fast enough. The answer shows which model answered and why. A model you picked is never changed.
+    - **Size the context to the model.** 8k or 16k tokens when the model supports it and memory is free.
+- **Tests (Python reference, then JS and Kotlin against the same cases):**
+  - shared cases for weekly, priorities, learning path, connections and routine schedules (`os_cases.json`, `skills_cases.json`) and for speed, context and model choice (`adaptive_cases.json`);
+  - route tests (`test_os_80`, `test_intel_78`, `test_media_87`, `test_adaptive_88`);
+  - a Web-local harness for Connections;
+  - Android `OsCore80Test` (relate, routines), `SkillsCore76Test` (learning path), `Routines86Test` and `Adaptive88Test`.
+
+## [8.2.1]: foundation (2026-12-02)
+
+Android 8.2.1 = versionCode **8020199**. It uses the same development certificate as 8.2.0 and installs over it. The Windows installer is not signed. SHELL_REV `ui82.1`. Database schemas and Android permissions are unchanged. No screen or feature was removed.
+
+- **Better answers on the phone.** The offer of the larger phone model (Qwen2.5 1.5B instead of 0.5B) now depends on the phone's **total** memory, not on the memory that happens to be free that second. That kept hiding the offer on 8 GB phones. Free memory is still checked right before the model loads.
+  - If the better model is **already downloaded** but not in use, Home offers a one-tap "Use it".
+  - The AI models list marks **"best for this phone"**.
+  - Nothing downloads without a tap.
+- **Android screen tests.** Every main tab is rendered in dark and light at phone size on the build PC (Robolectric + Roborazzi, test-only), so layouts are checked before a build reaches you.
+  - They run on request: `./gradlew testDebugUnitTest -Pscreens`. Images go to `app/build/screens/`.
+  - Nothing is added to the app.
+- **Automatic tests on GitHub (CI).** `.github/workflows/ci.yml` runs the backend + JS tests (Windows) and the Android unit tests + lint on every push.
+  - It is read-only and uses no secrets.
+  - Its first run happens on the first push of this version.
+- **No default user name (Windows).** A new install used to call every user "Abhi", the assistant's own name, and told the AI so. Now the name stays empty until you set it. A saved name is kept.
+- **Backup note after an update (Windows).** The first time the app opens after an update, it says which backup the installer made before updating, and where to find it (More → System & data).
+- **Robustness:** two guards that only matter in test environments. The app no longer assumes a native-library folder and a system feature list are always present.
+- **Tests:** `Ui821Test` (Android) and `test_8_2_1_no_default_user_name_and_backup_checkpoint` (Web/Windows).
+
 ## [8.2.0]: one name per thing, a calmer Home, every page one tap away (2026-12-01) · STABLE BASELINE
 
 **Stable baseline (2026-12-02):** the owner validated 8.2.0 on a real Android phone and Windows laptop. It is tagged `v8.2.0` and is the mandatory starting point for all further development ([stable baseline](docs/ABHIFY_8_2_0_STABLE_BASELINE.md), [development rules](docs/ABHIFY_DEVELOPMENT_BASELINE.md)).

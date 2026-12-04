@@ -65,12 +65,24 @@ def third_party_imports() -> dict[str, set[str]]:
     return mods
 
 
+# 8.9 (owner decision): downloaded on request into the data folder, never a requirement or part of the installer
+ON_REQUEST = {"piper": "natural_voice.py"}
+
+
+def test_on_request_engines_are_never_requirements():
+    assert not {"piper-tts", "piper_tts", "piper"} & declared()
+    for top, file in ON_REQUEST.items():
+        assert file in third_party_imports().get(top, set())                   # still only imported where expected
+
+
 def test_every_third_party_import_is_declared():
     direct = declared()
     closure = requires_closure(direct)
     dists = md.packages_distributions()
     missing = {}
     for top, where in third_party_imports().items():
+        if top in ON_REQUEST and set(where) == {ON_REQUEST[top]}:
+            continue
         candidates = {norm(d) for d in dists.get(top, [top])}
         if not candidates & closure:
             missing[top] = sorted(where)

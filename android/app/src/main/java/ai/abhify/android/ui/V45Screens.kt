@@ -233,10 +233,11 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
     }
     HomeTour(vm)                                                          // 8.2: three short cards, once
     PageBody(gap = Dimens.gap) {
+        WhatsNewCard(vm)                                                  // 8.13: once after an update
         HeroCard(vm, onModels)
         ModelUpgradeCard(vm)                                              // 8.0: a better model for this phone (only when verified)
-        TodayWithAbhiCard(vm)                                             // 7.5: agenda, focus, goals, today's habits
-        TodayCard(vm)                                                     // next build: today's plan from real to-dos + briefing
+        if ("today_abhi" !in vm.homeShow.value) TodayWithAbhiCard(vm)     // 7.5: agenda, focus, goals, today's habits (8.12: can be hidden)
+        if ("today_plan" !in vm.homeShow.value) TodayCard(vm)             // next build: today's plan from real to-dos + briefing
         WeeklyMemoryCard(vm) { vm.go(AppViewModel.Route.MEMORIES) }      // 7.3.3: at most once a week, only with something to show
         // 5.2 Continue working: where you left off (last chat, project, unfinished AI task, study plan), from records on this phone
         if (vm.companion.continueEnabled.value && vm.companion.continueItems.isNotEmpty()) BentoCard("🕘", "Continue working", accent = Accent.STUDY) {
@@ -326,19 +327,30 @@ private fun HeroCard(vm: AppViewModel, onModels: () -> Unit) {
     val hello = when (hour) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; else -> "Good evening" }
     val state = orbStateOf(vm)
     val x = LocalExtra.current
+    // 8.10: once you have chatted, Home uses a compact hero so Today and Top 3 are visible sooner (first-time users keep the big one)
+    val compact = remember { vm.g.prefs.getBoolean("has_chatted", false) }
     // 8.1.1 (owner-approved, from the Synapse 2.0 preview): a calm, centred hero on glass instead of a solid blue card:
     // the halo orb, the greeting, one Ask box, quick chips and the model chip. Same actions as before, plus three shortcuts.
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(x.glass).border(1.dp, x.line, RoundedCornerShape(28.dp))
         .drawBehind {                                                            // two soft logo lights inside the hero (static)
             drawCircle(Brush.radialGradient(listOf(Brand.Synapse.copy(alpha = if (x.dark) 0.22f else 0.10f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, 0f), radius = size.width * 0.6f))
             drawCircle(Brush.radialGradient(listOf(Brand.Cyan.copy(alpha = if (x.dark) 0.10f else 0.06f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width, size.height), radius = size.width * 0.5f))
-        }.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        }.padding(horizontal = 16.dp, vertical = if (compact) 14.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        val greeting = if (vm.g.userName.isNotBlank()) "$hello, ${vm.g.userName}" else hello
+        val dateLine = remember { java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM")) } + " · " + state.label
+        if (compact) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {   // 8.10: returning users: the orb beside the greeting
+            AiOrb(state, 52); Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(greeting, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.semantics { heading() })
+                Text(dateLine, style = MaterialTheme.typography.bodySmall, color = x.muted)
+            }
+        } else {
         AiOrb(state, 88)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (vm.g.userName.isNotBlank()) "$hello, ${vm.g.userName}" else hello, style = MaterialTheme.typography.headlineSmall,
+            Text(greeting, style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onBackground, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.semantics { heading() })
-            Text(remember { java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM")) } + " · " + state.label,
-                style = MaterialTheme.typography.bodyMedium, color = x.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(dateLine, style = MaterialTheme.typography.bodyMedium, color = x.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
         }
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dimens.composerRadius)).background(MaterialTheme.colorScheme.surface)
             .border(1.dp, x.line, RoundedCornerShape(Dimens.composerRadius)).padding(start = 4.dp, end = 6.dp),

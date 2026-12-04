@@ -132,8 +132,36 @@ def _key_hash(path_key: str) -> str:
 
 
 # --------------------------------------------------------------------------- write path
+EMBED_BATCH = 64       # 8.13: a 16 MB file (~20,000 chunks) sent to Ollama in one request crashed its embedding runner
+
+
+def _add_in_batches(store, chunks: list, ids: list[str], batch: int = EMBED_BATCH, progress=None) -> None:
+    """Embeds and stores chunks [batch] at a time; a failed batch is retried once (Ollama restarts a crashed runner). If it
+    still fails, the chunks already added for this version are removed again, so a half-indexed copy never stays behind."""
+    import time as _t
+    added: list[str] = []
+    try:
+        for i in range(0, len(chunks), batch):
+            part, pids = chunks[i:i + batch], ids[i:i + batch]
+            try:
+                store.add_documents(part, ids=pids)
+            except Exception:  # noqa: BLE001 - one retry, then the error goes to the caller
+                _t.sleep(2)
+                store.add_documents(part, ids=pids)
+            added += pids
+            if progress:
+                progress(len(added), len(chunks))
+    except Exception:
+        if added:
+            try:
+                store._collection.delete(ids=added)
+            except Exception:  # noqa: BLE001 - the original error matters more
+                log.warning("Could not remove a partly indexed version")
+        raise
+
+
 def replace_document(source: str, path_key: str, display: str, sha: str, docs: list[Document],
-                     store: Chroma | None = None) -> int:
+                     store: Chroma | None = None, progress=None) -> int:
     """Index `docs` as the new version of a document, then drop its older chunks. Returns chunk count."""
     store = store or get_vectorstore()
     for d in docs:
@@ -144,7 +172,7 @@ def replace_document(source: str, path_key: str, display: str, sha: str, docs: l
     prefix = f"{source}-{_key_hash(path_key)}"
     ids = [f"{prefix}-{sha[:16]}-{i}" for i in range(len(chunks))]
     with INDEX_LOCK:
-        store.add_documents(chunks, ids=ids)                  # 1) add new version (raises on embed failure)
+        _add_in_batches(store, chunks, ids, progress=progress)   # 1) add new version (raises on embed failure, nothing half-added)
         old = store._collection.get(where={"path_key": path_key}, include=[])["ids"]
         stale = [i for i in old if i not in set(ids)]
         if stale:
@@ -184,7 +212,7 @@ def _safe_name(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9._ -]", "_", name)[:120] or "upload"
 
 
-def add_upload(data: bytes, filename: str) -> dict:
+def add_upload(data: bytes, filename: str, progress=None) -> dict:
     """Index an uploaded file once. Returns {filename, chunks, duplicate}."""
     if rebuild_required():
         raise RuntimeError("The knowledge index must be rebuilt for the new embedding model before adding files.")
@@ -199,12 +227,47 @@ def add_upload(data: bytes, filename: str) -> dict:
     stored.write_bytes(data)                                  # keep the original for rebuilds
     docs = pdf_pages(stored) if Path(name).suffix.lower() == ".pdf" else \
         [Document(page_content=data.decode("utf-8", errors="ignore"))]
-    n = replace_document("upload", name, name, sha, docs)
+    n = replace_document("upload", name, name, sha, docs, progress=progress)
     db.save_document("upload", name, path=name, sha256=sha, size=len(data), chunks=n,
                      status="indexed" if n else "failed", error=None if n else "No extractable text",
                      embed_model=index_embed_model(), indexed_at=time.strftime("%Y-%m-%dT%H:%M:%S"))
     log.info("Indexed upload (%d chunks)", n)                 # no file names or contents in logs
     return {"filename": name, "chunks": n, "duplicate": False}
+
+
+# --------------------------------------------------------------------------- 8.13 background uploads with progress
+# A large document takes minutes to embed (16 MB ≈ 5 min); the upload returns at once with a job and the page shows its
+# progress while you keep working. Jobs live in memory only (the document itself is saved by add_upload as before).
+UPLOAD_JOBS: dict[str, dict] = {}
+
+
+def start_upload_job(data: bytes, filename: str) -> dict:
+    import uuid
+    jid = uuid.uuid4().hex[:12]
+    job = {"id": jid, "filename": _safe_name(filename), "state": "indexing", "done": 0, "total": 0, "chunks": None,
+           "duplicate": False, "error": None, "exc": None, "started": time.time(), "finished": None}
+    UPLOAD_JOBS[jid] = job
+
+    def progress(done: int, total: int) -> None:
+        job.update(done=done, total=total)
+
+    def run() -> None:
+        try:
+            r = add_upload(data, filename, progress=progress)
+            job.update(state="done" if r["chunks"] else "error", chunks=r["chunks"], duplicate=r.get("duplicate", False),
+                       error=None if r["chunks"] else "No text could be extracted (scanned PDFs need OCR first)")
+        except Exception as e:  # noqa: BLE001 - reported to the page
+            job.update(state="error", exc=e, error=str(e))
+        job["finished"] = time.time()
+        for k in [k for k, j in UPLOAD_JOBS.items() if j["finished"] and time.time() - j["finished"] > 3600]:
+            UPLOAD_JOBS.pop(k, None)                                    # finished jobs are forgotten after an hour
+    threading.Thread(target=run, name="knowledge-upload", daemon=True).start()
+    return public_job(job)
+
+
+def public_job(job: dict) -> dict:
+    pct = round(100 * job["done"] / job["total"]) if job["total"] else (100 if job["state"] == "done" else 0)
+    return {k: job[k] for k in ("id", "filename", "state", "done", "total", "chunks", "duplicate", "error")} | {"percent": pct}
 
 
 TRASH_DAYS = 7

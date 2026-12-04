@@ -71,9 +71,9 @@ class MarkdownFormattingTest {
 
 class BrandAndDesignTest {
     @Test fun splashShowsTheExactBrandAndIsShort() {
-        assertEquals("Learn AI. Think Deeper. Build the Future", BrandText.TAGLINE)
+        assertEquals("Think. Learn. Create. Achieve.", BrandText.TAGLINE)      // 8.12 (owner): fixed brand text
         assertEquals("Abhify.AI", BrandText.NAME)
-        assertTrue(SplashTiming.TOTAL + SplashTiming.FADE_OUT <= 900)                 // 4.5: at most 900 ms
+        assertTrue(SplashTiming.MAX + SplashTiming.FADE_OUT <= 4800)                  // 8.13 (owner): shown while Abhi gets ready, at most 4.5 s
         val ui = File("src/main/java/ai/abhify/android/ui")
         val splash = File(ui, "Splash.kt").readText()
         assertTrue(splash.contains("BrandText.TAGLINE") && splash.contains("Alignment.Center") && splash.contains("TextAlign.Center"))

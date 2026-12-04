@@ -127,7 +127,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openBriefing() { briefingOpen.value = true }
     val backup = BackupState(this)
     val storage = StorageState(this)
-    fun go(r: Route) { if (route != r) stack += r }
+    fun go(r: Route) { if (route != r) { stack += r; countUse(r) } }
+    /** 8.8 Quick access (More): how often each page was opened on this phone (counts only, in preferences; never sent). */
+    val routeUses = mutableStateOf(QuickAccess.parse(g.prefs.getString(QuickAccess.KEY, "") ?: ""))
+    private fun countUse(r: Route) {
+        if (r !in QuickAccess.PAGES) return
+        routeUses.value = routeUses.value + (r.name to (routeUses.value[r.name] ?: 0) + 1)
+        g.prefs.edit().putString(QuickAccess.KEY, QuickAccess.format(routeUses.value)).apply()
+    }
     fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
     fun home() { stack.clear(); stack += Route.HOME }
     /** Leaves the welcome flow: into the app, or to model download first if this phone has none. */
@@ -181,6 +188,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { g.cloud.account.collectLatest { account.value = it } }
         viewModelScope.launch { g.syncStatus.collectLatest { sync.value = it; refreshPending(); if (it is SyncStatus.Done) reloadAfterSync() } }
         refreshPending()
+        viewModelScope.launch {                                        // 8.6 routines: checked once a minute while the app is open in front
+            while (true) {
+                delay(60_000)
+                if (foreground && java.io.File(getApplication<android.app.Application>().filesDir, "routines.json").isFile) runCatching { tasks.checkRoutines() }
+            }
+        }
     }
 
     fun refreshDevice() { device.value = DeviceProbe.read(getApplication()) }
@@ -204,6 +217,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setTheme(mode: String) { g.themeMode = mode; theme.value = mode }
+    /** 8.12: a short notice at the bottom of the screen (success, error, info). */
+    val notice = mutableStateOf<Notice?>(null)
+    fun notify(text: String, kind: Notice.Kind = Notice.Kind.OK) { notice.value = Notice(text, kind) }
+    /** 8.12: which Home cards show (Settings → Appearance → Home). */
+    val homeShow = mutableStateOf(g.prefs.getStringSet("home_hidden_v1", emptySet()).orEmpty().toSet())
+    fun setHomeCard(id: String, show: Boolean) { val h = if (show) homeShow.value - id else homeShow.value + id
+        g.prefs.edit().putStringSet("home_hidden_v1", h).apply(); homeShow.value = h }
+    /** 8.12: the accent colour (Settings → Appearance); "blue" = the Abhify default. */
+    val accent = mutableStateOf(g.prefs.getString("accent", "blue") ?: "blue")
+    fun setAccent(a: String) { g.prefs.edit().putString("accent", a).apply(); accent.value = a; notify("Accent colour updated") }
+    /** 8.13: Comfortable (default) or Compact layout (Settings → Appearance), like the desktop's density. */
+    val compact = mutableStateOf(g.prefs.getBoolean("compact_layout", false))
+    fun setCompact(on: Boolean) { g.prefs.edit().putBoolean("compact_layout", on).apply(); compact.value = on; notify(if (on) "Compact layout on" else "Comfortable layout on") }
+    /** 8.13: "What's new" on Home, once after an update; a new install marks it seen at once. */
+    val whatsNew = mutableStateOf(WhatsNew.due(g.prefs.getString(WhatsNew.PREF, null), g.prefs.getBoolean("onboarded", false)).also { due ->
+        if (!due && g.prefs.getString(WhatsNew.PREF, null) == null) g.prefs.edit().putString(WhatsNew.PREF, WhatsNew.VERSION).apply() })
+    fun dismissWhatsNew() { g.prefs.edit().putString(WhatsNew.PREF, WhatsNew.VERSION).apply(); whatsNew.value = false }
     fun setAiMode(m: AiMode) { g.aiMode = m; aiMode.value = m; refreshPending() }
 
     // ------------------------------------------------------------------ accounts
@@ -368,6 +398,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ setup / models
     fun compat(): List<Compatibility> = g.catalog.models.map { ModelSelector.check(it, device.value, installed = g.store.modelFile(it.id).exists()) }
     fun recommended(): CatalogModel? = (ModelSelector.recommend(g.catalog, device.value) as? Compatibility.Ok)?.model
+    /** 8.2.1: the largest model that suits this phone by its total memory (not the memory free this second). */
+    /** 8.8: this phone's measured speed per on-device model (numbers only). */
+    fun modelSpeed(): Map<String, Map<String, Any?>> = ai.abhify.android.ai.SpeedStats.all(g.prefs)
+    fun bestForPhone(): CatalogModel? = ModelSelector.best(g.catalog, device.value)
     fun activeModel(): CatalogModel? = g.store.active()?.let { g.catalog.byId(it.id) }
     fun appUnsupported(): String? = ModelSelector.appUnsupportedReason(device.value)
     fun startDownload(m: CatalogModel) { g.setup.reset(); DownloadService.start(getApplication(), m.id) }
@@ -510,6 +544,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         docJob = viewModelScope.launch {
             try {
                 attachment.value = withContext(Dispatchers.IO) { ai.abhify.android.docs.DocumentReader.read(g, uri, ocr) { docProgress.value = it }.doc }
+                lastUris = listOf(uri); summarizeAttachment()                     // 8.11: automatic summary
             } catch (e: ai.abhify.android.docs.OcrNeeded) { ocrAsk.value = OcrAsk(e.name, e.pages) { allow -> attach(uri, allow) } }
             catch (e: ai.abhify.android.docs.DocumentException) { docError.value = e.message }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -518,7 +553,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun cancelAttach() { docJob?.cancel(); docBusy.value = false }
-    fun removeAttachment() { attachment.value = null; docError.value = null }
+
+    // ------------------------------------------------------------------ 8.11 several files, Retry, automatic summary
+    /** The files of the last attach, kept so a failed read can be retried. */
+    private var lastUris: List<android.net.Uri> = emptyList()
+    val canRetryAttach get() = lastUris.isNotEmpty()
+
+    /** Reads up to [Documents.MAX_FILES] files on the phone one after another (progress "2 of 3"), joins them into one attachment
+     *  and asks for a summary. A file that can't be read is named; the others still attach. Cancel stops the remaining files. */
+    fun attachAll(uris: List<android.net.Uri>, ocr: Boolean? = null) {
+        if (uris.isEmpty()) return
+        if (uris.size == 1 && ocr == null) { lastUris = uris; attach(uris[0]); return }
+        val list = uris.take(ai.abhify.android.docs.Documents.MAX_FILES); lastUris = list
+        docJob?.cancel(); docError.value = null; docBusy.value = true
+        docJob = viewModelScope.launch {
+            val read = mutableListOf<ai.abhify.android.docs.DocText>(); val failed = mutableListOf<String>()
+            try {
+                list.forEachIndexed { i, uri ->
+                    docProgress.value = "Reading file ${i + 1} of ${list.size} on this phone…"
+                    try { read += withContext(Dispatchers.IO) { ai.abhify.android.docs.DocumentReader.read(g, uri, ocr ?: false) { p -> docProgress.value = "File ${i + 1} of ${list.size}: $p" }.doc } }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { failed += (e.message ?: "a file couldn't be read") }
+                }
+                if (read.isNotEmpty()) attachment.value = ai.abhify.android.docs.Documents.combine(read)
+                if (failed.isNotEmpty()) docError.value = (if (read.isEmpty()) "" else "Attached ${read.size}; not read: ") + failed.joinToString(" · ") +
+                    if (uris.size > list.size) " (only ${list.size} files at a time)" else ""
+                if (read.isNotEmpty()) summarizeAttachment()
+            } finally { docBusy.value = false; docProgress.value = null }
+        }
+    }
+    fun retryAttach() { val u = lastUris; if (u.isNotEmpty()) { docError.value = null; if (u.size == 1) attach(u[0]) else attachAll(u) } }
+
+    /** Automatic summary right after a file is read (the normal chat path: local unless you allowed this file to go online). */
+    private fun summarizeAttachment() {
+        if (attachment.value != null && !generating.value) send(ai.abhify.android.docs.Documents.SUMMARY_REQUEST, skipActions = true)
+    }
+    fun removeAttachment() { attachment.value = null; docError.value = null; lastUris = emptyList() }
 
     /** Would the next answer leave the phone? (decides whether the document needs consent) */
     private fun nextIsOnline() = when (ai.abhify.android.ai.RoutePolicy.plan(routeInputs()).first()) {
@@ -533,13 +603,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 8.1.1: set when a typed "change the model" asks for the model picker; the main screen opens it and clears this. */
     val openModelPicker = mutableStateOf(false)
-    fun send(textIn: String) { send(textIn, skipActions = false) }
+    fun send(textIn: String) { if (!g.prefs.getBoolean("has_chatted", false)) g.prefs.edit().putBoolean("has_chatted", true).apply(); send(textIn, skipActions = false) }   // 8.10: compact Home after the first chat
     /** [skipActions]: 8.0, after an AI-suggestion check found nothing (or was skipped), the chat answers as usual. */
     fun send(textIn: String, skipActions: Boolean) {
         val text = textIn.trim()
         if (text.isEmpty() || generating.value) return
         if (attachment.value == null && !skipActions && proposeAction(text)) return   // 7.8: Abhi actions (off unless you turned them on)
         if (attachment.value == null) ai.abhify.android.chat.Identity.answer(text, g.assistantName)?.let { answerByApp(text, it); return }   // 7.1.0-dev.2
+        if (attachment.value == null) ai.abhify.android.chat.ModelSwitchIntent.parseRoute(text)?.let { if (routeCommand(text, it)) return }   // 8.11
         if (attachment.value == null && ai.abhify.android.chat.ModelSwitchIntent.matches(text)) {     // 8.1.1: "change the model" opens the picker
             answerByApp(text, ai.abhify.android.chat.ModelSwitchIntent.reply(ai.abhify.android.ai.ModelChoices.chipLabel(modelInputs())))
             openModelPicker.value = true; return
@@ -651,6 +722,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 7.1.0-dev.2: "what is your name?" answered by the app with the current name (no model), shown, saved and spoken like an answer. */
+    // ------------------------------------------------------------------ 8.11 switching by text or voice
+    /** Set by a one-question switch; run once the next real answer has finished (restores the previous mode and provider). */
+    private var restoreAfterAnswer: (() -> Unit)? = null
+
+    /** "switch to Groq", "back to my phone model", "use Gemini for this question: …". Checks the provider is really ready
+     *  (key, enabled, allowed model), online AI is allowed in Privacy and the phone is online; never claims a switch that
+     *  didn't happen. The Privacy rules for what goes online are unchanged. Returns true when it handled the message. */
+    private fun routeCommand(text: String, r: ai.abhify.android.chat.ModelSwitchIntent.Route): Boolean {
+        val prevMode = aiMode.value; val prevTarget = onlineTargetSetting.value
+        val current = ai.abhify.android.ai.ModelChoices.chipLabel(modelInputs())
+        val label: String; val apply: () -> Unit
+        if (r.target == "provider" || r.target == "family") {
+            val p = if (r.target == "provider") Provider.entries.firstOrNull { it.id == r.value }
+                else Provider.entries.firstOrNull { g.providerStore.usable(it) && g.providerStore.config(it).model.lowercase().contains(r.value) }
+            val why = when {
+                r.target == "family" && p == null -> "${if (r.value == "claude") "Claude" else "OpenAI / GPT"} isn't set up: none of your ready providers has such a model selected (Abhify connects Gemini, Groq and OpenRouter)"
+                p == null -> "that provider isn't available in the Android app (Gemini, Groq and OpenRouter are)"
+                !g.providerStore.usable(p) -> "${p.title} isn't ready: ${g.providerStore.problem(p) ?: "check it in AI providers"}"
+                !g.onlineAllowed -> "online AI is turned off in Privacy"
+                !online.value -> "the phone is offline"
+                else -> null
+            }
+            if (why != null) { answerByApp(text, "I couldn't switch: $why. Still using **$current**."); return true }
+            label = "${p!!.title} (${g.providerStore.config(p).model})"
+            apply = { setOnlineTarget(p.id); setAiMode(AiMode.ONLINE) }
+        } else {
+            val m = activeModel() ?: run { answerByApp(text, "I couldn't switch: there is no AI model on this phone yet. Download one in AI models. Still using **$current**."); return true }
+            label = "this phone's model (${m.name})" + if (r.target == "fastest" || r.target == "best") ", the one model in use on this phone" else ""
+            apply = { setAiMode(AiMode.DEVICE) }
+        }
+        apply()
+        val restore = { setAiMode(prevMode); setOnlineTarget(prevTarget) }
+        when (r.scope) {
+            "once" -> { restoreAfterAnswer = restore; studio.message.value = "$label answers this question only."; send(r.rest, skipActions = true) }
+            "next" -> { restoreAfterAnswer = restore; answerByApp(text, "Switched to **$label** for your next question.") }
+            else -> {
+                answerByApp(text, "Switched to **$label** for this conversation." + if (aiMode.value == AiMode.ONLINE) " What goes online still follows your Privacy settings." else "")
+                if (r.rest.isNotEmpty()) send(r.rest, skipActions = true)
+            }
+        }
+        return true
+    }
+
     private fun answerByApp(question: String, reply: String) {
         tab.value = Tab.CHAT
         voice.stopSpeaking()
@@ -774,7 +888,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // an attached document: the whole text when it fits, else the most relevant sections (small budget on the phone's model)
                 val d = attachment.value
                 val consented = d != null && docKey(d) in docConsent
-                fun doc(budget: Int) = d?.let { val e = ai.abhify.android.docs.Documents.excerpt(it.text, question, budget); PromptBuilder.Doc(it.name, e.text, e.whole) }
+                fun doc(budget: Int) = d?.let { val e = ai.abhify.android.docs.Documents.excerpt(it.text, question, budget); PromptBuilder.Doc(it.name, e.text, e.whole, untrusted = true) }
                 // selected library documents (RAG): only the best-matching sections, numbered for citations
                 // v4.0: a workspace chosen as context adds its documents (imported or linked) to retrieval and its relevant notes/open tasks (bounded)
                 val ws = chatWorkspace.value
@@ -813,7 +927,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val wsOnline = ai.abhify.android.workspace.ContextOrchestrator.build(wsParts, 4000)
                 // 6.0 Research: recent public sources from the existing news search (the question goes to Google News only in Research
                 // mode with online access on); dated, cited as [W#], the same evidence for the phone's and the online model
-                val webItems = if (!brainPlan.web) emptyList() else withContext(Dispatchers.IO) { runCatching {
+                // 9.0 AI Privacy Firewall: online search and live lookups run only for a question with nothing personal or unclear in it
+                val pfQuestion = ai.abhify.android.privacy.PrivacyFirewall.classify(question, g.privateTerms())
+                val searchAllowed = pfQuestion.classification == ai.abhify.android.privacy.PrivacyFirewall.PUBLIC
+                if (!searchAllowed && (brainPlan.web || ai.abhify.android.intel.Realtime.resolve(question).any { it.external })) {
+                    val d = ai.abhify.android.privacy.PrivacyFirewall.Decision(false, pfQuestion.classification, pfQuestion.reasons)
+                    ai.abhify.android.privacy.PrivacyFirewall.record("search", d)
+                    notice = listOfNotNull(notice, "🔒 " + ai.abhify.android.privacy.PrivacyFirewall.blockMessage(d, search = true)).joinToString(" · ")
+                }
+                val webItems = if (!brainPlan.web || !searchAllowed) emptyList() else withContext(Dispatchers.IO) { runCatching {
                     g.newsCenter.search(rq.take(120), newsCenter.prefs.value).articles.take(6) }.getOrDefault(emptyList()) }
                 val webNow = System.currentTimeMillis()
                 fun webCtx(max: Int) = webItems.takeIf { it.isNotEmpty() }?.let { ai.abhify.android.intel.Brain.EVIDENCE_RULES + "\n" +
@@ -822,7 +944,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 6.2 Real-Time Intelligence: the live categories this question needs (same for typed and spoken questions), retrieved
                 // through approved connectors whatever model answers; Research's own news evidence is kept and numbered first
                 val liveNeeds = ai.abhify.android.intel.Realtime.resolve(question, brainPlan.detection.focus == ai.abhify.android.intel.Intelligence.Focus.RESEARCH)
-                    .filter { allowRecords || it.external || it == ai.abhify.android.intel.Realtime.Category.SYSTEM }.toSet()   // 7.3 M1
+                    .filter { allowRecords || it.external || it == ai.abhify.android.intel.Realtime.Category.SYSTEM }
+                    .filter { searchAllowed || !it.external }.toSet()   // 7.3 M1; 9.0: no external lookup with a personal question
                 val live = if (liveNeeds.isEmpty()) null else {
                     messages[idx] = UiMsg(null, "assistant", "", streaming = true, live = if (liveNeeds.any { it.external }) "🌐 Checking current information…" else "🗂 Reading your records…")
                     searching.value = true
@@ -839,6 +962,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     liveLine = "⚠ Current information unavailable"
                     ai.abhify.android.device.VoiceLog.add("live", "unavailable: ${externalNeeded.joinToString { it.name }}")
                     return@launch
+                }
+                // 8.11: a weather-only question is answered by the app from the Open-Meteo reading (WeatherCore), never by the
+                // model, so it can't send the user to a website or misquote the numbers
+                if (externalNeeded == listOf(ai.abhify.android.intel.Realtime.Category.WEATHER) && liveNeeds.size == 1) {
+                    val wx = liveExternal.firstNotNullOfOrNull { it.weather }?.let { ai.abhify.android.intel.WeatherCore.reply(question, it) }.orEmpty()
+                    if (wx.isNotEmpty()) {
+                        sb.append(wx); source = Source(Source.Kind.DEVICE, "Abhify (live weather)"); finished = true
+                        liveLine = "🌤 Live weather · Open-Meteo"
+                        return@launch
+                    }
                 }
                 citeSources = webItems.mapIndexed { i, a -> ai.abhify.android.intel.Citations.Src("W${i + 1}", a.title, a.publisher, ai.abhify.android.intel.Realtime.validUrl(a.url), a.summary,
                         a.publishedAt.takeIf { it > 0 }, webNow) } +
@@ -894,7 +1027,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         historyOnline = g.consent.allows("assistant.chat_history.online"), memoriesOnline = g.shareMemoriesOnline,
                         docsConsented = docsConsented, attachmentConsented = consented),
                     effectiveInstructions = g.effectiveInstructions(),
-                    intelligenceInstructions = ai.abhify.android.intel.Intelligence.instructions(detection, responsePrefs.value),
+                    intelligenceInstructions = ai.abhify.android.intel.Intelligence.instructions(detection, responsePrefs.value) +
+                        ai.abhify.android.intel.AppGuide.block(question, guideSections),          // 8.9: questions about the app get the guide
                     voiceInstruction = if (voiceTurn) voiceSettings.value.conversationInstruction() else null,
                     project = ws?.let { w -> ai.abhify.android.chat.ChatPromptAssembler.Project(w.name, project!!.instructions, project.useMemory) },
                     historyWindow = win, staleWarning = stale,
@@ -907,7 +1041,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val mems = assembled.memoriesUsed
                 memUsed = mems
                 val local = assembled.local
-                val onlinePrompt = assembled.online
+                // 9.0 AI Privacy Firewall (owner: strict): what may go online is built here from provenance-tagged parts only: Abhi's
+                // generic instructions, public live results and the current question. Name, history, memories, documents, projects
+                // and attachments are never added (whatever the older online-sharing switches say). The firewall decides; only an
+                // allowed list of messages is approved for the provider gateway.
+                val generic = PromptBuilder.buildNamed(g.assistantName, question, emptyList(), emptyList(), "", onDevice = false).first().content +
+                    listOf(ai.abhify.android.intel.Intelligence.instructions(detection, responsePrefs.value), if (voiceTurn) voiceSettings.value.conversationInstruction() else null)
+                        .filterNotNull().joinToString("") { if (it.isBlank()) "" else "\n\n" + it.trim() }
+                val publicLive = evidenceCtx(2400, online = true)
+                val pfItems = listOfNotNull(ai.abhify.android.privacy.PrivacyFirewall.Item("system_generic", generic),
+                    publicLive?.let { ai.abhify.android.privacy.PrivacyFirewall.Item("public_live", it) },
+                    ai.abhify.android.privacy.PrivacyFirewall.Item("user_message", question))
+                val pfDecision = ai.abhify.android.privacy.PrivacyFirewall.decide(pfItems, g.privateTerms())
+                val onlinePrompt = listOf(PromptBuilder.Msg("system", generic + (publicLive?.let { "\n\n" + it } ?: "")), PromptBuilder.Msg("user", question))
+                if (pfDecision.allowed) ai.abhify.android.privacy.PrivacyFirewall.approve(onlinePrompt.map { it.content })
+                val wantsOnline = force?.let { it !is ai.abhify.android.ai.Route.Device } ?: nextIsOnline()
+                if (wantsOnline) ai.abhify.android.privacy.PrivacyFirewall.record(if (pfDecision.allowed) "online AI" else "(not sent)", pfDecision, consent = pfDecision.allowed)
+                if (wantsOnline && !pfDecision.allowed)
+                    notice = listOfNotNull(notice, "🔒 " + ai.abhify.android.privacy.PrivacyFirewall.blockMessage(pfDecision)).joinToString(" · ")
                 // final check before anything can leave the phone: a problem here is a bug upstream, so nothing is sent online
                 val onlineProblems = ai.abhify.android.chat.ChatPromptAssembler.validateOnline(promptInputs, onlinePrompt)
                 if (onlineProblems.isNotEmpty()) android.util.Log.w("AbhifyPrivacy", "online prompt refused: ${onlineProblems.joinToString()}")
@@ -916,15 +1067,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 6.0: the mode's settings for the phone's model (length, creativity); which AI answers is unchanged
                 g.hybrid.tuneNext(ai.abhify.android.ai.HybridAi.Tuning(brainPlan.profile.deviceMaxTokens, brainPlan.profile.temperature))
                 ai.abhify.android.device.VoiceLog.add("model", "generate (route ${if (force != null) force.javaClass.simpleName else "auto"})")
-                val flow = if (onlineProblems.isNotEmpty()) g.hybrid.generateOn(ai.abhify.android.ai.Route.Device, local, local)   // 7.3.2: never sent online
+                val flow = if (onlineProblems.isNotEmpty() || (wantsOnline && !pfDecision.allowed)) g.hybrid.generateOn(ai.abhify.android.ai.Route.Device, local, local)   // 7.3.2; 9.0: blocked -> this phone
                     else if (force != null) g.hybrid.generateOn(force, local, onlinePrompt) else g.hybrid.generate(local, onlinePrompt, routeInputs())
+                var lastPaint = 0L                                              // 8.9: the streaming text is redrawn at most every 60 ms
                 flow.collect { e ->
                     when (e) {
                         is ChatEvent.Attempt -> { attempt = e.source; messages[idx] = UiMsg(null, "assistant", sb.toString(), e.source, notice, streaming = true, live = liveLine) }
-                        is ChatEvent.Token -> { sb.append(e.text); messages[idx] = UiMsg(null, "assistant", sb.toString(), attempt, notice, streaming = true, live = liveLine)
-                            if (voiceTurn) voiceState.onPartialAnswer(sb.toString()) }                 // 5.6: speak finished sentences while generating
+                        is ChatEvent.Token -> { sb.append(e.text)
+                            val now = android.os.SystemClock.uptimeMillis()
+                            if (now - lastPaint >= STREAM_PAINT_MS) {                       // (the final answer is always written after the stream)
+                                lastPaint = now; val so = sb.toString()
+                                messages[idx] = UiMsg(null, "assistant", so, attempt, notice, streaming = true, live = liveLine)
+                                if (voiceTurn) voiceState.onPartialAnswer(sb.toString())   // 5.6: speak finished sentences while generating
+                            } }
                         is ChatEvent.Notice -> { notice = e.text; messages[idx] = UiMsg(null, "assistant", sb.toString(), null, notice, streaming = true) }
                         is ChatEvent.Done -> { source = e.source; finish = e.finish; finished = true
+                            if (!e.source.cloud) runCatching { ai.abhify.android.ai.SpeedStats.record(g.prefs, e.source.model, e.tokensPerSecond, e.firstTokenMs?.let { it / 1000.0 }) }   // 8.8
                             if (useRag && (!e.source.cloud || docsConsented)) srcs = (if (e.source.cloud) onlineCtx else localCtx).sources.mapIndexed { i, c -> "[S${i + 1}] ${c.where}" }
                             srcs = srcs + (if (e.source.cloud) wsOnline else wsLocal).parts.filter { !it.first.startsWith("your records") }.map { "📝 ${it.first}" } +
                                 (if (e.source.cloud) emptyList() else personal.map { "🧭 ${it.record.source.label}: ${it.record.title.take(50)} (${it.freshness.label})" }) +
@@ -966,6 +1124,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 messages[idx] = UiMsg(id, "assistant", shown, by, note, status = status, memoriesUsed = if (answer.isEmpty()) emptyList() else memUsed, sources = srcs,
                     links = links + webLinks, live = liveLine)
+                restoreAfterAnswer?.let { r -> restoreAfterAnswer = null; r() }          // 8.11: a one-question switch ends here
                 if (voiceTurn) voiceState.onAnswerDone(answer, status == null && failure == null && source != null)     // conversation: speak, then listen
                 else if (status == null && failure == null && source != null && g.readAloud) voice.speak(answer)
                 generating.value = false
@@ -977,7 +1136,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun routeInputs() = RouteInputs(aiMode.value, online.value, g.onlineAllowed, g.cloud.session != null, g.store.active() != null,
         g.providerStore.priority.filter(g.providerStore::usable), g.onlineTarget(), g.fallbackToDevice, g.fallbackProviders,
-        Provider.entries.mapNotNull { p -> g.providerStore.problem(p)?.let { p to it } }.toMap())
+        Provider.entries.mapNotNull { p -> g.providerStore.problem(p)?.let { p to it } }.toMap(), g.onlineBackup)
 
     /** The separate states the home screen shows (mode, provider, account, local model). */
     data class States(val mode: String, val provider: String, val providerLevel: Int, val account: String, val local: String, val localOk: Boolean)
@@ -1110,6 +1269,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val focus = mutableStateOf(runCatching { ai.abhify.android.intel.Intelligence.Focus.valueOf(g.prefs.getString("chat_focus", "AUTO")!!) }
         .getOrDefault(ai.abhify.android.intel.Intelligence.Focus.AUTO))
     fun setFocus(f: ai.abhify.android.intel.Intelligence.Focus) { focus.value = f; g.prefs.edit().putString("chat_focus", f.name).apply() }
+    /** 8.9 app guide (assets/app-guide.md, the same file as the Windows/Web guide), read once. */
+    val guideSections: List<ai.abhify.android.intel.AppGuide.Section> by lazy {
+        runCatching { ai.abhify.android.intel.AppGuide.parse(getApplication<android.app.Application>().assets.open("app-guide.md").bufferedReader().use { it.readText() }) }
+            .getOrDefault(emptyList()) }
+    /** 8.9: the streaming answer is repainted at most this often (formatting re-reads the whole answer on each paint). */
+    private val STREAM_PAINT_MS = 60L
     val responsePrefs = mutableStateOf(ai.abhify.android.intel.Intelligence.Prefs(
         runCatching { ai.abhify.android.intel.Intelligence.Detail.valueOf(g.prefs.getString("resp_detail", "AUTO")!!) }.getOrDefault(ai.abhify.android.intel.Intelligence.Detail.AUTO),
         runCatching { ai.abhify.android.intel.Intelligence.Depth.valueOf(g.prefs.getString("resp_depth", "AUTO")!!) }.getOrDefault(ai.abhify.android.intel.Intelligence.Depth.AUTO),
@@ -1200,7 +1365,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val onlinePrompt = PromptBuilder.buildNamed(g.assistantName, instr, history + PromptBuilder.Msg("assistant", m.text),
                     if (g.shareMemoriesOnline) memories else emptyList(), if (g.consent.allows("assistant.preferences.online")) g.userName else "", onDevice = false, custom = g.effectiveInstructions())
                 messages[idx] = m.copy(streaming = true)
-                g.hybrid.generateOn(route, local, onlinePrompt).collect { e ->
+                val onPhone = route !is ai.abhify.android.ai.Route.Device                   // 9.0: continuing online would send history
+                if (onPhone) ai.abhify.android.privacy.PrivacyFirewall.record("(not sent)", ai.abhify.android.privacy.PrivacyFirewall.Decision(false,
+                    ai.abhify.android.privacy.PrivacyFirewall.PRIVATE, listOf("PRIVATE_SOURCE:history")))
+                g.hybrid.generateOn(if (onPhone) ai.abhify.android.ai.Route.Device else route, local, if (onPhone) local else onlinePrompt).collect { e ->
                     when (e) {
                         is ChatEvent.Token -> { add.append(e.text); messages[idx] = m.copy(text = ai.abhify.android.chat.Continuation.join(m.text, add.toString()), streaming = true) }
                         is ChatEvent.Done -> { finish = e.finish; finished = true; stats = e.tokensPerSecond?.let { "%.1f tokens/s".format(it) } }
@@ -1264,7 +1432,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     val local = listOf(PromptBuilder.Msg("system", system), PromptBuilder.Msg("user", user.take(maxDeviceChars)))
                     val remote = listOf(PromptBuilder.Msg("system", system), PromptBuilder.Msg("user", userOnline))
-                    val flow = if (forceDevice) g.hybrid.generateOn(ai.abhify.android.ai.Route.Device, local, local) else g.hybrid.generate(local, remote, routeInputs())
+                    // 9.0 AI Privacy Firewall: a task's input is the user's own material, so it is never approved for online use
+                    val taskDecision = ai.abhify.android.privacy.PrivacyFirewall.decide(listOf(ai.abhify.android.privacy.PrivacyFirewall.Item("system_generic", system),
+                        ai.abhify.android.privacy.PrivacyFirewall.Item("document", userOnline)), g.privateTerms())
+                    if (!forceDevice && first !is ai.abhify.android.ai.Route.Device) ai.abhify.android.privacy.PrivacyFirewall.record("(not sent)", taskDecision)
+                    val flow = if (forceDevice || !taskDecision.allowed) g.hybrid.generateOn(ai.abhify.android.ai.Route.Device, local, local) else g.hybrid.generate(local, remote, routeInputs())
                     flow.collect { e ->
                         when (e) {
                             is ChatEvent.Attempt -> src = e.source
@@ -1431,6 +1603,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setFallbackToDevice(on: Boolean) { g.fallbackToDevice = on; fallbackToDevice.value = on }
     val fallbackProviders = mutableStateOf(g.fallbackProviders)
     fun setFallbackProviders(on: Boolean) { g.fallbackProviders = on; fallbackProviders.value = on }
+    val onlineBackup = mutableStateOf(g.onlineBackup)                      // 8.9
+    fun setOnlineBackup(on: Boolean) { g.onlineBackup = on; onlineBackup.value = on }
     /** Security and privacy state for Settings → Diagnostics (counts and switches only, never secrets). */
     fun securityDiagnostics(): String = buildString {
         val keys = Provider.entries.count { g.providerStore.config(it).configured }
@@ -1544,6 +1718,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val wakeListening = mutableStateOf(false)
     val wakeNote = mutableStateOf<String?>(null)
     private var foreground = false
+    val isForeground get() = foreground
     private var wakeErrors = 0
 
     /** 7.1.0: the offline Vosk wake-word engine (installed only when the user taps Install). */
@@ -1680,7 +1855,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     /** 7.1.0-dev.2: the assistant's name on this phone (Settings → AI personalization). */
     val assistantName = mutableStateOf(g.assistantName)
-    fun setAssistantName(name: String): String? = runCatching { g.assistantName = name; assistantName.value = g.assistantName; null }
+    fun setAssistantName(name: String): String? = runCatching { g.assistantName = name; assistantName.value = g.assistantName; notify("Name saved: ${g.assistantName}"); null }
         .getOrElse { it.message ?: "That name can't be used." }
 
     /**
@@ -1700,11 +1875,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             android.util.Log.i("AbhifyVoice", "phone model warm-up ${if (ok) "done" else "failed"} in ${System.currentTimeMillis() - t0} ms")
         }
     }
+    /** 8.13 (owner): while the opening shows, the phone's model is loaded, so Home opens ready to answer. Only when the next
+     *  answer comes from the phone's model and the phone isn't low on memory (the voice warm-up's rules); never blocks: the
+     *  opening ends after at most 4.5 s and the load continues behind Home. */
+    val BG_RELEASE_MS = 3 * 60 * 1000L
+    /** 8.13: the first launch ever gets the complete opening; later launches a shorter one. */
+    val firstOpening: Boolean = !g.prefs.getBoolean("intro_full_seen", false).also { if (!it) g.prefs.edit().putBoolean("intro_full_seen", true).apply() }
+    val startReady = mutableStateOf(false)
+    val startStatus = mutableStateOf("Starting Abhi…")
+    private var startWarmed = false
+    fun warmAtStart() {
+        if (startWarmed) return
+        startWarmed = true
+        viewModelScope.launch {
+            val warm = runCatching {
+                g.engine.loaded == null && g.store.active() != null && g.memoryProfile().first != ai.abhify.android.device.MemoryProfile.LOW &&
+                    ai.abhify.android.ai.RoutePolicy.plan(routeInputs()).first() is ai.abhify.android.ai.Route.Device
+            }.getOrDefault(false)
+            if (warm) { startStatus.value = "Loading your AI model…"; runCatching { readyDevice() } }
+            startStatus.value = "Ready"; startReady.value = true
+        }
+    }
+    /** 8.13 (owner: "otherwise free up the memory"): 3 minutes after the app goes to the background the phone's model is unloaded
+     *  (never during an answer, an AI task or voice); when the app comes back it is loaded again with the same rules as above. */
+    private var bgRelease: kotlinx.coroutines.Job? = null
+    private var unloadedInBackground = false
+    fun appBackgrounded() {
+        bgRelease?.cancel()
+        bgRelease = viewModelScope.launch {
+            kotlinx.coroutines.delay(BG_RELEASE_MS)
+            if (generating.value || taskBusy.value != null || listening.value || voiceState.active.value) return@launch
+            runCatching { g.engine.unload() }
+            unloadedInBackground = true
+            android.util.Log.i("AbhifyMemory", "phone model unloaded after ${BG_RELEASE_MS / 1000} s in the background")
+        }
+    }
+    fun appForegrounded() {
+        bgRelease?.cancel(); bgRelease = null
+        if (unloadedInBackground) { unloadedInBackground = false; startWarmed = false; warmAtStart() }
+    }
     fun stopVoice() { voice.stopListening(); listening.value = false }
     fun cancelVoice() { voice.cancelListening(); listening.value = false; heard.value = "" }
     val speaking = mutableStateOf(false)
     init {
-        voice.onSpeaking = { on -> viewModelScope.launch(Dispatchers.Main) { speaking.value = on; if (!on && voiceState.active.value) voiceState.onSpeechFinished()
+        voice.onSpeaking = { on -> viewModelScope.launch(Dispatchers.Main) { speaking.value = on; if (voiceState.active.value) voiceState.onSpeakingChanged(on); if (!on && voiceState.active.value) voiceState.onSpeechFinished()
             if (!on && !voiceState.active.value) resumeWakeSoon() } }
         voice.onLevel = { l -> viewModelScope.launch(Dispatchers.Main) { voiceState.level.floatValue = l } }
         voice.onSpeakError = { m -> viewModelScope.launch(Dispatchers.Main) { speaking.value = false; voiceError.value = m } }

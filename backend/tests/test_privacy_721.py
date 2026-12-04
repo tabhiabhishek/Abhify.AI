@@ -143,10 +143,12 @@ def test_switching_a_chat_from_a_local_model_to_a_cloud_model_sends_no_local_ans
     r = run(agent.run_agent("Thanks. Now explain recursion.", cid, model=CLOUD))
     body = json.dumps(cloud.sent)
     assert cloud.chat_calls == 1 and not any(m in body for m in MARKERS)
-    assert "4 earlier messages" in r["history_notice"] and "Groq" in r["history_notice"]
+    assert "earlier messages in this chat stayed on this computer" in r["history_notice"] and "Groq" in r["history_notice"]   # 9.0: strict
     r2 = run(agent.run_agent("And one more example?", cid, model=CLOUD))   # the cloud exchange itself is kept as history
-    assert "Now explain recursion" in json.dumps(cloud.sent[-1]) and "ZEPHYR" not in json.dumps(cloud.sent[-1])
-    assert "4 earlier messages" in r2["history_notice"]
+    # 9.0 (owner: strict): not even earlier cloud-answered turns are sent; only the current message
+    assert "Now explain recursion" not in json.dumps(cloud.sent[-1]) and "ZEPHYR" not in json.dumps(cloud.sent[-1])
+    assert "And one more example?" in json.dumps(cloud.sent[-1])
+    assert "earlier messages in this chat stayed on this computer" in r2["history_notice"]   # 9.0: strict
 
 
 # --------------------------------------------------------------------------- F2: project memory switch

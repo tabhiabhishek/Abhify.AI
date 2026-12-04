@@ -34,7 +34,7 @@ def test_web_rules_match_the_shared_cases(tz):
 def test_web_local_engines(tz):
     r = _node("os_local_harness.js", str(ROOT / "frontend"), tz=tz)
     assert r["failed"] == [], r["failed"]
-    assert r["passed"] == 33          # 28 + 5 model-recommendation visibility checks (8.0 UI pass)
+    assert r["passed"] == 38          # 28 + 5 model-recommendation visibility checks (8.0 UI pass) + 5 connections (8.5)
 
 
 def test_desktop_and_web_wiring_is_additive():

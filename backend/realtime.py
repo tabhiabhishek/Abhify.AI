@@ -672,7 +672,8 @@ class WeatherConnector(Connector):
             f = await c.get(HOSTS["forecast"], params={
                 "latitude": h["latitude"], "longitude": h["longitude"], "timezone": "auto",
                 "current": "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m",
-                "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max", "forecast_days": 3})
+                "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max", "forecast_days": 3,
+                "hourly": "precipitation_probability"})                                      # 8.11: "will it rain this evening?"
             f.raise_for_status()
         if named and not saved_place(s):              # remember the city the user told us (first time only)
             try:
@@ -713,7 +714,22 @@ def weather_item(place: str, h: dict[str, Any], data: dict[str, Any]) -> dict[st
     where = ", ".join(x for x in (h.get("name"), h.get("admin1"), h.get("country")) if x)
     return {"title": f"Current weather in {where or place}", "publisher": "Open-Meteo", "url": "https://open-meteo.com/",
             "published_at": observed, "snippet": "; ".join(b for b in bits if b) + f". {WEATHER_ATTRIBUTION}.", "via": "Open-Meteo", "max": 700,
-            "observed_local": cur.get("time"), "timezone": data.get("timezone")}
+            "observed_local": cur.get("time"), "timezone": data.get("timezone"), "weather": weather_data(where or place, data)}
+
+
+def weather_data(place: str, data: dict[str, Any]) -> dict[str, Any]:
+    """8.11: the reading in the shape weather_core.reply expects (the app writes weather-only answers from it)."""
+    cur, units, daily, hourly = data.get("current") or {}, data.get("current_units") or {}, data.get("daily") or {}, data.get("hourly") or {}
+    days = []
+    for i, date in enumerate(daily.get("time") or []):
+        pick = lambda k: (daily.get(k) or [None] * (i + 1))[i] if len(daily.get(k) or []) > i else None    # noqa: E731
+        days.append({"date": date, "min": pick("temperature_2m_min"), "max": pick("temperature_2m_max"), "code": pick("weather_code"),
+                     "rain": pick("precipitation_probability_max")})
+    hours = [{"time": t, "rain": r} for t, r in zip(hourly.get("time") or [], hourly.get("precipitation_probability") or [])]
+    return {"place": place, "observed": cur.get("time"), "units": {"temp": units.get("temperature_2m", "°C"), "wind": units.get("wind_speed_10m", "km/h")},
+            "current": {"temp": cur.get("temperature_2m"), "feels": cur.get("apparent_temperature"), "code": cur.get("weather_code"),
+                        "humidity": cur.get("relative_humidity_2m"), "wind": cur.get("wind_speed_10m"), "precip": cur.get("precipitation")},
+            "daily": days, "hourly": hours}
 
 
 def fx_pair(text: str) -> tuple[str, str, float]:
@@ -891,6 +907,16 @@ async def _lookup_one(category: str, text: str, s: dict[str, Any], refresh: bool
     ok, state, why = conn.enabled(s)
     if not ok:
         return [], why, state
+    if conn.external:                                          # 9.0 AI Privacy Firewall: search queries are checked too (owner)
+        import privacy_firewall as pf
+        purpose, url = pf.lookup_destination(conn.id, s)
+        items = [pf.ContextItem("user_message", text)]
+        if conn.id == "weather" and s.get("place"):
+            items.append(pf.ContextItem("approved_setting", str(s["place"]), approved_external=True))   # set for weather lookups
+        try:
+            pf.guard(purpose, url, items)
+        except pf.PrivacyBlocked as b:
+            return [], str(b), "blocked"
     key = (conn.id, conn.query_key(text, s))
     hit = _cache.get(key)
     ttl = TTL.get(category, 0)
@@ -950,7 +976,7 @@ def _to_evidence(category: str, items: list[dict[str, Any]], counter: dict[str, 
             fresh = "cached"
         else:
             fresh = freshness_for(category, published, now)
-        extra = {k: x[k] for k in ("via", "published_date", "rate", "amount", "observed_local", "timezone") if x.get(k) is not None}
+        extra = {k: x[k] for k in ("via", "published_date", "rate", "amount", "observed_local", "timezone", "weather") if x.get(k) is not None}
         if category in WINDOW:
             extra["age_class"] = freshness_for(category, published, now)    # recent / historical by its published date
         out.append(Evidence(id=f"{prefix}{counter[prefix]}", kind=KIND[category], title=SourceValidator.text(x.get("title"), 200) or "(untitled)",
@@ -1072,6 +1098,20 @@ class EvidenceAssembler:
 # couldn't be retrieved, the app answers itself: a model asked to "label general knowledge as outdated" still gave a remembered
 # rate ("around 80 INR per USD") that read like an answer. Nothing to label here: an old reading is simply wrong.
 VALUE_ONLY = {"weather": "the current weather", "fx": "the current exchange rate", "system": "this computer's current status"}
+
+
+def weather_answer(live: dict[str, Any] | None, question: str) -> str | None:
+    """8.11: a question that is only about the weather is answered by the app from the Open-Meteo reading (weather_core),
+    so the model can't send the user to a website or misquote numbers. None when it isn't weather-only or there's no reading."""
+    if ((live or {}).get("needed") or []) != ["weather"]:
+        return None
+    for src in (live or {}).get("sources") or []:
+        extra = (src.get("extra") if isinstance(src, dict) else getattr(src, "extra", None)) or {}
+        data = (src.get("weather") if isinstance(src, dict) else None) or extra.get("weather")   # public sources carry extras at the top
+        if data:
+            import weather_core
+            return weather_core.reply(question, data) or None
+    return None
 
 
 def unavailable_reply(live: dict[str, Any] | None) -> str | None:

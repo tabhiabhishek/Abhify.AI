@@ -25,7 +25,7 @@ object Markdown {
                     val strike: Boolean = false, val link: String? = null)
 
     private val fence = Regex("^\\s*(```|~~~)\\s*([\\w+#.-]*)")
-    private val heading = Regex("^\\s{0,3}(#{1,6})\\s+(.*?)\\s*#*\\s*$")
+    private val heading = Regex("^\\s{0,3}(#{1,6})\\s+(.*)$")              // 8.8: linear; closing #s trimmed in code (was cubic on long spaces)
     private val bullet = Regex("^(\\s*)[-*+•]\\s+(.*)$")
     private val numbered = Regex("^(\\s*)(\\d{1,4})[.)]\\s+(.*)$")
     private val task = Regex("^\\[([ xX])]\\s+(.*)$")
@@ -57,7 +57,7 @@ object Markdown {
                 return@let
             }?.let { continue }
             val line = html(raw)
-            if (isTableRow(line) && i + 1 < lines.size && tableSep.matches(lines[i + 1]) && lines[i + 1].contains('-')) {   // GitHub-style table
+            if (isTableRow(line) && i + 1 < lines.size && lines[i + 1].contains('-') && tableSep.matches(lines[i + 1])) {   // GitHub-style table
                 flush()
                 val header = cells(line)
                 val rows = mutableListOf<List<List<Span>>>()
@@ -84,7 +84,7 @@ object Markdown {
             val b = bullet.matchEntire(line)
             val n = numbered.matchEntire(line)
             when {
-                h != null -> { flush(); out += Block.Heading(h.groupValues[1].length, inline(h.groupValues[2].trim())) }
+                h != null -> { flush(); out += Block.Heading(h.groupValues[1].length, inline(h.groupValues[2].trimEnd().trimEnd('#').trim())) }
                 b != null -> {
                     flush()
                     val t = task.matchEntire(b.groupValues[2].trim())
@@ -111,19 +111,22 @@ object Markdown {
     }
 
     /** The few HTML tags models emit, outside `code`: <br> → line break, <b>/<strong>, <i>/<em>, <code>, <s>/<del>; <p>, <u> dropped. */
+    private val H_BR = Regex("(?i)<br\\s*/?>"); private val H_B = Regex("(?i)</?(strong|b)>"); private val H_I = Regex("(?i)</?(em|i)>")
+    private val H_CODE = Regex("(?i)</?code>"); private val H_S = Regex("(?i)</?(s|del|strike)>"); private val H_DROP = Regex("(?i)</?(p|u|span)>")
     fun html(line: String): String {
         if (!line.contains('<')) return line
         val parts = line.split('`')
         return parts.mapIndexed { idx, p ->
-            if (idx % 2 == 1) p else p.replace(Regex("(?i)<br\\s*/?>"), "\n")
-                .replace(Regex("(?i)</?(strong|b)>"), "**").replace(Regex("(?i)</?(em|i)>"), "*")
-                .replace(Regex("(?i)</?code>"), "`").replace(Regex("(?i)</?(s|del|strike)>"), "~~")
-                .replace(Regex("(?i)</?(p|u|span)>"), "")
+            if (idx % 2 == 1) p else p.replace(H_BR, "\n")
+                .replace(H_B, "**").replace(H_I, "*")
+                .replace(H_CODE, "`").replace(H_S, "~~")
+                .replace(H_DROP, "")
         }.joinToString("`")
     }
 
     private const val ESCAPABLE = "\\`*_{}[]()#+-.!|>~<"
     private val bareUrl = Regex("https?://[^\\s<>()\\[\\]]+")
+    private val mdLink = Regex("\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)")          // 8.8: compiled once, matched at the position
 
     /** Inline spans. Unclosed markers (common while a reply is still streaming) are kept as text. */
     fun inline(s: String): List<Span> {
@@ -148,9 +151,9 @@ object Markdown {
                     val end = s.indexOf("__", i + 2); styled(s.substring(i + 2, end), bold = true); i = end + 2
                 }
                 s.startsWith("~~", i) && s.indexOf("~~", i + 2) > i + 2 -> { val end = s.indexOf("~~", i + 2); styled(s.substring(i + 2, end), strike = true); i = end + 2 }
-                c == '[' && Regex("^\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)").find(s.substring(i))?.let { m ->
+                c == '[' && mdLink.matchAt(s, i)?.let { m ->
                     plain(); inline(m.groupValues[1]).forEach { out += it.copy(link = m.groupValues[2]) }; i += m.value.length; true } == true -> {}
-                (c == 'h') && (i == 0 || !s[i - 1].isLetterOrDigit()) && bareUrl.find(s, i)?.takeIf { it.range.first == i }?.let { m ->
+                (c == 'h') && (i == 0 || !s[i - 1].isLetterOrDigit()) && (s.startsWith("http://", i) || s.startsWith("https://", i)) && bareUrl.matchAt(s, i)?.let { m ->
                     val url = m.value.trimEnd('.', ',', ';', ':', '!', '?', '\'', '"')
                     plain(); out += Span(url, link = url); i += url.length; true } == true -> {}
                 // single * or _ italic: not inside words or runs of the same marker (snake_case, __init__, 2 * 3 stay as written)

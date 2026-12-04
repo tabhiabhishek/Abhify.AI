@@ -170,8 +170,11 @@ class NavigationSettingsTest {
     }
 
     @Test fun moreKeepsItsOwnEntriesAndReachesSettingsAccountAbout() {
-        for (s in listOf("Route.TASKS", "vm.projects.openList()", "Tab.DOCS", "Tab.CAREER", "Tab.KNOWLEDGE", "Route.HISTORY", "Route.SEARCH", "New private chat",
-            "Route.DRIVE", "Route.BACKUP", "Route.STORAGE", "Route.PRIVACY", "Route.SETTINGS", "Route.ACCOUNT", "Route.ABOUT", "Run OCR self-test")) assertTrue(s, more.contains(s))
+        for (s in listOf("Route.TASKS", "vm.projects.openList()", "Tab.CAREER", "Tab.KNOWLEDGE", "Route.HISTORY", "New private chat",
+            "Route.DRIVE", "Route.BACKUP", "Route.STORAGE", "Route.PRIVACY", "Route.SETTINGS", "Route.ACCOUNT", "Route.ABOUT")) assertTrue(s, more.contains(s))
+        // 8.8 (owner-approved tidy): Documents (inside Knowledge), Search (the header icon) and the OCR settings (Settings) left More
+        assertTrue(src("ui/HomeScreens.kt").contains("\"Search everything\", { vm.go(AppViewModel.Route.SEARCH) }"))
+        assertTrue(src("ui/ManageScreens.kt").substringAfter("fun SettingsScreen(").contains("Run OCR self-test"))
     }
 
     @Test fun launcherFollowsTheNewHomeOfSystemAndKeepsMore() {

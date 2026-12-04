@@ -73,7 +73,7 @@ class AppGraph(val context: Context) {
     val catalog: ModelCatalog = ModelCatalog.parse(context.assets.open("model_catalog.json").bufferedReader().readText())
     val store = ModelStore(File(context.noBackupFilesDir, "models"))     // large files: never in cloud backups
     val db = ChatDb(context)
-    val engine = LlmEngine(context.applicationInfo.nativeLibraryDir)
+    val engine = LlmEngine(context.applicationInfo.nativeLibraryDir ?: File(context.filesDir, "lib").path)   // 8.2.1: never null on a phone; the screen tests have none
     val prefs = context.getSharedPreferences("abhify", Context.MODE_PRIVATE)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val setup = SetupController(this)
@@ -176,7 +176,22 @@ class AppGraph(val context: Context) {
         override fun put(key: String, value: String?) { p.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply() }
     }
     val providerStore = ProviderStore(providerKv, KeystoreBox("abhify_provider_keys_v1"))
-    val providerClient = ProviderClient(UrlHttp(readTimeoutMs = 90_000), providerStore)
+    val providerClient = ProviderClient(ai.abhify.android.privacy.GuardedHttp(UrlHttp(readTimeoutMs = 90_000)), providerStore)   // 9.0 AI Privacy Firewall gateway
+    init {                                                                 // 9.0: the firewall's activity log (time, destination, decision, reasons only)
+        runCatching {
+            val p = context.getSharedPreferences("privacy_activity", Context.MODE_PRIVATE)
+            val arr = org.json.JSONArray(p.getString("rows", "[]"))
+            ai.abhify.android.privacy.PrivacyFirewall.restore((0 until arr.length()).map { i -> arr.getJSONObject(i).let { o ->
+                ai.abhify.android.privacy.PrivacyFirewall.Entry(o.getLong("ts"), o.getString("destination"), o.getString("decision"), o.getString("classification"),
+                    o.getJSONArray("reasons").let { a -> (0 until a.length()).map { a.getString(it) } }, o.optBoolean("consent")) } })
+            ai.abhify.android.privacy.PrivacyFirewall.persist = { rows -> p.edit().putString("rows", org.json.JSONArray(rows.map { e ->
+                org.json.JSONObject().put("ts", e.ts).put("destination", e.destination).put("decision", e.decision).put("classification", e.classification)
+                    .put("reasons", org.json.JSONArray(e.reasons)).put("consent", e.consent) }).toString()).apply() }
+        }
+    }
+    /** 9.0: words that identify the user on this phone (name, project names), for the AI Privacy Firewall. Never sent anywhere. */
+    fun privateTerms(): List<String> = (listOf(userName) + runCatching { with(ai.abhify.android.chat.StudioDbAccess) { db.names() } }.getOrDefault(emptyList()))
+        .map { it.trim() }.filter { it.length >= 3 && it.lowercase() !in setOf("abhify", "abhi", "user", "owner") }.distinct()
 
     /** Online mode's single target: a personal provider id, "shared", or unset (= first ready provider). */
     var onlineTargetSetting: String?
@@ -192,6 +207,10 @@ class AppGraph(val context: Context) {
     var fallbackProviders: Boolean
         get() = prefs.getBoolean("fallback_providers", false)
         set(v) { prefs.edit().putBoolean("fallback_providers", v).apply() }
+    /** 8.9 On this phone: may the selected online provider answer when the phone's model can't? Off by default. */
+    var onlineBackup: Boolean
+        get() = prefs.getBoolean("online_backup", false)
+        set(v) { prefs.edit().putBoolean("online_backup", v).apply() }
     /** Auto: may this phone's model answer when no online route works? */
     var fallbackToDevice: Boolean
         get() = prefs.getBoolean("fallback_device", true)

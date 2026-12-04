@@ -149,7 +149,11 @@ def remove(kind: str, item_id: str) -> None:
     with _lock:
         try:
             store, _ = _collection()
-            if kind == "conversation_all":
+            if kind == "conversation_every":                      # 8.9: "delete all conversations"
+                got = store.get(where={"kind": "conversation"}, include=[])
+                if got.get("ids"):
+                    store.delete(ids=got["ids"])
+            elif kind == "conversation_all":
                 got = store.get(where={"$and": [{"kind": "conversation"}, {"ref": item_id}]}, include=[])
                 if got.get("ids"):
                     store.delete(ids=got["ids"])

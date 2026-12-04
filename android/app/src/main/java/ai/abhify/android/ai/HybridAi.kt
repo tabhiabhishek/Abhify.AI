@@ -60,12 +60,22 @@ data class RouteInputs(
     val fallbackProviders: Boolean = false,
     /** Why each personal provider isn't ready (no key, off, model may be charged), for honest messages. */
     val problems: Map<Provider, String> = emptyMap(),
+    /** 8.9 "On this phone" mode: may the selected online provider answer when the phone's model is missing or fails before
+     *  writing anything? (user setting, off by default; needs online AI allowed in Privacy) */
+    val onlineBackup: Boolean = false,
 )
 
 /** Pure routing rules (unit-tested): an ordered list of attempts, or one Unavailable with the reason. */
 object RoutePolicy {
     fun plan(i: RouteInputs): List<Route> = when (i.mode) {
-        AiMode.DEVICE -> listOf(if (i.modelInstalled) Route.Device else Route.Unavailable("No AI model on this phone yet. Download one in AI models."))
+        AiMode.DEVICE -> buildList {
+            if (i.modelInstalled) add(Route.Device)
+            if (i.onlineBackup && i.online && i.onlineAllowed) {                     // 8.9: phone first, then the selected provider
+                val p = (i.onlineTarget as? OnlineTarget.Personal)?.provider?.takeIf { it in i.usableProviders } ?: i.usableProviders.firstOrNull()
+                p?.let { add(Route.Personal(it)) }
+            }
+            if (isEmpty()) add(Route.Unavailable("No AI model on this phone yet. Download one in AI models."))
+        }
         // Online: exactly the provider the user selected. Personal keys never need an Abhify account or server.
         AiMode.ONLINE -> listOf(when (val t = i.onlineTarget) {
             null -> Route.Unavailable(NO_PROVIDER)
@@ -229,6 +239,11 @@ class HybridAi(
     // which the client took as "user stopped" and the answer ended early, labelled complete.
     private fun personal(p: Provider, messages: List<PromptBuilder.Msg>): Flow<ChatEvent> = callbackFlow {
         val model = providerModel(p)
+        if (!ai.abhify.android.privacy.PrivacyFirewall.isApproved(messages.map { it.content })) {   // 9.0 AI Privacy Firewall
+            val d = ai.abhify.android.privacy.PrivacyFirewall.Decision(false, ai.abhify.android.privacy.PrivacyFirewall.UNCERTAIN, listOf("NO_VALID_PASS"))
+            ai.abhify.android.privacy.PrivacyFirewall.record(p.title, d)
+            trySendBlocking(ChatEvent.Failed(ai.abhify.android.privacy.PrivacyFirewall.blockMessage(d), Source.of(p, model))); close(); awaitClose { }; return@callbackFlow
+        }
         val job = launch(Dispatchers.IO) {
             val r = providers.chatFull(p, messages.map { it.role to it.content }, providerMaxTokens(p), 0.3) { t -> trySendBlocking(ChatEvent.Token(t)).isSuccess }
             if (r.error == null) trySendBlocking(ChatEvent.Done(Source.of(p, model), null, null, r.finish)) else trySendBlocking(ChatEvent.Failed(r.error, Source.of(p, model)))
@@ -239,6 +254,11 @@ class HybridAi(
 
     /** The Abhify server's gateway (its own model or administrator-shared providers; keys stay on the server). */
     private fun server(messages: List<PromptBuilder.Msg>): Flow<ChatEvent> = callbackFlow {
+        if (!ai.abhify.android.privacy.PrivacyFirewall.isApproved(messages.map { it.content })) {   // 9.0 AI Privacy Firewall
+            val d = ai.abhify.android.privacy.PrivacyFirewall.Decision(false, ai.abhify.android.privacy.PrivacyFirewall.UNCERTAIN, listOf("NO_VALID_PASS"))
+            ai.abhify.android.privacy.PrivacyFirewall.record("Abhify server", d)
+            trySendBlocking(ChatEvent.Failed(ai.abhify.android.privacy.PrivacyFirewall.blockMessage(d), Source(Source.Kind.SERVER, "server"))); close(); awaitClose { }; return@callbackFlow
+        }
         val body = JSONObject().put("max_tokens", 4096).put("temperature", 0.3)
             .put("messages", JSONArray(messages.map { JSONObject().put("role", it.role).put("content", it.content) }))
         val job = launch(Dispatchers.IO) {

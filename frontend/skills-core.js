@@ -128,3 +128,40 @@ export function pipeline(jobs, today) {
   upcoming.sort((a, b) => (a[0] - b[0]) || cmp(a[1], b[1]));
   return { counts, active: ACTIVE.reduce((a, s) => a + counts[s], 0), overdue, upcoming: upcoming.map((x) => x[1]) };
 }
+
+/* ---------- 8.4 learning path (same rule and cases as backend/skills_core.learning_path and Android SkillsCore.learningPath) ---------- */
+export const MAX_PATH = 6;
+const low = (a, b) => { const x = String(a).toLowerCase(), y = String(b).toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; };
+export function learningPath(rows, matches, limit = MAX_PATH) {
+  const score = new Map(rows.map((r) => [r.skill, r.score ?? null]));
+  const need = new Map();
+  for (const m of matches || []) {
+    const seen = new Set();
+    for (const [weight, part] of [[2, m.required || []], [1, m.preferred || []]]) {
+      for (const r of part) {
+        const s = r.skill;
+        if (!s || r.status === 'have' || seen.has(s)) continue;
+        seen.add(s);
+        const n = need.get(s) || { weight: 0, jobs: 0, missing: false };
+        n.weight += weight; n.jobs += 1; n.missing = n.missing || r.status === 'missing' || (score.get(s) ?? null) === null;
+        need.set(s, n);
+      }
+    }
+  }
+  const steps = [];
+  const ordered = [...need.entries()].sort((a, b) => (b[1].weight - a[1].weight) || (Number(!a[1].missing) - Number(!b[1].missing))
+    || ((score.get(a[0]) || 0) - (score.get(b[0]) || 0)) || low(a[0], b[0]));
+  for (const [s, n] of ordered) {
+    const sc = n.missing ? null : score.get(s) ?? null;
+    const jobsTxt = `Asked for by ${n.jobs} saved job` + (n.jobs === 1 ? '' : 's');
+    steps.push({ skill: s, action: sc === null ? 'learn' : 'practise', score: sc,
+      reason: jobsTxt + (sc === null ? ' · not practised yet' : ` · your score ${sc} (${level(sc)})`) });
+  }
+  const weak = [...rows].sort((a, b) => ((a.score ?? 999) - (b.score ?? 999)) || low(a.skill, b.skill));
+  for (const r of weak) {
+    const v = r.score ?? null;
+    if (v === null || v >= HAVE_AT || need.has(r.skill)) continue;
+    steps.push({ skill: r.skill, action: 'practise', score: v, reason: `Your score ${v} (${level(v)})` });
+  }
+  return { steps: steps.slice(0, limit), jobs_considered: (matches || []).length };
+}

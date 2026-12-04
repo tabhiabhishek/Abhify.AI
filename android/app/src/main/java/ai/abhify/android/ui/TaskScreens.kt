@@ -80,6 +80,7 @@ fun TasksScreen(vm: AppViewModel) {
             val cur = ts.current.value
             ts.message.value?.let { ErrorBanner(it, onDismiss = { ts.message.value = null }) }
             if (cur != null) TaskView(vm, cur) else NewTask(vm) { modelsOpen = true }
+            RoutinesSection(vm)
             SectionTitle("Recent tasks")
             if (ts.tasks.isEmpty()) InfoNote("No tasks yet. Results are kept here (on this phone) until you delete them; they are never added to your memory.")
             ts.tasks.take(12).forEach { t ->
@@ -187,6 +188,8 @@ private fun TaskView(vm: AppViewModel, t: Task) {
     val ctx = LocalContext.current
     var confirmSave by remember { mutableStateOf<String?>(null) }
     var confirmCards by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var routineFor by remember { mutableStateOf<ai.abhify.android.task.Task?>(null) }
+    routineFor?.let { rt -> RoutineDialog(vm, rt) { routineFor = null } }
     val tpl = Template.of(t.type)
     AccentCard(templateAccent(tpl)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -207,6 +210,7 @@ private fun TaskView(vm: AppViewModel, t: Task) {
             if (t.status == TaskStatus.RUNNING) TextButton(ts::cancel) { Text("Cancel") }
             if (t.status == TaskStatus.FAILED || t.status == TaskStatus.CANCELLED) TextButton({ ts.retry(t) }) { Text("Retry") }
             if (t.status != TaskStatus.RUNNING) TextButton({ ts.open(null) }) { Text("New task") }
+            if (t.status == TaskStatus.COMPLETED) TextButton({ routineFor = t }) { Text("Repeat") }
             if (t.status != TaskStatus.RUNNING && t.steps.any { it.ai && it.result != null }) TextButton({         // export: the whole task as Markdown
                 runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, t.title)
                     .putExtra(Intent.EXTRA_TEXT, TaskRunner.markdown(t)), "Export task")) } }) { Text("Share") }
@@ -287,4 +291,60 @@ private fun TaskQuiz(quiz: List<QuizItem>) {
             }
         }
     }
+}
+
+
+// ---------------------------------------------------------------- 8.6 routines
+/** Repeat a finished task on a schedule: a name, a time and the days (none chosen = every day). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoutineDialog(vm: AppViewModel, t: ai.abhify.android.task.Task, onDone: () -> Unit) {
+    var name by remember { mutableStateOf(t.title) }
+    var time by remember { mutableStateOf("08:00") }
+    val days = remember { androidx.compose.runtime.mutableStateListOf<Int>() }
+    var err by remember { mutableStateOf<String?>(null) }
+    val labels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    AlertDialog(onDismissRequest = onDone, title = { Text("Repeat as routine") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedTextField(name, { name = it.take(60) }, label = { Text("Name") }, singleLine = true)
+                androidx.compose.material3.OutlinedTextField(time, { time = it.take(5) }, label = { Text("Time (24-hour, like 08:30)") }, singleLine = true)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    labels.forEachIndexed { i, l -> androidx.compose.material3.FilterChip(i in days, { if (i in days) days.remove(i) else days.add(i) }, { Text(l) }) }
+                }
+                DialogText("No day chosen = every day. It uses the same source and settings, and runs only while Abhify is open on this phone. Each run appears in AI tasks.")
+                err?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.bad) }
+            }
+        },
+        confirmButton = { TextButton({
+            val sched = if (days.isEmpty()) mapOf("type" to "daily", "time" to time) else mapOf("type" to "weekdays", "days" to days.toList(), "time" to time)
+            err = vm.tasks.saveRoutine(t, name, sched)
+            if (err == null) { vm.studio.message.value = "Routine saved: ${name.trim()}"; onDone() }
+        }) { Text("Save") } },
+        dismissButton = { TextButton(onDone) { Text("Cancel") } })
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoutinesSection(vm: AppViewModel) {
+    val ts = vm.tasks
+    if (ts.routines.isEmpty()) return
+    SectionTitle("Routines")
+    ts.routines.toList().forEach { r ->
+        val id = r["id"] as String
+        @Suppress("UNCHECKED_CAST") val last = (r["runs"] as? List<Map<String, Any?>>)?.firstOrNull()
+        Glass(padding = 10) {
+            Text(r["name"] as? String ?: "Routine", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(ai.abhify.android.task.RoutineStore.scheduleText(r["schedule"] as? Map<String, Any?>) + (if (r["enabled"] == false) " · paused" else "") +
+                (last?.let { " · last run ${ago((it["at"] as Number).toLong())}" + ((it["error"] as? String)?.let { e -> " (failed: $e)" } ?: "") } ?: " · not run yet"),
+                style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (last?.get("task_id") as? String)?.let { tid -> ts.tasks.firstOrNull { it.id == tid }?.let { task -> TextButton({ ts.open(task) }) { Text("Last run") } } }
+                TextButton({ ts.runRoutine(id, null) }) { Text("Run now") }
+                TextButton({ ts.setRoutineEnabled(id, r["enabled"] == false) }) { Text(if (r["enabled"] == false) "Resume" else "Pause") }
+                TextButton({ ts.deleteRoutine(id) }) { Text("Delete", color = LocalExtra.current.bad) }
+            }
+        }
+    }
+    InfoNote("Routines run only while Abhify is open on this phone. Deleting a routine keeps the AI tasks it already ran.")
 }

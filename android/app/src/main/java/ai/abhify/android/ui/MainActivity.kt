@@ -58,22 +58,31 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         runCatching { ai.abhify.android.hub.HabitReminders.schedule(this) }   // 8.0: only while a habit has a reminder time
         val coldStart = savedInstanceState == null
+        if (coldStart) vm.warmAtStart()        // 8.13: the phone's model loads during the opening (same guards as the voice warm-up)
+        lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {          // 8.13: in the background a while: free the model
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) { if (!isChangingConfigurations) vm.appBackgrounded() }
+        })
         setContent {
             // v4.3: the branded launch screen, once per cold start (not after rotation or when returning to the app)
             var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(coldStart) }
-            AbhifyTheme(vm.theme.value) {
+            AbhifyTheme(vm.theme.value, vm.accent.value) {
               // v4.4 in-app text size, on top of the phone's own font size (sp text only; layouts in dp are unchanged)
               val dens = androidx.compose.ui.platform.LocalDensity.current
               androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
-                  androidx.compose.ui.unit.Density(dens.density, dens.fontScale * vm.textSize.value.scale)) {
+                  androidx.compose.ui.unit.Density(Layout.density(dens.density, vm.compact.value),                       // 8.13 compact layout
+                      Layout.fontScale(dens.fontScale * vm.textSize.value.scale, vm.compact.value))) {
+                // 8.8 living aurora: the background glows while Abhi is thinking or listening
+                androidx.compose.runtime.CompositionLocalProvider(LocalAuraBoost provides
+                    (if (vm.generating.value || vm.listening.value || vm.taskBusy.value != null) 1f else 0f)) {
                 BrandBackground {
-                    Box(Modifier.safeDrawingPadding()) { Router(vm, ::askNotifications, ::withMic, ::exportAll); StudioOverlays(vm); VoiceOverlay(vm); WakeIndicator(vm); AgentOverlay(vm); BriefingSheet(vm) }
+                    Box(Modifier.safeDrawingPadding()) { Router(vm, ::askNotifications, ::withMic, ::exportAll); StudioOverlays(vm); VoiceOverlay(vm); WakeIndicator(vm); AgentOverlay(vm); BriefingSheet(vm); NoticeHost(vm.notice) }
                     androidx.compose.runtime.LaunchedEffect(Unit) { if (intent?.getBooleanExtra(BriefingWorker.EXTRA, false) == true) vm.openBriefing(); handleReminder(intent) }
+                }
                 }
                 androidx.compose.animation.AnimatedVisibility(splash, enter = androidx.compose.animation.EnterTransition.None,
                     exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(if (reducedMotion()) 0 else SplashTiming.FADE_OUT))) {   // 6.1: respects "Remove animations"
                     // 4.5: the app's own theme (light or dark), so the reveal hands over to the app without a colour flash
-                    BrandSplash { splash = false } }
+                    BrandSplash(ready = { vm.startReady.value }, status = { vm.startStatus.value }, first = vm.firstOpening) { splash = false } }   // 8.13: shown while Abhi gets ready
               }
             }
         }
@@ -82,7 +91,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); vm.refreshDevice(); vm.refreshPending() }
     /** 7.1.1: leaving the app releases the microphone (tap-to-talk, conversation and wake listening). Never in the background. */
     override fun onStop() { super.onStop(); vm.releaseMicrophone() }
-    override fun onStart() { super.onStart(); vm.onAppForeground() }
+    override fun onStart() { super.onStart(); vm.onAppForeground(); vm.appForegrounded() }   // 8.13: back: model ready again
 
     /** 5.6: a to-do reminder's Snooze (1 hour) or tap (opens Home → Today). */
     private fun handleReminder(i: android.content.Intent?) {

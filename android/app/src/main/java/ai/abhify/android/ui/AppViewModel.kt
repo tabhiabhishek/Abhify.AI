@@ -168,6 +168,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val device = mutableStateOf(DeviceProbe.read(app))
     val theme = mutableStateOf(g.themeMode)
     val aiMode = mutableStateOf(g.aiMode)
+    /** 9.0 Ask before sending online (default on): Auto and the online backup ask first; Online mode is the user's own choice. */
+    val askBeforeOnline = mutableStateOf(g.prefs.getBoolean("ask_before_online", true))
+    fun setAskBeforeOnline(on: Boolean) { g.prefs.edit().putBoolean("ask_before_online", on).apply(); askBeforeOnline.value = on }
+    val dailyLimit = mutableStateOf(ai.abhify.android.privacy.PrivacyFirewall.dailyLimit)
+    fun setDailyLimit(n: Int) {
+        ai.abhify.android.privacy.PrivacyFirewall.dailyLimit = n; dailyLimit.value = n
+        g.context.getSharedPreferences("privacy_activity", android.content.Context.MODE_PRIVATE).edit().putInt("daily_limit", n).apply()
+    }
+    data class OnlineAsk(val provider: String, val reply: kotlinx.coroutines.CompletableDeferred<Boolean>)
+    val onlineAsk = mutableStateOf<OnlineAsk?>(null)
+    /** Shows the "Send this question online?" dialog and waits for the answer (false if dismissed). */
+    suspend fun askOnline(provider: String): Boolean {
+        val d = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        onlineAsk.value = OnlineAsk(provider, d)
+        return try { d.await() } finally { onlineAsk.value = null }
+    }
+    private fun onlineTargetLabel(): String = when (val r = ai.abhify.android.ai.RoutePolicy.plan(routeInputs()).firstOrNull { it !is ai.abhify.android.ai.Route.Device }) {
+        is ai.abhify.android.ai.Route.Personal -> r.provider.title; ai.abhify.android.ai.Route.Server -> "your Abhify server"; else -> "the online AI" }
     val engine = mutableStateOf<Engine>(Engine.NotLoaded)
     val online = mutableStateOf(g.network.online.value)
     val account = mutableStateOf(g.cloud.account.value)
@@ -232,8 +250,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setCompact(on: Boolean) { g.prefs.edit().putBoolean("compact_layout", on).apply(); compact.value = on; notify(if (on) "Compact layout on" else "Comfortable layout on") }
     /** 8.13: "What's new" on Home, once after an update; a new install marks it seen at once. */
     val whatsNew = mutableStateOf(WhatsNew.due(g.prefs.getString(WhatsNew.PREF, null), g.prefs.getBoolean("onboarded", false)).also { due ->
-        if (!due && g.prefs.getString(WhatsNew.PREF, null) == null) g.prefs.edit().putString(WhatsNew.PREF, WhatsNew.VERSION).apply() })
-    fun dismissWhatsNew() { g.prefs.edit().putString(WhatsNew.PREF, WhatsNew.VERSION).apply(); whatsNew.value = false }
+        if (!due && g.prefs.getString(WhatsNew.PREF, null) == null) g.prefs.edit().putString(WhatsNew.PREF, WhatsNew.REV).apply() })
+    fun dismissWhatsNew() { g.prefs.edit().putString(WhatsNew.PREF, WhatsNew.REV).apply(); whatsNew.value = false }
     fun setAiMode(m: AiMode) { g.aiMode = m; aiMode.value = m; refreshPending() }
 
     // ------------------------------------------------------------------ accounts
@@ -458,7 +476,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val changed = g.store.activeId() != id
                 if (changed) {
                     val err = withContext(Dispatchers.IO) { runCatching { g.store.setActive(id) }.exceptionOrNull() }
-                    if (err != null) { modelPickError.value = "${choice.title} is no longer installed. Open AI models to download it."; modelRev.intValue++; return@launch }
+                    if (err != null) { modelPickError.value = "${choice.title} is no longer installed. Open Model Hub to download it."; modelRev.intValue++; return@launch }
                     withContext(Dispatchers.IO) { g.mirrorModels() }
                     g.engine.unload(); engine.value = Engine.NotLoaded
                 }
@@ -748,7 +766,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             label = "${p!!.title} (${g.providerStore.config(p).model})"
             apply = { setOnlineTarget(p.id); setAiMode(AiMode.ONLINE) }
         } else {
-            val m = activeModel() ?: run { answerByApp(text, "I couldn't switch: there is no AI model on this phone yet. Download one in AI models. Still using **$current**."); return true }
+            val m = activeModel() ?: run { answerByApp(text, "I couldn't switch: there is no AI model on this phone yet. Download one in Model Hub. Still using **$current**."); return true }
             label = "this phone's model (${m.name})" + if (r.target == "fastest" || r.target == "best") ", the one model in use on this phone" else ""
             apply = { setAiMode(AiMode.DEVICE) }
         }
@@ -1067,7 +1085,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 6.0: the mode's settings for the phone's model (length, creativity); which AI answers is unchanged
                 g.hybrid.tuneNext(ai.abhify.android.ai.HybridAi.Tuning(brainPlan.profile.deviceMaxTokens, brainPlan.profile.temperature))
                 ai.abhify.android.device.VoiceLog.add("model", "generate (route ${if (force != null) force.javaClass.simpleName else "auto"})")
-                val flow = if (onlineProblems.isNotEmpty() || (wantsOnline && !pfDecision.allowed)) g.hybrid.generateOn(ai.abhify.android.ai.Route.Device, local, local)   // 7.3.2; 9.0: blocked -> this phone
+                // 9.0 Ask before sending online: Auto and the online backup ask first (Online mode is the user's own choice)
+                val askNeeded = wantsOnline && pfDecision.allowed && askBeforeOnline.value && force == null && aiMode.value != ai.abhify.android.ai.AiMode.ONLINE
+                val approvedOnline = !askNeeded || askOnline(onlineTargetLabel())
+                if (askNeeded && !approvedOnline) notice = listOfNotNull(notice, "📱 Answered on this phone (you chose not to send it online)").joinToString(" · ")
+                val flow = if (onlineProblems.isNotEmpty() || (wantsOnline && (!pfDecision.allowed || !approvedOnline))) g.hybrid.generateOn(ai.abhify.android.ai.Route.Device, local, local)   // 7.3.2; 9.0: blocked or declined -> this phone
                     else if (force != null) g.hybrid.generateOn(force, local, onlinePrompt) else g.hybrid.generate(local, onlinePrompt, routeInputs())
                 var lastPaint = 0L                                              // 8.9: the streaming text is redrawn at most every 60 ms
                 flow.collect { e ->
@@ -1723,6 +1745,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 7.1.0: the offline Vosk wake-word engine (installed only when the user taps Install). */
     val vosk by lazy { ai.abhify.android.voice.VoskWake(getApplication()) }
+    init { g.releaseHelpers = { if (!wakeListening.value) vosk.releaseIfIdle() } }        // 9.0: freed before a large model starts
     val voskInstalled = mutableStateOf(false)
     val voskProgress = mutableStateOf<Pair<Long, Long>?>(null)
     fun refreshVosk() { voskInstalled.value = runCatching { vosk.installed() }.getOrDefault(false) }
@@ -2092,6 +2115,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) { g.store.remove(id); g.mirrorModels() }
         modelRev.intValue++
         refreshDevice()
+    }
+
+    /** 9.0 Model Hub: one row per model the app can use on this phone, with what it does and whether it is in memory. */
+    data class ModelRow(val name: String, val role: String, val status: String, val running: Boolean, val detail: String)
+
+    fun modelInventory(): List<ModelRow> {
+        val rows = mutableListOf<ModelRow>()
+        val loadedPath = g.engine.loaded?.path
+        val installedIds = g.store.installed().filter { g.store.modelFile(it.id).exists() }.map { it.id }.toSet()
+        val activeId = g.store.activeId()
+        g.catalog.models.filter { it.id in installedIds }.forEach { m ->
+            val running = loadedPath == g.store.modelFile(m.id).absolutePath
+            rows += ModelRow(m.name, "Chat and answers" + if (m.id == activeId) " (default)" else "",
+                if (running) "Running now · ${g.engine.currentMemoryMb()} MB" else "Installed · not in memory", running,
+                "${m.sizeMb} MB on the phone · starts when you chat" + if (ai.abhify.android.model.ModelSelector.lite(m)) " · memory-saving mode" else "")
+        }
+        if (rows.isEmpty()) rows += ModelRow("Chat model", "Chat and answers", "Not downloaded", false, "Download one in the Chat models tab")
+        val emb = g.embeddings
+        val embRunning = g.engine.embedLoaded != null
+        rows += ModelRow(emb.model.name.substringBefore(" ("), "Search by meaning (documents, memories)",
+            when { embRunning -> "Running now"; emb.installed() -> "Installed · not in memory"; else -> "Not downloaded" }, embRunning,
+            "${emb.model.sizeMb} MB · loads only during a search, freed before a large chat model starts")
+        rows += ModelRow("Google ML Kit text recognition (Latin)", "Reading text in photos and scanned PDFs (OCR)",
+            if (heavyOcr()) "Running now" else "Built into the app", heavyOcr(),
+            "Runs only while a page is being read; nothing is downloaded and images stay on the phone")
+        val voskOk = runCatching { vosk.installed() }.getOrDefault(false)
+        rows += ModelRow("Vosk small English", "Offline wake word (\"Hey ${g.assistantName}\")",
+            when { wakeListening.value -> "Listening now"; vosk.loaded -> "In memory"; voskOk -> "Installed · not in memory"; else -> "Not downloaded" },
+            wakeListening.value || vosk.loaded, "About 40 MB · used only when the wake word is on")
+        rows += ModelRow("Android speech recognition", "Voice typing and talking to ${g.assistantName}", "Part of Android",
+            false, "Provided by the phone's system, not stored in the app")
+        rows += ModelRow("Android text-to-speech", "Reading answers aloud", "Part of Android", false,
+            "The phone's own voices (Settings → Assistant & voice)")
+        return rows
+    }
+
+    private fun heavyOcr() = g.heavy.running == ai.abhify.android.device.HeavyGate.Kind.OCR
+
+    /** 9.0 Model Hub "Free memory now": unloads every model the app holds (each one loads again by itself when needed). */
+    val freeResult = mutableStateOf<String?>(null)
+    fun freeModelMemory() = viewModelScope.launch {
+        if (generating.value) { freeResult.value = "An answer is being written. Try again when it has finished."; return@launch }
+        val before = withContext(Dispatchers.IO) { ai.abhify.android.device.DeviceProbe.read(getApplication()).availRamMb }
+        withContext(Dispatchers.IO) { g.engine.unload(); g.freeForLargeModel() }
+        engine.value = Engine.NotLoaded
+        kotlinx.coroutines.delay(800)
+        refreshDevice()
+        val after = withContext(Dispatchers.IO) { ai.abhify.android.device.DeviceProbe.read(getApplication()).availRamMb }
+        freeResult.value = "Done. Free memory: $before MB → $after MB. Models load again by themselves when you use them."
+        modelRev.intValue++
     }
 
     fun setContext(ctx: Int) = viewModelScope.launch { g.store.active()?.let { g.store.setContext(it.id, ctx) }; g.engine.unload(); engine.value = Engine.NotLoaded }

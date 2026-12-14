@@ -184,6 +184,10 @@ class AppGraph(val context: Context) {
             ai.abhify.android.privacy.PrivacyFirewall.restore((0 until arr.length()).map { i -> arr.getJSONObject(i).let { o ->
                 ai.abhify.android.privacy.PrivacyFirewall.Entry(o.getLong("ts"), o.getString("destination"), o.getString("decision"), o.getString("classification"),
                     o.getJSONArray("reasons").let { a -> (0 until a.length()).map { a.getString(it) } }, o.optBoolean("consent")) } })
+            ai.abhify.android.privacy.PrivacyFirewall.dailyLimit = p.getInt("daily_limit", 0)                  // 9.0 usage limit (owner: no cap by default)
+            ai.abhify.android.privacy.PrivacyFirewall.usageDay = p.getString("usage_day", "") ?: ""
+            ai.abhify.android.privacy.PrivacyFirewall.usageCount = p.getInt("usage_count", 0)
+            ai.abhify.android.privacy.PrivacyFirewall.persistUsage = { d, n -> p.edit().putString("usage_day", d).putInt("usage_count", n).apply() }
             ai.abhify.android.privacy.PrivacyFirewall.persist = { rows -> p.edit().putString("rows", org.json.JSONArray(rows.map { e ->
                 org.json.JSONObject().put("ts", e.ts).put("destination", e.destination).put("decision", e.decision).put("classification", e.classification)
                     .put("reasons", org.json.JSONArray(e.reasons)).put("consent", e.consent) }).toString()).apply() }
@@ -205,7 +209,7 @@ class AppGraph(val context: Context) {
     }
     /** Auto: may another configured provider be tried when the first fails before answering? Off by default. */
     var fallbackProviders: Boolean
-        get() = prefs.getBoolean("fallback_providers", false)
+        get() = prefs.getBoolean("fallback_providers", true)          // 9.0 (owner): switch providers by default
         set(v) { prefs.edit().putBoolean("fallback_providers", v).apply() }
     /** 8.9 On this phone: may the selected online provider answer when the phone's model can't? Off by default. */
     var onlineBackup: Boolean
@@ -360,15 +364,43 @@ class AppGraph(val context: Context) {
         if (!store.quickCheck(inst)) return@withLock "The model file is missing or damaged. Remove it in Settings and download it again."
         val gpu = gpuEnabled
         val l = engine.loaded
-        if (l != null && l.path == file.absolutePath && l.context == inst.context && (l.gpuLayers > 0) == gpu) return@withLock null
+        val lite = ModelSelector.lite(model)
+        if (l != null && l.path == file.absolutePath && l.context == inst.context && (l.gpuLayers > 0) == gpu && l.lite == lite) return@withLock null
         if (l != null) engine.unload()
-        ModelSelector.loadBlocker(model, DeviceProbe.read(context).availRamMb)?.let { return@withLock it }
-        var err = engine.load(file, inst.context, threads(), gpuLayers = if (gpu) 99 else 0)
+        // 9.0 make room: the previous model is already unloaded above; a large model (or a tight phone) also gets the app's
+        // own spare memory back before the check, and one more try after freeing again if the first load fails
+        val tight = ModelSelector.loadBlocker(model, DeviceProbe.read(context).availRamMb) != null
+        if (lite || tight) freeForLargeModel()
+        ModelSelector.loadBlocker(model, DeviceProbe.read(context).availRamMb)?.let { return@withLock withOthers(it, inst.id) }
+        var err = engine.load(file, inst.context, threads(), gpuLayers = if (gpu) 99 else 0, lite = lite)
         if (err != null && gpu) {                                          // GPU failed: CPU is always the fallback
             gpuEnabled = false
-            err = engine.load(file, inst.context, threads(), gpuLayers = 0)?.let { "GPU failed, and the CPU fallback too: $it" }
+            err = engine.load(file, inst.context, threads(), gpuLayers = 0, lite = lite)?.let { "GPU failed, and the CPU fallback too: $it" }
+        }
+        if (err != null) {                                                 // 9.0: free everything once more, then one retry
+            engine.unload(); freeForLargeModel()
+            kotlinx.coroutines.delay(1500)                                 // lets Android finish giving memory back
+            err = engine.load(file, inst.context, threads(), gpuLayers = 0, lite = lite)?.let { withOthers(it, inst.id) }
         }
         err
+    }
+
+    /** 9.0: adds which other installed model can be used instead, so a failed start never leaves the user stuck. */
+    private fun withOthers(reason: String, activeId: String): String {
+        val other = store.installed().filter { it.id != activeId && store.modelFile(it.id).exists() }
+            .mapNotNull { catalog.byId(it.id) }.minByOrNull { it.estimatedRuntimeMb } ?: return reason
+        return "$reason You can switch to ${other.name} (installed) from the model chip above the chat box or in Model Hub."
+    }
+
+    /** 9.0: set by the screen layer: frees helpers it owns (the wake word model while it isn't listening). */
+    @Volatile var releaseHelpers: (() -> Unit)? = null
+
+    /** 9.0: before a large model starts, the app gives back its own spare memory (the search model and the idle wake word
+     *  model reload by themselves when needed). */
+    fun freeForLargeModel() {
+        runCatching { if (engine.embedLoaded != null) engine.embedUnload() }
+        runCatching { releaseHelpers?.invoke() }
+        System.gc(); System.runFinalization()
     }
 
     fun backendLabel(): String = if ((engine.loaded?.gpuLayers ?: 0) > 0) "GPU" else "CPU"
@@ -421,7 +453,8 @@ class SetupController(private val g: AppGraph) {
                 is Downloader.Result.Failed -> _state.value = State.Failed(m.id, r.reason, canResume = !r.partDeleted && part.exists())
                 is Downloader.Result.Done -> {
                     _state.value = State.SelfTesting(m.id)
-                    val res = g.store.install(m, r.file, g.runtimeLabel, m.defaultContext) { file -> selfTest(file) }
+                    val res = g.store.install(m, r.file, g.runtimeLabel, ModelSelector.startContext(m, DeviceProbe.read(g.context))) { file ->
+                        selfTest(file, ModelSelector.lite(m)) }                      // 9.0: large models start with 1024 and load lite
                     _state.value = if (res.passed) State.Installed(m.id, res.detail)
                     else State.Failed(m.id, "The model downloaded correctly but did not pass the test answer: ${res.detail}. " +
                         "Your previous model (if any) is unchanged.", canResume = true)
@@ -431,8 +464,9 @@ class SetupController(private val g: AppGraph) {
     }
 
     /** A real answer from the model, on the CPU. */
-    fun selfTest(file: File): ModelStore.SelfTestResult = runBlocking {
-        val err = g.engine.load(file, context = 1024, threads = g.threads(), gpuLayers = 0)
+    fun selfTest(file: File, lite: Boolean = false): ModelStore.SelfTestResult = runBlocking {
+        if (lite) g.freeForLargeModel()
+        val err = g.engine.load(file, context = 1024, threads = g.threads(), gpuLayers = 0, lite = lite)
         if (err != null) return@runBlocking ModelStore.SelfTestResult(false, err)
         val text = StringBuilder()
         var stats: LlmEngine.Stats? = null

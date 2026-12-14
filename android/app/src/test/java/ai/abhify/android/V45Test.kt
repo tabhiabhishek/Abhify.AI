@@ -30,11 +30,11 @@ class ModelPickerTest {
 
     @Test fun listsTheRealCatalogAndMarksWhatIsInstalled() {
         val c = ModelChoices.build(inputs())
-        assertEquals(listOf("auto", "device:$big", "device:$small"), c.map { it.key })          // nothing invented
+        assertEquals(listOf("auto", "device:$big", "device:$small") + catalog.models.filter { !it.phoneValidated }.map { "device:${it.id}" }, c.map { it.key })   // nothing invented (9.0: + the new, not yet measured models)
         assertEquals(ModelChoices.State.ACTIVE, c.first { it.key == "device:$big" }.state)
         val s = c.first { it.key == "device:$small" }
         assertEquals(ModelChoices.State.NOT_INSTALLED, s.state); assertFalse(s.selectable)
-        assertTrue(s.reason!!.contains("AI models"))                                            // never downloaded from the picker
+        assertTrue(s.reason!!.contains("Model Hub"))                                            // never downloaded from the picker
         assertEquals("Qwen2.5 1.5B Instruct", ModelChoices.chipLabel(inputs()))
     }
 

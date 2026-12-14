@@ -33,6 +33,8 @@ object ModelSelector {
     private const val OS_MEMORY_MARGIN_MB = 600      // what Android and other apps need on top of the model
     /** 7.0.2: RAM that must stay for Android and other apps after the model is loaded, for a model to be RECOMMENDED. */
     const val STABLE_RESERVE_MB = 3500
+    const val MIN_WORKING_MB = 700                   // 9.0: chat memory + work buffers, never assumed smaller than this
+    const val LITE_FROM_MB = 2500                    // 9.0: models this large load lite (see [lite])
 
     /** Can the app itself work on this phone (independent of any model)? null = yes, else the reason. */
     fun appUnsupportedReason(d: DeviceInfo): String? = when {
@@ -53,8 +55,10 @@ object ModelSelector {
             no += "Not enough free storage: ${m.name} needs ${m.sizeMb + STORAGE_HEADROOM_MB} MB, ${d.freeStorageMb} MB free."
         if (d.isLowRamDevice && m.estimatedRuntimeMb > 1024) no += "${m.name} is too large for a low-RAM (Android Go) phone."
         if (no.isEmpty()) {
-            if (d.availRamMb < m.estimatedRuntimeMb + OS_MEMORY_MARGIN_MB)
+            if (d.availRamMb < workingMb(m) + OS_MEMORY_MARGIN_MB)
                 warn += "Only ${d.availRamMb} MB of memory is free right now; close other apps before starting the AI."
+            else if (tight(m, d.availRamMb))                                 // 9.0: fine, but Android may close background apps
+                warn += "Fits this phone. Android may close apps in the background to make room; the first answer can take longer."
             if (d.lowMemory) warn += "Android reports low memory right now."
             if (d.thermalStatus >= 3) warn += "The phone is hot; answers will be slow until it cools down."
             if (d.batteryPercent != null && d.batteryPercent < 20 && d.charging == false)
@@ -80,7 +84,7 @@ object ModelSelector {
     fun upgrade(catalog: ModelCatalog, d: DeviceInfo, installedIds: Set<String>, activeId: String?): CatalogModel? {
         val current = catalog.models.firstOrNull { it.id == activeId } ?: return null
         return catalog.models.asSequence()
-            .filter { it.id !in installedIds && it.minTotalRamMb > current.minTotalRamMb }
+            .filter { it.id !in installedIds && it.minTotalRamMb > current.minTotalRamMb && it.phoneValidated }   // 9.0
             .filter { fits(it, d) }
             .maxByOrNull { it.minTotalRamMb }
     }
@@ -98,18 +102,18 @@ object ModelSelector {
     fun switchTo(catalog: ModelCatalog, d: DeviceInfo, installedIds: Set<String>, activeId: String?): CatalogModel? {
         val current = catalog.models.firstOrNull { it.id == activeId } ?: return null
         return catalog.models.asSequence()
-            .filter { it.id in installedIds && it.id != activeId && it.minTotalRamMb > current.minTotalRamMb }
+            .filter { it.id in installedIds && it.id != activeId && it.minTotalRamMb > current.minTotalRamMb && it.phoneValidated }
             .filter { fits(it, d) }
             .maxByOrNull { it.minTotalRamMb }
     }
 
     /** 8.2.1: the best model for this phone (the one the model list marks "Best for this phone"), or null. */
     fun best(catalog: ModelCatalog, d: DeviceInfo): CatalogModel? =
-        catalog.models.filter { fits(it, d) }.maxByOrNull { it.minTotalRamMb }
-            ?: catalog.models.filter { check(it, d) is Compatibility.Ok }.minByOrNull { it.minTotalRamMb }   // a small phone: the smallest that runs
+        catalog.models.filter { it.phoneValidated && fits(it, d) }.maxByOrNull { it.minTotalRamMb }
+            ?: catalog.models.filter { it.phoneValidated && check(it, d) is Compatibility.Ok }.minByOrNull { it.minTotalRamMb }   // a small phone: the smallest that runs
 
     fun recommend(catalog: ModelCatalog, d: DeviceInfo): Compatibility? {
-        val ok = catalog.models.map { check(it, d) }.filterIsInstance<Compatibility.Ok>()
+        val ok = catalog.models.filter { it.phoneValidated }.map { check(it, d) }.filterIsInstance<Compatibility.Ok>()   // 9.0: measured models only
         return ok.filter { comfortable(it.model, d) }.maxByOrNull { it.model.minTotalRamMb } ?: ok.minByOrNull { it.model.minTotalRamMb }
     }
 
@@ -120,11 +124,32 @@ object ModelSelector {
         else -> "CPU (${threads(d.cpuCores)} threads); no Vulkan reported"
     }
 
-    /** Memory check right before loading (state changes after the download). null = fine. */
-    fun loadBlocker(m: CatalogModel, availRamMb: Int): String? =
-        if (availRamMb < m.estimatedRuntimeMb + OS_MEMORY_MARGIN_MB / 2)
-            "Not enough free memory to start ${m.name} (${availRamMb} MB free, about ${m.estimatedRuntimeMb + OS_MEMORY_MARGIN_MB / 2} MB needed). Close other apps and try again."
+    /**
+     * Memory check right before loading (state changes after the download). null = fine.
+     * 9.0: the model file is memory-mapped, so Android can drop and reload those pages, and "free" memory as Android reports
+     * it leaves out what background apps hold (Android closes them for the app on screen). Only the part that can't be
+     * given back (chat memory and work buffers, at least [MIN_WORKING_MB]) must fit in the memory free right now; the
+     * total-RAM check in [check] still stops models that are too big for the phone.
+     */
+    fun loadBlocker(m: CatalogModel, availRamMb: Int): String? {
+        val need = workingMb(m) + OS_MEMORY_MARGIN_MB / 2
+        return if (availRamMb < need)
+            "Not enough free memory to start ${m.name} (${availRamMb} MB free, about $need MB needed). Close other apps and try again."
         else null
+    }
+
+    /** 9.0: memory a model needs beyond its (memory-mapped) file: chat memory and work buffers. */
+    fun workingMb(m: CatalogModel): Int = maxOf(m.estimatedRuntimeMb - m.sizeMb, MIN_WORKING_MB)
+
+    /** 9.0: true when starting [m] may make Android close background apps (shown as a note, never a block). */
+    fun tight(m: CatalogModel, availRamMb: Int): Boolean = availRamMb < m.estimatedRuntimeMb + OS_MEMORY_MARGIN_MB / 2
+
+    /** 9.0: large models load "lite": smaller work buffers and an 8-bit chat memory (about half the memory). */
+    fun lite(m: CatalogModel): Boolean = m.estimatedRuntimeMb >= LITE_FROM_MB
+
+    /** 9.0: first context size for a new install: 1024 for large models on phones under 10 GB (the user can change it). */
+    fun startContext(m: CatalogModel, d: DeviceInfo): Int =
+        if (lite(m) && d.totalRamMb < 10_000 && 1024 in m.contextOptions) 1024 else m.defaultContext
 
     /** Threads: the big cores only. Using every core (incl. little cores) is usually slower on phones. */
     fun threads(cpuCores: Int): Int = when {

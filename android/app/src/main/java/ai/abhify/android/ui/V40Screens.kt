@@ -28,12 +28,12 @@ fun UnifiedSearchScreen(vm: AppViewModel) {
     var memoryFrom by remember { mutableStateOf<UnifiedSearch.Hit?>(null) }
     Screen(vm, "Search everything") {
         Field(h.query.value, { h.query.value = it.take(80) }, "Search chats, memory, documents, notes, study, career…")
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             FilterChip(h.types.isEmpty(), { h.types.clear() }, { Text("All") })
             UnifiedSearch.Type.entries.forEach { t -> FilterChip(t in h.types, { if (t in h.types) h.types -= t else h.types += t }, { Text("${t.icon} ${t.label}") }) }
         }
         val f = h.filters.value                                                         // 5.6: date, project, sort
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             listOf(0 to "Any time", 7 to "Last 7 days", 30 to "Last 30 days").forEach { (d, l) -> FilterChip(f.days == d, { h.filters.value = f.copy(days = d) }, { Text(l) }) }
             UnifiedSearch.Sort.entries.forEach { s -> FilterChip(f.sort == s, { h.filters.value = f.copy(sort = s) }, { Text(s.label) }) }
         }

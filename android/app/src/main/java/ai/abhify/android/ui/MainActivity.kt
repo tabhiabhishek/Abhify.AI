@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.CompositionLocalProvider(LocalAuraBoost provides
                     (if (vm.generating.value || vm.listening.value || vm.taskBusy.value != null) 1f else 0f)) {
                 BrandBackground {
-                    Box(Modifier.safeDrawingPadding()) { Router(vm, ::askNotifications, ::withMic, ::exportAll); StudioOverlays(vm); VoiceOverlay(vm); WakeIndicator(vm); AgentOverlay(vm); BriefingSheet(vm); NoticeHost(vm.notice) }
+                    Box(Modifier.safeDrawingPadding()) { Router(vm, ::askNotifications, ::withMic, ::exportAll); StudioOverlays(vm); VoiceOverlay(vm); WakeIndicator(vm); AgentOverlay(vm); BriefingSheet(vm); NoticeHost(vm.notice); OnlineAskDialog(vm) }
                     androidx.compose.runtime.LaunchedEffect(Unit) { if (intent?.getBooleanExtra(BriefingWorker.EXTRA, false) == true) vm.openBriefing(); handleReminder(intent) }
                 }
                 }
@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Router(vm: AppViewModel, askNotifications: () -> Unit, withMic: (() -> Unit) -> Unit, exportAll: () -> Unit) {
+internal fun Router(vm: AppViewModel, askNotifications: () -> Unit, withMic: (() -> Unit) -> Unit, exportAll: () -> Unit) {
     vm.appUnsupported()?.let { Unsupported(it); return }
     BackHandler(enabled = vm.stack.size > 1) { vm.back() }
     when (vm.route) {

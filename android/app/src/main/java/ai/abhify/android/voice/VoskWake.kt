@@ -98,6 +98,15 @@ class VoskWake(private val context: Context) {
     private var recognizer: org.vosk.Recognizer? = null
     private var service: org.vosk.android.SpeechService? = null
     val listening get() = service != null
+    /** 9.0 Model Hub: is the wake word model in memory? */
+    val loaded get() = model != null
+
+    /** 9.0: frees the wake word model while it isn't listening ([prepare] loads it again before the next start). */
+    fun releaseIfIdle(): Boolean {
+        if (service != null || model == null) return false
+        runCatching { model?.close() }; model = null
+        return true
+    }
 
     /** Loads the model if needed (blocking; call on Dispatchers.IO). Returns null or an error. */
     fun prepare(): String? = runCatching {

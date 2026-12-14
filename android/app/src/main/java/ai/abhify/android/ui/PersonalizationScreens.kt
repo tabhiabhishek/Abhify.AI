@@ -48,7 +48,7 @@ fun AssistantIdentityGroup(vm: AppViewModel) {
         }
         OutlinedTextField(draft, { draft = it.take(40); error = null }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
             isError = check != null, supportingText = { Text(error ?: check ?: "Up to ${Identity.MAX_LEN} characters. The product name stays Abhify.AI.") })
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {   // 9.0: wraps on small phones (never squeezes "Save name")
             TextButton({ draft = Identity.DEFAULT_NAME; error = null }) { Text("Restore default") }
             TextButton({ draft = vm.assistantName.value; error = null }) { Text("Cancel") }
             Button({ error = vm.setAssistantName(draft); if (error == null) draft = vm.assistantName.value },

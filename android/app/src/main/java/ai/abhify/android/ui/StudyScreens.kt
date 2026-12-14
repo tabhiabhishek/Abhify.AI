@@ -125,7 +125,7 @@ private fun Notices(vm: AppViewModel, retry: (() -> Unit)? = null) {
         Glass {
             Text(e, color = LocalExtra.current.bad, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
-                if (s.noModel) OutlinedButton({ vm.go(AppViewModel.Route.MODELS) }) { Text("Open AI Models") }
+                if (s.noModel) OutlinedButton({ vm.go(AppViewModel.Route.MODELS) }) { Text("Open Model Hub") }
                 else retry?.let { OutlinedButton(it) { Text("Try again") } }
                 TextButton({ s.error.value = null }) { Text("Dismiss") }
             }
@@ -577,7 +577,7 @@ private fun LazyListScope.practice(vm: AppViewModel, det: StudyService.CourseDet
                 s.practiceError.value != null -> Glass {
                     Text(s.practiceError.value.let { if (it == StudyState.NO_NEW) it else "Couldn't write more questions: $it" }, color = LocalExtra.current.bad, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
-                        if (s.practiceError.value == StudyState.NO_MODEL) OutlinedButton({ vm.go(AppViewModel.Route.MODELS) }) { Text("Open AI Models") }
+                        if (s.practiceError.value == StudyState.NO_MODEL) OutlinedButton({ vm.go(AppViewModel.Route.MODELS) }) { Text("Open Model Hub") }
                         OutlinedButton({ s.morePractice(force = true) }) { Text("Retry") }
                     }
                 }
@@ -935,7 +935,7 @@ private fun QualityBanner(vm: AppViewModel) {
         Text("⚠ ${s.modelName() ?: q.model}: ${if (q.verdict == "weak") "weak" else "poor"} results in Study's quality check", color = LocalExtra.current.bad,
             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         Muted(q.advice)
-        TextButton({ vm.go(AppViewModel.Route.MODELS) }, contentPadding = PaddingValues(0.dp)) { Text("Open AI Models") }
+        TextButton({ vm.go(AppViewModel.Route.MODELS) }, contentPadding = PaddingValues(0.dp)) { Text("Open Model Hub") }
     }
 }
 

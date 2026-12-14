@@ -83,6 +83,8 @@ def test_8_9_online_fallback_only_when_switched_on_allowed_and_nothing_was_shown
     import consent
     import database as db
     import providers
+    providers.save_router(ask=False)        # 9.0: with "Ask before sending online" on (default) there is no automatic fallback
+    import providers
     state = {"tokens_first": False}
 
     async def broken_local(*a, **k):

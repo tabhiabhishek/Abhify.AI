@@ -40,7 +40,7 @@ if ($cfg.previous_installer) {
     Start-Process $cfg.previous_installer -ArgumentList "/S" -Wait
     Start-Process "$inst\runtime\pythonw.exe" -ArgumentList "`"$launcher`""
     $h0 = WaitHealth 120
-    Step "upgrade_old_version_runs" ($h0 -and $h0.version -eq $cfg.upgrade_from) "version=$($h0.version)"
+    Step "upgrade_old_version_runs" ($h0 -and $h0.version -eq $cfg.upgrade_from) "version=$($h0.version) expected=$($cfg.upgrade_from)"
     Invoke-RestMethod "http://127.0.0.1:8000/memory" -Method Post -ContentType "application/json" -Body '{"content":"memory from the previous version","category":"fact"}' | Out-Null
     # 8.0.1-dev.1: more of the user's data from the previous version: a conversation (the app's own identity answer, no model
     # needed), a setting, a goal, a calendar event and a document file; all checked after the upgrade
@@ -55,6 +55,8 @@ if ($cfg.previous_installer) {
           Invoke-RestMethod "http://127.0.0.1:8000/calendar/import" -Method Post -ContentType "application/json" -Body (@{ text = $ics; keys = @("uid:upgrade-1") } | ConvertTo-Json) | Out-Null; $seed.items += "event" } catch { $seed.err += " calendar: n/a in $($cfg.upgrade_from)" }
     try { New-Item -ItemType Directory -Force "$data\data\documents" | Out-Null
           Set-Content -Path "$data\data\documents\document-from-previous-version.txt" -Value "kept across the upgrade" -Encoding ascii; $seed.items += "document" } catch { $seed.err += " document: $($_.Exception.Message)" }
+    # 9.0.0 (release audit): a project too, checked by name after the upgrade (older versions without projects just skip it)
+    try { Invoke-RestMethod "http://127.0.0.1:8000/projects" -Method Post -ContentType "application/json" -Body '{"name":"upgrade project from the previous version"}' | Out-Null; $seed.items += "project" } catch { $seed.err += " projects: n/a in $($cfg.upgrade_from)" }
     # 8.0.0 and later must seed everything (no feature is missing there)
     $seed.ok = ($seed.items -contains "conversation") -and ($seed.items -contains "setting") -and ($seed.items -contains "document") -and
                (-not ([version](($cfg.upgrade_from -split '-')[0]) -ge [version]"7.5.0") -or (($seed.items -contains "goal") -and ($seed.items -contains "event")))
@@ -81,9 +83,11 @@ if ($cfg.previous_installer) {
         $gl = @((Invoke-RestMethod "http://127.0.0.1:8000/goals").goals | Where-Object { $_.title -eq "upgrade: goal from the previous version" }).Count
         $ev = @((Invoke-RestMethod "http://127.0.0.1:8000/calendar/events").events | Where-Object { $_.title -eq "event from the previous version" }).Count
         $doc = Test-Path "$data\data\documents\document-from-previous-version.txt"
+        $pj = @((Invoke-RestMethod "http://127.0.0.1:8000/projects").projects | Where-Object { $_.name -eq "upgrade project from the previous version" }).Count
         $okd = $seed.ok -and ($cv1 -eq $seed.conversations) -and ($pf.answer_detail -eq "concise") -and $doc -and
-               ((-not ($seed.items -contains "goal")) -or ($gl -eq 1)) -and ((-not ($seed.items -contains "event")) -or ($ev -eq 1))
-        Step "upgrade_preserves_user_data" $okd ("seeded=[{0}] conversations {1}->{2} setting={3} goal={4} event={5} document={6}{7}" -f ($seed.items -join ','), $seed.conversations, $cv1, $pf.answer_detail, $gl, $ev, $doc, $seed.err)
+               ((-not ($seed.items -contains "goal")) -or ($gl -eq 1)) -and ((-not ($seed.items -contains "event")) -or ($ev -eq 1)) -and
+               ((-not ($seed.items -contains "project")) -or ($pj -eq 1))
+        Step "upgrade_preserves_user_data" $okd ("seeded=[{0}] conversations {1}->{2} setting={3} goal={4} event={5} document={6} project={7}{8}" -f ($seed.items -join ','), $seed.conversations, $cv1, $pf.answer_detail, $gl, $ev, $doc, $pj, $seed.err)
     } catch { Step "upgrade_preserves_user_data" $false $_.Exception.Message }
     & $py $launcher --stop | Out-Null
     Start-Sleep 3

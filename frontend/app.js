@@ -376,7 +376,7 @@ function setOnline(on, health) {
   $('#offlineText').innerHTML = banner;
   $('#offlineBanner').classList.toggle('hidden', on);
   if (health && health.knowledge_chunks != null) $('#kbInfo').textContent = `📚 ${health.knowledge_chunks} chunks`;
-  if (on && !was) { flushQueue(); refreshProgress(); if (!state.remote) loadModels().then(() => { if (current === 'home') renderHome(); warmAtStartup(); }); else { state.models.forbidden = true; state.models.loaded = true; renderModelChip(); startupReady('remote'); } }
+  if (on && !was) { flushQueue(); refreshProgress(); if (!state.remote) { loadModels().then(() => { if (current === 'home') renderHome(); warmAtStartup(); }); loadProviders().catch(() => {}); /* 9.0: router settings for Ask before sending online */ } else { state.models.forbidden = true; state.models.loaded = true; renderModelChip(); startupReady('remote'); } }
   if (current === 'home' && (changed || health)) renderHome();
   updateOrb();
 }
@@ -999,6 +999,18 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
     if (state.chatModel) body.model = state.chatModel;                     // dev.8: checked by the backend, never swapped
     if (state.project) body.project_id = state.project.id;                 // a project chat: its instructions and documents only
     const focusSel = $('#focusSel'); if (focusSel && focusSel.value !== 'auto') body.focus = focusSel.value;   // 5.2: same focuses as Android (6.1: + modes)
+    // 9.0 Ask before sending online: when Auto routing would send this message to a cloud model, ask first (provider, why, what
+    // is sent). No = answered on this computer. The backend never routes online without this OK while "Ask" is on.
+    if (!state.chatModel && !regenerate && prov.data?.router?.auto) {
+      try {
+        const chk = await api('/router/check', { method: 'POST', body: { message: text, focus: body.focus || 'auto', thread_id: state.threadId }, timeout: 8000 });
+        if (chk.route && chk.ask) {
+          const lim = chk.usage?.limit ? `${chk.usage.count} of ${chk.usage.limit}` : `${chk.usage?.count ?? 0} (no limit)`;
+          const ok = confirm(`Send this question online?\n\n${chk.label}: ${chk.why}.\nSent: ${chk.sent}. The AI Privacy Firewall found nothing personal in it.\nOnline requests today: ${lim}.\n\nOK = send online · Cancel = answer on this computer`);
+          if (ok) body.online_ok = true; else body.local_only = true;
+        }
+      } catch { body.local_only = true; }                                // can't check: stays on this computer
+    }
     if (regenerate && state.threadId) body.regenerate = true;              // 6.1: the new answer replaces the last one in history
     if (fileIds.length) body.files = fileIds;                              // 8.11: read on this computer only
     // The answer is shown while it is written (/chat/stream); a server that can't stream (guest device, older app) answers in one piece.
@@ -1029,6 +1041,7 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
     state.threadId = data.thread_id; store.set(LS.thread, data.thread_id);
     if (data.model_command) applyModelCommand(data.model_command); else if (data.model_switch) applyModelCommand(data.model_switch); else rememberThreadModel();   // 7.0; 8.11
     if (data.model_notice) toast(data.model_notice, 7000);
+    if (data.online_search) toast(`🌐 ${data.online_search}`, 6000, 'info');   // 9.0
     // 7.0: the tag shows the model Ollama reports in its own response (served_by); the app's own replies carry no model tag
     bubble.innerHTML = data.model_command
       ? `<div class="app-reply" role="status">${md(data.answer)}</div>`             // 7.0: the app's own reply (no model, no answer tools)
@@ -1273,7 +1286,7 @@ async function checkDevice() {
   const d = state.device;
   try {
     const od = await onDevice();
-    d.support ??= await od.support();
+    d.support ??= await od.support(store.get('abhify_device_model'));
     if (d.support.ok && !d.ready && !d.loading) d.downloaded = await od.isDownloaded(d.support.modelId);
   } catch (e) { d.support ??= { ok: false, reason: `The on-device engine couldn't load (${e.message}).` }; }
   renderDevice();
@@ -1398,6 +1411,17 @@ function renderDeviceSettings() {
   const box = $('#deviceFacts');
   if (box) box.innerHTML = device && s?.facts ? `<ul class="facts">${s.facts.map((f) => `<li><span class="muted">${esc(f.label)}:</span> ${esc(String(f.value))} <span class="fact-src ${esc(f.source)}">${esc({ verified: 'verified', estimate: 'estimate', unavailable: 'not reported' }[f.source] || f.source)}</span></li>`).join('')}</ul>` : '';
   $('#deviceRow').classList.toggle('hidden', !(device && (state.device.downloaded || state.device.ready)));
+  // 9.0 (owner's 9.4 list): choose the in-browser model; only models that fit this device can be chosen
+  let pickBox = $('#deviceModelPick');
+  if (!pickBox && box) { pickBox = document.createElement('div'); pickBox.id = 'deviceModelPick'; box.after(pickBox); }
+  if (pickBox) pickBox.innerHTML = device && s?.choices ? `<label class="field small">AI model in this browser
+      <select id="deviceModelSel">${s.choices.map((m) => `<option value="${esc(m.modelId)}" ${m.modelId === s.modelId ? 'selected' : ''} ${m.fits ? '' : 'disabled'}>${esc(m.label)} · ${m.downloadMB} MB${m.fits ? '' : ` (${esc(m.why)})`}</option>`).join('')}</select>
+      <small class="muted">${esc((s.choices.find((m) => m.modelId === s.modelId) || {}).note || '')} Downloads only after you confirm; the files come from huggingface.co/mlc-ai.</small></label>` : '';
+  $('#deviceModelSel')?.addEventListener('change', async (e) => {
+    store.set('abhify_device_model', e.target.value);
+    try { state.device.support = await (await onDevice()).support(e.target.value); state.device.downloaded = await (await onDevice()).isDownloaded(state.device.support.modelId); state.device.ready = false; } catch { /* stays */ }
+    renderDeviceSettings(); renderDevice();
+  });
 }
 
 async function removeDeviceModel() {
@@ -2417,15 +2441,15 @@ async function testPrivacyFirewall() {
 }
 
 /* 8.13 "What's new": once after an update (a browser that already held Abhify.AI data), never on a new install. */
-const WHATS_NEW = { version: '9.0', key: 'abhify_whatsnew_seen' };
+const WHATS_NEW = { version: '9.0', rev: '9.0-r2', key: 'abhify_whatsnew_seen' };   // rev: shown again for the updated 9.0
 function whatsNewDue(seen, hadData, version = WHATS_NEW.version) { return seen !== version && (Boolean(seen) || hadData); }   // pure (tested)
 function initWhatsNew() {
   const card = $('#whatsNew'); if (!card) return;
   const seen = store.get(WHATS_NEW.key);
-  if (!whatsNewDue(seen, PRE_EXISTING_DATA)) { if (!seen) store.set(WHATS_NEW.key, WHATS_NEW.version); return; }
+  if (!whatsNewDue(seen, PRE_EXISTING_DATA, WHATS_NEW.rev)) { if (!seen) store.set(WHATS_NEW.key, WHATS_NEW.rev); return; }
   if (PLATFORM === 'web') card.querySelectorAll('[data-desktop]').forEach((x) => x.remove());   // the Web app has no computer speech model
   $('#whatsNewVer').textContent = WHATS_NEW.version; card.classList.remove('hidden');
-  const done = () => { store.set(WHATS_NEW.key, WHATS_NEW.version); card.classList.add('hidden'); };
+  const done = () => { store.set(WHATS_NEW.key, WHATS_NEW.rev); card.classList.add('hidden'); };
   $('#whatsNewOk').addEventListener('click', done);
   $('#whatsNewVoice').addEventListener('click', () => { done(); openSettings(); showSettingsFor($('#voiceSettings')); setTimeout(() => $('#voiceSettings')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); });
 }
@@ -2553,10 +2577,18 @@ function routerHtml(d) {
     <label class="field small">Coding questions → ${sel('coding')}</label>
     <label class="field small">Complex questions → ${sel('complex')}</label>
     <label class="field check small"><input type="checkbox" data-router="auto" ${r.auto ? 'checked' : ''} ${targets.length ? '' : 'disabled'}><span>Turn Auto routing on</span></label>
-    ${targets.length ? '' : '<p class="muted small">Connect a cloud provider first.</p>'}</div>`;
+    ${targets.length ? '' : '<p class="muted small">Connect a cloud provider first.</p>'}</div>
+    <div class="prov-card"><div class="prov-head"><b>Hybrid router</b><span class="badge">Local first</span></div>
+    <p class="muted small">Every online request first passes the AI Privacy Firewall: only your current message can go, and only when nothing personal or unclear is in it.</p>
+    <label class="field check small"><input type="checkbox" data-router="ask" ${r.ask !== false ? 'checked' : ''}><span>Ask before sending online (recommended): Auto routing and the online fallback show the provider and why, and send only after you agree</span></label>
+    <label class="field check small"><input type="checkbox" data-router="failover" ${r.failover !== false ? 'checked' : ''}><span>Switch to another online provider when one doesn't answer (OpenRouter, Groq, Gemini…); if none answers, your model on this computer answers</span></label>
+    <label class="field small">Daily limit of online AI requests <input type="number" class="input" min="0" max="10000" step="1" data-router="daily_limit" value="${Number(r.daily_limit ?? 0)}" style="max-width:110px">
+      <small class="muted">0 = no limit · today: ${Number(d.usage?.count || 0)}${d.usage?.limit ? ` of ${d.usage.limit}` : ''}</small></label>
+    <label class="field check small"><input type="checkbox" data-router="or_search" ${r.or_search ? 'checked' : ''} ${d.providers.some((p) => p.id === 'openrouter' && p.state === 'connected') ? '' : 'disabled'}><span>OpenRouter online search for questions that need current information (OpenRouter charges for search, even with free models)</span></label>
+    </div>`;
 }
 
-const PROV_RULES = 'Cloud chats send your question, that chat\'s recent messages and any live sources found for it. Your memories and documents are never sent. A failed request is never retried on another provider; Ollama stays the default.';
+const PROV_RULES = 'Cloud chats send only your current message (and public live sources found for it), after the AI Privacy Firewall finds nothing personal or unclear in it. Earlier messages, memories, documents and files are never sent. If your provider doesn\'t answer, the other connected providers are tried (you can turn this off in Hybrid router), and then your model on this computer; Ollama stays the default.';
 
 async function loadProviders() {
   try { prov.data = await api('/providers', { timeout: 10000 }); } catch (e) { prov.data = null; prov.loadErr = e.message; }
@@ -2610,7 +2642,12 @@ async function providerAction(card, act) {
 }
 async function providerChange(el) {
   if (el.dataset.router) {
-    const body = el.dataset.router === 'auto' ? { auto: el.checked } : { [el.dataset.router]: el.value };
+    const k = el.dataset.router;
+    let body = ['auto', 'ask', 'failover'].includes(k) ? { [k]: el.checked } : k === 'daily_limit' ? { daily_limit: Math.max(0, Math.round(Number(el.value) || 0)) } : { [k]: el.value };
+    if (k === 'or_search') {                                               // 9.0: charged; explicit acknowledgement first
+      if (el.checked && !confirm('OpenRouter charges for online search, even when the model itself is free (see openrouter.ai pricing). The search is done by OpenRouter with your current message only, after the AI Privacy Firewall check.\n\nTurn on OpenRouter online search?')) { el.checked = false; return; }
+      body = el.checked ? { or_search_cost_ok: true, or_search: true } : { or_search: false };
+    }
     try { prov.data.router = await api('/providers/router', { method: 'PUT', body }); } catch (e) { toast(e.message, 7000); }
     await loadProviders(); rerenderProviders(); return;
   }
@@ -5298,7 +5335,39 @@ async function pollModelPulls() {
   if (rows.some((p) => p.status === 'done' && !state.models.list.some((x) => sameModel(x.name, p.model)))) loadModels().then(renderModelLib);
   if (rows.some((p) => p.status === 'downloading')) modelLibTimer = setTimeout(pollModelPulls, 1500);
 }
+/* 9.0 Model Hub: online discovery (read-only). Community models from Hugging Face; Download uses the normal confirmed pull. */
+async function hubOnlineSearch(q) {
+  const box = $('#hubOnline'); box.innerHTML = '<p class="muted small">Searching…</p>';
+  try {
+    const r = await api(`/models/discover?q=${encodeURIComponent(q)}`, { timeout: 20000 });
+    box.innerHTML = r.results.length ? r.results.map((m) => `<div class="lib-row" data-hf="${esc(m.repo)}"><div class="lib-main"><b class="mono">${esc(m.repo)}</b>
+      <small class="muted">${esc(m.license || 'licence not stated')} · ${Number(m.downloads || 0).toLocaleString()} downloads · ${esc(m.trust)}</small></div>
+      <div class="lib-acts"><button type="button" class="btn btn-ghost btn-sm" data-hf-act="files">Files…</button></div></div>`).join('')
+      : '<p class="muted small">No GGUF models match.</p>';
+  } catch (e) { box.innerHTML = `<p class="small err">${esc(e.message)}</p>`; }
+}
+async function hubOnlineFiles(row) {
+  const repo = row.dataset.hf; let out = row.querySelector('.hf-files');
+  if (!out) { out = document.createElement('div'); out.className = 'hf-files'; row.querySelector('.lib-main').appendChild(out); }
+  out.innerHTML = '<small class="muted">Reading the files…</small>';
+  try {
+    const r = await api(`/models/discover/files?repo=${encodeURIComponent(repo)}`, { timeout: 20000 });
+    out.innerHTML = r.files.map((f) => `<div class="hf-file"><small class="mono">${esc(f.file)}</small> <small class="muted">${f.size_gb} GB · ${esc(f.why)}${f.sha256 ? ` · sha256 ${esc(f.sha256.slice(0, 12))}…` : ''}</small>
+      ${f.ollama_name ? `<button type="button" class="btn btn-ghost btn-sm" data-hf-pull="${esc(f.ollama_name)}" data-hf-gb="${f.size_gb}" ${f.fits ? '' : 'disabled title="Too large for this computer"'}>Download ${f.size_gb} GB…</button>` : ''}</div>`).join('')
+      || '<small class="muted">No single-file GGUF models here.</small>';
+  } catch (e) { out.innerHTML = `<small class="err">${esc(e.message)}</small>`; }
+}
+
 function bindModelLib() {
+  $('#hubOnlineForm')?.addEventListener('submit', (e) => { e.preventDefault(); const q = $('#hubOnlineQ').value.trim(); if (q) hubOnlineSearch(q); });   // 9.0
+  $('#hubOnline')?.addEventListener('click', async (e) => {
+    const f = e.target.closest('[data-hf-act="files"]'); if (f) { hubOnlineFiles(f.closest('[data-hf]')); return; }
+    const p = e.target.closest('[data-hf-pull]'); if (!p) return;
+    const name = p.dataset.hfPull;
+    if (!confirm(`Download ${name}?\n\nAbout ${p.dataset.hfGb} GB from Hugging Face (a community upload, not verified by Abhify). Ollama checks each file's digest. Your installed models are kept.`)) return;
+    try { await api('/setup/models/pull', { method: 'POST', body: { model: name, confirm: true }, timeout: 20000 }); toast(`Downloading ${name}…`, 5000, 'info'); pollModelPulls(); }
+    catch (err) { toast(`Not started: ${err.message}`, 8000, 'err'); }
+  });
   $('#hubSearch')?.addEventListener('input', (e) => { hub.q = e.target.value.trim(); renderModelAvail(); });   // 9.0 Model Hub
   $$('[data-hub-f]').forEach((b) => b.addEventListener('click', () => {
     const f = b.dataset.hubF; hub.f.has(f) ? hub.f.delete(f) : hub.f.add(f); b.setAttribute('aria-pressed', String(hub.f.has(f))); b.classList.toggle('active', hub.f.has(f)); renderModelAvail();
@@ -5363,6 +5432,20 @@ function renderDefaultModelSetting() {
   $('#setModelInfo').textContent = m.ollama === false ? (m.error || 'Ollama isn\'t reachable.')
     : !m.list.length ? 'No chat model installed. Install one in Models & setup.'
     : m.locked ? 'Set by the LLM_MODEL environment variable on this computer.' : 'Used when you start a new chat. Each chat can pick another model from the chat.';
+  renderModelRecommendation();                                          // 9.0 (owner): a better model for this computer, if any
+}
+/** 9.0: under the default model, the best model for this computer when it isn't installed yet (from the verified catalog and
+ *  the hardware rules; estimates, never benchmarks). Shown whenever a newer catalog or a hardware change makes one available. */
+async function renderModelRecommendation() {
+  const info = $('#setModelInfo'); if (!info || state.engine === 'device' || state.remote) return;
+  if (!state.advice) { try { state.advice = await api('/setup/advice', { timeout: 30000 }); } catch { return; } }
+  const best = (state.advice.categories || []).find((c) => c.category === 'best');
+  $('#modelRecNote')?.remove();
+  if (!best || best.installed) return;
+  const p = document.createElement('small'); p.id = 'modelRecNote'; p.className = 'muted model-rec';
+  p.innerHTML = `💡 A better model for this computer is available: <b class="mono">${esc(best.name)}</b> (${esc(best.why)}; download ${best.download_gb} GB). <a href="#" id="modelRecOpen">Open AI models</a>`;
+  info.after(p);
+  $('#modelRecOpen').addEventListener('click', (e) => { e.preventDefault(); openModelLib(); });
 }
 async function saveDefaultModel() {
   const sel = $('#setModel'), m = state.models;
@@ -6272,3 +6355,11 @@ function bindM2Events() {
 }
 
 document.addEventListener('DOMContentLoaded', boot);
+
+/* 9.0 UI audit: on a narrow phone the chat box sits between five buttons, so its hint is shortened to stay on one line */
+document.addEventListener('DOMContentLoaded', () => {
+  const t = document.getElementById('chatText'); if (!t || !window.matchMedia) return;
+  const mq = window.matchMedia('(max-width: 420px)');
+  const set = () => { t.placeholder = mq.matches ? 'Ask…' : 'Ask a question…'; };
+  set(); if (mq.addEventListener) mq.addEventListener('change', set);
+});

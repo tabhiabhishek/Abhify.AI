@@ -14,7 +14,8 @@ class Ui813Test {
         assertFalse(WhatsNew.due(null, onboarded = false))          // a new install: never
         assertTrue(WhatsNew.due(null, onboarded = true))            // an install set up before this version
         assertTrue(WhatsNew.due("8.12", onboarded = true))
-        assertFalse(WhatsNew.due(WhatsNew.VERSION, onboarded = true))   // "Got it": never again
+        assertFalse(WhatsNew.due(WhatsNew.REV, onboarded = true))       // "Got it": never again
+        assertTrue(WhatsNew.due("9.0", onboarded = true))                // 9.0 seen before the update: shown again
         assertTrue(WhatsNew.ITEMS.size in 3..5)
     }
 

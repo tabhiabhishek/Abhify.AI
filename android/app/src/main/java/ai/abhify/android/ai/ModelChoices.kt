@@ -55,7 +55,7 @@ object ModelChoices {
             val key = deviceKey(m.id)
             val installed = m.id in i.installedIds
             out += if (installed) Choice(key, Kind.DEVICE, m.name, "On this phone · ${m.parameters} · ${m.quantization} · offline", st(key, true))
-            else Choice(key, Kind.DEVICE, m.name, "On this phone · ${m.sizeMb} MB download", State.NOT_INSTALLED, "Not installed. Download it in AI models.")
+            else Choice(key, Kind.DEVICE, m.name, "On this phone · ${m.sizeMb} MB download", State.NOT_INSTALLED, "Not installed. Download it in Model Hub.")
         }
         if (i.onlineAllowed) {
             i.providers.filter { it.configured }.forEach { p ->

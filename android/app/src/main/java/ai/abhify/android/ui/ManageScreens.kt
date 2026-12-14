@@ -120,7 +120,7 @@ fun HistoryScreen(vm: AppViewModel, exportAll: () -> Unit) = Page("Conversation 
         Field(vm.historyFrom.value, { vm.historyFrom.value = it.take(10) }, "From (2026-11-01)", modifier = Modifier.weight(1f))
         Field(vm.historyTo.value, { vm.historyTo.value = it.take(10) }, "To", modifier = Modifier.weight(1f))
     }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         (listOf<String?>(null) + FOLDERS).forEach { f -> androidx.compose.material3.FilterChip(vm.historyFolder.value == f, { vm.historyFolder.value = f }, { Text(f ?: "All") }) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,78 +172,24 @@ fun HistoryScreen(vm: AppViewModel, exportAll: () -> Unit) = Page("Conversation 
 
 // ---------------------------------------------------------------------- models
 @Composable
-fun ModelsScreen(vm: AppViewModel, askNotifications: () -> Unit) = Page("AI models", vm) {
+fun ModelsScreen(vm: AppViewModel, askNotifications: () -> Unit) = Page("Model Hub", vm) {
+    // 9.0 Model Hub (phone): the model list comes first, and every card has its own button (Download, Use for chat, or
+    // "in use"); the details of the model in use and the performance numbers follow. Same checks and confirmations as before.
     val state by vm.g.setup.state.collectAsStateWithLifecycle()
     val d = vm.device.value
     val leftover = remember(state) { vm.g.setup.leftover() }
-    var selected by remember { mutableStateOf(vm.bestForPhone()?.id ?: vm.recommended()?.id ?: leftover?.first?.id) }   // 8.2.1
     var confirm by remember { mutableStateOf<CatalogModel?>(null) }
     var removeId by remember { mutableStateOf<String?>(null) }
     val clip = LocalClipboardManager.current
     val busy = state is SetupController.State.Downloading || state is SetupController.State.Verifying || state is SetupController.State.SelfTesting
     val inst = vm.g.store.active()
+    val others = remember(vm.modelRev.intValue, inst?.id) { vm.g.store.installed().filter { it.id != inst?.id && vm.g.store.modelFile(it.id).exists() } }
 
     SettingsGroup("This phone") {
         Text("${d.manufacturer} ${d.model} · Android ${d.release} (API ${d.sdkInt})", style = MaterialTheme.typography.bodyMedium)
         Text("${d.socModel} · ${DeviceProbe.cpuSummary(d)}", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
         Text("RAM %.1f GB (%d MB free) · %.1f GB free storage · GPU: %s".format(d.totalRamMb / 1024.0, d.availRamMb, d.freeStorageMb / 1024.0,
             d.vulkanVersion?.let { "Vulkan $it (used only after Test GPU)" } ?: "not reported"), style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-    }
-
-    if (inst != null) {
-        val m = vm.activeModel()
-        Glass {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text(m?.name ?: inst.id, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Pill("in use", LocalExtra.current.ok) }
-            Text("Used by chat on this phone and for new chats (the default). Switch any time from the model chip above the chat box.",
-                style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-            Text("Version ${inst.version.take(12)} · SHA-256 ${inst.sha256.take(16)}…\nRuntime ${inst.runtime}\n${vm.g.threads()} threads · ${if (vm.g.gpuEnabled) "GPU (checked on this phone)" else "CPU"} · test: ${inst.selfTest}",
-                style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-            Text("Context size", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (m?.contextOptions ?: listOf(inst.context)).forEach { c -> FilterChip(inst.context == c, { vm.setContext(c) }, { Text("$c") }) } }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(vm::runBenchmark, enabled = !vm.toolBusy.value) { Text("Benchmark") }
-                OutlinedButton(vm::verifyModel, enabled = !vm.toolBusy.value) { Text("Check file") }
-                OutlinedButton(vm::checkGpu, enabled = !vm.toolBusy.value) { Text("Test GPU") }
-            }
-            vm.toolResult.value?.let { r ->
-                SelectionContainer { Text(r, style = MaterialTheme.typography.bodySmall) }
-                TextButton({ clip.setText(AnnotatedString(r)) }) { Text("Copy result") }
-            }
-            TextButton({ removeId = inst.id }) { Text("Remove this model", color = LocalExtra.current.bad) }
-        }
-    }
-
-    // 4.6 performance on this phone: only values the app measures (engine memory, Android's free RAM, the last answer's speed)
-    if (inst != null) SettingsGroup("Performance on this phone", accent = Accent.STUDY) {
-        val loaded = vm.g.engine.loaded != null
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile(if (loaded) "${vm.g.engine.currentMemoryMb()} MB" else "–", if (loaded) "app memory now" else "model not loaded", Modifier.weight(1f), accent = Accent.STUDY)
-            StatTile("${d.availRamMb} MB", "free RAM", Modifier.weight(1f), accent = Accent.DOCS)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile(vm.lastSpeed.value?.let { "%.1f".format(it.tokensPerSecond) } ?: "–", vm.lastSpeed.value?.let { "tokens/s · ${it.source}" } ?: "no answer yet", Modifier.weight(1f), accent = Accent.CHAT)
-            StatTile(if (loaded) "${vm.g.engine.peakMemoryMb()} MB" else "–", "peak app memory", Modifier.weight(1f), accent = Accent.MEMORY)
-        }
-        Text("${vm.g.threads()} threads · ${vm.g.backendLabel()} · measured by the app; Benchmark below runs a fixed test.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-        TextButton(vm::refreshDevice) { Text("Refresh") }
-    }
-
-    val others = remember(vm.modelRev.intValue, inst?.id) { vm.g.store.installed().filter { it.id != inst?.id && vm.g.store.modelFile(it.id).exists() } }
-    if (others.isNotEmpty()) {
-        SectionTitle("Also installed on this phone")
-        others.forEach { o ->
-            val om = vm.g.catalog.byId(o.id)
-            Glass {
-                Text(om?.name ?: o.id, fontWeight = FontWeight.SemiBold)
-                Text("${om?.parameters ?: ""} · ${om?.quantization ?: ""} · context ${o.context} · test: ${o.selfTest}", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GradientButton("Use for chat", { vm.pickModel(ai.abhify.android.ai.ModelChoices.deviceKey(o.id)) }, Modifier.weight(1f),
-                        enabled = !vm.generating.value, busy = vm.modelSwitching.value != null)
-                    TextButton({ removeId = o.id }) { Text("Remove", color = LocalExtra.current.bad) }
-                }
-            }
-        }
-        vm.modelPickError.value?.let { Text(it, color = LocalExtra.current.bad, style = MaterialTheme.typography.bodyMedium) }
     }
 
     when (val s = state) {
@@ -274,36 +220,120 @@ fun ModelsScreen(vm: AppViewModel, askNotifications: () -> Unit) = Page("AI mode
         }
     }
 
-    if (!busy && state !is SetupController.State.Installed) {
-        SectionTitle(if (inst == null) "Download an AI model (one time, then works offline)" else "Other models")
-        val speeds = remember { vm.modelSpeed() }
-        vm.compat().forEach { c ->
-            val m = when (c) { is Compatibility.Ok -> c.model; is Compatibility.No -> c.model }
-            val ok = c is Compatibility.Ok
-            Glass(onClick = if (ok) ({ selected = m.id }) else null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(m.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    if (m.id == (vm.bestForPhone() ?: vm.recommended())?.id) Pill("best for this phone", LocalExtra.current.ok)   // 8.2.1
-                    if (m.id == inst?.id) { Spacer(Modifier.width(6.dp)); Pill("in use", LocalExtra.current.ok) }
-                    else if (others.any { it.id == m.id }) { Spacer(Modifier.width(6.dp)); Pill("installed") }
-                    if (selected == m.id && ok) { Spacer(Modifier.width(6.dp)); Pill("selected") }
+    // 9.0 (owner): three tabs keep the hub tidy: the chat models to download or switch, every model the app uses with what is
+    // in memory now, and the model in use with its speed
+    var tab by remember { mutableStateOf(vm.g.prefs.getInt("hub_tab", 0).coerceIn(0, 2)) }
+    SegmentedTabs(listOf("Chat models", "All models", "In use"), tab, accent = Accent.SYSTEM) { tab = it; vm.g.prefs.edit().putInt("hub_tab", it).apply() }
+
+    if (tab == 1) {
+        SectionTitle("Every model the app uses")
+        Text("What each model does and whether it is in memory now. Models load by themselves when needed.",
+            style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        val rows = remember(vm.modelRev.intValue, vm.engine.value, vm.wakeListening.value) { vm.modelInventory() }
+        rows.forEach { r ->
+            Glass {
+                Text(r.name, fontWeight = FontWeight.SemiBold)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Pill(r.status, if (r.running) LocalExtra.current.ok else MaterialTheme.colorScheme.tertiary)
                 }
-                Text("${m.sizeMb} MB download · ${m.quantization} · ${m.license}", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-                Text(m.notes, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-                (speeds[m.name] ?: speeds[m.id])?.let { sp ->                                      // 8.8: measured on this phone
-                    Text("Speed on this phone: ${sp["tps"]} tokens/s · first words after ${sp["first_s"] ?: "–"} s · ${sp["answers"]} answer(s)",
-                        style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.ok) }
-                when (c) {
-                    is Compatibility.No -> c.reasons.forEach { Text("✗ $it", color = LocalExtra.current.bad, style = MaterialTheme.typography.bodySmall) }
-                    is Compatibility.Ok -> c.warnings.forEach { Text("⚠ $it", color = LocalExtra.current.warn, style = MaterialTheme.typography.bodySmall) }
-                }
+                Text(r.role, style = MaterialTheme.typography.bodyMedium)
+                Text(r.detail, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
             }
         }
-        val pick = vm.g.catalog.byId(selected ?: "")
-        if (pick == null) Text("No model fits this phone. Nothing will be downloaded.", color = LocalExtra.current.bad)
-        else if (others.any { it.id == pick.id }) GradientButton("Use ${pick.name} for chat", { vm.pickModel(ai.abhify.android.ai.ModelChoices.deviceKey(pick.id)) }, Modifier.fillMaxWidth(),
-            enabled = !vm.generating.value, busy = vm.modelSwitching.value != null)
-        else if (pick.id != inst?.id) GradientButton("Download ${pick.name} (${pick.sizeMb} MB)…", { confirm = pick }, Modifier.fillMaxWidth())
+        SettingsGroup("Memory") {
+            Text("Free now: ${d.availRamMb} MB of %.1f GB. Before a large model starts, the app unloads the previous model and its helpers by itself.".format(d.totalRamMb / 1024.0),
+                style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+            GradientButton("Free memory now", vm::freeModelMemory, Modifier.fillMaxWidth(), enabled = !vm.generating.value)
+            vm.freeResult.value?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.ok) }
+        }
+    }
+
+    if (tab == 0) {
+    SectionTitle(if (inst == null) "Download an AI model (one time, then works offline)" else "Models for this phone")
+    Text("Tap Download on a model. Each download is checked (size and SHA-256) and tested with a real answer before it is used.",
+        style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+    val speeds = remember { vm.modelSpeed() }
+    val bestId = (vm.bestForPhone() ?: vm.recommended())?.id
+    vm.compat().forEach { c ->
+        val m = when (c) { is Compatibility.Ok -> c.model; is Compatibility.No -> c.model }
+        val ok = c is Compatibility.Ok
+        val inUse = m.id == inst?.id
+        val installed = others.any { it.id == m.id }
+        Glass {
+            Text(m.name, fontWeight = FontWeight.SemiBold)
+            // 9.0: the labels sit on their own line under the name, so a long name never wraps beside them
+            val best = m.id == bestId
+            if (best || inUse || installed)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (best) Pill("best for this phone", LocalExtra.current.ok)   // 8.2.1
+                    if (inUse) Pill("in use", LocalExtra.current.ok)
+                    else if (installed) Pill("installed")
+                }
+            Text("${m.sizeMb} MB download · ${m.quantization} · ${m.license}", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+            Text(m.notes, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+            (speeds[m.name] ?: speeds[m.id])?.let { sp ->                                      // 8.8: measured on this phone
+                Text("Speed on this phone: ${sp["tps"]} tokens/s · first words after ${sp["first_s"] ?: "–"} s · ${sp["answers"]} answer(s)",
+                    style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.ok) }
+            when (c) {
+                is Compatibility.No -> c.reasons.forEach { Text("✗ $it", color = LocalExtra.current.bad, style = MaterialTheme.typography.bodySmall) }
+                is Compatibility.Ok -> c.warnings.forEach { Text("⚠ $it", color = LocalExtra.current.warn, style = MaterialTheme.typography.bodySmall) }
+            }
+            when {
+                inUse -> {}
+                installed -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GradientButton("Use for chat", { vm.pickModel(ai.abhify.android.ai.ModelChoices.deviceKey(m.id)) }, Modifier.weight(1f),
+                        enabled = !vm.generating.value, busy = vm.modelSwitching.value != null)
+                    TextButton({ removeId = m.id }) { Text("Remove", color = LocalExtra.current.bad) }
+                }
+                ok -> GradientButton("Download (${m.sizeMb} MB)…", { confirm = m }, Modifier.fillMaxWidth(), enabled = !busy)
+            }
+        }
+    }
+    vm.modelPickError.value?.let { Text(it, color = LocalExtra.current.bad, style = MaterialTheme.typography.bodyMedium) }
+    if (vm.compat().none { it is Compatibility.Ok }) Text("No model fits this phone. Nothing will be downloaded.", color = LocalExtra.current.bad)
+    }
+
+    if (tab == 2 && inst == null) Text("No model is installed yet. Download one in Chat models.", color = LocalExtra.current.muted)
+    if (tab == 2 && inst != null) {
+        val m = vm.activeModel()
+        SectionTitle("Model in use")
+        Glass {
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(m?.name ?: inst.id, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Pill("in use", LocalExtra.current.ok) }
+            Text("Used by chat on this phone and for new chats (the default). Switch any time from the model chip above the chat box.",
+                style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+            Text("Version ${inst.version.take(12)} · SHA-256 ${inst.sha256.take(16)}…\nRuntime ${inst.runtime}\n${vm.g.threads()} threads · ${if (vm.g.gpuEnabled) "GPU (checked on this phone)" else "CPU"} · test: ${inst.selfTest}",
+                style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+            Text("Context size", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (m?.contextOptions ?: listOf(inst.context)).forEach { c -> FilterChip(inst.context == c, { vm.setContext(c) }, { Text("$c") }) } }
+            if (m != null && ai.abhify.android.model.ModelSelector.lite(m))                // 9.0
+                Text("Large model: it runs in memory-saving mode on this phone. A smaller context size uses less memory.",
+                    style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(vm::runBenchmark, enabled = !vm.toolBusy.value) { Text("Benchmark") }
+                OutlinedButton(vm::verifyModel, enabled = !vm.toolBusy.value) { Text("Check file") }
+                OutlinedButton(vm::checkGpu, enabled = !vm.toolBusy.value) { Text("Test GPU") }
+            }
+            vm.toolResult.value?.let { r ->
+                SelectionContainer { Text(r, style = MaterialTheme.typography.bodySmall) }
+                TextButton({ clip.setText(AnnotatedString(r)) }) { Text("Copy result") }
+            }
+            TextButton({ removeId = inst.id }) { Text("Remove this model", color = LocalExtra.current.bad) }
+        }
+    }
+
+    // 4.6 performance on this phone: only values the app measures (engine memory, Android's free RAM, the last answer's speed)
+    if (tab == 2 && inst != null) SettingsGroup("Performance on this phone", accent = Accent.STUDY) {
+        val loaded = vm.g.engine.loaded != null
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile(if (loaded) "${vm.g.engine.currentMemoryMb()} MB" else "–", if (loaded) "app memory now" else "model not loaded", Modifier.weight(1f), accent = Accent.STUDY)
+            StatTile("${d.availRamMb} MB", "free RAM", Modifier.weight(1f), accent = Accent.DOCS)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile(vm.lastSpeed.value?.let { "%.1f".format(it.tokensPerSecond) } ?: "–", vm.lastSpeed.value?.let { "tokens/s · ${it.source}" } ?: "no answer yet", Modifier.weight(1f), accent = Accent.CHAT)
+            StatTile(if (loaded) "${vm.g.engine.peakMemoryMb()} MB" else "–", "peak app memory", Modifier.weight(1f), accent = Accent.MEMORY)
+        }
+        Text("${vm.g.threads()} threads · ${vm.g.backendLabel()} · measured by the app; Benchmark below runs a fixed test.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        TextButton(vm::refreshDevice) { Text("Refresh") }
     }
 
     confirm?.let { m -> AlertDialog(onDismissRequest = { confirm = null }, title = { Text("Download ${m.name}?") },
@@ -486,7 +516,7 @@ fun PrivacyScreen(vm: AppViewModel) = Page("Privacy", vm) {
     if (wipeStudio) Confirm("Delete Documents, Learn and Work data?", "Your document library (with extracted text and resume versions), workspaces, notes, tasks, study plans, flashcards, job applications, " +
         "job descriptions, interview practice, study history and My Knowledge items are removed from this phone. " +
         "They were never synced. Chats, memories, keys and the AI model are not affected.", "Delete", { vm.deleteStudioData() }) { wipeStudio = false }
-    Text("Your provider keys are deleted in AI providers (Remove or Reset). The downloaded AI model is removed in AI models.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+    Text("Your provider keys are deleted in AI providers (Remove or Reset). The downloaded AI model is removed in Model Hub.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
 }
 
 // ---------------------------------------------------------------------- settings
@@ -496,16 +526,20 @@ fun SettingsScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }) =
     // (moved from More); the existing pages are opened, never duplicated.
     // 8.12 (owner): the groups are shown by category (one at a time), so each thing is easy to find
     var cat by remember { mutableStateOf(vm.g.prefs.getString("settings_cat", "appearance") ?: "appearance") }
-    Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         SETTINGS_CATS.forEach { (id, label) -> FilterChip(cat == id, { cat = id; vm.g.prefs.edit().putString("settings_cat", id).apply() }, { Text(label) }) }
     }
+    // 9.0 (owner): AI & answers in clear groups: which AI answers, the models and providers, how it answers, then Home
     if (cat == "ai") SettingsGroup("AI", accent = Accent.CHAT) {
         SegmentedTabs(ai.abhify.android.ai.AiMode.entries.map { it.label }, vm.aiMode.value.ordinal) { vm.setAiMode(ai.abhify.android.ai.AiMode.entries[it]) }
-        // 5.3: the AI screens (providers, memory, Knowledge Center, models, connection, sync) open from More → Knowledge / AI & System
-        SwitchRow("Suggestions on Home", "From your projects, to-dos, study and corrections on this phone. No notifications, no AI runs in the background.",
-            vm.companion.enabled.value) { vm.companion.setEnabled(it) }
-        SwitchRow("Continue working on Home", "Your last chat, the project you last updated, an unfinished AI task and a study plan in progress (last 14 days).",
-            vm.companion.continueEnabled.value) { vm.companion.setContinueEnabled(it) }
+        Text(when (vm.aiMode.value) {
+            ai.abhify.android.ai.AiMode.AUTO -> "Auto: your online provider when it is allowed and ready, otherwise the model on this phone."
+            ai.abhify.android.ai.AiMode.DEVICE -> "This phone: answers come from the model on this phone, offline."
+            ai.abhify.android.ai.AiMode.ONLINE -> "Online: answers come from your online provider (Privacy Firewall rules apply)."
+        }, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        // 5.3 rule kept: the screens themselves open from More (one entry each); this line says where
+        Text("Model Hub (every model, downloads, free memory), AI providers and Privacy are in More → AI & System.",
+            style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
     }
     if (cat == "docs") SettingsGroup("Document processing", accent = Accent.STUDY) {
         MemoryProfileCard(vm)
@@ -514,7 +548,7 @@ fun SettingsScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }) =
     if (cat == "docs") SettingsGroup("Documents and text recognition") {
         Text("OCR engine: Google ML Kit, Latin script, included in the app (no download). Images and their text stay on this phone; ML Kit sends anonymous usage statistics to Google.",
             style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf<Pair<Boolean?, String>>(null to "Ask each time", true to "Allow", false to "Off").forEach { (v, l) ->
                 androidx.compose.material3.FilterChip(vm.ocrAllowed.value == v, { vm.setOcrAllowed(v) }, { Text(l) }) }
         }
@@ -590,6 +624,12 @@ fun SettingsScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }) =
         preview?.let { pv -> androidx.compose.material3.AlertDialog(onDismissRequest = { preview = null }, confirmButton = { TextButton({ preview = null }) { Text("Close") } },
             title = { Text("What the AI is told") },
             text = { Box(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) { Text(pv, style = MaterialTheme.typography.bodyMedium) } }) }
+    }
+    if (cat == "ai") SettingsGroup("Home suggestions") {
+        SwitchRow("Suggestions on Home", "From your projects, to-dos, study and corrections on this phone. No notifications, no AI runs in the background.",
+            vm.companion.enabled.value) { vm.companion.setEnabled(it) }
+        SwitchRow("Continue working on Home", "Your last chat, the project you last updated, an unfinished AI task and a study plan in progress (last 14 days).",
+            vm.companion.continueEnabled.value) { vm.companion.setContinueEnabled(it) }
     }
     if (cat == "assistant") AssistantIdentityGroup(vm)                 // 7.1.0-dev.2 AI personalization: the assistant's name
     // 5.4 Voice & Conversation (replaces "Voice & audio": read aloud and speed are inside, now saved)

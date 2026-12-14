@@ -296,7 +296,7 @@ private fun ExportView(vm: AppViewModel) {
         Box(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
             SelectionContainer { Text(ResumeLayout.preview(c.blocks(text)), style = MaterialTheme.typography.bodySmall) }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Button({ pendingPdf = true; saver.launch((vm.resume.selected.value?.name?.substringBeforeLast('.') ?: "resume") + "-abhify.pdf") }, enabled = text.isNotBlank()) { Text("Save PDF") }
             Button({ pendingPdf = false; saver.launch((vm.resume.selected.value?.name?.substringBeforeLast('.') ?: "resume") + "-abhify.docx") }, enabled = text.isNotBlank()) { Text("Save DOCX") }
             OutlinedButton({ share(true) }, enabled = text.isNotBlank()) { Text("Share PDF") }
@@ -314,12 +314,12 @@ private fun MatchView(vm: AppViewModel) {
     CPage {
         SettingsGroup("Resume vs job description") {
             Text("Resume", style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 vm.resume.resumes.forEach { d -> FilterChip(c.active()?.id == d.id, { c.setActive(d); c.match.value = null }, { Text(d.name.take(28)) }) }
             }
             if (vm.resume.resumes.isEmpty()) Note("Add a resume first (Resumes).")
             Text("Job description", style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 l.jds.forEach { j -> FilterChip(c.selectedJd.value?.id == j.id, { c.selectedJd.value = j; c.match.value = null }, { Text(j.title.take(28)) }) }
             }
             if (l.jds.isEmpty()) Note("Save a job description first (Jobs).")

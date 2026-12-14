@@ -51,7 +51,7 @@ class PrivacyHardening731Test {
     @Test fun onlineRoutesComeBeforeThePhoneSoAPhoneFailureCanNotSilentlyGoOnline() {
         // audit invariant behind aiTask's consent check (it asks when the FIRST planned route is online)
         val h = src("ai/HybridAi.kt")
-        val auto = h.substringAfter("AiMode.AUTO -> buildList {").substringBefore("if (isEmpty()) add(Route.Unavailable")
+        val auto = h.substringAfter("private fun auto(i: RouteInputs): List<Route> = buildList {").substringBefore("if (isEmpty()) add(Route.Unavailable")   // 9.0: extracted function
         assertTrue(auto.indexOf("add(Route.Personal(it))") < auto.indexOf("add(Route.Device)"))
         assertTrue(auto.indexOf("add(Route.Server)") < auto.indexOf("add(Route.Device)"))
     }

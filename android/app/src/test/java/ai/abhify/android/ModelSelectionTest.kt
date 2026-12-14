@@ -30,8 +30,8 @@ class ModelSelectionTest {
         assertEquals("6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e", catalog.byId(big)!!.sha256)
         assertEquals(491400032L, catalog.byId(small)!!.sizeBytes)
         catalog.models.forEach { m ->
-            assertTrue(m.url.startsWith("https://huggingface.co/Qwen/") && m.url.contains(m.version))   // pinned revision
-            assertEquals("Apache-2.0", m.license)
+            assertTrue(m.url.startsWith("https://huggingface.co/") && m.url.contains(m.version))   // pinned revision
+            if (m.phoneValidated) { assertTrue(m.url.startsWith("https://huggingface.co/Qwen/")); assertEquals("Apache-2.0", m.license) }   // 9.0: new ones are checked in Hub90Test
             assertTrue("GPU must not be marked validated without a real-device run", !m.vulkanValidated)
         }
     }

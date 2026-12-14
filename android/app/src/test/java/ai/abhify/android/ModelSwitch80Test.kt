@@ -46,7 +46,7 @@ class ModelSwitch80Test {
     /** 8.0 Home recommendation: only a verified, comfortable, larger, not-installed catalog model; never on a phone without room. */
     @Test fun upgradeRecommendationIsDeviceSpecificAndConservative() {
         val cat = ai.abhify.android.model.ModelCatalog.parse(File("src/main/assets/model_catalog.json").readText())
-        val small = cat.models.minByOrNull { it.minTotalRamMb }!!; val big = cat.models.maxByOrNull { it.minTotalRamMb }!!
+        val small = cat.models.minByOrNull { it.minTotalRamMb }!!; val big = cat.models.filter { it.phoneValidated }.maxByOrNull { it.minTotalRamMb }!!   // 9.0: measured models only
         fun dev(total: Int, avail: Int, free: Long = 50_000, thermal: Int = 0) = ai.abhify.android.model.DeviceInfo(34, "14", "x", "y", "soc", listOf("arm64-v8a"),
             total, avail, false, false, free, 8, setOf("asimd", "asimddp"), null, thermal)
         val S = ai.abhify.android.model.ModelSelector

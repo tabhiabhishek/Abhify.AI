@@ -43,6 +43,8 @@ Setup & system (all local machine only; companion.REMOTE_ROUTES lists what a pai
   POST /system/shutdown           stop the app (desktop launcher only)
   POST /system/presence           8.13: a window is open/visible/hidden/closed (keeps the model ready / frees memory)
   GET  /privacy/firewall           9.0: AI Privacy Firewall status, destinations and recent decisions (no content)
+  POST /router/check               9.0: would Auto routing send this online? (target, reason, privacy decision, usage)
+  GET  /models/discover[/files]    9.0: read-only Hugging Face GGUF search + a repository's files with fit estimates
   POST /privacy/firewall/selftest  9.0: synthetic privacy checks on this computer
   GET  /knowledge/upload/jobs[/id] 8.13: progress of uploads indexed in the background (POST /knowledge/upload?background=true)
 
@@ -70,6 +72,7 @@ Run:  uvicorn main:app --host 127.0.0.1 --port 8000
 from __future__ import annotations
 
 import asyncio
+import httpx
 import logging
 import tempfile
 import re
@@ -260,6 +263,8 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=4000)
     thread_id: str | None = Field(None, max_length=64, description="Conversation id; omit to start a new one")
     model: str | None = Field(None, max_length=200, description="Installed Ollama chat model for this turn; omit for the default")
+    local_only: bool = Field(False, description="9.0: the owner declined online routing for this message")
+    online_ok: bool = Field(False, description="9.0: the owner approved sending this message online (Ask before sending online)")
     project_id: str | None = Field(None, max_length=40, description="Project whose context (instructions, documents) this chat uses")
     focus: str = Field("auto", pattern="^(auto|general|coding|learning|career|research|quick|deep|planning|creative)$",
                        description="Answer focus / interaction mode; auto detects coding, learning, career or research per message (same rules "
@@ -356,7 +361,7 @@ class ProfileIn(BaseModel):
 
 
 class PullIn(BaseModel):
-    model: str = Field(..., min_length=1, max_length=100, pattern=r"^[A-Za-z0-9._:\-/]+$")
+    model: str = Field(..., min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._:\-/]+$")
     confirm: bool = False
 
 
@@ -423,7 +428,9 @@ async def _chat_model(req: "ChatRequest") -> tuple[str | None, str | None]:
             return None, f"{e} The default local model answered instead (nothing was sent to the cloud)."
     if not stored:
         import intelligence                                                 # 7.1: opt-in Auto router (off by default)
-        routed, why = providers.route(req.message, intelligence.detect(req.message, req.focus))
+        routed, why = (None, None) if req.local_only else providers.route(req.message, intelligence.detect(req.message, req.focus))
+        if routed and providers.router_settings().get("ask") and not req.online_ok:
+            routed = None                                                     # 9.0: never sent online without the owner's OK
         if routed:
             return routed, f"Auto routing: {providers.label(routed)} answered this {why}."
         return None, None
@@ -674,6 +681,17 @@ class RouterIn(BaseModel):
     auto: bool | None = None
     coding: str | None = Field(None, max_length=250)
     complex: str | None = Field(None, max_length=250)
+    ask: bool | None = None                                        # 9.0 Hybrid router
+    daily_limit: int | None = Field(None, ge=0, le=10000)
+    or_search: bool | None = None
+    or_search_cost_ok: bool | None = None
+    failover: bool | None = None
+
+
+class RouterCheckIn(BaseModel):
+    message: str = Field(..., min_length=1, max_length=4000)
+    focus: str = "auto"
+    thread_id: str | None = Field(None, max_length=64)
 
 
 def _provider_call(fn):
@@ -704,7 +722,54 @@ async def providers_custom(req: CustomProviderIn):
 @app.put("/providers/router", dependencies=[Depends(local_only)])
 async def providers_router(req: RouterIn):
     import providers
-    return _provider_call(lambda: providers.save_router(req.auto, req.coding, req.complex))
+    return _provider_call(lambda: providers.save_router(req.auto, req.coding, req.complex, req.ask, req.daily_limit, req.or_search, req.or_search_cost_ok, req.failover))
+
+
+@app.get("/models/discover", dependencies=[Depends(local_only)])
+async def models_discover(q: str):
+    """9.0 Model Hub: read-only search of Hugging Face's public GGUF models (community; not verified by Abhify). Downloads
+    nothing. The search words pass the AI Privacy Firewall."""
+    import model_discovery
+    import privacy_firewall as pf
+    try:
+        return {"results": await model_discovery.search(q), "trust": "community: not verified by Abhify"}
+    except pf.PrivacyBlocked as e:
+        raise HTTPException(403, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except httpx.HTTPError as e:
+        raise HTTPException(503, f"Hugging Face couldn't be reached ({type(e).__name__}).")
+
+
+@app.get("/models/discover/files", dependencies=[Depends(local_only)])
+async def models_discover_files(repo: str):
+    """9.0 Model Hub: a repository's GGUF files with size, SHA-256 and whether each fits this computer (estimate)."""
+    import model_discovery
+    import privacy_firewall as pf
+    try:
+        return {"repo": repo, "files": await model_discovery.files(repo, await system.diagnostics())}
+    except pf.PrivacyBlocked as e:
+        raise HTTPException(403, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except httpx.HTTPError as e:
+        raise HTTPException(503, f"Hugging Face couldn't be reached ({type(e).__name__}).")
+
+
+@app.post("/router/check", dependencies=[Depends(local_only)])
+def router_check(req: RouterCheckIn):
+    """9.0: would Auto routing send this message online? Then the page asks first ("Ask before sending online"). Returns the
+    target, the reason, the privacy decision and today's usage; sends nothing."""
+    import intelligence
+    import privacy_firewall as pf
+    import providers
+    if req.thread_id and mem.conversation_model(req.thread_id):
+        return {"route": None}
+    target, why = providers.route(req.message, intelligence.detect(req.message, req.focus))
+    r = providers.router_settings()
+    d = pf.decide([pf.ContextItem("user_message", req.message)], pf.private_terms())
+    return {"route": target, "why": why, "label": providers.label(target) if target else None, "ask": r["ask"],
+            "privacy": d.to_dict(), "usage": pf.usage(), "sent": "only this message (no earlier messages, memories or documents)"}
 
 
 @app.put("/providers/{pid}/key", dependencies=[Depends(local_only)])
@@ -3209,7 +3274,7 @@ async def setup_recommendation():
 
 
 class UseModelIn(BaseModel):
-    model: str = Field(..., min_length=1, max_length=100, pattern=r"^[A-Za-z0-9._:\-/]+$")
+    model: str = Field(..., min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._:\-/]+$")
 
 
 @app.post("/setup/use-model", dependencies=[Depends(local_only)])
@@ -3656,7 +3721,7 @@ def datasync_restore_apply(b: DsRestoreIn):
 
 # --------------------------------------------------------------------------- updates & lifecycle
 class ConfirmModelIn(BaseModel):
-    model: str = Field(..., min_length=1, max_length=100, pattern=r"^[A-Za-z0-9._:\-/]+$")
+    model: str = Field(..., min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._:\-/]+$")
     confirm: bool = False
 
 
@@ -3723,9 +3788,11 @@ def privacy_firewall_status():
     """9.0: the AI Privacy Firewall: always on, its rules, and recent decisions (no prompt text, keys or identifiers)."""
     import consent
     import privacy_firewall as pf
+    import providers
     return {"enabled": True, "default": "local", "online_ai": consent.allows("providers.access.online"),
             "rules": {"private": "never sent", "uncertain": "always local", "history": "never sent", "fallback": "fresh check every time"},
-            "destinations": {k: sorted(v) for k, v in pf.ALLOWLIST.items()}, "activity": pf.activity(50)}
+            "destinations": {k: sorted(v) for k, v in pf.ALLOWLIST.items()}, "activity": pf.activity(50), "usage": pf.usage(),
+            "router": providers.router_settings()}
 
 
 @app.post("/privacy/firewall/selftest", dependencies=[Depends(local_only)])

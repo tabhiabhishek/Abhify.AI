@@ -1,6 +1,6 @@
 # Abhify.AI on Android and iPhone
 
-On phones, Abhify.AI is a **Progressive Web App (PWA)**; there is **no APK and no iOS app**. The full app (Ollama models, ChromaDB, Whisper, the Python backend) runs on a **computer**, and the phone connects to it (Mode B). Since 2.0.0-dev.7 the phone can also run a **small AI model on its own** with no computer at all (Mode C, *Abhify Lite*: [ON_DEVICE_AI.md](ON_DEVICE_AI.md)).
+On phones, Abhify.AI is a **Progressive Web App (PWA)**; there is **no APK and no iOS app**. The full app (Ollama models, ChromaDB, Whisper, the Python backend) runs on a **computer**, and the phone connects to it (Mode B). Since 2.0.0-dev.7 the phone can also run a **small AI model on its own** with no computer at all (Mode C, *Abhify Lite*: [ON_DEVICE_AI.md](../ABHIFY_UPDATE_HISTORY.md)).
 
 ## The three modes
 
@@ -77,7 +77,7 @@ The installed app opens full-screen with the Abhify.AI icon. The access token st
 A web app **cannot scan the phone's folders**. Use **Chat → 📎 Add file** to pick a PDF, `.txt` or `.md` file. It's uploaded to your PC's knowledge base. The watched knowledge folder (M2) is a feature of the PC.
 
 ## Mode C: phone without your computer
-**With Abhify Lite (2.0.0-dev.7):** Settings → Where the AI runs → **This device**. After a one-time, confirmed model download, chat and memories work on the phone with no computer and no network. Requirements, sizes, privacy and limits: [ON_DEVICE_AI.md](ON_DEVICE_AI.md).
+**With Abhify Lite (2.0.0-dev.7):** Settings → Where the AI runs → **This device**. After a one-time, confirmed model download, chat and memories work on the phone with no computer and no network. Requirements, sizes, privacy and limits: [ON_DEVICE_AI.md](../ABHIFY_UPDATE_HISTORY.md).
 
 In either mode, the installed PWA opens offline (the app shell is cached) and shows:
 - the last news it loaded, labelled with its age
@@ -119,5 +119,5 @@ The phone app is a **PWA**: a web page with an offline cache. It **does not** co
 
 Further limits:
 - **Storage:** browsers may clear PWA storage when space is low (especially on iPhone after weeks without use). If that happens, pair again.
-- **Fully offline AI on a phone:** available as Abhify Lite in the PWA since 2.0.0-dev.7 (small model; chat and memories only; [ON_DEVICE_AI.md](ON_DEVICE_AI.md)). Not yet tested on a real phone.
+- **Fully offline AI on a phone:** available as Abhify Lite in the PWA since 2.0.0-dev.7 (small model; chat and memories only; [ON_DEVICE_AI.md](../ABHIFY_UPDATE_HISTORY.md)). Not yet tested on a real phone.
 - **Nothing moves between devices automatically.** Any future sync would be a separate, optional feature.

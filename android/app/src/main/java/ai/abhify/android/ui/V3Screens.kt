@@ -409,7 +409,7 @@ fun PlansView(vm: AppViewModel) {
                 }
                 if (s.docs.isNotEmpty()) {
                     Text("Base it on documents (optional)", style = MaterialTheme.typography.labelLarge)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         s.docs.take(20).forEach { d -> FilterChip(d.id in planDocs, { if (d.id in planDocs) planDocs -= d.id else planDocs += d.id }, { Text(d.name.take(28)) }) } }
                 }
                 Hint("Target date as 2026-12-31. The plan is checked against the time you have; you can edit, add or remove lessons afterwards.")
@@ -540,7 +540,7 @@ fun WorkTab(vm: AppViewModel) {
     val w = s.workspace.value
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 s.workspaces.forEach { ws -> FilterChip(w?.id == ws.id, { s.select(ws) }, { Text((if (ws.kind == "work") "🏢 " else "🏠 ") + ws.name) }) }
                 TextButton({ newWs = "" }) { Text("＋ Workspace") }
             }
@@ -752,7 +752,7 @@ fun SettingsTab(vm: AppViewModel) {
             NavRow("💼", "Career", "Dashboard, resumes, jobs, match · Question Bank and MCQs are also in Study") { vm.tab.value = AppViewModel.Tab.CAREER }
         }
         SettingsGroup("AI & System", accent = Accent.STUDY) {
-            NavRow("📦", "AI models on this phone", (vm.activeModel()?.name ?: "None downloaded") + " · download, switch, speed test") { vm.go(AppViewModel.Route.MODELS) }
+            NavRow("📦", "Model Hub (models on this phone)", (vm.activeModel()?.name ?: "None downloaded") + " · download, switch, speed test") { vm.go(AppViewModel.Route.MODELS) }
             NavRow("🔑", "AI providers (online, your keys)", vm.states().provider) { vm.go(AppViewModel.Route.PROVIDERS) }
             NavRow("🔌", "Connection mode", vm.serverMode().label) { vm.go(AppViewModel.Route.CONNECTION) }
             NavRow("🔄", "Sync & network", vm.status().text) { vm.go(AppViewModel.Route.SYNC) }

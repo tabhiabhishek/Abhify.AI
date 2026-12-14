@@ -101,7 +101,7 @@ fun SegmentedTabs(names: List<String>, selected: Int, modifier: Modifier = Modif
             val bg by androidx.compose.animation.animateColorAsState(if (on) accent.g1 else Color.Transparent, Motion.tween(Motion.BASE, reducedMotion()), label = "seg")
             Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50)).background(bg)
                 .clickable(onClickLabel = n) { onPick(i) }.semantics { this.selected = on; role = Role.Tab }
-                .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 glyphs.getOrNull(i)?.let { GlyphIcon(it, 18, if (on) Color.White else x.muted); Spacer(Modifier.width(6.dp)) }
                 Text(n, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else MaterialTheme.colorScheme.onSurface,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
@@ -320,7 +320,7 @@ val LocalRowAccent = androidx.compose.runtime.compositionLocalOf<Accent?> { null
 object PageIdentity {
     private val map = listOf(
         "Conversation history" to (Accent.CHAT to "🕘"), "Memories" to (Accent.MEMORY to "🧠"), "Personal memory" to (Accent.MEMORY to "🧠"),
-        "AI models" to (Accent.SYSTEM to "📦"), "Account" to (Accent.SYSTEM to "👤"), "Sync & network" to (Accent.DOCS to "🔄"),
+        "Model Hub" to (Accent.SYSTEM to "📦"), "Account" to (Accent.SYSTEM to "👤"), "Sync & network" to (Accent.DOCS to "🔄"),
         "Privacy" to (Accent.SYSTEM to "🔒"), "Answer style" to (Accent.CHAT to "🎛"), "About" to (Accent.CHAT to "ⓘ"),
         "AI providers" to (Accent.CHAT to "🔑"), "Google Drive" to (Accent.DOCS to "☁"), "Storage" to (Accent.DOCS to "📊"),
         "Backup" to (Accent.DOCS to "♻"), "Semantic search" to (Accent.KNOWLEDGE to "🧩"), "Search everything" to (Accent.KNOWLEDGE to "🔎"),

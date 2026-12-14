@@ -170,6 +170,8 @@ def test_local_timeout_never_bypasses_the_firewall(fake_provider, monkeypatch):
     import database as db
     db.save_prefs({**db.get_prefs(), "online_fallback": True}) if hasattr(db, "save_prefs") else None
     monkeypatch.setattr(agent, "fallback_cloud", lambda project_id: {"id": CLOUD, "provider": "groq", "provider_title": "Groq", "model": "llama-3.3-70b-versatile"})
+    import providers as P
+    P.save_router(ask=False)                                  # 9.0: with "Ask before sending online" on, no automatic fallback at all
 
     async def local_fails(*a, **k):
         raise TimeoutError("local model timed out")
@@ -227,6 +229,7 @@ REVIEWED = {
     "career_intel.py": "local", "intelligence.py": "local", "generators.py": "local", "projects.py": "local", "productivity.py": "local",
     "folder_watcher.py": "local files", "local_file_service.py": "local files", "chat_files.py": "local files", "consent.py": "local",
     "memory_saver.py": "Ollama on 127.0.0.1 only (releases models when no window is open)",
+    "model_discovery.py": "read-only Hugging Face model search; the search words pass privacy_firewall.guard('discovery')",
 }
 NET = re.compile(r"\bimport (?:httpx|requests|urllib\.request|aiohttp|socket)\b|\bfrom (?:httpx|requests|urllib\.request|aiohttp|ddgs|duckduckgo_search|openai|anthropic|groq|google\.generativeai)\b"
                  r"|\bimport (?:openai|anthropic|groq)\b|langchain_openai|ChatOpenAI|urlopen\(")

@@ -83,7 +83,7 @@ private fun WarningsCard(w: List<String>) = Glass {
 private fun ResumeDetail(vm: AppViewModel, d: LibraryDoc) {
     val r = vm.resume
     var section by rememberSaveable { mutableIntStateOf(0) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         listOf("Text", "Details", "Analyse", "Job match", "Saved (${r.versions.size})").forEachIndexed { i, l -> FilterChip(section == i, { section = i }, { Text(l) }) }
     }
     when (section) {

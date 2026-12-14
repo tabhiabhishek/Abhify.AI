@@ -140,7 +140,7 @@ def test_8_13_two_way_voice_wiring():
 
 def test_8_13_whats_new_once_after_an_update():
     assert 'id="whatsNew"' in HTML and 'id="whatsNewOk"' in HTML
-    assert "const WHATS_NEW = { version: '9.0', key: 'abhify_whatsnew_seen' };" in APP and "initWhatsNew();" in APP
+    assert "const WHATS_NEW = { version: '9.0', rev: '9.0-r2', key: 'abhify_whatsnew_seen' };" in APP and "initWhatsNew();" in APP
     css = (ROOT / "frontend" / "styles.css").read_text(encoding="utf-8")
     assert ".whats-new {" in css
 

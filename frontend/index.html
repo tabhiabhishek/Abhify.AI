@@ -143,9 +143,11 @@
         <section class="card card--raised whats-new hidden" id="whatsNew" aria-labelledby="whatsNewTitle">
           <div class="card-head"><h3 class="card-title" id="whatsNewTitle"><span class="wn-badge">New</span> What's new in Abhify.AI <span id="whatsNewVer"></span></h3></div>
           <ul class="wn-list">
-            <li><b>Talk to Abhi</b> · Abhi starts speaking while it writes. Talk at any time and it stops and answers your new question.</li>
-            <li data-desktop><b>Better listening</b> · choose a more accurate speech model in Settings → Voice. It's better with accents and names and still works offline.</li>
-            <li><b>Faster</b> · the model menu opens instantly.</li>
+            <li><b>AI Privacy Firewall</b> · always on: nothing personal is ever sent online. See what was allowed or blocked in Settings → Privacy &amp; data.</li>
+            <li data-desktop><b>Ask before online</b> · Abhi asks before sending a question online, and switches to another online provider when one doesn't answer (then your local model).</li>
+            <li data-desktop><b>Discover models</b> · search online for models, with recommendations for this computer, in AI models.</li>
+            <li><b>Talk to Abhi</b> · Abhi speaks while it writes; talk at any time and it stops and answers your new question.</li>
+            <li data-desktop><b>Better listening</b> · a more accurate speech model in Settings → Voice, better with Hindi, accents and names.</li>
             <li><b>Your style</b> · settings in categories, accent colours, compact layout and text size in Settings → Appearance.</li>
           </ul>
           <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="whatsNewOk">Got it</button><button type="button" class="btn btn-ghost btn-sm" id="whatsNewVoice">Voice settings</button></div>
@@ -723,6 +725,11 @@
           <button type="button" class="chip" data-hub-f="small" aria-pressed="false">Small (≤ 3B)</button>
         </div>
       </div>
+      <details class="hub-online"><summary class="small">Search online (Hugging Face, community models)</summary>
+        <p class="muted small">Read-only search of Hugging Face's public GGUF models. They are community uploads, not verified by Abhify; sizes and checksums come from Hugging Face, and memory needs are estimates. Your search words pass the AI Privacy Firewall. Nothing downloads without your confirmation (Ollama checks each file's digest).</p>
+        <form class="row" id="hubOnlineForm"><input id="hubOnlineQ" class="input grow" type="search" maxlength="80" placeholder="e.g. qwen 2.5 coder, gemma, phi" aria-label="Search Hugging Face models"><button class="btn btn-ghost btn-sm" type="submit">Search online</button></form>
+        <div id="hubOnline" class="list" aria-live="polite"></div>
+      </details>
       <h3 class="set-h">Available to download</h3>
       <p class="muted small">Checked against this computer's memory, GPU and free disk. Sizes, licences and checksums come from the Ollama registry; traits are what the publishers report, and memory needs are estimates, not measurements on this computer. Nothing downloads without your confirmation.</p>
       <div id="modelLibAvail" class="list" aria-live="polite"></div>

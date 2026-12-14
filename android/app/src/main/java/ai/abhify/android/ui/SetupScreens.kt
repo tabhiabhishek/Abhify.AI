@@ -118,12 +118,12 @@ private fun LocalStep(vm: AppViewModel) {
     val rec = vm.recommended()
     Glass {
         Text(if (active != null) "Installed: ${active.name}" else "No model on this phone yet", style = MaterialTheme.typography.titleMedium)
-        Note(if (active != null) "It stays as it is. You can run its self-test or choose another model in AI models."
+        Note(if (active != null) "It stays as it is. You can run its self-test or choose another model in Model Hub."
             else rec?.let { "Recommended for this phone: ${it.name}, about ${"%.1f".format(it.sizeBytes / 1e9)} GB. The download asks for confirmation, can be cancelled and is verified before use." }
                 ?: "No model in the catalog fits this phone's memory or storage. You can still use online AI.")
-        GradientButton(if (active != null) "Open AI models" else "Choose and download a model", { vm.go(AppViewModel.Route.MODELS) }, Modifier.fillMaxWidth())
+        GradientButton(if (active != null) "Open Model Hub" else "Choose and download a model", { vm.go(AppViewModel.Route.MODELS) }, Modifier.fillMaxWidth())
     }
-    Note("You can skip this and download later in More → AI models on this phone.")
+    Note("You can skip this and download later in More → Model Hub on this phone.")
 }
 
 @Composable
@@ -143,7 +143,7 @@ private fun OcrStep(vm: AppViewModel) {
     SettingsGroup("Text recognition: Google ML Kit (included)") {
         Note("Reads photos, screenshots and scanned PDF pages on this phone; no model download. Your images and their text are not sent anywhere. " +
             "Google's ML Kit SDK does send anonymous usage and performance statistics to Google. PDFs with a text layer and DOCX files never need it.")
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf<Pair<Boolean?, String>>(null to "Ask each time", true to "Allow", false to "Off").forEach { (v, l) ->
                 FilterChip(vm.ocrAllowed.value == v, { vm.setOcrAllowed(v) }, { Text(l) }) }
         }
@@ -183,7 +183,7 @@ fun MemoryProfileCard(vm: AppViewModel) {
     val (now, why) = remember(vm.memoryChoice.value) { vm.g.memoryProfile() }
     val snap = remember(vm.memoryChoice.value) { vm.g.memorySnapshot() }
     SettingsGroup("Processing profile (documents and OCR)") {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             (listOf<MemoryProfile?>(null) + MemoryProfile.entries).forEach { p -> FilterChip(vm.memoryChoice.value == p, { vm.setMemoryChoice(p) }, { Text(p?.label ?: "Auto") }) }
         }
         Text("In use now: ${now.label} · OCR images up to ${now.ocrMaxSide}px · up to ${now.maxOcrPages} scanned pages per document · " +

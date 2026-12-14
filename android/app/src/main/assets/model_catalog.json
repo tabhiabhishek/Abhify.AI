@@ -1,6 +1,10 @@
 {
   "format": "abhify-model-catalog-1",
-  "runtime": { "name": "llama.cpp", "version": "v0.7.0", "commit": "620d2225cc436ab0b001e3200e590e3b286ef9ab" },
+  "runtime": {
+    "name": "llama.cpp",
+    "version": "v0.7.0",
+    "commit": "620d2225cc436ab0b001e3200e590e3b286ef9ab"
+  },
   "models": [
     {
       "id": "qwen2.5-1.5b-instruct-q4_k_m",
@@ -18,11 +22,23 @@
       "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
       "minTotalRamMb": 5500,
       "estimatedRuntimeMb": 1450,
-      "contextOptions": [1024, 2048, 4096],
+      "contextOptions": [
+        1024,
+        2048,
+        4096
+      ],
       "defaultContext": 2048,
       "minSdk": 29,
-      "abis": ["arm64-v8a", "x86_64"],
-      "acceleration": { "vulkan": { "supported": true, "validated": false } },
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "acceleration": {
+        "vulkan": {
+          "supported": true,
+          "validated": false
+        }
+      },
       "notes": "Better answers. For phones with 6 GB of RAM or more. Memory estimate pending real-phone measurement."
     },
     {
@@ -41,12 +57,132 @@
       "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
       "minTotalRamMb": 2700,
       "estimatedRuntimeMb": 750,
-      "contextOptions": [1024, 2048, 4096],
+      "contextOptions": [
+        1024,
+        2048,
+        4096
+      ],
       "defaultContext": 2048,
       "minSdk": 29,
-      "abis": ["arm64-v8a", "x86_64"],
-      "acceleration": { "vulkan": { "supported": true, "validated": false } },
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "acceleration": {
+        "vulkan": {
+          "supported": true,
+          "validated": false
+        }
+      },
       "notes": "Faster and smaller, weaker answers. For phones with 3 to 4 GB of RAM. Memory estimate pending real-phone measurement."
+    },
+    {
+      "id": "qwen3.5-4b-q4_k_m",
+      "name": "Qwen3.5 4B",
+      "parameters": "4B",
+      "version": "e87f176479d0855a907a41277aca2f8ee7a09523",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
+      "source": "huggingface.co/unsloth (a well-known GGUF converter of Qwen/Qwen3.5-4B; Qwen publishes no public GGUF): third-party conversion",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF",
+      "redistribution": "Apache-2.0 allows redistribution with the license and notices. Downloaded from the converter's repository; not bundled.",
+      "quantization": "Q4_K_M",
+      "sizeBytes": 2740937888,
+      "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+      "minTotalRamMb": 7200,
+      "estimatedRuntimeMb": 3300,
+      "notes": "New in 9.0, not yet measured on a phone: choose it yourself; it is not recommended automatically. stronger reasoning and many languages (publisher). For phones with 8 GB of RAM or more. Thinking is switched off; answers start at once. Memory estimate (file + context + buffers); pending real-phone measurement.",
+      "format": "gguf",
+      "contextOptions": [
+        1024,
+        2048,
+        4096
+      ],
+      "defaultContext": 2048,
+      "minSdk": 29,
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "acceleration": {
+        "vulkan": {
+          "supported": true,
+          "validated": false
+        }
+      },
+      "phoneValidated": false
+    },
+    {
+      "id": "gemma-4-e2b-it-qat-q4_0",
+      "name": "Gemma 4 E2B",
+      "parameters": "E2B (about 5B with per-layer embeddings)",
+      "version": "675cff42a74c774d6cb76f76d8eacb49b48c9b93",
+      "url": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf",
+      "source": "huggingface.co/google (the model's publisher, quantization-aware trained Q4_0)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf",
+      "redistribution": "Apache-2.0 allows redistribution with the license and notices. Downloaded from the publisher; not bundled.",
+      "quantization": "Q4_0 (QAT)",
+      "sizeBytes": 3349516256,
+      "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634",
+      "minTotalRamMb": 7200,
+      "estimatedRuntimeMb": 3700,
+      "notes": "New in 9.0, not yet measured on a phone: choose it yourself; it is not recommended automatically. Google's mobile-first model; text only here (no image or audio on the phone). For phones with 8 GB of RAM or more. Memory estimate pending real-phone measurement.",
+      "format": "gguf",
+      "contextOptions": [
+        1024,
+        2048,
+        4096
+      ],
+      "defaultContext": 2048,
+      "minSdk": 29,
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "acceleration": {
+        "vulkan": {
+          "supported": true,
+          "validated": false
+        }
+      },
+      "phoneValidated": false
+    },
+    {
+      "id": "phi-4-mini-instruct-q4_k_m",
+      "name": "Phi-4-mini",
+      "parameters": "3.8B",
+      "version": "78eb92a46fc37e6b524df991ed9aca9bc6aa7b80",
+      "url": "https://huggingface.co/unsloth/Phi-4-mini-instruct-GGUF/resolve/78eb92a46fc37e6b524df991ed9aca9bc6aa7b80/Phi-4-mini-instruct-Q4_K_M.gguf",
+      "source": "huggingface.co/unsloth (a well-known GGUF converter of microsoft/Phi-4-mini-instruct): third-party conversion",
+      "license": "MIT",
+      "licenseUrl": "https://huggingface.co/unsloth/Phi-4-mini-instruct-GGUF",
+      "redistribution": "MIT allows redistribution with the copyright notice. Downloaded from the converter's repository; not bundled.",
+      "quantization": "Q4_K_M",
+      "sizeBytes": 2491874272,
+      "sha256": "88c00229914083cd112853aab84ed51b87bdf6b9ce42f532d8c85c7c63b1730a",
+      "minTotalRamMb": 6000,
+      "estimatedRuntimeMb": 2900,
+      "notes": "New in 9.0, not yet measured on a phone: choose it yourself; it is not recommended automatically. Microsoft's compact reasoning model, good at maths and code (publisher); mainly English. For phones with 6-8 GB of RAM. Memory estimate pending real-phone measurement.",
+      "format": "gguf",
+      "contextOptions": [
+        1024,
+        2048,
+        4096
+      ],
+      "defaultContext": 2048,
+      "minSdk": 29,
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "acceleration": {
+        "vulkan": {
+          "supported": true,
+          "validated": false
+        }
+      },
+      "phoneValidated": false
     }
   ]
 }

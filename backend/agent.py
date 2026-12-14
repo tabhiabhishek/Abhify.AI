@@ -617,6 +617,10 @@ async def run_agent(message: str, conversation_id: str | None, guest: bool = Fal
         raise                                                              # the user's own choices (projects, consent): never rerouted
     except Exception as e:
         fb = None if guest or providers.is_cloud(model) else fallback_cloud(project_id)
+        if fb and providers.router_settings().get("ask"):        # 9.0: online fallback only after the owner's OK
+            raise RuntimeError(f"The model on this computer couldn't answer ({type(e).__name__}). Online fallback asks first: choose "
+                               f"{fb['provider_title']} in the model menu to send this question online, or turn off "
+                               "\"Ask before sending online\" in Settings → AI providers.") from None
         if not fb:
             raise
         log.info("Local model failed (%s); online fallback to %s", type(e).__name__, fb["provider"])
@@ -643,6 +647,9 @@ async def _run_agent(message: str, conversation_id: str | None, guest: bool = Fa
         import privacy_firewall as pf
         try:
             return await run_cloud(message, conversation_id, model, focus=focus, regenerate=regenerate, refresh_live=refresh_live)
+        except ProviderSwitchFailed as f:                                  # 9.0 (owner): none answered -> this computer
+            res = await _run_agent(message, conversation_id, guest, None, project_id, focus, regenerate, refresh_live)
+            return {**res, "model_notice": f"{f} Answered by the model on this computer."}
         except pf.PrivacyBlocked as b:                                    # 9.0: kept on this computer, answered here
             res = await _run_agent(message, conversation_id, guest, None, project_id, focus, regenerate, refresh_live)
             return {**res, "model_notice": f"{b} (Answered by the model on this computer.)", "privacy": {"blocked": True, **b.decision.to_dict()}}
@@ -688,6 +695,10 @@ async def stream_agent(message: str, conversation_id: str | None, model: str | N
         raise
     except Exception as e:
         fb = None if started or providers.is_cloud(model) else fallback_cloud(project_id)
+        if fb and providers.router_settings().get("ask"):        # 9.0: online fallback only after the owner's OK
+            raise RuntimeError(f"The model on this computer couldn't answer ({type(e).__name__}). Online fallback asks first: choose "
+                               f"{fb['provider_title']} in the model menu to send this question online, or turn off "
+                               "\"Ask before sending online\" in Settings → AI providers.") from None
         if not fb:
             raise
         log.info("Local model failed (%s); online fallback to %s", type(e).__name__, fb["provider"])
@@ -714,6 +725,13 @@ async def _stream_agent(message: str, conversation_id: str | None, model: str | 
         import privacy_firewall as pf
         try:
             async for ev in stream_cloud(message, conversation_id, model, focus, regenerate, refresh_live):
+                yield ev
+            return
+        except ProviderSwitchFailed as f:                                  # 9.0 (owner): none answered -> this computer
+            note = f"{f} Answered by the model on this computer."
+            async for ev in _stream_agent(message, conversation_id, None, project_id, focus, regenerate, refresh_live):
+                if ev.get("type") == "done":
+                    ev = {**ev, "model_notice": note}
                 yield ev
             return
         except pf.PrivacyBlocked as b:                                    # 9.0: kept on this computer, answered here
@@ -831,22 +849,51 @@ async def stream_cloud(message: str, conversation_id: str | None, model: str, fo
     if live_block and system.endswith(live_block):
         items.append(pf.ContextItem("public_live", live_block))
     items.append(pf.ContextItem("user_message", message))
-    p = providers.provider(providers.split(model)[0])
-    ok = pf.guard("ai", p.chat_url, items, consent_action=True)
-    ok = pf.Pass(ok.purpose, ok.host, pf.payload_digest([m["content"] for m in msgs]))   # bound to the exact messages sent
-    text = ""
-    async for tok in providers.stream_chat(model, msgs, temperature=(intelligence.profile(detection) or {}).get("temperature") or 0.4, privacy_pass=ok):
-        text += tok
-        yield {"type": "token", "text": tok}
+    rs = providers.router_settings()
+    # 9.0 (owner): when the chosen provider doesn't answer (before any text), the other connected online providers are tried in
+    # turn (Settings → AI providers → Hybrid router → Switch to another online provider); every attempt passes the firewall
+    # again. If none answers, the caller answers on this computer.
+    candidates = [model] + ([m["id"] for m in providers.cloud_models() if m["id"] != model] if rs.get("failover", True) else [])
+    text, used, tried = "", model, []
+    for cand in candidates:
+        p = providers.provider(providers.split(cand)[0])
+        ok = pf.guard("ai", p.chat_url, items, consent_action=True)
+        ok = pf.Pass(ok.purpose, ok.host, pf.payload_digest([m["content"] for m in msgs]))   # bound to the exact messages sent
+        or_search = bool(rs.get("or_search")) and p.id == "openrouter" and any(c in ("web", "news") for c in realtime.resolve(message, focus))
+        extra = {"plugins": [{"id": "web", "max_results": 3}]} if or_search else None          # 9.0 (charged; off unless confirmed)
+        try:
+            async for tok in providers.stream_chat(cand, msgs, temperature=(intelligence.profile(detection) or {}).get("temperature") or 0.4, privacy_pass=ok, extra=extra):
+                text += tok
+                yield {"type": "token", "text": tok}
+            used = cand
+            break
+        except providers.ProviderError as e:
+            if text or cand == candidates[-1]:
+                raise ProviderSwitchFailed(str(e), tried + [providers.label(cand)]) if not text and len(candidates) > 1 else e
+            tried.append(providers.label(cand))
+            log.info("Online provider failed before answering; trying the next one")
+    model = used
+    if tried:
+        route_note = ((route_note + " ") if route_note else "") + f"{', '.join(tried)} didn't answer, so {providers.label(used)} answered instead."
     done = _finish(message, [AIMessage(text, response_metadata={"model": model})], prefs, cid, [], model, None, label)
     done["provider"] = providers.split(model)[0]
     done["cloud"] = True
+    if or_search:
+        done["online_search"] = "OpenRouter web search (charged by OpenRouter)"
     if dropped:
         done["history_notice"] = (f"Only your current message was sent to {pname}: the {dropped} earlier message{'s' if dropped != 1 else ''} "
                                   "in this chat stayed on this computer (AI Privacy Firewall).")
     if route_note:
         done["model_notice"] = route_note
     yield {"type": "done", **done}
+
+
+class ProviderSwitchFailed(RuntimeError):
+    """9.0: every connected online provider was tried and none answered (the chat then answers on this computer)."""
+
+    def __init__(self, last: str, tried: list[str]):
+        self.tried = tried
+        super().__init__(f"No online provider answered ({', '.join(tried)}). Last error: {last}")
 
 
 def cloud_history(saved: list[dict]) -> tuple[list[dict[str, str]], int]:

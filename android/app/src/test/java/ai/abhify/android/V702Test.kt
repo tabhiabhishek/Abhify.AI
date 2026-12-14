@@ -62,6 +62,7 @@ class HardwareAwareSetupTest {
         assertTrue(lines.getValue("Recommended model").value.contains("Q4_K_M") && lines.getValue("Recommended model").value.contains("1,450 MB"))
         // installation still needs approval, a verified download and a real self-test before the model is active (unchanged flow)
         val graph = File("src/main/java/ai/abhify/android/AppGraph.kt").readText()
-        assertTrue(graph.contains("g.store.install(m, r.file, g.runtimeLabel, m.defaultContext) { file -> selfTest(file) }"))
+        assertTrue(graph.contains("g.store.install(m, r.file, g.runtimeLabel, ModelSelector.startContext(m, DeviceProbe.read(g.context))) { file ->\n" +
+            "                        selfTest(file, ModelSelector.lite(m)) }"))                 // 9.0: large models start at 1024, load lite
     }
 }

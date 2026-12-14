@@ -36,15 +36,23 @@ fun PrivacyFirewallCard(vm: AppViewModel) {
             "Online AI access" to if (vm.onlineAllowed.value) "On: public requests only, after the check" else "Off",
             "Your name, memories, documents, files and earlier messages" to "Never sent online",
             "Uncertain content" to "Always stays on this phone", "Online fallback and search" to "A fresh privacy check every time").forEach { (k, v) ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {          // 9.0: two even columns, both wrap
                 Text(k, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Text(v, style = MaterialTheme.typography.bodySmall, color = if (v == "Always ON") MaterialTheme.colorScheme.primary else LocalExtra.current.muted)
+                Text(v, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    color = if (v == "Always ON") MaterialTheme.colorScheme.primary else LocalExtra.current.muted)
             }
         }
         Text("Every online request (your providers, your Abhify server, news search, weather) is checked on this phone first. Only your current message can be sent, " +
             "and only when it contains nothing personal or unclear. The check is deterministic: no AI decides it. No checker can find every personal detail, so anything unclear stays here.",
             style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SwitchRow("Ask before sending online", "Auto and the online backup ask first and show who receives your message. Online mode is your own choice.",
+            vm.askBeforeOnline.value) { vm.setAskBeforeOnline(it) }
+        Text("Daily limit of online AI requests (today: ${PrivacyFirewall.usedToday()})", style = MaterialTheme.typography.bodyMedium)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(10 to "10", 50 to "50", 200 to "200", 0 to "No limit").forEach { (n, l) ->
+                androidx.compose.material3.FilterChip(vm.dailyLimit.value == n, { vm.setDailyLimit(n) }, { Text(l) }) }
+        }
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({
                 test = runCatching {
                     val (ok, failed) = PrivacyFirewall.selfTest(vm.g.context.assets.open("privacy_cases.json").bufferedReader().readText())
@@ -62,4 +70,17 @@ fun PrivacyFirewallCard(vm: AppViewModel) {
                 style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+/** 9.0: "Send this question online?" (Ask before sending online). Shown above everything while a question waits. */
+@Composable
+fun OnlineAskDialog(vm: AppViewModel) {
+    val ask = vm.onlineAsk.value ?: return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { ask.reply.complete(false) },
+        title = { Text("Send this question online?") },
+        text = { DialogText("${ask.provider} would answer it. Only this message is sent (no earlier messages, memories or documents); the AI Privacy Firewall found nothing personal in it.\n\nOnline requests today: ${PrivacyFirewall.usedToday()}" +
+            (if (PrivacyFirewall.dailyLimit > 0) " of ${PrivacyFirewall.dailyLimit}" else "") + ".") },
+        confirmButton = { androidx.compose.material3.TextButton({ ask.reply.complete(true) }) { Text("Send online") } },
+        dismissButton = { androidx.compose.material3.TextButton({ ask.reply.complete(false) }) { Text("Answer on this phone") } })
 }

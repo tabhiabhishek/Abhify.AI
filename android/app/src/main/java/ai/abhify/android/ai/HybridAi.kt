@@ -74,10 +74,26 @@ object RoutePolicy {
                 val p = (i.onlineTarget as? OnlineTarget.Personal)?.provider?.takeIf { it in i.usableProviders } ?: i.usableProviders.firstOrNull()
                 p?.let { add(Route.Personal(it)) }
             }
-            if (isEmpty()) add(Route.Unavailable("No AI model on this phone yet. Download one in AI models."))
+            if (isEmpty()) add(Route.Unavailable("No AI model on this phone yet. Download one in Model Hub."))
         }
         // Online: exactly the provider the user selected. Personal keys never need an Abhify account or server.
-        AiMode.ONLINE -> listOf(when (val t = i.onlineTarget) {
+        AiMode.ONLINE -> online(i)
+        AiMode.AUTO -> auto(i)
+    }
+
+    /** 9.0 (owner): Online mode tries the selected provider, then (when "Switch to another provider" is on) the other ready
+     *  providers, then this phone's model (when allowed), each only before any text was shown. */
+    private fun online(i: RouteInputs): List<Route> {
+        val first = onlineOnly(i)
+        val sel = (first as? Route.Personal)?.provider
+        if (sel == null || !i.fallbackProviders) return listOf(first)
+        return buildList {
+            add(first); (i.usableProviders - sel).forEach { add(Route.Personal(it)) }
+            if (i.fallbackToDevice && i.modelInstalled) add(Route.Device)
+        }
+    }
+
+    private fun onlineOnly(i: RouteInputs): Route = (when (val t = i.onlineTarget) {
             null -> Route.Unavailable(NO_PROVIDER)
             is OnlineTarget.Personal -> when {
                 t.provider !in i.usableProviders -> Route.Unavailable("${t.provider.title} isn't ready: ${i.problems[t.provider] ?: "check it in AI Providers"}. Open AI Providers.")
@@ -92,7 +108,8 @@ object RoutePolicy {
                 else -> Route.Server
             }
         })
-        AiMode.AUTO -> buildList {
+
+    private fun auto(i: RouteInputs): List<Route> = buildList {
             if (i.online && i.onlineAllowed) {
                 // 8.0 fix: the provider selected in the picker / AI Providers comes first in Auto, as the picker promises
                 // ("Your selected online provider when available"); before, Auto always used the first ready provider in priority.
@@ -105,11 +122,10 @@ object RoutePolicy {
             if (i.modelInstalled && (i.fallbackToDevice || isEmpty())) add(Route.Device)
             if (isEmpty()) add(Route.Unavailable(when {
                 !i.modelInstalled && !i.online -> "You're offline and no AI model is on this phone yet."
-                !i.onlineAllowed -> "Download an AI model (AI models), or allow online AI in Privacy and add an API key."
+                !i.onlineAllowed -> "Download an AI model (Model Hub), or allow online AI in Privacy and add an API key."
                 else -> "Add an API key in AI providers, or download an AI model for this phone."
             }))
         }
-    }
 
     /** Move to the next attempt only if nothing has been written yet (never mix two models in one answer). */
     fun mayTryNext(tokensSoFar: Int) = tokensSoFar == 0
@@ -223,10 +239,11 @@ class HybridAi(
         ensureDevice()?.let { emit(ChatEvent.Failed(it, Source(Source.Kind.DEVICE, name))); return@flow }
         // 6.0: a mode may shorten the answer (Quick) or set its creativity; never above the phone's output limit
         val temperature = deviceTemperature()                                  // the user's Creativity setting (4.4), unless the mode sets one
+        val think = ThinkFilter()
         engine.generate(messages, maxTokens = tuning?.maxTokens?.coerceIn(64, deviceMaxTokens) ?: deviceMaxTokens,
             temperature = tuning?.temperature ?: temperature).collect { e ->
             when (e) {
-                is LlmEngine.Event.Token -> emit(ChatEvent.Token(e.text))
+                is LlmEngine.Event.Token -> think.feed(e.text)?.let { emit(ChatEvent.Token(it)) }   // 9.0: a reasoning block is never shown
                 is LlmEngine.Event.Finished -> emit(ChatEvent.Done(Source(Source.Kind.DEVICE, name), e.stats.tokensPerSecond, e.stats.firstTokenMs,
                     when (e.stats.stopped) { "end" -> "stop"; "length" -> "length"; "cancelled" -> "cancelled"; else -> "interrupted" }))
                 is LlmEngine.Event.Failed -> emit(ChatEvent.Failed(e.message, Source(Source.Kind.DEVICE, name)))
@@ -244,6 +261,10 @@ class HybridAi(
             ai.abhify.android.privacy.PrivacyFirewall.record(p.title, d)
             trySendBlocking(ChatEvent.Failed(ai.abhify.android.privacy.PrivacyFirewall.blockMessage(d), Source.of(p, model))); close(); awaitClose { }; return@callbackFlow
         }
+        if (!ai.abhify.android.privacy.PrivacyFirewall.takeUsage()) {          // 9.0 daily limit
+            ai.abhify.android.privacy.PrivacyFirewall.record(p.title, ai.abhify.android.privacy.PrivacyFirewall.Decision(false, ai.abhify.android.privacy.PrivacyFirewall.PUBLIC, listOf("USAGE_LIMIT")))
+            trySendBlocking(ChatEvent.Failed(ai.abhify.android.privacy.PrivacyFirewall.USAGE_MESSAGE, Source.of(p, model))); close(); awaitClose { }; return@callbackFlow
+        }
         val job = launch(Dispatchers.IO) {
             val r = providers.chatFull(p, messages.map { it.role to it.content }, providerMaxTokens(p), 0.3) { t -> trySendBlocking(ChatEvent.Token(t)).isSuccess }
             if (r.error == null) trySendBlocking(ChatEvent.Done(Source.of(p, model), null, null, r.finish)) else trySendBlocking(ChatEvent.Failed(r.error, Source.of(p, model)))
@@ -258,6 +279,9 @@ class HybridAi(
             val d = ai.abhify.android.privacy.PrivacyFirewall.Decision(false, ai.abhify.android.privacy.PrivacyFirewall.UNCERTAIN, listOf("NO_VALID_PASS"))
             ai.abhify.android.privacy.PrivacyFirewall.record("Abhify server", d)
             trySendBlocking(ChatEvent.Failed(ai.abhify.android.privacy.PrivacyFirewall.blockMessage(d), Source(Source.Kind.SERVER, "server"))); close(); awaitClose { }; return@callbackFlow
+        }
+        if (!ai.abhify.android.privacy.PrivacyFirewall.takeUsage()) {          // 9.0 daily limit
+            trySendBlocking(ChatEvent.Failed(ai.abhify.android.privacy.PrivacyFirewall.USAGE_MESSAGE, Source(Source.Kind.SERVER, "server"))); close(); awaitClose { }; return@callbackFlow
         }
         val body = JSONObject().put("max_tokens", 4096).put("temperature", 0.3)
             .put("messages", JSONArray(messages.map { JSONObject().put("role", it.role).put("content", it.content) }))
@@ -281,4 +305,28 @@ class HybridAi(
         }
         awaitClose { job.cancel() }
     }.flowOn(Dispatchers.IO)
+}
+
+/** 9.0: newer on-phone models (Qwen3.5) may start with a <think>…</think> reasoning block even with thinking off; it is hidden
+ *  and the answer starts after it. Text without such a block passes through unchanged. Pure (tested). */
+class ThinkFilter {
+    private val buf = StringBuilder()
+    private var state = 0                      // 0 = deciding, 1 = inside a think block, 2 = passing through
+    fun feed(t: String): String? {
+        when (state) {
+            2 -> return t
+            0 -> {
+                buf.append(t)
+                val s = buf.toString().trimStart()
+                if (s.isEmpty() || (s.length < 7 && "<think>".startsWith(s))) return null
+                if (!s.startsWith("<think>")) { state = 2; buf.setLength(0); return s }
+                state = 1
+            }
+            else -> buf.append(t)
+        }
+        val s = buf.toString(); val end = s.indexOf("</think>")
+        if (end < 0) return null
+        state = 2; val rest = s.substring(end + 8).trimStart(); buf.setLength(0)
+        return rest.ifEmpty { null }
+    }
 }

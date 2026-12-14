@@ -14,7 +14,7 @@ import java.io.File
 class Ui821Test {
     private val cat = ModelCatalog.parse(File("src/main/assets/model_catalog.json").readText())
     private val small = cat.models.minByOrNull { it.minTotalRamMb }!!
-    private val big = cat.models.maxByOrNull { it.minTotalRamMb }!!
+    private val big = cat.models.filter { it.phoneValidated }.maxByOrNull { it.minTotalRamMb }!!   // 9.0: only measured models are offered automatically
     private fun dev(total: Int, avail: Int, thermal: Int = 0) = DeviceInfo(34, "14", "x", "y", "soc", listOf("arm64-v8a"),
         total, avail, false, false, 50_000, 8, setOf("asimd", "asimddp"), null, thermal)
 

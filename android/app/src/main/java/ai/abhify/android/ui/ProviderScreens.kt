@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,10 +59,10 @@ fun ProvidersScreen(vm: AppViewModel) {
                         "Keys are encrypted with this phone's Android Keystore, stay on this phone only, and are never synced, backed up, " +
                         "exported or sent to the Abhify server. Each new phone asks for its own keys.",
                         style = MaterialTheme.typography.bodyMedium, color = LocalExtra.current.muted)
-                    if (!vm.onlineAllowed.value) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!vm.onlineAllowed.value) Column {
                         Text("⚠ Online AI is off in Privacy. Keys can be saved, but nothing is sent until you allow it.",
-                            style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.warn, modifier = Modifier.weight(1f))
-                        TextButton({ vm.go(AppViewModel.Route.PRIVACY) }) { Text("Privacy") }
+                            style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.warn)
+                        TextButton({ vm.go(AppViewModel.Route.PRIVACY) }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)) { Text("Open Privacy settings") }
                     }
                 }
                 vm.providerConfigs.forEach { c -> ProviderCard(vm, c.provider) }
@@ -145,7 +146,8 @@ private fun ProviderCard(vm: AppViewModel, p: Provider) {
         if (editing || !c.configured) {
             Text(p.costNote, style = MaterialTheme.typography.bodySmall, color = x.warn)
             Text("Privacy: " + p.privacyNote, style = MaterialTheme.typography.bodySmall, color = x.muted)
-            TextButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.getKeyUrl))) }) { Text("Get a free ${p.title} key ↗") }
+            TextButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.getKeyUrl))) },
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)) { Text("Get a free ${p.title} key ↗") }
             Field(key, { key = it.trim() }, "API key (${p.keyHint})", password = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GradientButton(if (busy) "Checking…" else "Validate & save", { vm.validateAndSave(p, key); key = ""; editing = false },
@@ -171,10 +173,16 @@ private fun RoutingCard(vm: AppViewModel) {
             style = MaterialTheme.typography.bodySmall, color = x.muted)
         vm.priority.forEachIndexed { i, p ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${i + 1}. ${p.title}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = if (vm.usable(p)) FontWeight.SemiBold else FontWeight.Normal)
-                if (!vm.usable(p)) Text("not ready  ", style = MaterialTheme.typography.bodySmall, color = x.muted)
-                TextButton({ vm.move(p, true) }, Modifier.semantics { contentDescription = "Move ${p.title} up" }, enabled = i > 0) { Text("↑") }
-                TextButton({ vm.move(p, false) }, Modifier.semantics { contentDescription = "Move ${p.title} down" }, enabled = i < vm.priority.lastIndex) { Text("↓") }
+                Column(Modifier.weight(1f)) {
+                    Text("${i + 1}. ${p.title}", style = MaterialTheme.typography.bodyLarge, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        fontWeight = if (vm.usable(p)) FontWeight.SemiBold else FontWeight.Normal)
+                    if (!vm.usable(p)) Text("not ready", style = MaterialTheme.typography.bodySmall, color = x.muted)
+                }
+                TextButton({ vm.move(p, true) }, Modifier.width(48.dp).semantics { contentDescription = "Move ${p.title} up" }, enabled = i > 0,
+                    contentPadding = PaddingValues(0.dp)) { Text("↑") }
+                TextButton({ vm.move(p, false) }, Modifier.width(48.dp).semantics { contentDescription = "Move ${p.title} down" }, enabled = i < vm.priority.lastIndex,
+                    contentPadding = PaddingValues(0.dp)) { Text("↓") }
             }
         }
         // 5.6: measured reliability and speed this session (counts and timings only; nothing about what was asked)
@@ -182,7 +190,7 @@ private fun RoutingCard(vm: AppViewModel) {
         Text("Measured this session", style = MaterialTheme.typography.labelLarge)
         if (measured.isEmpty()) Text("No answers yet in this session.", style = MaterialTheme.typography.bodySmall, color = x.muted)
         else measured.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = x.muted) }
-        SwitchRow("Try other providers in Auto", "Off by default: your text only goes to the first provider. On: if it fails before answering, the next ready provider is tried (shown in the chat).",
+        SwitchRow("Switch to another provider if one fails", "On by default. If a provider doesn't answer before writing, the next ready provider is tried (Auto and Online modes, shown in the chat), then this phone's AI when allowed.",
             vm.fallbackProviders.value) { vm.setFallbackProviders(it) }
         SwitchRow("Fall back to this phone's AI", "When online AI isn't available in Auto mode.", vm.fallbackToDevice.value) { vm.setFallbackToDevice(it) }
         SwitchRow("Online backup for \"On this phone\"", "Off by default. On: when the phone's model is missing or fails before writing anything, your selected provider answers (shown in the chat). Needs online AI allowed in Privacy; memories and documents follow your Privacy settings as always.",

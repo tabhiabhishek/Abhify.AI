@@ -74,12 +74,12 @@ internal fun JobsView(vm: AppViewModel, onMatch: (JobDescription) -> Unit = {}) 
                 } }
                 val q = l.tracker.value
                 Field(q.text, { l.tracker.value = q.copy(text = it) }, "Search company, title, notes")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     FilterChip(q.status == null, { l.tracker.value = q.copy(status = null) }, { Text("All (${l.apps.size})") })
                     Career.Status.entries.forEach { st -> val n = l.apps.count { it.status == st.name }
                         FilterChip(q.status == st, { l.tracker.value = q.copy(status = st) }, { Text("${st.label} ($n)") }) }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     ai.abhify.android.life.Tracker.Sort.entries.forEach { so -> FilterChip(q.sort == so, { l.tracker.value = q.copy(sort = so) }, { Text("Sort: ${so.label}") }) }
                     TextButton({ filters = !filters }) { Text(if (filters) "Hide filters" else "More filters") }
                 }
@@ -156,19 +156,19 @@ private fun AppForm(vm: AppViewModel, a0: JobApplication) {
         Field(a.company, { a = a.copy(company = it.take(120)) }, "Company *")
         Field(a.title, { a = a.copy(title = it.take(120)) }, "Job title *")
         Text("Status", style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Career.Status.entries.forEach { st -> FilterChip(a.status == st.name, { a = a.copy(status = st.name) }, { Text(st.label) }) }
         }
         Field(a.appliedOn.orEmpty(), { a = a.copy(appliedOn = it.take(10)) }, "Application date (2026-11-05)")
         Field(a.interviewOn.orEmpty(), { a = a.copy(interviewOn = it.take(10)) }, "Interview date")
         Field(a.followUpOn.orEmpty(), { a = a.copy(followUpOn = it.take(10)) }, "Follow-up date")
         Text("Job description", style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             FilterChip(a.jdId == null, { a = a.copy(jdId = null) }, { Text("None") })
             l.jds.forEach { j -> FilterChip(a.jdId == j.id, { a = a.copy(jdId = j.id) }, { Text(j.title.take(30)) }) }
         }
         Text("Resume used", style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             FilterChip(a.resumeDocId == null, { a = a.copy(resumeDocId = null, resumeVersionId = null) }, { Text("None") })
             vm.resume.resumes.forEach { d -> FilterChip(a.resumeDocId == d.id, { a = a.copy(resumeDocId = d.id, resumeVersionId = null) }, { Text(d.name.take(30)) }) }
         }
@@ -214,10 +214,10 @@ internal fun InterviewView(vm: AppViewModel, withMic: (() -> Unit) -> Unit) {
     DisposableEffect(Unit) { onDispose { if (vm.listening.value) vm.cancelVoice() } }        // leaving stops the microphone
     Page {
         SettingsGroup("Interview practice") {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Career.Topic.entries.forEach { t -> FilterChip(l.topic.value == t, { l.topic.value = t }, { Text(t.label) }) }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 listOf("beginner", "intermediate", "senior").forEach { lv -> FilterChip(l.level.value == lv, { l.level.value = lv }, { Text(lv.replaceFirstChar(Char::uppercase)) }) }
             }
             if (l.topic.value == Career.Topic.PROJECTS) Muted("Questions come from your active resume: ${vm.career.active()?.name ?: "none chosen (Career → Resumes)"}.")
@@ -289,10 +289,10 @@ fun StudyView(vm: AppViewModel) {
                 when (l.sourceKind.value) {
                     LifeState.SourceKind.TOPIC -> Field(l.studyTopic.value, { l.studyTopic.value = it.take(200) }, "Topic (e.g. gradient descent)")
                     LifeState.SourceKind.DOCUMENT -> if (l.docs.isEmpty()) Muted("No documents yet: add one in Documents.") else
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             l.docs.forEach { d -> FilterChip(l.studyDoc.value?.id == d.id, { l.studyDoc.value = d }, { Text(d.name.take(28)) }) } }
                     LifeState.SourceKind.NOTE -> if (l.notes.isEmpty()) Muted("No notes yet: add one in Knowledge → Workspaces.") else
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             l.notes.forEach { n -> FilterChip(l.studyNote.value?.id == n.id, { l.studyNote.value = n }, { Text(n.title.take(28)) }) } }
                 }
                 val tiles = listOfNotNull(if (l.sourceKind.value == LifeState.SourceKind.TOPIC) Triple("💡", "Explain", StudyKit.Kind.EXPLAIN) else null,
@@ -446,7 +446,7 @@ private fun VaultView(vm: AppViewModel) {
         PageHeader("My Knowledge", if (l.vault.isEmpty()) "Answers, notes and results you saved" else "${l.vault.size} saved item" + (if (l.vault.size == 1) "" else "s"),
             Accent.KNOWLEDGE, "🔖")
         SearchField(l.vaultQuery.value, { l.vaultQuery.value = it }, "Search titles, text and tags")
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             FilterChip(l.vaultCategory.value == null, { l.vaultCategory.value = null }, { Text("All") })
             VaultKit.CATEGORIES.forEach { c -> FilterChip(l.vaultCategory.value == c, { l.vaultCategory.value = c }, { Text(c) }) }
             FilterChip(l.favoritesOnly.value, { l.favoritesOnly.value = !l.favoritesOnly.value }, { Text("★ Favourites") })
@@ -484,7 +484,7 @@ private fun VaultView(vm: AppViewModel) {
         AlertDialog(onDismissRequest = { editing = null }, title = { Text("Edit") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(title, { title = it.take(160) }, label = { Text("Title") }, singleLine = true)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     VaultKit.CATEGORIES.forEach { c -> FilterChip(cat == c, { cat = c }, { Text(c) }) } }
                 OutlinedTextField(tags, { tags = it }, label = { Text("Tags (comma separated)") }, singleLine = true)
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(fav, { fav = it }); Text("Favourite") }

@@ -5,6 +5,82 @@ The database schema version is listed separately, because not every release chan
 
 ## [9.0.0]: stable: AI Privacy Firewall, faster two-way voice, Model Hub and final polish (2026-12-04)
 
+### Released build (2026-12-07, version 9.0.0; `release/Abhify.AI-9.0.0`, earlier called final candidate 3). Validated by the owner on the phone and laptop (2026-12-14)
+The earlier 9.0.0 builds below were deleted at the owner's request on 2026-12-14; their changes are all in this build.
+Final candidate 2 plus the owner's follow-up requests. Windows and Web are unchanged (the same files as the final candidate).
+- **Make room before a model starts:**
+  - Before a large model starts (or when memory is tight), the app first unloads the previous model, then frees its own helpers: the search model, and the wake word model while it isn't listening. Each loads again by itself when needed.
+  - If the start still fails, the app frees everything once more, waits 1.5 s and tries once again.
+  - If that also fails, the message names an installed model you can switch to.
+  - Other apps' memory and the disk cache are not touched. Android doesn't let an app close other apps without a new permission, and the disk cache doesn't use RAM.
+- **Model Hub in three tabs:**
+  - **Chat models:** download or switch.
+  - **All models:** every model the app uses, and whether it is in memory now: chat models, search by meaning (bge-small), text recognition (ML Kit, built in), offline wake word (Vosk), and Android's speech recognition and text-to-speech. A **Free memory now** button shows free memory before and after.
+  - **In use:** the model in use and its speed.
+- **Settings → AI & answers** in clear groups:
+  - AI: the mode, with one line explaining it, and where Model Hub, AI providers and Privacy are (More → AI & System, the approved single entry);
+  - Answer style;
+  - Custom instructions;
+  - Home suggestions.
+
+### Final candidate 2 (2026-12-07, same version 9.0.0; folder removed, included in the released build). Android only
+Built from the final candidate after the owner's phone check: on an 8 GB phone (Redmi K50i, 7.3 GB reported, 1.7–2.4 GB "free"), Qwen3.5 4B, Gemma 4 E2B and Phi-4-mini were listed but refused to start. Windows and Web are unchanged (the same files as the final candidate).
+- **Large phone models start on 8 GB phones:**
+  - The free-memory check before loading counted the whole model file. The file is memory-mapped, so Android can drop and reload those pages, and Android's "free" figure leaves out memory that background apps hold (Android closes them for the app on screen).
+  - Now only the working part must fit in the memory free right now: chat memory and work buffers, at least 700 MB, plus 300 MB.
+  - The total-RAM and storage checks are unchanged. Below about 1 GB free the app still says "Close other apps".
+  - The yellow note now reads "Fits this phone. Android may close apps in the background to make room; the first answer can take longer." instead of the warning.
+- **Memory-saving mode for large models** (estimated 2.5 GB or more):
+  - smaller work buffers (batch 256 instead of 512);
+  - an 8-bit chat memory with flash attention, about half the size; if a model or CPU doesn't support it, the normal chat memory is used;
+  - prompts are read in chunks of the batch size;
+  - the search model is released before a large model starts (it reloads when needed).
+  - New installs of large models start with context 1024 on phones under 10 GB. Context size can still be changed.
+- **Model Hub on the phone:**
+  - "AI models" is now called "Model Hub" (page, More, Home shortcut, voice "open model hub", hints).
+  - The model list comes first, and every card has its own button: Download (size)…, Use for chat and Remove, or "in use". The download still asks for confirmation and runs the same SHA-256 check and real test answer.
+  - The model in use (context size, Benchmark, Check file, Test GPU) and the performance numbers follow the list.
+- Package name, versionCode 9000099, the 9 permissions and the signing certificate are unchanged, so the APK installs over 9.0.0 and keeps all data. No database schema change.
+
+### Final candidate (2026-12-07, same version 9.0.0; folder removed, included in the released build)
+Built from the updated build the owner checked on the phone and laptop on 2026-12-04, plus UI fixes from a page-by-page audit on all platforms (every page at small-phone and desktop widths, dark and light). No new features; no database schema, permission or network change.
+- **Android:**
+  - **AI providers:** order rows keep the name on one line, with "not ready" under it and the arrows aligned. "Get a free … key" lines up with the text. The Privacy warning and its link are stacked. The switching setting is now "Switch to another provider if one fails", and its text says it is on by default.
+  - **AI models:** "best for this phone", "selected" and "in use" sit on their own line under the model name.
+  - **Settings:** every category is visible (they wrap instead of scrolling off the edge). The "Save name" button and the Document processing choices are no longer squeezed or cut off.
+  - **Privacy Firewall card:** labels and values share the width evenly. The buttons wrap.
+  - **Memories, Voice, Focus and Goals:** squeezed or cut-off buttons fixed. 23 more choice and button rows wrap instead of hiding options past the edge (the Home quick-access carousel still scrolls).
+  - **Fix:** on first use, two screens loading together could create the default "Personal" project twice. Creating the defaults is now one locked step (new concurrency test). Duplicates that already exist on a phone are not removed.
+- **Windows and Web:**
+  - **Phone widths:**
+    - the desktop sidebar's group labels no longer appear in the bottom bar;
+    - the chat box hint stays on one line ("Ask…" at 420 px or less);
+    - Settings search gets its own line;
+    - provider checkboxes are aligned;
+    - the Models filters wrap;
+    - dropdowns are full height.
+  - **Settings categories** wrap at every width, so the last ones are no longer hidden.
+  - **Shell revision** `ui900.1`, so installed copies fetch the new look.
+- **Windows Sandbox test:**
+  - the upgrade test can start from an installer anywhere (`-UpgradeFromPath`, mapped read-only) and states the version the old app must report (`-UpgradeFromVersion`). The earlier 41/42 came from using one label for both;
+  - the upgrade data check now covers a project too.
+
+### Updated build (2026-12-04, same version 9.0.0 at the owner's request; folder removed, included in the released build). Checked by the owner on the phone and laptop
+- **Ask before sending online** (Windows, Android): on by default. Auto routing and the online fallback show the provider and the reason, and send only after you agree. Online mode on Android stays your own choice.
+- **Switching between online providers:** if the chosen provider doesn't answer (before any text), the other connected ones are tried (OpenRouter, Groq, Gemini…), then the local model. Each attempt passes the AI Privacy Firewall again. A setting, on by default. This replaces the 7.1 rule "never retry on another provider", at the owner's request.
+- **Optional daily limit** of online AI requests, enforced in the firewall gateway. **No cap by default.**
+- **OpenRouter online search** (web plugin): off by default. OpenRouter charges for search even with free models, so turning it on needs a confirmation. Used only with OpenRouter and only for questions that need current information; the payload rules are unchanged.
+- **Online model discovery** (Windows): read-only search of Hugging Face's public GGUF models (community, not verified by Abhify). Each file shows size, SHA-256 and a fit estimate; download is through Ollama after confirmation. The search words pass the firewall.
+- **New phone models:**
+  - Qwen3.5 4B (unsloth Q4_K_M, Apache-2.0), Gemma 4 E2B (Google QAT Q4_0, Apache-2.0) and Phi-4-mini (unsloth Q4_K_M, MIT), pinned revisions with SHA-256.
+  - The phone's llama.cpp (b11669) already supports them.
+  - Gemma 4 gets its own chat format (its `<|turn>` template isn't recognised by the built-in detection), and Qwen3.5's thinking is switched off (plus a filter that hides any `<think>` block).
+  - Listed for you to choose; not recommended automatically until measured on a phone.
+- **Web:** Qwen2.5 3B and Llama 3.2 3B for devices that report 8 GB or more, chosen in Settings (default unchanged). Their WebLLM libraries are vendored from the same pinned commit, with SHA-256.
+- **Recommendations:** Settings shows a better model for this computer when one is available (Windows). Android's AI models list marks the best measured model.
+- **What's new** shown again for this update.
+- **Docs:** the version reports were merged into `ABHIFY_UPDATE_HISTORY.md` (project folder). Only the docs the build, installer and tests use remain in `docs/`.
+
 Android 9.0.0 = versionCode **9000099**. The same development certificate as before. The Windows installer is not signed. SHELL_REV `ui900.0`. Built during development as 8.13.0, which was never released; 9.0.0 is the stable build of all 8.10–8.13 work. No feature removed; no database, permission or network change. Requested by the owner after validating 8.12.0 on the phone and the laptop.
 
 - **AI Privacy Firewall** (Android, Windows and Web; owner brief "Cross-Platform Privacy Firewall"): personal data must never reach an online AI provider, the Abhify server's AI or an online search service.

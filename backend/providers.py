@@ -200,12 +200,33 @@ def _save_cfg(pid: str, change: dict[str, Any] | None = None, drop: bool = False
 
 
 def router_settings() -> dict[str, Any]:
+    """9.0 Hybrid router: ask before sending online (default on), a daily limit of online AI requests (default 50, 0 = no
+    limit) and OpenRouter online search (off; charged even on free models, so it needs the owner's acknowledgement)."""
     r = _all_cfg().get("_router") or {}
-    return {"auto": bool(r.get("auto")), "coding": r.get("coding") or None, "complex": r.get("complex") or None}
+    return {"auto": bool(r.get("auto")), "coding": r.get("coding") or None, "complex": r.get("complex") or None,
+            "ask": r.get("ask", True) is not False, "daily_limit": int(r.get("daily_limit", 0) or 0),        # 9.0 (owner): no cap by default
+            "failover": r.get("failover", True) is not False,                                                 # 9.0 (owner): try the other providers
+            "or_search": bool(r.get("or_search")) and bool(r.get("or_search_cost_ok")), "or_search_cost_ok": bool(r.get("or_search_cost_ok"))}
 
 
-def save_router(auto: bool | None = None, coding: str | None = None, complex_: str | None = None) -> dict[str, Any]:
+def save_router(auto: bool | None = None, coding: str | None = None, complex_: str | None = None, ask: bool | None = None,
+                daily_limit: int | None = None, or_search: bool | None = None, or_search_cost_ok: bool | None = None,
+                failover: bool | None = None) -> dict[str, Any]:
     cur = router_settings()
+    if failover is not None:
+        cur["failover"] = bool(failover)
+    if ask is not None:
+        cur["ask"] = bool(ask)
+    if daily_limit is not None:
+        if not 0 <= int(daily_limit) <= 10000:
+            raise ValueError("The daily limit must be between 0 (no limit) and 10000.")
+        cur["daily_limit"] = int(daily_limit)
+    if or_search_cost_ok is not None:
+        cur["or_search_cost_ok"] = bool(or_search_cost_ok)
+    if or_search is not None:
+        if or_search and not cur["or_search_cost_ok"]:
+            raise ValueError("OpenRouter online search costs money even with free models. Confirm the cost first.")
+        cur["or_search"] = bool(or_search)
     if auto is not None:
         cur["auto"] = bool(auto)
     for k, v in (("coding", coding), ("complex", complex_)):
@@ -544,7 +565,8 @@ def status_of(pid: str) -> dict[str, Any]:
 
 
 def all_status() -> dict[str, Any]:
-    return {"providers": [status_of(pid) for pid in (*PROVIDERS, CUSTOM)], "router": router_settings(),
+    import privacy_firewall as pf
+    return {"providers": [status_of(pid) for pid in (*PROVIDERS, CUSTOM)], "router": router_settings(), "usage": pf.usage(),
             "rules": {"memories_sent": False, "documents_sent": False, "fallback_between_providers": False}}
 
 
@@ -596,7 +618,7 @@ def label(model: str) -> str:
         return name
 
 
-async def stream_chat(model: str, messages: list[dict[str, str]], temperature: float = 0.4, privacy_pass=None) -> AsyncIterator[str]:
+async def stream_chat(model: str, messages: list[dict[str, str]], temperature: float = 0.4, privacy_pass=None, extra: dict | None = None) -> AsyncIterator[str]:
     """Streams answer text from a cloud model. Raises ProviderError (one sentence, no key) on any failure; never retries
     on another provider. 9.0: refuses to send anything without the AI Privacy Firewall's pass for exactly these messages
     (privacy_firewall.guard), so no caller can reach a provider around the firewall."""
@@ -610,6 +632,9 @@ async def stream_chat(model: str, messages: list[dict[str, str]], temperature: f
     if p.id == CUSTOM:
         await _resolve_ok(p.chat_url)
     body = {"model": name, "stream": True, "temperature": temperature, p.max_tokens_field: p.max_tokens, "messages": messages}
+    if extra:                                                   # 9.0: provider options only (never text): checked below
+        assert set(extra) <= {"plugins"} and p.id == "openrouter", "only OpenRouter's web plugin is allowed"
+        body.update(extra)
     tokens = 0
     try:
         async with _client(timeout=90.0) as c:

@@ -156,6 +156,21 @@ object PrivacyFirewall {
     fun activity(): List<Entry> = synchronized(log) { log.toList() }
     fun restore(entries: List<Entry>) = synchronized(log) { log.clear(); log += entries.takeLast(200) }
 
+    // ------------------------------------------------------------------ 9.0 daily limit of online AI requests (local)
+    @Volatile var dailyLimit: Int = 0                        // 0 = no limit; the app sets 50 (or your choice) at start-up
+    @Volatile var usageDay: String = ""
+    @Volatile var usageCount: Int = 0
+    @Volatile var persistUsage: ((String, Int) -> Unit)? = null
+    private fun today() = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+    fun usedToday(): Int = if (usageDay == today()) usageCount else 0
+    /** Takes one online request from today's allowance; false when the limit is reached (nothing is sent then). */
+    @Synchronized fun takeUsage(): Boolean {
+        val d = today(); if (usageDay != d) { usageDay = d; usageCount = 0 }
+        if (dailyLimit in 1..usageCount) return false
+        usageCount++; runCatching { persistUsage?.invoke(usageDay, usageCount) }; return true
+    }
+    const val USAGE_MESSAGE = "Today's limit of online AI requests is reached, so nothing was sent. Change it in Settings → Privacy → AI Privacy Firewall."
+
     // approved destinations for the guarded HTTP client (provider APIs)
     val AI_HOSTS = setOf("openrouter.ai", "api.groq.com", "generativelanguage.googleapis.com")
     fun hostAllowed(host: String, allowed: Set<String> = AI_HOSTS) = host.isNotEmpty() && allowed.any { host == it || host.endsWith(".$it") }

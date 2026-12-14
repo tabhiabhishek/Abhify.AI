@@ -26,6 +26,9 @@ data class CatalogModel(
     val vulkanSupported: Boolean,   // the runtime has a Vulkan path for it
     val vulkanValidated: Boolean,   // a real device run proved it (never assumed)
     val notes: String,
+    /** 9.0: measured on a real phone? New models are listed for the user to choose, but never recommended automatically
+     *  (setup, upgrade offers, "Best for this phone") until a phone run confirmed their memory and speed. */
+    val phoneValidated: Boolean = true,
 ) {
     val sizeMb: Int get() = (sizeBytes / (1024 * 1024)).toInt()
 }
@@ -62,6 +65,7 @@ data class ModelCatalog(val format: String, val runtime: RuntimeInfo, val models
                     vulkanSupported = accel?.optBoolean("supported") ?: false,
                     vulkanValidated = accel?.optBoolean("validated") ?: false,
                     notes = m.optString("notes"),
+                    phoneValidated = m.optBoolean("phoneValidated", true),
                 ).also { c ->
                     require(c.url.startsWith("https://")) { "${c.id}: download URL must be HTTPS" }
                     require(SHA256.matches(c.sha256)) { "${c.id}: sha256 must be 64 hex characters" }

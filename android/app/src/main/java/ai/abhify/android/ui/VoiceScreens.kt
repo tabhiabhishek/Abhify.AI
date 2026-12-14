@@ -174,7 +174,7 @@ fun VoiceSettingsGroup(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() 
             text = { DialogText("Online voices are spoken by Google's speech service: the text Abhi reads (its answers) is sent to Google. The other voices run on this phone.") },
             confirmButton = { TextButton({ vm.g.prefs.edit().putBoolean("online_voice_ok", true).apply(); pick(name); askOnline = null }) { Text("Use it") } },
             dismissButton = { TextButton({ askOnline = null }) { Text("Cancel") } }) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton({ vm.voice.preview(if (previewLang == "hi") "नमस्ते, मैं ${vm.assistantName.value} हूँ। मैं आपकी कैसे मदद कर सकती हूँ?"
                 else "Hi! I'm ${vm.assistantName.value}. It's lovely to talk with you. What shall we do today?", VoiceSettings.Style.ASSISTANT, s.rate) }, enabled = list?.isNotEmpty() == true) { Text("▶ Preview") }
             TextButton({ vm.voice.stopSpeaking() }) { Text("■ Stop preview") }

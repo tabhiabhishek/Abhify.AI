@@ -18,7 +18,7 @@ internal object LlamaBridge {
     fun interface ByteSink { fun onBytes(bytes: ByteArray): Boolean }
 
     external fun nativeInit(nativeLibDir: String): String
-    external fun nativeLoad(path: String, nCtx: Int, nThreads: Int, gpuLayers: Int): String?
+    external fun nativeLoad(path: String, nCtx: Int, nThreads: Int, gpuLayers: Int, lite: Boolean): String?
     external fun nativeUnload()
     external fun nativeCancel()
     external fun nativeModelDesc(): String?
@@ -47,7 +47,7 @@ class LlmEngine(private val nativeLibDir: String) {
         data class Failed(val message: String) : Event()
     }
 
-    data class Loaded(val path: String, val context: Int, val threads: Int, val gpuLayers: Int)
+    data class Loaded(val path: String, val context: Int, val threads: Int, val gpuLayers: Int, val lite: Boolean = false)
 
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "abhify-llm") }
     private val thread = executor.asCoroutineDispatcher()
@@ -77,12 +77,13 @@ class LlmEngine(private val nativeLibDir: String) {
         }
 
     /** null on success, else a user-readable error. Reuses the loaded model if nothing changed. */
-    suspend fun load(file: File, context: Int, threads: Int, gpuLayers: Int = 0): String? = withContext(thread) {
+    /** [lite] (9.0): large models on phones: smaller work buffers and an 8-bit chat memory (see abhify_llm.cpp). */
+    suspend fun load(file: File, context: Int, threads: Int, gpuLayers: Int = 0, lite: Boolean = false): String? = withContext(thread) {
         backend()
-        val want = Loaded(file.absolutePath, context, threads, gpuLayers)
+        val want = Loaded(file.absolutePath, context, threads, gpuLayers, lite)
         if (loaded == want) return@withContext null
         loaded = null
-        val err = runCatching { LlamaBridge.nativeLoad(file.absolutePath, context, threads, gpuLayers) }
+        val err = runCatching { LlamaBridge.nativeLoad(file.absolutePath, context, threads, gpuLayers, lite) }
             .getOrElse { "The AI engine could not start: ${it.message}" }
         if (err == null) loaded = want
         err

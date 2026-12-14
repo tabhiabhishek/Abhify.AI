@@ -84,7 +84,7 @@ Java_ai_abhify_android_llm_LlamaBridge_nativeInit(JNIEnv *env, jobject, jstring 
 
 /** Returns null on success, or an error message. gpuLayers == 0 means strictly CPU (no device offload at all). */
 extern "C" JNIEXPORT jstring JNICALL
-Java_ai_abhify_android_llm_LlamaBridge_nativeLoad(JNIEnv *env, jobject, jstring jpath, jint n_ctx, jint n_threads, jint gpu_layers) {
+Java_ai_abhify_android_llm_LlamaBridge_nativeLoad(JNIEnv *env, jobject, jstring jpath, jint n_ctx, jint n_threads, jint gpu_layers, jboolean lite) {
     unload_all();
     const char *path = env->GetStringUTFChars(jpath, nullptr);
     llama_model_params mp = llama_model_default_params();
@@ -103,9 +103,20 @@ Java_ai_abhify_android_llm_LlamaBridge_nativeLoad(JNIEnv *env, jobject, jstring 
     cp.n_threads_batch = n_threads;
     cp.no_perf = false;
     if (gpu_layers == 0) { cp.offload_kqv = false; cp.op_offload = false; }
-    g_ctx = llama_init_from_model(g_model, cp);
+    if (lite) {                       // 9.0 large models on 8 GB phones: smaller work buffers and an 8-bit chat memory (about half)
+        cp.n_batch = 256; cp.n_ubatch = 256;
+        cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+        cp.type_k = GGML_TYPE_Q8_0; cp.type_v = GGML_TYPE_Q8_0;
+        g_ctx = llama_init_from_model(g_model, cp);
+        if (!g_ctx) {                 // a model or CPU without support: the same small buffers, normal chat memory
+            LOGI("lite cache not supported; using the normal cache");
+            cp.flash_attn_type = llama_context_default_params().flash_attn_type;
+            cp.type_k = GGML_TYPE_F16; cp.type_v = GGML_TYPE_F16;
+            g_ctx = llama_init_from_model(g_model, cp);
+        }
+    } else g_ctx = llama_init_from_model(g_model, cp);
     if (!g_ctx) { unload_all(); return jstr(env, "Not enough memory to start the model with this context size."); }
-    LOGI("loaded: ctx=%d threads=%d gpu_layers=%d", n_ctx, n_threads, gpu_layers);
+    LOGI("loaded: ctx=%d threads=%d gpu_layers=%d lite=%d", n_ctx, n_threads, gpu_layers, (int) lite);
     return nullptr;
 }
 
@@ -186,16 +197,36 @@ Java_ai_abhify_android_llm_LlamaBridge_nativeEmbed(JNIEnv *env, jobject, jbyteAr
 }
 
 /** Formats messages with the model's own chat template; falls back to ChatML (what Qwen uses). */
+static std::string trim_ws(const std::string &s) {
+    size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");
+    return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
+}
+
+/** 9.0 (Gemma 4): its template uses <|turn>role ... <turn|> markers, which this llama.cpp's built-in detection doesn't know.
+ *  Same text as the model's own template without tools or thinking (BOS is added by the tokenizer). */
+static std::string format_gemma4(const std::vector<std::string> &roles, const std::vector<std::string> &contents) {
+    std::string s;
+    for (size_t i = 0; i < roles.size(); i++) {
+        const std::string role = roles[i] == "assistant" ? "model" : roles[i];
+        s += "<|turn>" + role + "\n" + trim_ws(contents[i]) + "<turn|>\n";
+    }
+    return s + "<|turn>model\n";
+}
+
 static std::string format_chat(const std::vector<std::string> &roles, const std::vector<std::string> &contents) {
     std::vector<llama_chat_message> msgs;
     for (size_t i = 0; i < roles.size(); i++) msgs.push_back({roles[i].c_str(), contents[i].c_str()});
     const char *tmpl = llama_model_chat_template(g_model, nullptr);
+    if (tmpl && std::string(tmpl).find("<|turn>") != std::string::npos) return format_gemma4(roles, contents);   // 9.0
+    // 9.0 (Qwen3.5 / Qwen3): their template turns thinking off with an empty think block after the assistant start; the
+    // built-in ChatML format doesn't add it, so it is added here (answers start at once, no visible reasoning)
+    const bool empty_think = tmpl && std::string(tmpl).find("<think>") != std::string::npos && std::string(tmpl).find("<|im_start|>") != std::string::npos;
     size_t total = 0;
     for (auto &c : contents) total += c.size();
     std::vector<char> buf(total * 2 + 1024);
     int n = tmpl ? llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, buf.data(), (int32_t) buf.size()) : -1;
     if (n > (int) buf.size()) { buf.resize(n + 1); n = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, buf.data(), (int32_t) buf.size()); }
-    if (n >= 0) return std::string(buf.data(), n);
+    if (n >= 0) return std::string(buf.data(), n) + (empty_think ? "<think>\n\n</think>\n\n" : "");
     std::string s;
     for (size_t i = 0; i < roles.size(); i++) s += "<|im_start|>" + roles[i] + "\n" + contents[i] + "<|im_end|>\n";
     return s + "<|im_start|>assistant\n";
@@ -234,9 +265,10 @@ Java_ai_abhify_android_llm_LlamaBridge_nativeGenerate(JNIEnv *env, jobject, jobj
     if (max_tokens > n_ctx - n_tok - 4) max_tokens = n_ctx - n_tok - 4;
 
     llama_memory_clear(llama_get_memory(g_ctx), true);
-    for (int i = 0; i < n_tok; i += 512) {
+    const int n_batch = (int) llama_n_batch(g_ctx);                     // 9.0: 256 for large models (lite), else 512
+    for (int i = 0; i < n_tok; i += n_batch) {
         if (g_cancel) return jstr(env, "{\"error\":\"cancelled\",\"stopped\":\"cancelled\"}");
-        int n = std::min(512, n_tok - i);
+        int n = std::min(n_batch, n_tok - i);
         if (llama_decode(g_ctx, llama_batch_get_one(tokens.data() + i, n)) != 0)
             return jstr(env, "{\"error\":\"The model failed while reading the prompt (out of memory?).\"}");
     }

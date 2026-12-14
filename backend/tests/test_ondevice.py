@@ -24,6 +24,8 @@ PINNED = {
     "web-llm-0.2.85.js": "341bae95822bfee1d0fd6a0e6cd2db8613bb8edf809390ac142fba36ec17792c",
     "Llama-3.2-1B-Instruct-q4f16_1_cs1k-webgpu.wasm": "2aa9b5f0c8de532f6cbf6bb7b863aaa02645bf6fff856083b202f968712d3f92",
     "Qwen2-1.5B-Instruct-q4f16_1_cs1k-webgpu.wasm": "0fceb50bbaf47efdc31fce96b72c115dcb7f5221c85abe6a9fc02dda9d1d6fc3",
+    "Qwen2.5-3B-Instruct-q4f16_1_cs1k-webgpu.wasm": "bae8a6d2718f52e2ed232f069c175b0858e30b90ebfe2b56ca2edcb4bd40305a",   # 9.0
+    "Llama-3.2-3B-Instruct-q4f16_1_cs1k-webgpu.wasm": "79cc2f3794e32d9611675102a91d6ad1c8e869c1d5c3f7e8f8d26564d2f28efb",  # 9.0
     "LICENSE": "d412ab9d5ac17e6931705aac01e5a0d323da5acd2e89a2c19aa8fc05becc59ad",
 }
 

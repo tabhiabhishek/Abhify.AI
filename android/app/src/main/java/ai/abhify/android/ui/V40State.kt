@@ -96,7 +96,7 @@ class WorkspaceHub(private val vm: AppViewModel) {
     private fun searchByMeaning(q: String) = scope.launch {
         semantic.clear(); semanticNote.value = null
         if (!g.consent.allows("search.semantic.local")) return@launch
-        val emb = g.embedder() ?: run { semanticNote.value = "Search by meaning needs the embedding model (AI models → Semantic search). Keyword results are shown above."; return@launch }
+        val emb = g.embedder() ?: run { semanticNote.value = "Search by meaning needs the embedding model (Model Hub → Semantic search). Keyword results are shown above."; return@launch }
         val hits = withContext(Dispatchers.IO) { runCatching { val items = semanticItems(); semanticIndex.sync(items, emb); semanticIndex.search(q, items, emb) }.getOrNull() }
         if (q == query.value) { if (hits == null) semanticNote.value = "Search by meaning isn't available right now."; else semantic.addAll(hits) }
     }

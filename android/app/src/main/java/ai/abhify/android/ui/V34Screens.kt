@@ -79,13 +79,13 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
         if (m.items.isNotEmpty()) MemoryOverview(vm)
         WeeklyMemoryCard(vm)                                          // 7.3.3
         MemoryReviewCard(vm) { mergeGroup = it }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Button({ adding = true }) { Text("＋ Add") }
             OutlinedButton(m::suggestFromChat, enabled = vm.taskBusy.value == null) { Text("Suggest from current chat") }
             if (m.groups().isNotEmpty()) OutlinedButton({ merging = true }) { Text("Merge duplicates (${m.groups().size})") }
         }
         Field(m.query.value, { m.query.value = it }, "Search memories")
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             FilterChip(m.category.value == null, { m.category.value = null }, { Text("All") })
             MemoryKit.CATEGORIES.forEach { c -> val n = m.items.count { it.category == c }; if (n > 0) FilterChip(m.category.value == c, { m.category.value = c }, { Text("$c ($n)") }) }
         }
@@ -105,7 +105,7 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
             }
         }
         SettingsGroup("Export and backup") {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 OutlinedButton({ save("abhify-memory.json", m.exportJson().toByteArray()) }) { Text("Export JSON") }
                 OutlinedButton({ save("abhify-memory.md", m.exportMd().toByteArray()) }) { Text("Export Markdown") }
                 OutlinedButton({ vm.backup.toDrive(memoryOnly = true) }, enabled = vm.drive.busy.value == null) { Text("Back up to Drive") }
@@ -152,7 +152,7 @@ private fun MemoryDialog(m: MemoryItem?, onClose: () -> Unit = {}, onSave: (Stri
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(text, { text = it.take(300) }, label = { Text("A short fact (e.g. I prefer PyTorch examples)") }, minLines = 2)
             Text("Category", style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 MemoryKit.CATEGORIES.forEach { c -> FilterChip(cat == c, { cat = c }, { Text(c) }) } }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(1 to "Low", 2 to "Normal", 3 to "High").forEach { (v, l) -> FilterChip(imp == v, { imp = v }, { Text(l) }) } }
             OutlinedTextField(days, { days = it.filter(Char::isDigit).take(4) }, label = { Text("Expires after N days (optional)") }, singleLine = true)
@@ -242,7 +242,7 @@ fun DriveScreen(vm: AppViewModel) {
         }
         if (d.connected.value) {
             SettingsGroup("Upload (your choice; sent in the background)") {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     OutlinedButton({ picker.launch(arrayOf("*/*")) }, enabled = d.busy.value == null) { Text("A file → Imports") }
                     OutlinedButton(d::uploadNotes, enabled = d.busy.value == null) { Text("All notes → Exports") }
                     OutlinedButton({ vm.backup.toDrive() }, enabled = d.busy.value == null) { Text("App backup → Backups") }

@@ -233,7 +233,7 @@ class StudyService(
             "${DEPTH[pr.levelKey] ?: DEPTH.getValue("intermediate")} Plain, friendly language. Stay on this lesson's topic. If something depends on a tool version, say so instead of guessing."
         var text = normalizeLesson(ai.complete(prompt, false, LESSON_TOKENS))
         if (!lessonOk(text)) text = normalizeLesson(ai.complete(prompt, false, LESSON_TOKENS))     // one automatic retry before asking the user
-        if (!lessonOk(text)) throw StudyError("The AI's lesson was incomplete. Try again, or choose a larger model in AI Models.")
+        if (!lessonOk(text)) throw StudyError("The AI's lesson was incomplete. Try again, or choose a larger model in Model Hub.")
         val entry = LessonEntry(cid, lid, l.title, text.trim(), now(), "on-device", pr.key, used)
         edit { d ->
             course(d, cid)
@@ -825,7 +825,7 @@ class StudyService(
             "fact" to "Answer with only the number: what is 17 multiplied by 23?")
         val ADVICE = mapOf("good" to "This model handles Study well.",
             "weak" to "This model sometimes misses the format Study needs. Lessons and questions may need a retry; a larger model gives better results.",
-            "poor" to "This model struggles with Study's lessons and questions. Choose a larger model in AI Models for better results.")
+            "poor" to "This model struggles with Study's lessons and questions. Choose a larger model in Model Hub for better results.")
         private val DIGITS = Regex("\\d+")
         private val ANY_OBJECT = Regex("\\{[\\s\\S]*\\}")
 

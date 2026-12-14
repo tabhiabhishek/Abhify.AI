@@ -12,16 +12,18 @@ import androidx.compose.ui.unit.dp
 /** 8.13 (owner): a short "What's new" card on Home, once after an update. Never on a new install; "Got it" hides it for good. */
 object WhatsNew {
     const val VERSION = "9.0"
+    /** Shown again for the updated 9.0 (owner): the card's revision, stored when "Got it" is pressed. */
+    const val REV = "9.0-r2"
     const val PREF = "whats_new_seen"
     val ITEMS = listOf(
-        "New look" to "a new opening, Home as tiles and Settings in categories.",
-        "Your style" to "accent colours, text size and the new Compact layout in Settings → Appearance.",
-        "Your Home" to "choose which Home cards show.",
-        "Voices" to "star the voices you like; only those are listed.",
+        "AI Privacy Firewall" to "always on: nothing personal is ever sent online. See its decisions in Settings → Privacy.",
+        "Ask before online" to "Abhi asks before sending a question online, and tries your other providers if one doesn't answer.",
+        "New phone models" to "Qwen3.5 4B, Gemma 4 E2B and Phi-4-mini in Model Hub (choose one; not yet measured on phones). Large models now start on 8 GB phones.",
+        "Your style" to "a new opening, Home as tiles, accent colours and the Compact layout in Settings → Appearance.",
     )
 
-    /** Pure: due when this version wasn't seen yet and the app was already set up before (an update, not a new install). */
-    fun due(seen: String?, onboarded: Boolean, version: String = VERSION): Boolean = seen != version && (seen != null || onboarded)
+    /** Pure: due when this revision wasn't seen yet and the app was already set up before (an update, not a new install). */
+    fun due(seen: String?, onboarded: Boolean, version: String = REV): Boolean = seen != version && (seen != null || onboarded)
 }
 
 /** 8.13: the compact layout: spacing and controls about 10 % tighter, text unchanged (the font scale is compensated). */

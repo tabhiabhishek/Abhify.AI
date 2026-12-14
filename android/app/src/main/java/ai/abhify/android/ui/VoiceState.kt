@@ -252,7 +252,7 @@ class VoiceState(private val vm: AppViewModel) {
             "open_voice_settings" -> { vm.go(AppViewModel.Route.SETTINGS); say("Opened Settings. Voice and Conversation is in the list.") }
             "open_history" -> { vm.go(AppViewModel.Route.HISTORY); say("Opened your conversation history.") }
             "open_memory" -> { vm.go(AppViewModel.Route.MEMORIES); say("Opened Personal memory.") }
-            "open_models" -> { vm.go(AppViewModel.Route.MODELS); say("Opened AI models.") }
+            "open_models" -> { vm.go(AppViewModel.Route.MODELS); say("Opened Model Hub.") }
             "new_chat" -> { vm.newChat(); say("Started a new chat. What would you like to talk about?") }
             "open_last_conversation" -> vm.viewModelScope.launch(guard) {
                 val c = withContext(Dispatchers.IO) { g.db.conversationPage(false, null, null, 1, 0).firstOrNull() }

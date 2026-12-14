@@ -141,7 +141,7 @@ fun FocusScreen(vm: AppViewModel) {
                 }
             } else SettingsGroup("Start a session") {
                 Text("Suggested next: ${KIND_LABEL[next]}", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { FocusCore.KINDS.forEach { k -> FilterChip(kind == k, { kind = k }, { Text(KIND_LABEL.getValue(k)) }) } }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { FocusCore.KINDS.forEach { k -> FilterChip(kind == k, { kind = k }, { Text(KIND_LABEL.getValue(k)) }) } }
                 OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(3) }, label = { Text("Minutes (1–240)") }, singleLine = true)
                 if (kind == "focus") {
                     OutlinedTextField(label, { label = it.take(120) }, label = { Text("What are you focusing on? (optional)") }, singleLine = true)

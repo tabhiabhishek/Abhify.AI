@@ -486,7 +486,7 @@ class StudyState(private val vm: AppViewModel) {
     companion object {
         const val NO_NEW = "No new questions for this module right now. Try another module or come back later."
         const val SYSTEM = "You are a patient, accurate tutor helping someone prepare for job interviews."
-        const val NO_MODEL = "No AI model is on this phone yet. Study writes lessons and questions with the model on this phone: download one in AI Models (Study never downloads anything by itself)."
+        const val NO_MODEL = "No AI model is on this phone yet. Study writes lessons and questions with the model on this phone: download one in Model Hub (Study never downloads anything by itself)."
         val MINUTES = listOf(30, 45, 60, 90, 120)
         fun duration(sec: Long): String { val m = Math.round(sec / 60.0); return if (m < 60) "$m min" else "${m / 60} h ${m % 60} min" }
         fun levelLabel(r: StudyCore.Mastery) = "${r.lessonsDone}/${r.lessonsTotal} · ${r.level}"

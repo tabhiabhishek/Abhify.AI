@@ -306,7 +306,7 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
                 AiOrb(if (m == null) OrbState.ERROR else orbStateOf(vm), 36); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Phone AI · " + (m?.name ?: "Not installed"), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(when { m == null -> "Download one in AI models"; e is AppViewModel.Engine.Ready -> "Ready · offline"; e is AppViewModel.Engine.Loading -> "Loading…"
+                    Text(when { m == null -> "Download one in Model Hub"; e is AppViewModel.Engine.Ready -> "Ready · offline"; e is AppViewModel.Engine.Loading -> "Loading…"
                         e is AppViewModel.Engine.Error -> "Could not start"; else -> "Starts on first question" }, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
                 }
             }
@@ -406,7 +406,7 @@ internal fun homeShortcutChoices(vm: AppViewModel): List<Triple<String, Pair<Str
     Triple("search", "🔎" to "Search", { vm.go(AppViewModel.Route.SEARCH) }),
     Triple("discover", "🔍" to "Discover", { vm.tab.value = AppViewModel.Tab.STUDY; vm.learnMode.value = 7 }),
     Triple("history", "🕘" to "History", { vm.go(AppViewModel.Route.HISTORY) }),
-    Triple("models", "📦" to "AI models", { vm.go(AppViewModel.Route.MODELS) }),
+    Triple("models", "📦" to "Model Hub", { vm.go(AppViewModel.Route.MODELS) }),
     Triple("focus", "⏱" to "Focus", { vm.go(AppViewModel.Route.FOCUS) }),
     Triple("calendar", "🗓" to "Calendar", { vm.go(AppViewModel.Route.CALENDAR) }),
     Triple("goals", "✅" to "Goals & habits", { vm.go(AppViewModel.Route.GOALS) }),

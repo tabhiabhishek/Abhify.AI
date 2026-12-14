@@ -22,7 +22,29 @@ export const MODELS = {
     label: 'Llama 3.2 · 1B', lib: 'Llama-3.2-1B-Instruct-q4f16_1_cs1k-webgpu.wasm', downloadMB: 695, memoryMB: 880,
     note: 'Lighter; for most phones (and iPhones, which don\'t report their memory).',
   },
+  // 9.0 (owner's 9.4 list): stronger models for devices that report 8 GB of memory or more (Chrome caps the report at 8).
+  // Sizes from huggingface.co/mlc-ai; memory from WebLLM's own figures (estimates, not measured on this device).
+  'Qwen2.5-3B-Instruct-q4f16_1-MLC': {
+    label: 'Qwen 2.5 · 3B', lib: 'Qwen2.5-3B-Instruct-q4f16_1_cs1k-webgpu.wasm', downloadMB: 1748, memoryMB: 2505, minMemoryGB: 8,
+    note: 'Stronger answers and many languages; for computers and phones with 8 GB of memory or more.',
+  },
+  'Llama-3.2-3B-Instruct-q4f16_1-MLC': {
+    label: 'Llama 3.2 · 3B', lib: 'Llama-3.2-3B-Instruct-q4f16_1_cs1k-webgpu.wasm', downloadMB: 1817, memoryMB: 2264, minMemoryGB: 8,
+    note: 'Stronger answers in English; for computers and phones with 8 GB of memory or more.',
+  },
 };
+
+/** 9.0: every model with whether it fits this browser and why (pure). The default pick (chooseModel) is unchanged. */
+export function listModels({ webgpu, deviceMemory, storageFreeMB }) {
+  return Object.entries(MODELS).map(([id, m]) => {
+    const why = !webgpu ? 'this browser has no WebGPU'
+      : deviceMemory !== undefined && deviceMemory < (m.minMemoryGB || (m.memoryMB > 1000 ? 6 : 4)) ? `needs about ${m.minMemoryGB || (m.memoryMB > 1000 ? 6 : 4)} GB of memory; this device reports ${deviceMemory} GB`
+        : deviceMemory === undefined && m.minMemoryGB ? 'this browser doesn\'t report its memory, so the larger models aren\'t offered'
+          : storageFreeMB != null && storageFreeMB < m.downloadMB * 1.1 ? `needs about ${Math.ceil(m.downloadMB * 1.1)} MB of browser storage; ${storageFreeMB} MB free`
+            : null;
+    return { modelId: id, ...m, fits: !why, why };
+  });
+}
 
 /** Pure: choose a model from what the browser reports. deviceMemory is in GB, rounded and capped at 8
  *  by Chrome; Safari and Firefox don't report it (undefined). storageFreeMB (7.0.2): what the browser says this site
@@ -105,9 +127,11 @@ async function appConfig(modelId) {
   return { model_list: [{ ...rec, model_lib: new URL(MODELS[modelId].lib, VENDOR).href }] };   // our pinned copy
 }
 
-export async function support() {
+export async function support(preferred = null) {
   const c = await capabilities();
-  return { ...c, ...chooseModel(c) };
+  const pick = chooseModel(c);
+  const want = preferred && listModels(c).find((m) => m.modelId === preferred && m.fits);     // 9.0: your choice, if it fits
+  return { ...c, ...(want ? { ok: true, ...want } : pick), choices: listModels(c) };
 }
 
 /** 7.0.2: a real answer from the loaded model before the app calls it ready. */

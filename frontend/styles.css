@@ -358,12 +358,12 @@ body.on-chat .content { padding-bottom: var(--sp-2); }
 .chip.active .ico, .chip[aria-pressed="true"] .ico { color: var(--violet-2); }
 
 /* inputs */
-.input, .select, .field input, .news-search input {
+.input, .select, .field input, .field select, .news-search input {
   min-height: var(--tap); padding: 0 var(--sp-3); border-radius: var(--r-sm); background: var(--bg-1); color: var(--text);
   border: 1px solid var(--line); outline: none; min-width: 0; transition: border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease);
 }
 .input::placeholder, .field input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--muted) 85%, transparent); }
-.input:focus, .select:focus, .field input:focus, .news-search input:focus { border-color: var(--violet); box-shadow: 0 0 0 3px var(--violet-soft); }
+.input:focus, .select:focus, .field input:focus, .field select:focus, .news-search input:focus { border-color: var(--violet); box-shadow: 0 0 0 3px var(--violet-soft); }
 .select { padding: 0 var(--sp-3); }
 .select-sm { min-height: 34px; padding: 2px var(--sp-2); font-size: var(--fs-sm); width: auto; }
 textarea.input { padding: 10px 12px; resize: vertical; min-height: 110px; line-height: 1.5; }
@@ -1374,7 +1374,7 @@ a.src-chip:hover { border-color: var(--cyan-2); }
 .prov-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .prov-state { font-size: .8rem; margin-left: auto; }
 .prov-state.ok { color: #2BB673; } .prov-state.bad { color: #F04461; } .prov-state.warn { color: #E0A100; } .prov-state.muted { color: var(--muted, #8a8fa8); }
-.prov-card .field select, .prov-card .field input { width: 100%; }
+.prov-card .field select, .prov-card .field input:not([type="checkbox"]):not([type="radio"]) { width: 100%; }   /* 9.0 audit: checkboxes keep their size (their text wraps beside them) */
 #modelChip[data-state="cloud"] { border-color: #7ED95766; }
 
 /* 7.1.0-dev.2 AI personalization */
@@ -1998,5 +1998,31 @@ html.intro-short .launch-bar i { animation-duration: 2.6s; animation-delay: 0ms;
 .hub-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-3); }
 .hub-cat { display: grid; gap: 2px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raised); }
 .hub-cat b { font-size: var(--fs-sm, .92rem); overflow-wrap: anywhere; }
-.hub-filters { flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.hub-filters { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.hub-filters #hubSearch { flex: 1 1 220px; min-width: 0; width: 100%; }
+.hub-filters .chips { flex-wrap: wrap; padding-bottom: 0; margin-bottom: 0; }
 .hub-filters .chip.active { border-color: var(--violet-2); background: var(--violet-soft); }
+.hub-online { margin: 0 0 var(--sp-3); }
+.hub-online summary { cursor: pointer; margin-bottom: var(--sp-2); }
+.hf-files { display: grid; gap: 4px; margin-top: 6px; }
+.hf-file { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* ---------- 18. 9.0 UI audit fixes (phone widths) ---------- */
+.field.check > span, .field.check > div { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }   /* a checkbox's text always wraps beside it */
+.field select { width: 100%; padding: 0 var(--sp-3); }
+.field input[type="checkbox"], .field input[type="radio"] { min-height: 0; padding: 0; }
+@media (max-width: 600px) {
+  /* Settings categories: every category visible on a phone (two lines), not hidden past the edge */
+  .set-cats { flex-wrap: wrap; overflow-x: visible; position: static; }
+  .set-cats [role="tab"] { padding: 6px 12px; font-size: var(--fs-sm, .9rem); }
+  .set-search { flex: 1 1 100%; }                       /* the settings search gets its own full line above the categories */
+}
+/* the desktop sidebar's group labels belong only to the full sidebar (>= 1024 px), never the phone bar or tablet rail */
+@media (max-width: 1023px) { .side-sub { display: none !important; } }
+/* the chat box keeps its one-line hint on a phone, however many buttons sit beside it */
+#chatText { min-width: 0; }
+@media (max-width: 420px) { .chat-input { gap: 4px; } .chat-input .icon-btn, .chat-input .voice-fab { width: 40px; height: 40px; } .chat-input textarea { padding: 11px 6px; } }
+/* a checkbox option that follows another option's explanation gets breathing room */
+.set-body p + label.field.check, .sheet p + label.field.check { margin-top: var(--sp-3); }
+/* every Settings category visible at every width (wraps to a second line instead of hiding past the edge; stays pinned on wide screens) */
+.set-cats { flex-wrap: wrap; overflow-x: visible; }

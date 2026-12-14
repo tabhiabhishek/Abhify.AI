@@ -125,7 +125,7 @@ fun ChatDb.setLessonDone(itemId: Long, planId: Long, done: Boolean) = writableDa
 fun ChatDb.deletePlan(id: Long) = writableDatabase.apply { delete("plan_items", "plan_id = ?", arrayOf(id.toString())); delete("study_plans", "id = ?", arrayOf(id.toString())) }
 
 // ------------------------------------------------------------------ workspaces, notes, tasks
-fun ChatDb.workspaces(): List<Workspace> {
+fun ChatDb.workspaces(): List<Workspace> = synchronized(this) {   // 9.0: two screens asking at first use must not both create the defaults
     val list = readableDatabase.rawQuery("SELECT id, name, kind FROM workspaces ORDER BY id", null).all { Workspace(getLong(0), getString(1), getString(2)) }
     if (list.isNotEmpty()) return list
     // first use: one personal and one work space (both on this phone)

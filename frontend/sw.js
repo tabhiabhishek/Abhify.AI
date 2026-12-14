@@ -13,7 +13,7 @@
 const CACHE_VERSION = 'abhify-v9.0.0';
 // 5.6 Neural UI (7.0: Synapse, fonts bundled): the shell changed within the same app version, so the cache name carries a shell revision too
 // (installed browsers drop the old cache and fetch the new shell). Bump SHELL_REV whenever shell files change.
-const SHELL_REV = 'ui900.0';
+const SHELL_REV = 'ui900.1';
 const CACHE_NAME = `${CACHE_VERSION}+${SHELL_REV}`;
 const SHELL = [
   './',
@@ -64,7 +64,7 @@ const SHELL = [
   './icons/apple-touch-icon.png',
 ];
 const OPTIONAL_SHELL = new Set(['./mock-data.js']);   // 8.0: not in the standalone Web package (see install)
-const API_PATHS = ['/health', '/ping', '/chat', '/news', '/generate-question', '/generate-mcq', '/transcribe', '/voice',
+const API_PATHS = ['/health', '/ping', '/router', '/chat', '/news', '/generate-question', '/generate-mcq', '/transcribe', '/voice',
                    '/knowledge', '/progress', '/memory', '/privacy', '/preferences', '/calendar', '/focus', '/goals', '/habits', '/hub', '/research', '/actions', '/os', '/vision', '/conversations', '/system', '/setup',
                    '/backup', '/companion', '/updates', '/models', '/tasks', '/projects', '/suggestions', '/discover', '/briefing', '/search', '/plan', '/skills', '/agent', '/eval', '/career', '/realtime', '/providers', '/identity', '/datasync', '/learn', '/graph', '/routines', '/media', '/docs', '/redoc', '/openapi.json'];   // 8.5-8.7: /graph, /routines, /media
 

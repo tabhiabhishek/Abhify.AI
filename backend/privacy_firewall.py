@@ -269,6 +269,7 @@ ALLOWLIST: dict[str, set[str]] = {
     "news": {"news.google.com"},
     "weather": {"api.open-meteo.com", "geocoding-api.open-meteo.com"},
     "fx": {"api.frankfurter.dev", "api.frankfurter.app"},
+    "discovery": {"huggingface.co"},                     # 9.0 Model Hub: read-only model search (your search words only)
 }
 
 
@@ -291,6 +292,9 @@ class PrivacyBlocked(PermissionError):
 
 def block_message(decision: Decision, purpose: str = "ai") -> str:
     what = "Online search" if purpose in ("search", "news") else "Online processing"
+    if "USAGE_LIMIT" in decision.reasons:
+        return ("Today's limit of online AI requests is reached, so this was answered on this computer. "
+                "Change the limit in Settings → AI providers → Hybrid router.")
     if any(r.startswith("DESTINATION") for r in decision.reasons):
         return f"{what} was blocked: the destination isn't on the approved list."
     if decision.classification == UNCERTAIN:
@@ -325,6 +329,37 @@ def destination_ok(purpose: str, url: str) -> bool:
     return bool(host) and (host in allowed or any(host.endswith("." + a) for a in allowed))
 
 
+# --------------------------------------------------------------------------- 9.0 daily limit of online AI requests (local)
+def _usage_path():
+    import local_file_service as lfs
+    return lfs.config_dir() / "online_usage.json"
+
+
+def usage() -> dict[str, Any]:
+    """{date, count, limit}: online AI requests sent today (counted only when allowed and sent)."""
+    today = time.strftime("%Y-%m-%d")
+    try:
+        u = json.loads(_usage_path().read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        u = {}
+    count = int(u.get("count", 0)) if u.get("date") == today else 0
+    try:
+        import providers
+        limit = providers.router_settings()["daily_limit"]
+    except Exception:  # noqa: BLE001
+        limit = 0
+    return {"date": today, "count": count, "limit": limit}
+
+
+def _count_one() -> None:
+    u = usage()
+    try:
+        p = _usage_path(); p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"date": u["date"], "count": u["count"] + 1}), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def guard(purpose: str, url: str, items: list[ContextItem], consent_action: bool = False) -> Pass:
     """THE gateway check. Every outbound AI or search request calls this with the complete payload it is about to send. Returns
     a Pass bound to the exact text (adapters verify it), or raises PrivacyBlocked. Records one local activity entry."""
@@ -334,9 +369,15 @@ def guard(purpose: str, url: str, items: list[ContextItem], consent_action: bool
         record(purpose, host, d, consent_action)
         raise PrivacyBlocked(d, purpose, host)
     d = decide(items, private_terms())
+    if d.allowed and purpose == "ai":                       # 9.0: the daily limit of online AI requests
+        u = usage()
+        if u["limit"] and u["count"] >= u["limit"]:
+            d = Decision(False, PUBLIC, ["USAGE_LIMIT"])
     record(purpose, host, d, consent_action)
     if not d.allowed:
         raise PrivacyBlocked(d, purpose, host)
+    if purpose == "ai":
+        _count_one()
     return Pass(purpose, host, d.digest)
 
 

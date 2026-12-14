@@ -52,12 +52,12 @@ object SetupPolicy {
     /** Setup can always finish (everything is optional); this says what will and won't work yet. */
     fun readiness(mode: AiMode, modelInstalled: Boolean, providerReady: Boolean, onlineAllowed: Boolean): String = when {
         mode == AiMode.DEVICE && modelInstalled -> "Ready: answers come from the AI on this phone, offline."
-        mode == AiMode.DEVICE -> "Not ready yet: download a model in AI models (Settings) to chat. Documents, notes and other features work already."
+        mode == AiMode.DEVICE -> "Not ready yet: download a model in Model Hub (Settings) to chat. Documents, notes and other features work already."
         !onlineAllowed && !modelInstalled -> "Not ready yet: online AI is off and no model is downloaded. Change either in Settings."
         mode == AiMode.ONLINE && providerReady && onlineAllowed -> "Ready: answers come from your selected provider with this phone's own key."
         mode == AiMode.ONLINE -> "Not ready yet: add and select a provider key in AI providers (Settings)."
         providerReady && onlineAllowed && modelInstalled -> "Ready: your provider when online, this phone's AI when allowed as fallback."
-        providerReady && onlineAllowed -> "Ready online. Offline answers need a model download (AI models)."
+        providerReady && onlineAllowed -> "Ready online. Offline answers need a model download (Model Hub)."
         modelInstalled -> "Ready on this phone. Add a provider key any time for online answers."
         else -> "Not ready yet: download a model or add a provider key in Settings."
     }

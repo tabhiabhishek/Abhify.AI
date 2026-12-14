@@ -396,7 +396,7 @@ fun BrandLauncherSheet(vm: AppViewModel, onClose: () -> Unit) {
             LaunchItem("⏱", "Focus", Accent.STUDY, route = AppViewModel.Route.FOCUS), LaunchItem("✅", "Goals & habits", Accent.STUDY, route = AppViewModel.Route.GOALS),
             LaunchItem("📈", "My skills", Accent.STUDY, route = AppViewModel.Route.SKILLS), LaunchItem("🔎", "Research", Accent.DOCS, route = AppViewModel.Route.RESEARCH),
             LaunchItem("✨", "Abhi actions", Accent.CHAT, route = AppViewModel.Route.ACTIONS), LaunchItem("🖼", "Text from an image", Accent.DOCS, route = AppViewModel.Route.IMAGE_TEXT)),
-        "AI System" to listOf(LaunchItem("📦", "AI models", Accent.SYSTEM, route = AppViewModel.Route.MODELS),
+        "AI System" to listOf(LaunchItem("📦", "Model Hub", Accent.SYSTEM, route = AppViewModel.Route.MODELS),
             LaunchItem("🔑", "AI providers", Accent.CHAT, route = AppViewModel.Route.PROVIDERS)),
         "Application" to listOf(LaunchItem("🎛", "Settings", Accent.SYSTEM, route = AppViewModel.Route.SETTINGS),
             LaunchItem("⋯", "More", Accent.SYSTEM, tab = AppViewModel.Tab.MORE),

@@ -244,7 +244,7 @@ fun GoalsScreen(vm: AppViewModel) {
             HubMuted("Progress comes from your milestones and check-ins only. Goals and habits stay on this phone; nothing is synced.")
             error?.let { InfoNote(it) }
             SettingsGroup("Goals") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({ editing = emptyMap() }) { Text("Add a goal") }; OutlinedButton({ fromMemory = true }) { Text("From a memory…") } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({ editing = emptyMap() }) { Text("Add a goal") }; OutlinedButton({ fromMemory = true }) { Text("From a memory…") } }
                 val active = goals.filter { it["status"] == "active" }
                 if (active.isEmpty()) HubMuted("No active goals. Add one, with milestones if you like; progress is counted from them.")
                 (active + goals.filter { it["status"] != "active" }).forEach { g -> Glass {

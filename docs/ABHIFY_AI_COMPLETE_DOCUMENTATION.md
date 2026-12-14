@@ -892,6 +892,9 @@ Total: 213 method+path entries in 35 groups.
 | POST | `/system/presence` | this computer only | 8.13: an Abhify.AI window is open, visible, hidden or closed. While one is visible the chat model is kept ready; when none is left the models this app loaded are released (Ollama keep_alive 0, Whisper unloaded) |
 | GET | `/privacy/firewall` | this computer only | 9.0: AI Privacy Firewall: always on, rules, approved destinations and the recent decisions (time, destination, decision, classification, reason codes; never text, keys or identifiers) |
 | POST | `/privacy/firewall/selftest` | this computer only | 9.0: runs the synthetic privacy cases on this computer (fabricated data only; no network) |
+| POST | `/router/check` | this computer only | 9.0: would Auto routing send this message online? Target, reason, privacy decision and today's usage, so the page can ask first; sends nothing |
+| GET | `/models/discover` | this computer only | 9.0 Model Hub: read-only search of Hugging Face public GGUF models (community, not verified by Abhify); the search words pass the AI Privacy Firewall; downloads nothing |
+| GET | `/models/discover/files` | this computer only | 9.0 Model Hub: a repository's GGUF files with size, SHA-256 and a fit estimate for this computer (Ollama name `hf.co/<repo>:<quant>`) |
 | POST | `/system/shutdown` | this computer only |  |
 
 #### `/tasks`
@@ -1176,7 +1179,7 @@ Windows `BACKUP_INCLUDE` and Android `AppFiles.NAMES` now include `calendar.json
 
 ## 33. 7.5.0-dev.1: Personal Intelligence Hub (development build)
 
-Everything below is additive. No database schema changed (Windows SQLite v7, Android ChatDb v17, Web IndexedDB v1). Goals and habits live in separate files. Nothing here calls an online service. Specification: [ABHIFY_7_5_INTELLIGENCE_HUB_SPEC.md](ABHIFY_7_5_INTELLIGENCE_HUB_SPEC.md).
+Everything below is additive. No database schema changed (Windows SQLite v7, Android ChatDb v17, Web IndexedDB v1). Goals and habits live in separate files. Nothing here calls an online service. Specification: [ABHIFY_7_5_INTELLIGENCE_HUB_SPEC.md](../ABHIFY_UPDATE_HISTORY.md).
 
 ### 33.1 Today with Abhi (Home)
 - **Placement.** A section between the Ask box and the existing Home cards on Windows, Web and Android. It has four cards:
@@ -1241,7 +1244,7 @@ Everything below is additive. No database schema changed (Windows SQLite v7, And
 
 ## 34. 7.8.0-dev.1: Learning & Career, Knowledge & Research, Abhi actions (development build)
 
-Everything below is additive. No database schema changed (Windows SQLite v7, Android ChatDb v17, Web IndexedDB v1). The new data lives in separate files, and nothing here calls an online service. Specification: [ABHIFY_7_6_7_8_INTELLIGENCE_SPEC.md](ABHIFY_7_6_7_8_INTELLIGENCE_SPEC.md).
+Everything below is additive. No database schema changed (Windows SQLite v7, Android ChatDb v17, Web IndexedDB v1). The new data lives in separate files, and nothing here calls an online service. Specification: [ABHIFY_7_6_7_8_INTELLIGENCE_SPEC.md](../ABHIFY_UPDATE_HISTORY.md).
 
 ### 34.1 My skills and the weekly learning report (7.6, all platforms)
 - **Source.** Derived on request from records that already exist: Study MCQ answers per skill, career MCQ answers (their topic counts for every taxonomy skill it names), lessons done per skill, flashcards learned (done or remembered twice) and missed questions waiting. Nothing is written.

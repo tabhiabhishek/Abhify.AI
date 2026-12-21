@@ -97,7 +97,8 @@ private fun DeviceStep(vm: AppViewModel) {
 @Composable
 private fun ModeStep(vm: AppViewModel) {
     val modes = listOf(
-        Triple(AiMode.DEVICE, "On this phone only", "Private and offline. Needs a one-time model download (about 1 GB). No account or API key."),
+        Triple(AiMode.DEVICE, "On this phone only", "Private and offline. Needs a one-time model download (" +
+            (vm.recommended()?.let { "about ${"%.1f".format(it.sizeBytes / 1e9)} GB for this phone" } ?: "0.5 to 1 GB") + "). No account or API key."),       // 9.2 dev.8
         Triple(AiMode.ONLINE, "Online with my own key", "Gemini, Groq or OpenRouter with a free key you create. Needs internet. No Abhify account."),
         Triple(AiMode.AUTO, "Auto", "Your online provider when available; the phone's AI if you allow it as fallback."),
     )
@@ -175,17 +176,26 @@ private fun PrivacyStep(vm: AppViewModel) {
         SwitchRow("Share memories with online AI", "Off by default.", vm.shareMemories.value, enabled = vm.onlineAllowed.value) { vm.setShareMemories(it) }
         Note("Documents, resumes and notes are never sent online without a confirmation that names the provider (this can't be turned off). Model downloads always ask first.")
     }
+    // 9.2 dev.8 (owner): a new install chooses here whether answers may use the saved memories (before: never asked, so unused)
+    Glass {
+        vm.consentVersion.value                                                          // redraw after a choice
+        val mem = vm.g.consent.load()?.get("assistant.memories.local")
+        Text("Use your saved memories in answers (on this phone)", style = MaterialTheme.typography.bodyLarge)
+        Text(when (mem) { true -> "Allowed."; false -> "Not allowed."; null -> "Not chosen yet: they aren't used until you choose." } +
+            " They are never sent online unless you allow that above. You can change it in Settings → Privacy.",
+            style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        ChoiceRow(listOf("Allow", "Don't allow"), when (mem) { true -> 0; false -> 1; null -> -1 }) { vm.setConsent("assistant.memories.local", it == 0) }
+    }
     MemoryProfileCard(vm)
 }
 
 @Composable
-fun MemoryProfileCard(vm: AppViewModel) {
+fun MemoryProfileCard(vm: AppViewModel, modifier: Modifier = Modifier, title: String = "Processing profile (documents and OCR)") {
     val (now, why) = remember(vm.memoryChoice.value) { vm.g.memoryProfile() }
     val snap = remember(vm.memoryChoice.value) { vm.g.memorySnapshot() }
-    SettingsGroup("Processing profile (documents and OCR)") {
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (listOf<MemoryProfile?>(null) + MemoryProfile.entries).forEach { p -> FilterChip(vm.memoryChoice.value == p, { vm.setMemoryChoice(p) }, { Text(p?.label ?: "Auto") }) }
-        }
+    SettingsGroup(title, modifier, accent = Accent.STUDY) {
+        val profiles = listOf<MemoryProfile?>(null) + MemoryProfile.entries                    // 9.2 UI audit: one bar, no lone button
+        ChoiceRow(profiles.map { it?.label ?: "Auto" }, profiles.indexOf(vm.memoryChoice.value)) { vm.setMemoryChoice(profiles[it]) }
         Text("In use now: ${now.label} · OCR images up to ${now.ocrMaxSide}px · up to ${now.maxOcrPages} scanned pages per document · " +
             "${now.renderDpi} dpi PDF pages · ${"%,d".format(now.localDocChars)} characters of a document for the phone's AI",
             style = MaterialTheme.typography.bodyMedium)

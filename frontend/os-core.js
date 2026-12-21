@@ -340,4 +340,78 @@ export function relate(items, limit = MAX_LINKS) {
   for (const it of its) if (used.has(it.id)) out[it.id] = { kind: it.kind ?? null, title: it.title ?? null };
   return { links, items: out };
 }
+/* ---------- 9.2 Phase 3: the personal knowledge graph (same rules and cases as backend/os_core.graph and Android OsCore.graph) ---------- */
+export const REL_LABEL = { in_project: 'is part of', for_project: 'is a goal for', for_goal: 'belongs to', for_skill: 'practises', in_workspace: 'is a note in' };
+const KIND_ORDER = { yours: 0, recorded: 1, confirmed: 2, suggested: 3 };
+export const GRAPH_MAX = 60;
+const cp = (s, n) => Array.from(String(s)).slice(0, n).join('');       // n code points, as Python
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+export function pairKey(a, b) { return cmpStr(a, b) <= 0 ? `${a}|${b}` : `${b}|${a}`; }
+export function cleanCorrections(c) {
+  c = isObj(c) ? c : {};
+  const added = (Array.isArray(c.added) ? c.added : []).filter((x) => isObj(x) && x.a && x.b && x.a !== x.b)
+    .map((x) => ({ a: String(x.a), b: String(x.b), note: cp(x.note || '', 200) })).slice(0, 500);
+  const keys = (v) => {                                   // "a|b" in either order (8.9 hid links in list order) -> one key, no repeats
+    const out = [];
+    for (const k of (Array.isArray(v) ? v : []).slice(0, 500)) {
+      const s = String(k), i = s.indexOf('|');
+      if (i < 0) continue;
+      const a = s.slice(0, i), b = s.slice(i + 1);
+      if (a && b && a !== b && !out.includes(pairKey(a, b))) out.push(pairKey(a, b));
+    }
+    return out;
+  };
+  return { added, confirmed: keys(c.confirmed), hidden: keys(c.hidden) };
+}
+export function graph(items, corrections = null, { q = '', kinds = null, since = null, until = null, focus = null, limit = GRAPH_MAX } = {}) {
+  const its = (items || []).filter((it) => it && it.id).slice(0, 400);
+  const by = new Map(its.map((it) => [it.id, it]));
+  let c = cleanCorrections(corrections);
+  const before = c.added.length + c.confirmed.length + c.hidden.length;
+  const both = (k) => { const i = k.indexOf('|'); return by.has(k.slice(0, i)) && by.has(k.slice(i + 1)); };
+  c = { added: c.added.filter((x) => by.has(x.a) && by.has(x.b)), confirmed: c.confirmed.filter(both), hidden: c.hidden.filter(both) };
+  const pruned = before - (c.added.length + c.confirmed.length + c.hidden.length);
+  const hidden = new Set(c.hidden), confirmed = new Set(c.confirmed);
+  const out = new Map();
+  const put = (a, b, kind, reason, score = 0, rel = null) => {
+    const k = pairKey(a, b);
+    if (hidden.has(k)) return;
+    const cur = out.get(k);
+    if (!cur || KIND_ORDER[kind] < KIND_ORDER[cur.kind]) {
+      const i = k.indexOf('|');
+      out.set(k, { a: k.slice(0, i), b: k.slice(i + 1), kind, reason, score, ...(rel ? { rel } : {}) });
+    }
+  };
+  for (const x of c.added) put(x.a, x.b, 'yours', `Linked by you${x.note ? `: ${x.note}` : ''}`);
+  for (const it of its) {
+    for (const r of it.links || []) {
+      const to = r && r.to, rel = r && r.rel;
+      if (by.has(to) && to !== it.id) {
+        const label = rel && Object.prototype.hasOwnProperty.call(REL_LABEL, rel) ? REL_LABEL[rel] : 'is linked to';
+        put(it.id, to, 'recorded', `${it.title || it.id} ${label} ${by.get(to).title || to}`, 0, rel);
+      }
+    }
+  }
+  for (const l of relate(its, 1e6).links) put(l.a, l.b, confirmed.has(pairKey(l.a, l.b)) ? 'confirmed' : 'suggested', l.reason, l.score);
+  const words = String(q || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+  const ks = new Set(kinds || []);
+  const dated = since !== null && since !== undefined || until !== null && until !== undefined;
+  const keep = (l) => {
+    const ends = [by.get(l.a), by.get(l.b)];
+    if (focus && focus !== l.a && focus !== l.b) return false;
+    if (ks.size && !ends.some((e) => ks.has(e.kind))) return false;
+    if (dated && !ends.some((e) => e.at !== undefined && e.at !== null && (since === null || since === undefined || e.at >= since) && (until === null || until === undefined || e.at <= until))) return false;
+    if (words.length) { const hay = `${ends[0].title || ''} ${ends[1].title || ''} ${l.reason}`.toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
+    return true;
+  };
+  let links = [...out.values()].filter(keep).sort((x, y) => KIND_ORDER[x.kind] - KIND_ORDER[y.kind] || y.score - x.score || cmpStr(x.a, y.a) || cmpStr(x.b, y.b));
+  const total = links.length;
+  links = links.slice(0, limit);
+  const used = [...new Set(links.flatMap((l) => [l.a, l.b]))].sort(cmpStr);
+  const counts = {};
+  for (const l of links) counts[l.kind] = (counts[l.kind] || 0) + 1;
+  const itemsOut = {};
+  for (const i of used) { const it = by.get(i); itemsOut[i] = { kind: it.kind ?? null, title: it.title ?? null, at: it.at ?? null }; }
+  return { links, total, counts, corrections: c, pruned, items: itemsOut };
+}
 export { DAY };

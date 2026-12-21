@@ -80,8 +80,10 @@ class V710FinalTest {
         val city = ai.abhify.android.intel.Realtime.unavailableReply(listOf(ai.abhify.android.intel.Realtime.Category.WEATHER), listOf("which city?"), online = true)
         assertTrue(city.contains("which city?") && city.contains("weather in Pune"))
         val vm = src("java/ai/abhify/android/ui/AppViewModel.kt")
-        val i = vm.indexOf("if (externalNeeded.isNotEmpty() && liveExternal.isEmpty() && webItems.isEmpty())")
-        assertTrue(i > 0 && vm.indexOf("return@launch", i) < vm.indexOf("g.hybrid.generate(", i))   // the model is never asked
+        // 9.2 dev.8: unless the user sends it to their provider (cloud help, asked each time), the phone's model is never asked
+        assertTrue(vm.contains("val liveMissing = externalNeeded.isNotEmpty() && liveExternal.isEmpty() && webItems.isEmpty()"))
+        val i = vm.indexOf("if (liveMissing && cloudHelpRoute == null)")
+        assertTrue(i > 0 && vm.indexOf("return@body", i) in 0 until vm.indexOf("g.hybrid.generate(", i))   // the model is never asked (9.3.0: the answer's work is the `body` lambda)
     }
 
     @Test fun pipelineLogHasNoPersonalTextAndSurvivesInAFile() {

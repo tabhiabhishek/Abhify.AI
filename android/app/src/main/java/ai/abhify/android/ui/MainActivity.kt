@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.CompositionLocalProvider(LocalAuraBoost provides
                     (if (vm.generating.value || vm.listening.value || vm.taskBusy.value != null) 1f else 0f)) {
                 BrandBackground {
-                    Box(Modifier.safeDrawingPadding()) { Router(vm, ::askNotifications, ::withMic, ::exportAll); StudioOverlays(vm); VoiceOverlay(vm); WakeIndicator(vm); AgentOverlay(vm); BriefingSheet(vm); NoticeHost(vm.notice); OnlineAskDialog(vm) }
+                    Box(Modifier.safeDrawingPadding()) { Router(vm, ::askNotifications, ::withMic, ::exportAll); StudioOverlays(vm); VoiceOverlay(vm); WakeIndicator(vm); AgentOverlay(vm); BriefingSheet(vm); NoticeHost(vm.notice); OnlineAskDialog(vm); MemoryConsentDialog(vm) }
                     androidx.compose.runtime.LaunchedEffect(Unit) { if (intent?.getBooleanExtra(BriefingWorker.EXTRA, false) == true) vm.openBriefing(); handleReminder(intent) }
                 }
                 }
@@ -95,6 +95,11 @@ class MainActivity : ComponentActivity() {
 
     /** 5.6: a to-do reminder's Snooze (1 hour) or tap (opens Home → Today). */
     private fun handleReminder(i: android.content.Intent?) {
+        // 9.2.0-dev.5: a command heard in the background that isn't music/volume: put it in the chat box (not sent)
+        i?.getStringExtra(ai.abhify.android.voice.BackgroundWakeService.EXTRA_PROMPT)?.takeIf { it.isNotBlank() }?.let { p ->
+            i.removeExtra(ai.abhify.android.voice.BackgroundWakeService.EXTRA_PROMPT)
+            vm.home(); vm.tab.value = AppViewModel.Tab.CHAT; vm.pendingInput.value = p
+        }
         if (i?.getBooleanExtra(ai.abhify.android.hub.HabitReminders.EXTRA_OPEN_GOALS, false) == true) {   // 8.0: a habit reminder was tapped
             i.removeExtra(ai.abhify.android.hub.HabitReminders.EXTRA_OPEN_GOALS); vm.go(AppViewModel.Route.GOALS)
         }

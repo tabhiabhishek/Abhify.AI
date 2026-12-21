@@ -16,6 +16,8 @@ class Ui813Test {
         assertTrue(WhatsNew.due("8.12", onboarded = true))
         assertFalse(WhatsNew.due(WhatsNew.REV, onboarded = true))       // "Got it": never again
         assertTrue(WhatsNew.due("9.0", onboarded = true))                // 9.0 seen before the update: shown again
+        assertTrue(WhatsNew.due("9.0-r2", onboarded = true))             // 9.2 (owner's phone had dismissed the 9.0 card): shown for 9.2
+        assertEquals(ai.abhify.android.BuildConfig.VERSION_NAME, WhatsNew.REV)   // each new build shows its news once
         assertTrue(WhatsNew.ITEMS.size in 3..5)
     }
 

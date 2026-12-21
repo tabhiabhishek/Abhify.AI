@@ -841,7 +841,8 @@ Total: 213 method+path entries in 35 groups.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET | `/realtime/status` | this computer only | Each live connector's state (ready / off / needs_key / offline / error) and why, and the settings. Never a key |
-| PUT | `/realtime/settings` | this computer only |  |
+| PUT | `/realtime/settings` | this computer only | 9.3: also `web_timeout` (0 = default), `web_results`; 9.3 B.1: `search_consent` (local_only / ask / auto), `ddgs_backend` (auto / duckduckgo) |
+| POST | `/search/check` | this computer only | 9.3 B.1: what a chat message WOULD look up online (services and exact words), the search setting (local_only / ask / auto) and whether the firewall keeps it local; looks nothing up |
 | POST | `/realtime/lookup` | this computer only | What a chat question would retrieve (resolve + connectors), without calling the model: {needed, state, sources |
 
 #### `/search`
@@ -1482,6 +1483,7 @@ reference with hand-checked cases (`backend/tests/data/*.json`), and the JS and 
 - `GET /os/weekly`; `GET /hub/priorities`, `PUT /hub/priorities`;
 - `GET /career/path`;
 - `GET /graph/connections` (optional `focus`, `limit`);
+- 9.2 knowledge graph: `GET /graph` (optional `q`, `kinds` comma-separated, `since`, `until` in ms, `focus`, `limit`), `GET /graph/items`, `POST /graph/corrections` (`op`: confirm, unconfirm, hide, unhide, add, remove, import_hidden; `a`, `b`, `note`, `keys`);
 - `GET /routines`, `POST /routines`, `PUT /routines/{rid}`, `DELETE /routines/{rid}`, `POST /routines/check`, `POST /routines/{rid}/run`;
 - `POST /media/transcribe` (multipart file, optional `language`); `POST /transcribe` accepts an optional `hint`;
 - `GET /models/speed`, `DELETE /models/speed`.

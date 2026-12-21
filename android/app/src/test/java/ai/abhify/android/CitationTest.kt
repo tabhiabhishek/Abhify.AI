@@ -68,7 +68,7 @@ class CitationTest {
         assertEquals(null, Citations.check("OpenAI released GPT-5.5 [W1].", sources("ai")).second.summary())
         val vm = File("src/main/java/ai/abhify/android/ui/AppViewModel.kt").readText()
         assertTrue(vm.contains("ai.abhify.android.intel.Citations.check(raw, citeSources)"))                // checked before saving and showing
-        assertTrue(vm.contains("id = g.db.addMessage(conv, \"assistant\", answer, note"))                  // the checked text is what's stored
+        assertTrue(vm.contains("g.db.addMessage(conv, \"assistant\", text, note, by?.encode(), st)") && vm.contains("val conv = end.conv; val st = status; val text = kept") && vm.contains("kept = if (stoppedEmpty) ai.abhify.android.chat.Continuation.STOPPED_EMPTY else answer"))                  // the checked text is what's stored
         val spoken = SpeechStream(7, minChars = 10).finish("Apple bought it [unsupported]. Gemini 4 reads 2 million tokens [W2].")
         assertTrue(spoken.joinToString(" ").let { !it.contains("unsupported") && !it.contains("W2") && it.contains("Apple bought it") })
     }

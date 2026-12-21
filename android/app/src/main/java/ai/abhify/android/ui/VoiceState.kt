@@ -175,6 +175,19 @@ class VoiceState(private val vm: AppViewModel) {
             vm.resumeWakeSoon(); return
         }
         processing.value = true
+        // 9.2.0-dev.5: "volume up/down" changes the phone's media volume (no permission, never sent to an AI)
+        ai.abhify.android.music.VolumeIntent.parse(text, vm.g.assistantName)?.let { v ->
+            processing.value = false; say(vm.volumeControl.handle(v)); return
+        }
+        // 9.1: music commands are handled on the phone by the approved-app music control (never by an AI)
+        ai.abhify.android.music.MusicIntent.parse(text, vm.g.assistantName) { vm.musicRouter.knows(it) }?.let { req ->
+            vm.viewModelScope.launch(guard) {
+                val r = withContext(Dispatchers.IO) { vm.musicRouter.handle(req) }
+                processing.value = false; vm.refreshMusic()
+                say(r.text)
+            }
+            return
+        }
         val m = AppActions.match(text)
         if (m == null) {
             // 7.1.1: no AI set up (no model, no provider, offline…): say so, keep the words for later, don't loop the microphone

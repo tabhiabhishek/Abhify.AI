@@ -276,7 +276,8 @@ ALLOWLIST: dict[str, set[str]] = {
 def lookup_destination(connector_id: str, settings: dict[str, Any]) -> tuple[str, str]:
     """(purpose, a URL on the destination host) for a live-information connector."""
     web = {"ddgs": "https://duckduckgo.com/", "brave": "https://api.search.brave.com/", "tavily": "https://api.tavily.com/"}
-    return {"web": ("search", web.get(settings.get("web_provider", "ddgs"), "https://unknown.invalid/")),
+    pid = settings.get("web_provider", "ddgs")
+    return {"web": ("search", web.get(pid, "https://unknown.invalid/")),
             "news": ("news", "https://news.google.com/rss"),
             "weather": ("weather", "https://api.open-meteo.com/v1/forecast"),
             "fx": ("fx", "https://api.frankfurter.dev/v1/latest")}.get(connector_id, ("unknown", "https://unknown.invalid/"))
@@ -315,15 +316,47 @@ def _host(url: str) -> str:
     return (urlsplit(url).hostname or "").lower().rstrip(".")
 
 
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def _dest(url: str) -> str:
+    """The destination a pass is bound to: the host name; for an address on THIS computer also its port (9.3 B.1: e.g. a custom
+    AI endpoint on 127.0.0.1 is pinned to its exact port, so a pass for it can't reach another local service)."""
+    try:
+        p = urlsplit(url)
+        h = (p.hostname or "").lower().rstrip(".")
+        if h in LOOPBACK:
+            return f"{h}:{p.port or (443 if p.scheme == 'https' else 80)}"
+        return h
+    except ValueError:
+        return ""
+
+
+# 9.3 B.1: the services the ddgs library ("DuckDuckGo" in Settings) contacts for a text search, by its backend setting.
+# Observed on 2026-12-15 with ddgs 9.16.0 (docs/PRIVACY_FIREWALL_SEARCH_POLICY.md): backend "auto" sends the search words to
+# Wikipedia and Grokipedia first, then to Google, Startpage, Yahoo, DuckDuckGo, Mojeek and Brave. Any other host is refused.
+DDGS_HOSTS: dict[str, set[str]] = {
+    "auto": {"grokipedia.com", "wikipedia.org", "www.google.com", "www.startpage.com", "search.yahoo.com",
+             "html.duckduckgo.com", "www.mojeek.com", "search.brave.com"},
+    "duckduckgo": {"html.duckduckgo.com"},
+}
+
+
+def ddgs_host_ok(host: str, backend: str) -> bool:
+    allowed = DDGS_HOSTS.get(backend, set())
+    host = (host or "").lower().rstrip(".")
+    return bool(host) and (host in allowed or any(host.endswith("." + a) for a in allowed))
+
+
 def destination_ok(purpose: str, url: str) -> bool:
-    host = _host(url)
+    host = _dest(url)
     allowed = set(ALLOWLIST.get(purpose, set()))
     if purpose == "ai":
         try:
             import providers
             c = providers.custom_provider()
             if c:
-                allowed.add(_host(c.chat_url))
+                allowed.add(_dest(c.chat_url))
         except Exception:  # noqa: BLE001
             pass
     return bool(host) and (host in allowed or any(host.endswith("." + a) for a in allowed))
@@ -363,7 +396,7 @@ def _count_one() -> None:
 def guard(purpose: str, url: str, items: list[ContextItem], consent_action: bool = False) -> Pass:
     """THE gateway check. Every outbound AI or search request calls this with the complete payload it is about to send. Returns
     a Pass bound to the exact text (adapters verify it), or raises PrivacyBlocked. Records one local activity entry."""
-    host = _host(url)
+    host = _dest(url)
     if not destination_ok(purpose, url):
         d = Decision(False, UNCERTAIN, ["DESTINATION_NOT_ALLOWED"])
         record(purpose, host, d, consent_action)
@@ -383,10 +416,10 @@ def guard(purpose: str, url: str, items: list[ContextItem], consent_action: bool
 
 def verify(p: Pass | None, purpose: str, url: str, texts: Iterable[str]) -> None:
     """Adapters call this right before the network: the pass must exist, be for this purpose and host, and match the exact text."""
-    if not isinstance(p, Pass) or p.purpose != purpose or p.host != _host(url) or p.digest != payload_digest(texts):
+    if not isinstance(p, Pass) or p.purpose != purpose or p.host != _dest(url) or p.digest != payload_digest(texts):
         d = Decision(False, UNCERTAIN, ["NO_VALID_PASS"])
-        record(purpose, _host(url), d, False)
-        raise PrivacyBlocked(d, purpose, _host(url))
+        record(purpose, _dest(url), d, False)
+        raise PrivacyBlocked(d, purpose, _dest(url))
 
 
 # --------------------------------------------------------------------------- local activity log (no content)

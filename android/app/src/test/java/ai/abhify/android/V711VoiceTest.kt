@@ -99,7 +99,7 @@ class V711VoiceTest {
     @Test fun crashFixesAreInPlace() {
         val vm = src("ui/AppViewModel.kt")
         // an answer that fails for any reason becomes a message, never an uncaught coroutine exception
-        assertTrue(vm.contains("} catch (e: kotlinx.coroutines.CancellationException) { throw e\n            } catch (e: Throwable) {"))
+        assertTrue(vm.contains("} catch (e: kotlinx.coroutines.CancellationException) { stoppedByUser = true; throw e        // 9.2 dev.9 (R4): Stop\n            } catch (e: Throwable) {"))
         // one microphone session at a time; Retry; voice errors don't throw
         val start = vm.substring(vm.indexOf("fun startVoice("), vm.indexOf("fun retryVoice()"))
         assertTrue(start.contains("if (listening.value) return") && start.contains("catch (e: Exception)") && start.contains("runCatching { warmForVoice() }"))
@@ -120,10 +120,10 @@ class V711VoiceTest {
     @Test fun noNewPermissions() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
         val perms = Regex("uses-permission android:name=\"([^\"]+)\"").findAll(manifest).map { it.groupValues[1] }.toSet()
-        assertFalse(perms.any { it.contains("FOREGROUND_SERVICE_MICROPHONE") })
+        assertEquals(setOf("android.permission.FOREGROUND_SERVICE_MICROPHONE"), perms.filter { it.contains("MICROPHONE") }.toSet())   // 9.2.0-dev.5 (owner-approved)
         assertEquals(setOf("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.RECORD_AUDIO"),
             perms.filter { it in setOf("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.RECORD_AUDIO") }.toSet())
         assertFalse(perms.contains("android.permission.REQUEST_INSTALL_PACKAGES"))             // 7.2.1 (D8): the unused install permission is gone
-        assertEquals(6, perms.size)                                                            // 7 until 7.2.1 (the build adds 3 library ones)
+        assertEquals(7, perms.size)                                                            // 9.2.0-dev.5: + FOREGROUND_SERVICE_MICROPHONE; 7 until 7.2.1 (the build adds 3 library ones)
     }
 }

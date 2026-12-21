@@ -82,7 +82,8 @@ class SpeechStreamTest {
         val voice = srcOf("voice/Voice.kt")
         assertTrue(voice.contains("TextToSpeech.QUEUE_ADD, null, \"abhify-\${from + k}\"") && voice.contains("AUDIOFOCUS_LOSS_TRANSIENT) pauseSpeaking()"))
         assertTrue(srcOf("ui/VoiceScreens.kt").contains("Lifecycle.Event.ON_STOP) v.stop()"))           // no microphone in the background
-        assertFalse(File("src/main/AndroidManifest.xml").readText().contains("FOREGROUND_SERVICE_MICROPHONE"))
+        // 9.2.0-dev.5 (owner-approved 2026-12-16): the microphone service exists only for the off-by-default background switch
+        assertTrue(File("src/main/AndroidManifest.xml").readText().contains("android:foregroundServiceType=\"microphone\""))
     }
 }
 

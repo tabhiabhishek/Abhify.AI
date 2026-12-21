@@ -43,7 +43,7 @@ fun WelcomeScreen(vm: AppViewModel) = AuthColumn {
             style = MaterialTheme.typography.bodyMedium, color = LocalExtra.current.muted, textAlign = TextAlign.Center)
     }
     // 4.5.1: the three promises, each with its icon (same facts as before, easier to scan); 4.6: the assistant's orb greets
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { AiOrb(OrbState.IDLE, 56) }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { AiOrb(OrbState.IDLE, 56, label = "Welcome") }   // 9.2 dev.9.1 (R1): the welcome logo, not a "Ready" status (no model yet)
     Glass(padding = 12) {
         listOf(Triple("📱", "AI on this phone", "Answers work offline once a model is downloaded"),
             Triple("🔒", "Private by default", "Chats, documents and memories stay on this phone"),
@@ -61,7 +61,7 @@ fun WelcomeScreen(vm: AppViewModel) = AuthColumn {
         OutlinedButton({ vm.go(AppViewModel.Route.LOGIN) }, Modifier.fillMaxWidth().height(48.dp)) { Text("Sign in to an Abhify account") }
         TextButton({ vm.go(AppViewModel.Route.REGISTER) }, Modifier.fillMaxWidth()) { Text("Create an account") }
     } else TextButton({ vm.go(AppViewModel.Route.CONNECTION) }, Modifier.fillMaxWidth()) { Text("Have an Abhify server? Connect (optional)") }
-    Text("No account needed: everything stays on this phone unless you later turn on cloud sync.", style = MaterialTheme.typography.bodySmall,
+    Text("No account needed: everything stays on this phone.", style = MaterialTheme.typography.bodySmall,
         color = LocalExtra.current.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
 }
 

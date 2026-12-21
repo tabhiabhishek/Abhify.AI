@@ -59,8 +59,11 @@ def question_kind(text: str, focus: str | None = None) -> str:
 
 def adaptive_pick(text: str, focus: str | None, default: str, models: list[dict[str, Any]], speed: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """{model, kind, reason}. models: [{name, params_b}] (installed chat models). speed: name -> speed_update record."""
+    tp = task_pick(text, focus, default, models, speed)                    # 9.1: a language/coding/reasoning strength first
+    if tp:
+        return tp
     kind = question_kind(text, focus)
-    measured = [m for m in models if (speed.get(m["name"]) or {}).get("answers", 0) >= MIN_SAMPLES and (speed[m["name"]].get("tps") or 0) > 0]
+    measured =[m for m in models if (speed.get(m["name"]) or {}).get("answers", 0) >= MIN_SAMPLES and (speed[m["name"]].get("tps") or 0) > 0]
     keep = {"model": default, "kind": kind}
     if kind == "normal" or len(models) < 2:
         return {**keep, "reason": None}
@@ -79,6 +82,73 @@ def adaptive_pick(text: str, focus: str | None, default: str, models: list[dict[
     if best == default:
         return {**keep, "reason": None}
     return {"model": best, "kind": kind, "reason": f"Detailed question: {best} is the largest model that is fast enough here ({tps[best]:g} tokens/s)."}
+
+
+# ---------------------------------------------------------------------------- 9.1 task categories (same rules as Android TaskRouter)
+TASKS = {  # name -> (label, publisher-stated strength the task wants, or None)
+    "GENERAL": ("General conversation", None), "REASONING": ("Reasoning", "reasoning"), "CODING": ("Coding", "coding"),
+    "DOCUMENT": ("Document analysis", None), "SUMMARY": ("Summarization", None), "RESEARCH": ("Research", None),
+    "MULTILINGUAL": ("Hindi and other languages", "multilingual"), "TRANSLATION": ("Translation", "multilingual"),
+    "SPEECH": ("Speech", None), "IMAGE": ("Image", "vision"),
+}
+HINGLISH = frozenset({"hai", "hain", "kya", "kaise", "kaisa", "kyun", "kyon", "nahi", "nahin", "mujhe", "mera", "meri", "aap", "tum",
+                      "batao", "bataiye", "samjhao", "karo", "kariye", "kar", "mein", "ka", "ki", "ko", "se", "aur", "bhi", "yeh", "woh", "kab", "kahan"})
+_TRANSLATE = re.compile(r"\b(translate|translation|in (hindi|english|marathi|tamil|telugu|bengali|gujarati|kannada|punjabi|urdu|french|spanish|german)\b)|अनुवाद", re.I)
+_SUMMARY = re.compile(r"\b(summari[sz]e|summary|tl;?dr|key points|in short|brief(ly)?)\b|सारांश", re.I)
+_TCODE = re.compile(r"```|\b(code|function|bug|error|exception|stack ?trace|compile|python|kotlin|java|javascript|sql|regex|api|class|debug)\b", re.I)
+_REASON = re.compile(r"\b(why|prove|step by step|reason|logic|compare|calculate|solve|equation|maths?|puzzle|derive|which is better)\b", re.I)
+_RESEARCH = re.compile(r"\b(latest|news|current affairs|research|sources?|recent)\b", re.I)
+# Publisher-stated strengths by model family name (the same as the Model Hub's labels in app.js HUB_TRAITS)
+_TRAITS = (("coder", "coding"), ("deepseek-r1", "reasoning"), ("phi4", "reasoning"), ("phi-4", "reasoning"), ("qwen", "multilingual"),
+           ("gemma", "multilingual"), ("llava", "vision"), ("vision", "vision"))
+
+
+def devanagari(text: str) -> float:
+    letters = [c for c in str(text or "") if c.isalpha()]
+    return sum(1 for c in letters if "ऀ" <= c <= "ॿ") / len(letters) if letters else 0.0
+
+
+def task_category(text: str, focus: str | None = None, attachment: str | None = None) -> str:
+    """The kind of request (a TASKS key). Same order and rules as Android TaskRouter.classify."""
+    t = str(text or "").strip()
+    f = (focus or "").upper()
+    if attachment == "image":
+        return "IMAGE"
+    if attachment == "document":
+        return "SUMMARY" if _SUMMARY.search(t) else "DOCUMENT"
+    if _TRANSLATE.search(t):
+        return "TRANSLATION"
+    if devanagari(t) >= 0.2 or sum(1 for w in re.split(r"[^a-z]+", t.lower()) if w in HINGLISH) >= 2:
+        return "MULTILINGUAL"
+    if _SUMMARY.search(t):
+        return "SUMMARY"
+    if f == "CODING" or _TCODE.search(t):
+        return "CODING"
+    if f == "RESEARCH" or _RESEARCH.search(t):
+        return "RESEARCH"
+    if f == "DEEP" or _REASON.search(t):
+        return "REASONING"
+    return "GENERAL"
+
+
+def model_traits(name: str) -> list[str]:
+    n = str(name or "").lower()
+    return sorted({t for k, t in _TRAITS if k in n})
+
+
+def task_pick(text: str, focus: str | None, default: str, models: list[dict[str, Any]], speed: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    """9.1: a measured, fast-enough installed model with the strength this task needs, when the default lacks it; else None."""
+    task = task_category(text, focus)
+    label, want = TASKS[task]
+    if not want or want in model_traits(default) or len(models) < 2:
+        return None
+    ok = [m["name"] for m in models if m["name"] != default and want in model_traits(m["name"])
+          and (speed.get(m["name"]) or {}).get("answers", 0) >= MIN_SAMPLES and (speed[m["name"]].get("tps") or 0) >= MIN_DEEP_TPS]
+    if not ok:
+        return None
+    best = sorted(ok, key=lambda n: (-speed[n]["tps"], n))[0]
+    return {"model": best, "kind": question_kind(text, focus), "task": task,
+            "reason": f"{label}: {best} is stronger at this ({want}, according to its publisher; {speed[best]['tps']:g} tokens/s here)."}
 
 
 def params_b(size: str | None) -> float | None:

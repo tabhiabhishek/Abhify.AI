@@ -50,7 +50,8 @@ Setup & system (all local machine only; companion.REMOTE_ROUTES lists what a pai
 
 Live information (Real-Time Intelligence Engine, realtime.py; all local machine only)
   GET  /realtime/status           connector states (news, web, weather, fx, projects, tasks, system) and settings; never keys
-  PUT  /realtime/settings         enabled, news, web_provider (ddgs|brave|tavily|none), weather, fx, place
+  PUT  /realtime/settings         enabled, news, web_provider (ddgs|brave|tavily|none), weather, fx, place,
+                                  web_timeout, web_results, search_consent, ddgs_backend
   POST /realtime/lookup           {q, refresh}: the same `live` structure /chat returns, without calling the model
 
 Knowledge folder (M2)
@@ -152,6 +153,11 @@ async def lifespan(_: FastAPI):
         knowledge.purge_trash()                     # 7.2.1: deleted uploads are kept 7 days, then removed
     except Exception as e:                          # noqa: BLE001 - never blocks startup
         log.warning("trash purge skipped: %s", type(e).__name__)
+    try:
+        import realtime
+        realtime.ensure_consent_initialized()       # 9.3 B.1: a new install asks before searching; an upgrade keeps its behaviour
+    except Exception as e:                          # noqa: BLE001 - never blocks startup (missing = today's behaviour)
+        log.warning("search consent init skipped: %s", type(e).__name__)
     try:
         import consent
         consent.ensure_initialized()                # 7.3 M1: first start migrates the 7.2.1 settings (existing vs new install)
@@ -265,6 +271,8 @@ class ChatRequest(BaseModel):
     model: str | None = Field(None, max_length=200, description="Installed Ollama chat model for this turn; omit for the default")
     local_only: bool = Field(False, description="9.0: the owner declined online routing for this message")
     online_ok: bool = Field(False, description="9.0: the owner approved sending this message online (Ask before sending online)")
+    search_ok: bool = Field(False, description="9.3 B.1: the owner confirmed online lookups for this message (Search: Ask every time)")
+    search_local: bool = Field(False, description="9.3 B.1: the owner chose to answer this message without online lookups")
     project_id: str | None = Field(None, max_length=40, description="Project whose context (instructions, documents) this chat uses")
     focus: str = Field("auto", pattern="^(auto|general|coding|learning|career|research|quick|deep|planning|creative)$",
                        description="Answer focus / interaction mode; auto detects coding, learning, career or research per message (same rules "
@@ -431,6 +439,8 @@ async def _chat_model(req: "ChatRequest") -> tuple[str | None, str | None]:
         routed, why = (None, None) if req.local_only else providers.route(req.message, intelligence.detect(req.message, req.focus))
         if routed and providers.router_settings().get("ask") and not req.online_ok:
             routed = None                                                     # 9.0: never sent online without the owner's OK
+        if routed and not req.online_ok and _research_turn(req.message, req.focus):
+            routed = None                         # 9.3 B.1: research (web results) is written on this computer unless you said OK
         if routed:
             return routed, f"Auto routing: {providers.label(routed)} answered this {why}."
         return None, None
@@ -441,6 +451,20 @@ async def _chat_model(req: "ChatRequest") -> tuple[str | None, str | None]:
         return None, f"This conversation's model {stored} is no longer installed, so the default model answered."
     except ConnectionError as e:
         raise _unavailable(e)
+
+
+def _research_turn(message: str, focus: str = "auto") -> bool:
+    """9.3 B.1: would this message look things up online (web, news, weather, rates)? Then Auto routing / online fallback never
+    move its answer to a cloud model without the owner's OK: research is written by the local model by default."""
+    import realtime
+    try:
+        return any(c in realtime.EXTERNAL for c in realtime.resolve(message, focus or "auto"))
+    except Exception:                                                     # noqa: BLE001 - when unsure: treat as research
+        return True
+
+
+def _search_answer(req: "ChatRequest") -> str | None:
+    return "ok" if req.search_ok else "declined" if req.search_local else None
 
 
 def _route_command(done: dict | None, req: "ChatRequest") -> tuple[dict | None, "ChatRequest", dict | None]:
@@ -475,6 +499,8 @@ def _remember_model(cid: str | None, req: "ChatRequest", model: str | None) -> N
 @app.post("/chat")
 async def chat(req: ChatRequest, request: Request):
     guest = companion.role_of(request) == "member"           # members never touch the owner's data
+    import realtime
+    realtime.CONSENT.set(_search_answer(req))                 # 9.3 B.1: this message's answer to "Ask every time"
     route = None                                              # 8.11: set by a one-question / switch-then-answer command
     if not guest:                                             # 7.0: "switch the model to …" is done by the app, not the model
         done = await model_switch.handle(req.message.strip(), req.thread_id, req.model, save=db.get_prefs().get("save_history", True))
@@ -546,7 +572,11 @@ async def chat_stream(req: ChatRequest, request: Request):
         await system.note_chat_model(model or system.active_models()["llm"])
     from agent import stream_agent
 
+    import realtime
+    search_answer = _search_answer(req)
+
     async def events():
+        realtime.CONSENT.set(search_answer)                    # 9.3 B.1: this message's answer to "Ask every time"
         if route and route.get("command"):                     # 8.11: "switch to Groq and …": the page follows the switch first
             yield _json.dumps({"type": "model_command", **route["command"]}, ensure_ascii=False) + "\n"
         chat_files.FILES_TURN.set(file_ids)
@@ -606,9 +636,19 @@ class RealtimeSettingsIn(BaseModel):
     enabled: bool | None = None
     news: bool | None = None
     web_provider: Literal["ddgs", "brave", "tavily", "none"] | None = None
+    search_consent: Literal["local_only", "ask", "auto"] | None = None          # 9.3 B.1
+    ddgs_backend: Literal["auto", "duckduckgo"] | None = None                   # 9.3 B.1
     weather: bool | None = None
     fx: bool | None = None
     place: str | None = Field(None, max_length=80)
+    # 9.3 Phase B: web search time limit and number of results
+    web_timeout: int | None = Field(None, ge=0, le=20)        # 0 = the default
+    web_results: int | None = Field(None, ge=1, le=10)
+
+
+class SearchCheckIn(BaseModel):
+    message: str = Field(..., min_length=1, max_length=8000)
+    focus: str = Field("auto", max_length=20)
 
 
 class RealtimeLookupIn(BaseModel):
@@ -632,6 +672,14 @@ async def realtime_settings(req: RealtimeSettingsIn):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return await realtime.status()
+
+
+@app.post("/search/check", dependencies=[Depends(local_only)])
+async def search_check(req: SearchCheckIn):
+    """9.3 B.1: what this message WOULD look up online (services and exact words), the search setting, and whether the Privacy
+    Firewall keeps it local. Looks nothing up. The page asks the owner first when the setting is "Ask every time"."""
+    import realtime
+    return realtime.plan_check(req.message, req.focus)
 
 
 @app.post("/realtime/lookup", dependencies=[Depends(local_only)])
@@ -1487,6 +1535,37 @@ def graph_connections(focus: str | None = Query(None, max_length=200), limit: in
     return graph_service.connections(focus, limit)
 
 
+# 9.2 Phase 3: the knowledge graph view (recorded, suggested and your own links; search and filters) and your corrections.
+@app.get("/graph", dependencies=[Depends(local_only)])
+def graph_view(q: str = Query("", max_length=200), kinds: str = Query("", max_length=200), since: int | None = Query(None, ge=0),
+               until: int | None = Query(None, ge=0), focus: str | None = Query(None, max_length=400), limit: int = Query(60, ge=1, le=200)):
+    import graph_service
+    return graph_service.graph(q, [k for k in kinds.split(",") if k] or None, since, until, focus or None, limit)
+
+
+@app.get("/graph/items", dependencies=[Depends(local_only)])
+def graph_items():
+    import graph_service
+    return {"items": graph_service.item_list()}
+
+
+class GraphCorrectionIn(BaseModel):
+    op: str = Field(..., max_length=20)
+    a: str = Field("", max_length=400)
+    b: str = Field("", max_length=400)
+    note: str = Field("", max_length=200)
+    keys: list[str] = Field(default_factory=list, max_length=500)
+
+
+@app.post("/graph/corrections", dependencies=[Depends(local_only)])
+def graph_correct(body: GraphCorrectionIn):
+    import graph_service
+    try:
+        return {"corrections": graph_service.correct(body.op, body.a, body.b, body.note, body.keys)}
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
 # --------------------------------------------------------------------------- 7.4 calendar (.ics import) and Focus Mode (this computer only)
 class IcsIn(BaseModel):
     text: str = Field(..., max_length=5_000_000)
@@ -2324,6 +2403,7 @@ class NewsAiRequest(BaseModel):
     category: str | None = Field(None, max_length=30)
     query: str | None = Field(None, max_length=120)
     article_id: str | None = Field(None, max_length=64)
+    search_ok: bool = False                                   # 9.3 B.1: the owner confirmed searching Google News for `query`
     model: str | None = Field(None, max_length=200)
 
 
@@ -2361,7 +2441,9 @@ async def news_feed(category: str = "foryou", refresh: bool = False):
 
 
 @app.get("/news/search")
-async def news_search(q: str = ""):
+async def news_search(q: str = "", ok: bool = False):
+    import realtime
+    realtime.CONSENT.set("ok" if ok else None)               # 9.3 B.1: "Ask every time" needs the owner's OK for typed words
     return await news_center.search(q)
 
 
@@ -2373,6 +2455,8 @@ def news_prefs(p: dict):
 @app.post("/news/ai")
 async def news_ai(req: NewsAiRequest):
     """Briefing / summary / explanation on the local model, from the stories already retrieved (no tools, history or memory)."""
+    import realtime
+    realtime.CONSENT.set("ok" if req.search_ok else None)
     src = (await news_center.search(req.query)) if req.query else (news_center.cached(f"cat-{req.category or 'foryou'}") or {})
     articles = src.get("articles", [])
     if req.article_id:

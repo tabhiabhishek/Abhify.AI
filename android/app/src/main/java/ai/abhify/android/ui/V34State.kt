@@ -89,7 +89,7 @@ class MemoryState(private val vm: AppViewModel) {
             if (reasons.isNotEmpty()) { pending.value = Pending(c, category, importance, exp, reasons, clash, source); return }
         }
         pending.value = null
-        scope.launch { withContext(Dispatchers.IO) { g.db.addMemoryItem(c, category, importance, source, exp) }; load(); g.localChanged() }
+        scope.launch { withContext(Dispatchers.IO) { g.db.addMemoryItem(c, category, importance, source, exp) }; load(); g.localChanged(); vm.askMemoryConsentIfUndecided() }
     }
     fun confirmPending() { val p = pending.value ?: return; pending.value = null
         scope.launch { withContext(Dispatchers.IO) {
@@ -123,7 +123,7 @@ class MemoryState(private val vm: AppViewModel) {
     fun approve(selected: List<MemoryKit.Candidate>) = scope.launch {
         val src = vm.conversationId.value?.let { "chat:$it" } ?: "chat"                      // provenance: which chat (v3.8 shows it)
         withContext(Dispatchers.IO) { selected.forEach { g.db.addMemoryItem(it.content, it.category, 2, src) } }
-        candidates.clear(); load(); g.localChanged(); msg.value = "Saved ${selected.size} memories."
+        candidates.clear(); load(); g.localChanged(); msg.value = "Saved ${selected.size} ${if (selected.size == 1) "memory" else "memories"}."
     }
 
     fun groups() = MemoryKit.duplicateGroups(items)
@@ -552,9 +552,120 @@ class BackupState(private val vm: AppViewModel) {
 // ====================================================================== storage
 class StorageState(private val vm: AppViewModel) {
     val report = mutableStateOf<Storage.Report?>(null)
-    fun measure() = vm.viewModelScope.launch { report.value = withContext(Dispatchers.IO) { Storage.measure(vm.g) } }
-    fun clearCache() = vm.viewModelScope.launch {
-        val freed = withContext(Dispatchers.IO) { Storage.clearCache(vm.g) }
-        vm.studio.message.value = "Cleared ${Storage.human(freed)} of temporary files."; measure()
+    // 9.2.0-dev.6 Storage & data: every file measured and classified; deletions only through a preview the user confirms
+    val scan = mutableStateOf<ai.abhify.android.storage.Scan?>(null)
+    val system = mutableStateOf<ai.abhify.android.storage.AndroidStorage.SysStats?>(null)
+    val dbParts = mutableStateOf<List<Pair<String, Long>>>(emptyList())
+    val vectorBytes = mutableStateOf(0L)
+    val busy = mutableStateOf<String?>(null)
+    val pending = mutableStateOf<Pending?>(null)
+    val result = mutableStateOf<String?>(null)
+    @Volatile private var cancelled = false
+    private var job: kotlinx.coroutines.Job? = null
+    private val lock = kotlinx.coroutines.sync.Mutex()
+
+    /** What the user asked to delete. The plan is made again from a fresh measurement when they confirm. */
+    sealed class Req { data object Cache : Req(); data object Leftovers : Req(); data class Logs(val keepLastCrash: Boolean) : Req()
+        data class Exports(val selected: Set<String>) : Req(); data object Index : Req() }
+    data class Pending(val req: Req, val plan: ai.abhify.android.storage.Plan)
+
+    private val roots get() = ai.abhify.android.storage.AndroidStorage.roots(vm.g.context)
+    private fun downloadRunning() = vm.g.setup.running || vm.voskProgress.value != null || vm.knowledge.downloading.value != null
+
+    fun measure() {
+        if (job?.isActive == true) return
+        cancelled = false
+        job = vm.viewModelScope.launch {
+            busy.value = "Measuring…"
+            try { withContext(Dispatchers.IO) { measureNow() } } finally { busy.value = null }
+        }
+    }
+    private fun measureNow() {
+        val g = vm.g
+        report.value = runCatching { Storage.measure(g) }.getOrNull()
+        scan.value = ai.abhify.android.storage.StorageCore.scan(roots) { cancelled }
+        system.value = ai.abhify.android.storage.AndroidStorage.system(g.context)
+        dbParts.value = ai.abhify.android.storage.AndroidStorage.databaseParts(g.db)
+        vectorBytes.value = ai.abhify.android.storage.AndroidStorage.vectorBytes(g.db)
+    }
+    fun cancel() { cancelled = true }
+
+    private fun plan(r: Req, s: ai.abhify.android.storage.Scan): ai.abhify.android.storage.Plan = with(ai.abhify.android.storage.StorageCore) {
+        when (r) {
+            Req.Cache -> planCache(s, System.currentTimeMillis())
+            Req.Leftovers -> planLeftovers(s, downloadRunning())
+            is Req.Logs -> planLogs(s, r.keepLastCrash)
+            is Req.Exports -> planExports(s, r.selected)
+            Req.Index -> planIndex(s).let { p -> if (vm.knowledge.indexing.value != null) p.copy(blocked = "The search index is being built. Pause it first (Knowledge).") else p }
+        }
+    }
+    /** Shows the preview: what goes, what stays, the space, the consequence. Nothing is deleted yet. */
+    fun preview(r: Req) { val s = scan.value ?: return; result.value = null; pending.value = Pending(r, plan(r, s)) }
+
+    fun confirm() {
+        val p = pending.value ?: return
+        pending.value = null
+        if (job?.isActive == true) return
+        cancelled = false
+        job = vm.viewModelScope.launch {
+            busy.value = "Deleting…"
+            try {
+                result.value = withContext(Dispatchers.IO) {
+                    lock.withLockCompat {
+                        val core = ai.abhify.android.storage.StorageCore
+                        val before = core.scan(roots)
+                        val fresh = plan(p.req, before)
+                        if (fresh.blocked != null) return@withLockCompat "Nothing was deleted: ${fresh.blocked}"
+                        val out = core.execute(fresh, roots) { cancelled }
+                        var vectors = 0
+                        if (p.req == Req.Index && !out.cancelled) vectors = runCatching { vm.g.db.clearVectors() }.getOrDefault(0)
+                        measureNow()
+                        val after = scan.value?.total ?: before.total
+                        buildString {
+                            append(if (out.cancelled) "Stopped. " else "Done. ")
+                            append("${out.deleted} file(s) deleted; measured again: ${core.human((before.total - after).coerceAtLeast(0))} freed.")
+                            if (vectors > 0) append(" $vectors search vectors removed from the database (it reuses that room; the file doesn't shrink).")
+                            if (out.failed.isNotEmpty()) append(" ${out.failed.size} file(s) couldn't be deleted and are unchanged: ${out.failed.take(3).joinToString()}.")
+                            if (out.refused.isNotEmpty()) append(" ${out.refused.size} protected file(s) were skipped.")
+                        }
+                    }
+                }
+            } catch (e: Exception) { if (e is CancellationException) throw e; result.value = "Stopped with an error: ${e.message}. Files already deleted stay deleted; nothing else changed." }
+            finally { busy.value = null }
+        }
+    }
+
+    /** The active model can't be removed here, nor any model while a download, a model start or an answer is running. */
+    fun modelBlock(id: String): String? = when {
+        id == vm.g.store.activeId() -> "In use. Switch to another model in Model Hub to remove it."
+        vm.g.setup.running -> "A model download is running."
+        vm.engine.value is AppViewModel.Engine.Loading -> "A model is starting."
+        else -> null
+    }
+    fun removeModel(id: String) {
+        if (modelBlock(id) != null || job?.isActive == true) return
+        job = vm.viewModelScope.launch {
+            busy.value = "Removing…"
+            try {
+                val before = scan.value?.total ?: 0
+                result.value = withContext(Dispatchers.IO) { lock.withLockCompat {
+                    if (id == vm.g.store.activeId()) return@withLockCompat "Nothing was removed: that model is in use."
+                    vm.g.store.remove(id); vm.g.mirrorModels(); measureNow()
+                    "Removed ${vm.g.catalog.byId(id)?.name ?: id}; measured again: ${ai.abhify.android.storage.StorageCore.human((before - (scan.value?.total ?: before)).coerceAtLeast(0))} freed. Download it again in Model Hub to use it."
+                } }
+                vm.modelRev.intValue++
+            } finally { busy.value = null }
+        }
+    }
+    fun removeSearchModel() {
+        if (vm.knowledge.indexing.value != null || vm.knowledge.downloading.value != null) { result.value = "The search model is in use (index build or download). Try again when it finishes."; return }
+        vm.knowledge.removeModel(); measure()
+    }
+    fun removeSpeech() {
+        if (vm.voskProgress.value != null) { result.value = "The speech engine is downloading. Try again when it finishes."; return }
+        vm.removeVosk(); measure()
     }
 }
+
+/** A Mutex lock with a value, without the experimental import in every file. */
+private suspend fun <T> kotlinx.coroutines.sync.Mutex.withLockCompat(block: suspend () -> T): T { lock(); try { return block() } finally { unlock() } }

@@ -12,12 +12,29 @@
     <!-- Signed app updates: Android still asks the user to allow it and to confirm every install. -->
     <!-- Voice input, only while the mic button is active; asked for at that moment. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 9.2.0-dev.5 (owner-approved 2026-12-16): "Hey Abhi" while other apps are open. Used only while the switch in
+         Settings → Assistant & voice is on (off by default), with a permanent "listening" notification and Stop; on-device
+         Vosk only; stops by itself on low battery. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <!-- Android 11+ package visibility: find the phone's speech recognizer and text-to-speech engine. -->
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
+        <!-- 9.1 (owner-approved): open these music apps by name ("Open Spotify"). Named packages only, no broad visibility. -->
+        <package android:name="com.spotify.music" />
+        <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="com.amazon.mp3" />
+        <package android:name="com.apple.android.music" />
+        <package android:name="com.jio.media.jiobeats" />
+        <package android:name="in.krosbits.musicolet" />
+        <package android:name="com.maxmpz.audioplayer" />
+        <!-- 9.2 (owner's phone): the YouTube app itself, by name like the others -->
+        <package android:name="com.google.android.youtube" />
+        <!-- 9.1 (owner-approved 2026-12-14): other installed music players, only those offering Android's standard media
+             browser service (so their signing certificate can be checked before an approval). Not broad package visibility. -->
+        <intent><action android:name="android.media.browse.MediaBrowserService" /></intent>
     </queries>
 
     <!-- Vulkan is optional: the app works on phones without it (CPU). -->
@@ -53,6 +70,24 @@
             android:foregroundServiceType="dataSync" />
 
         <receiver android:name=".update.InstallResultReceiver" android:exported="false" />
+        <!-- 9.2.0-dev.5: background "Hey Abhi" (see FOREGROUND_SERVICE_MICROPHONE above); not exported -->
+        <service
+            android:name=".voice.BackgroundWakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <!-- 9.1 (owner-approved) music control: Android shows other apps' media sessions only to an enabled notification
+             listener. The user turns it on in Android settings. The service overrides no notification callback, so it never
+             reads a notification. BIND_NOTIFICATION_LISTENER_SERVICE protects the service (only Android may bind it); it is
+             not a permission Abhify requests. -->
+        <service
+            android:name=".music.MediaSessionListener"
+            android:label="@string/music_listener_label"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <!-- v3.5: large Google Drive uploads may run as WorkManager's foreground job (data sync); no new permission -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

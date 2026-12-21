@@ -121,10 +121,14 @@ private fun Waveform(level: Float) {
     }
 }
 
-/** Settings → Voice & Conversation: the six voice characteristics and the conversation options (all saved at once). */
+/**
+ * Settings → Voice & Conversation: the six voice characteristics and the conversation options (all saved at once).
+ * 9.2 UI audit (owner 2026-12-16): three parts: the voice itself, then "Wake word" and "Conversation", which fold to one
+ * line so Assistant & voice is no longer eleven screens long ([at] lets "Jump to" find and open each part).
+ */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun VoiceSettingsGroup(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }) {
+fun VoiceSettingsGroup(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }, at: (String) -> Modifier = { Modifier }) {
     val s = vm.voiceSettings.value
     val x = LocalExtra.current
     fun set(n: VoiceSettings) = vm.setVoiceSettings(n)
@@ -132,7 +136,7 @@ fun VoiceSettingsGroup(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() 
     var voices by remember { mutableStateOf<List<Voice.VoiceInfo>?>(null) }
     val previewLang = if (s.language == VoiceSettings.Language.HINDI) "hi" else "en"
     LaunchedEffect(previewLang) { vm.voice.voicesFor(previewLang) { list -> voices = list } }
-    SettingsGroup("Voice & Conversation", accent = Accent.CHAT) {
+    SettingsGroup("Voice & Conversation", at("voice"), accent = Accent.CHAT) {
         SwitchRow("Voice assistant", "Talk to Abhify with the 🗣 Talk button in the Assistant. Tap-to-talk; the microphone is used only while the listening indicator shows.",
             s.enabled) { set(s.copy(enabled = it)) }
         // 7.1.0 (owner): one friendly, soft voice. Other voices are offered only when this phone really has more than one.
@@ -187,8 +191,14 @@ fun VoiceSettingsGroup(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() 
         Row { TextButton({ withMic { vm.testMic() } }) { Text("🎙 Test microphone") } }
         vm.micTest.value?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 
-        // 7.1.1: call the assistant by its name (foreground only, on-device recognition only, off by default)
-        Text("Wake word (optional, off by default)", style = MaterialTheme.typography.labelLarge)
+    }
+    // 7.1.1: call the assistant by its name (foreground only, on-device recognition only, off by default)
+    val wakeSummary = when {
+        !s.wakeWord -> "Off · optional: say \"Hey ${vm.assistantName.value}\" to start talking"
+        s.backgroundWake -> "On · also while you use other apps"
+        else -> "On while Abhify is open"
+    }
+    FoldingGroup("wake", "Wake word", wakeSummary, at("wake"), accent = Accent.CHAT) {
         val wakeWhy = vm.wakeSupport()
         SwitchRow("Listen for \"${vm.assistantName.value}\" while Abhify is open",
             wakeWhy ?: ("Say \"${vm.assistantName.value}\" or \"Hey ${vm.assistantName.value}\" to start talking. Only while Abhify is open on screen; " +
@@ -208,42 +218,65 @@ fun VoiceSettingsGroup(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() 
                 TextButton({ withMic { vm.testWake() } }) { Text("Test") }
                 TextButton({ vm.removeVosk() }) { Text("Remove") } }
             else -> Column {
-                Text("Offline wake word for any phone: the Vosk speech engine with its English model (about 41 MB, downloaded once from alphacephei.com, " +
-                    "checked before it is installed). It runs on this phone; no audio is uploaded.", style = MaterialTheme.typography.bodySmall, color = x.muted)
+                HelpText("Offline wake word for any phone: the Vosk speech engine with its English model (about 41 MB, downloaded once from alphacephei.com, " +
+                    "checked before it is installed). It runs on this phone; no audio is uploaded.")
                 TextButton({ vm.installVosk() }) { Text("Install offline wake word (41 MB)") } }
         }
         vm.wakeTest.value?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        Text("Not available: listening in the background or with the screen off (Android would need a permanent microphone notification and a new permission).",
-            style = MaterialTheme.typography.bodySmall, color = x.muted)
-
-        // 7.1.1: the last crash, if there was one (stored only on this phone; for troubleshooting)
-        val crash = remember { ai.abhify.android.device.CrashNote.last(vm.g.context.filesDir) }
-        if (crash != null) {
-            val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-            Text("Last crash report (only on this phone)", style = MaterialTheme.typography.labelLarge)
-            Text(crash.lineSequence().take(3).joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = x.muted, maxLines = 3)
-            Row { TextButton({ clip.setText(androidx.compose.ui.text.AnnotatedString(crash)) }) { Text("Copy report") }
-                TextButton({ ai.abhify.android.device.CrashNote.clear(vm.g.context.filesDir) }) { Text("Delete report") } }
+        // 9.2.0-dev.5 (owner-approved 2026-12-16): "Hey Abhi" while other apps are open (off by default)
+        LaunchedEffect(Unit) { vm.refreshBackgroundWake() }
+        val bgWhy = vm.backgroundWakeBlocker()?.takeIf { it != "off" }
+        val notifAsk = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { vm.setBackgroundWake(true) }
+        SwitchRow("Also listen in other apps",
+            "\"Hey ${vm.assistantName.value}\" works while you use other apps (for example YouTube): music, song requests and volume by voice. " +
+                "A permanent notification shows that the microphone is listening and has Stop. Speech is recognised on this phone with the " +
+                "offline wake word (nothing is uploaded). Stops by itself below ${ai.abhify.android.voice.BackgroundWakePolicy.LOW_BATTERY}% battery. " +
+                "Other questions are offered as a notification that opens Abhify. Works while the screen is on; uses more battery.",
+            s.backgroundWake, enabled = s.wakeWord && vm.voskInstalled.value) { on ->
+            if (!on) vm.setBackgroundWake(false)
+            else withMic {
+                if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(vm.g.context,
+                        android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    notifAsk.launch(android.Manifest.permission.POST_NOTIFICATIONS)          // the "listening" notification must be visible
+                else vm.setBackgroundWake(true)
+            }
         }
+        when {
+            !s.wakeWord || !vm.voskInstalled.value -> Text("Needs the wake word switch above and the offline wake word (Vosk).",
+                style = MaterialTheme.typography.bodySmall, color = x.muted)
+            s.backgroundWake && vm.bgWakeRunning.value -> Text("✓ Listening in other apps (paused while Abhify is open).",
+                style = MaterialTheme.typography.bodySmall, color = x.muted)
+            s.backgroundWake && bgWhy != null -> Text(bgWhy, style = MaterialTheme.typography.bodySmall, color = x.warn)
+        }
+        vm.bgWakeNote.value?.takeIf { s.backgroundWake || it.startsWith("Turned off") }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = x.warn) }
+        Text("Not available: listening with the screen off.", style = MaterialTheme.typography.bodySmall, color = x.muted)
 
+    }
+    // 9.2 UI audit: the last crash report moved to Settings → App → Diagnostics ([CrashReportPart])
+    FoldingGroup("talk", "Conversation", "${s.tone.label} · ${s.speed.label} speed · ${s.language.label} · ${s.responseMode.label}", at("talk"), accent = Accent.CHAT) {
         Text("Tone (how answers are worded; the engine's voice sound doesn't change)", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { VoiceSettings.Tone.entries.forEach { t -> FilterChip(s.tone == t, { set(s.copy(tone = t)) }, { Text(t.label) }) } }
+        val tones = VoiceSettings.Tone.entries
+        ChoiceRow(tones.map { it.label }, tones.indexOf(s.tone)) { set(s.copy(tone = tones[it])) }
 
         Text("Speaking speed", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { VoiceSettings.Speed.entries.forEach { p -> FilterChip(s.speed == p, { set(s.copy(speed = p)) }, { Text(p.label) }) } }
+        val speeds = VoiceSettings.Speed.entries
+        ChoiceRow(speeds.map { it.label }, speeds.indexOf(s.speed)) { set(s.copy(speed = speeds[it])) }
         if (s.speed == VoiceSettings.Speed.CUSTOM) Slider(s.customRate, { set(s.copy(customRate = (it * 20).toInt() / 20f)) }, valueRange = 0.5f..2f)
         Text("${"%.2f".format(s.rate)}× · also used by Read aloud and News Listen", style = MaterialTheme.typography.bodySmall, color = x.muted)
 
         Text("Language", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { VoiceSettings.Language.entries.forEach { l -> FilterChip(s.language == l, { set(s.copy(language = l)) }, { Text(l.label) }) } }
-        Text(when (s.language) {
+        val langs = VoiceSettings.Language.entries
+        ChoiceRow(langs.map { it.label }, langs.indexOf(s.language)) { set(s.copy(language = langs[it])) }
+        HelpText(when (s.language) {
             VoiceSettings.Language.ENGLISH -> "Listens in English (India), replies in English, speaks with an English voice."
             VoiceSettings.Language.HINDI -> "Listens in Hindi, replies in Hindi, speaks with a Hindi voice (if one is installed)."
             else -> "Listens in the phone's language (Android recognises one language at a time), replies in the language you spoke, and speaks Hindi text with a Hindi voice."
-        }, style = MaterialTheme.typography.bodySmall, color = x.muted)
+        })
 
         Text("Response", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { VoiceSettings.ResponseMode.entries.forEach { m -> FilterChip(s.responseMode == m, { set(s.copy(responseMode = m)) }, { Text(m.label) }) } }
+        val modes = VoiceSettings.ResponseMode.entries
+        ChoiceRow(modes.map { it.label }, modes.indexOf(s.responseMode)) { set(s.copy(responseMode = modes[it])) }
         SwitchRow("Allow interrupting", "Start talking, or tap the core or Interrupt, while Abhify speaks: it stops at once and listens. While it speaks the microphone listens with echo cancellation (only the sound level is measured, nothing is recorded). The End button always works.",
             s.interruptions) { set(s.copy(interruptions = it)) }
         SwitchRow("Keep listening after each answer", "A natural back-and-forth until you tap End.", s.autoListen) { set(s.copy(autoListen = it)) }
@@ -251,18 +284,26 @@ fun VoiceSettingsGroup(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() 
         SwitchRow("Screen help", "\"What is this screen?\" uses the name and purpose of the open Abhify screen — never a screenshot, and nothing else on the phone.", s.screenHelp) { set(s.copy(screenHelp = it)) }
         SwitchRow("Spoken notifications", "Off by default. Says \"An AI task finished\" while Abhify is open, outside quiet hours ${s.quietFrom}:00–${s.quietTo}:00 (no task content is read).",
             s.spokenNotifications) { set(s.copy(spokenNotifications = it)) }
-        Text("Wake phrase: not available. Hands-free wake words need the microphone on all the time (a permanent notification and battery use), and Android's speech recogniser isn't built for that. Use the 🗣 Talk button.",
-            style = MaterialTheme.typography.bodySmall, color = x.muted)
-        Text("Microphone and speaker: Android chooses them (a connected Bluetooth or wired headset is used automatically). " + vm.voice.description,
-            style = MaterialTheme.typography.bodySmall, color = x.muted)
+        HelpText("Microphone and speaker: Android chooses them (a connected Bluetooth or wired headset is used automatically). " + vm.voice.description)
         vm.consentVersion.value                                       // redraw after a change
         if (vm.voice.mode != ai.abhify.android.voice.Voice.Mode.NONE)
             SwitchRow("Online speech recognition", "Off by default. When this phone can't recognise speech itself, Android's standard recognizer (${vm.voice.provider}) may process your audio online. " +
                 "Off: voice stops with a clear message. Now: ${vm.voice.activeMethod}.",
                 vm.g.consent.allows("voice.recognition.online")) { vm.setConsent("voice.recognition.online", it) }
-        Text("Privacy: Abhify never stores audio. What you say becomes a normal chat message on this phone; it goes to an online AI only under your AI mode and consent (see Online context in the chat).",
-            style = MaterialTheme.typography.bodySmall, color = x.muted)
+        HelpText("Privacy: Abhify never stores audio. What you say becomes a normal chat message on this phone; it goes to an online AI only under your AI mode and consent (see Online context in the chat).")
     }
+}
+
+/** 7.1.1: the last crash, if there was one (stored only on this phone; for troubleshooting). 9.2: shown in App → Diagnostics. */
+@Composable
+fun CrashReportPart(vm: AppViewModel) {
+    var crash by remember { mutableStateOf(ai.abhify.android.device.CrashNote.last(vm.g.context.filesDir)) }
+    val c = crash ?: return
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    Text("Last crash report (only on this phone)", style = MaterialTheme.typography.labelLarge)
+    Text(c.lineSequence().take(3).joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted, maxLines = 3)
+    Row { TextButton({ clip.setText(androidx.compose.ui.text.AnnotatedString(c)) }) { Text("Copy report") }
+        TextButton({ ai.abhify.android.device.CrashNote.clear(vm.g.context.filesDir); crash = null }) { Text("Delete report") } }
 }
 
 /** Privacy → Conversation data: where it is, how much, and user-initiated deletion (each confirmed; nothing else is touched). */

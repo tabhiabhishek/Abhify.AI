@@ -318,6 +318,109 @@ object OsCore {
         return mapOf("links" to sorted, "items" to out)
     }
 
+    // ---------------------------------------------------------------- 9.2 Phase 3: the personal knowledge graph
+    // Same rules and cases as backend/os_core.graph and os-core.js graph (backend/tests/data/graph_cases.json). Pure.
+    val REL_LABEL = mapOf("in_project" to "is part of", "for_project" to "is a goal for", "for_goal" to "belongs to", "for_skill" to "practises",
+        "in_workspace" to "is a note in")
+    private val KIND_ORDER = mapOf("yours" to 0, "recorded" to 1, "confirmed" to 2, "suggested" to 3)
+    const val GRAPH_MAX = 60
+
+    fun pairKey(a: String, b: String): String = if (cpCompare(a, b) <= 0) "$a|$b" else "$b|$a"
+    private fun cpTake(s: String, n: Int): String = if (s.codePointCount(0, s.length) > n) s.substring(0, s.offsetByCodePoints(0, n)) else s
+
+    /** {added: [{a, b, note}], confirmed: ["a|b"], hidden: ["a|b"]}: keys in one order (8.9 hid links as a|b in list order), no repeats. */
+    fun cleanCorrections(c: Any?): Map<String, List<Any>> {
+        val m = c as? Map<*, *> ?: emptyMap<String, Any?>()
+        val added = (m["added"] as? List<*>).orEmpty().mapNotNull { x ->
+            val o = x as? Map<*, *> ?: return@mapNotNull null
+            if (!truthy(o["a"]) || !truthy(o["b"]) || o["a"] == o["b"]) return@mapNotNull null
+            mapOf("a" to o["a"].toString(), "b" to o["b"].toString(), "note" to cpTake(o["note"]?.takeIf { truthy(it) }?.toString() ?: "", 200))
+        }.take(500)
+        fun keys(v: Any?): List<String> {
+            val out = ArrayList<String>()
+            for (k in (v as? List<*>).orEmpty().take(500)) {
+                val s = k.toString(); val i = s.indexOf('|')
+                if (i < 0) continue
+                val a = s.substring(0, i); val b = s.substring(i + 1)
+                if (a.isNotEmpty() && b.isNotEmpty() && a != b && pairKey(a, b) !in out) out += pairKey(a, b)
+            }
+            return out
+        }
+        return mapOf("added" to added, "confirmed" to keys(m["confirmed"]), "hidden" to keys(m["hidden"]))
+    }
+
+    /**
+     * Items are maps with id, kind, title, text, at (ms, optional) and links ([{to, rel}], facts the app stores). Returns
+     * {links: [{a, b, kind, reason, score, rel?}], total, counts, corrections (cleaned; save it when pruned > 0), pruned,
+     * items: {id: {kind, title, at}}}. Kinds strongest first: yours, recorded, confirmed, suggested (shared words, a guess).
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun graph(items: List<Map<String, Any?>>?, corrections: Any? = null, q: String = "", kinds: List<String>? = null,
+              since: Long? = null, until: Long? = null, focus: String? = null, limit: Int = GRAPH_MAX): Map<String, Any?> {
+        val its = (items ?: emptyList()).filter { !(it["id"] as? String).isNullOrEmpty() }.take(400)
+        val by = LinkedHashMap<String, Map<String, Any?>>(); for (it in its) by[it["id"] as String] = it
+        val c0 = cleanCorrections(corrections)
+        val before = c0.values.sumOf { it.size }
+        fun both(k: String): Boolean { val i = k.indexOf('|'); return k.substring(0, i) in by && k.substring(i + 1) in by }
+        val added = (c0["added"] as List<Map<String, String>>).filter { it["a"] in by && it["b"] in by }
+        val conf = (c0["confirmed"] as List<String>).filter(::both); val hid = (c0["hidden"] as List<String>).filter(::both)
+        val pruned = before - (added.size + conf.size + hid.size)
+        val hidden = hid.toSet(); val confirmed = conf.toSet()
+        val out = LinkedHashMap<String, Map<String, Any?>>()
+        fun put(a: String, b: String, kind: String, reason: String, score: Int = 0, rel: String? = null) {
+            val k = pairKey(a, b)
+            if (k in hidden) return
+            val cur = out[k]
+            if (cur == null || KIND_ORDER.getValue(kind) < KIND_ORDER.getValue(cur["kind"] as String)) {
+                val i = k.indexOf('|')
+                out[k] = linkedMapOf<String, Any?>("a" to k.substring(0, i), "b" to k.substring(i + 1), "kind" to kind, "reason" to reason, "score" to score)
+                    .apply { if (!rel.isNullOrEmpty()) put("rel", rel) }
+            }
+        }
+        for (x in added) put(x.getValue("a"), x.getValue("b"), "yours", "Linked by you" + (x["note"]?.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: ""))
+        for (it in its) {
+            val id = it["id"] as String
+            for (r in (it["links"] as? List<*>).orEmpty()) {
+                val rm = r as? Map<*, *> ?: continue
+                val to = rm["to"] as? String ?: continue
+                val rel = rm["rel"] as? String
+                if (to in by && to != id) {
+                    val t1 = (it["title"] as? String)?.takeIf { s -> s.isNotEmpty() } ?: id
+                    val t2 = (by.getValue(to)["title"] as? String)?.takeIf { s -> s.isNotEmpty() } ?: to
+                    put(id, to, "recorded", "$t1 ${REL_LABEL[rel] ?: "is linked to"} $t2", 0, rel)
+                }
+            }
+        }
+        for (l in relate(its, Int.MAX_VALUE)["links"] as List<Map<String, Any?>>) {
+            val a = l["a"] as String; val b = l["b"] as String
+            put(a, b, if (pairKey(a, b) in confirmed) "confirmed" else "suggested", l["reason"] as String, l["score"] as Int)
+        }
+        val words = WORD.findAll(q.lowercase()).map { it.value }.toList()
+        val ks = kinds.orEmpty().toSet()
+        fun at(e: Map<String, Any?>) = (e["at"] as? Number)?.toLong()
+        fun keep(l: Map<String, Any?>): Boolean {
+            val ends = listOf(by.getValue(l["a"] as String), by.getValue(l["b"] as String))
+            if (!focus.isNullOrEmpty() && focus != l["a"] && focus != l["b"]) return false
+            if (ks.isNotEmpty() && ends.none { it["kind"] in ks }) return false
+            if ((since != null || until != null) && ends.none { e -> at(e)?.let { t -> (since == null || t >= since) && (until == null || t <= until) } == true }) return false
+            if (words.isNotEmpty()) {
+                val hay = "${ends[0]["title"] ?: ""} ${ends[1]["title"] ?: ""} ${l["reason"]}".lowercase()
+                if (!words.all { it in hay }) return false
+            }
+            return true
+        }
+        val all = out.values.filter(::keep).sortedWith(compareBy<Map<String, Any?>> { KIND_ORDER.getValue(it["kind"] as String) }
+            .thenBy { -(it["score"] as Int) }.thenComparator { x, y -> cpCompare(x["a"] as String, y["a"] as String) }
+            .thenComparator { x, y -> cpCompare(x["b"] as String, y["b"] as String) })
+        val links = all.take(limit)
+        val counts = LinkedHashMap<String, Int>(); for (l in links) counts[l["kind"] as String] = (counts[l["kind"] as String] ?: 0) + 1
+        val used = links.flatMap { listOf(it["a"] as String, it["b"] as String) }.toSet().sortedWith { x, y -> cpCompare(x, y) }
+        val itemsOut = LinkedHashMap<String, Any?>()
+        for (i in used) by.getValue(i).let { itemsOut[i] = mapOf("kind" to it["kind"], "title" to it["title"], "at" to it["at"]) }
+        return mapOf("links" to links, "total" to all.size, "counts" to counts, "pruned" to pruned, "items" to itemsOut,
+            "corrections" to mapOf("added" to added, "confirmed" to conf, "hidden" to hid))
+    }
+
     const val MAX_PRIORITIES = 3
     /** Same rule as backend/os_core.clean_priorities: trimmed (spaces collapsed, <= 120 chars), empties and case-duplicates dropped, more than 3 is an error. */
     fun cleanPriorities(items: List<Any?>?): List<Map<String, Any?>> {

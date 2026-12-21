@@ -199,16 +199,63 @@ fun Field(value: String, onChange: (String) -> Unit, label: String, password: Bo
         colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = LocalExtra.current.line, focusedBorderColor = MaterialTheme.colorScheme.primary))
 }
 
+/**
+ * 9.2 UI audit (owner 2026-12-16): inside Settings, long explanations show two lines and a "More" link that opens the
+ * full text (nothing is removed; TalkBack always reads all of it). Other pages keep showing the whole text.
+ */
+val LocalCompactHelp = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** An explanation under a setting: whole on most pages; in Settings two lines with "More" / "Less" when it is longer. */
+@Composable
+fun HelpText(text: String, color: Color = LocalExtra.current.muted, modifier: Modifier = Modifier) {
+    if (!LocalCompactHelp.current) { Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = color); return }
+    var open by androidx.compose.runtime.saveable.rememberSaveable(text) { mutableStateOf(false) }
+    var long by remember(text) { mutableStateOf(false) }
+    Column(modifier) {
+        Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!open) long = it.hasVisualOverflow })
+        if (long || open) Text(if (open) "Less" else "More", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = if (open) "Show less" else "Show the full explanation") { open = !open }
+                .padding(vertical = 4.dp, horizontal = 2.dp))
+    }
+}
+
 @Composable
 fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(!checked) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    val compact = LocalCompactHelp.current                                  // 9.2: the switch sits next to its title, not mid-paragraph
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(!checked) }.padding(vertical = 4.dp),
+        verticalAlignment = if (compact) Alignment.Top else Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted) }
+            subtitle?.let { HelpText(it) }
         }
         Spacer(Modifier.width(8.dp))
         Switch(checked, onChange, enabled = enabled)
     }
+}
+
+/**
+ * 9.2 UI audit: one way to pick one of a few choices in Settings. Up to four short choices share a segmented bar (like
+ * Theme); more or longer choices sit in one row that scrolls sideways, so no choice is left alone on a line. The selected
+ * one is always filled with the accent colour.
+ */
+@Composable
+fun ChoiceRow(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+    if (labels.size <= 4 && labels.sumOf { it.length } <= 26) { SegmentedTabs(labels, selected, modifier, onPick = onPick); return }
+    val scroll = rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(selected) { if (selected > 0) scroll.animateScrollTo((scroll.maxValue * selected / (labels.size - 1).coerceAtLeast(1))) }
+    Row(modifier.fillMaxWidth().fadingEdges(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        labels.forEachIndexed { i, l -> ChoiceChip(l, i == selected) { onPick(i) } }
+    }
+}
+
+/** A selectable chip with the Settings selected colour (the accent fill used by the segmented bars). */
+@Composable
+fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    androidx.compose.material3.FilterChip(selected, onClick, { Text(label, maxLines = 1) },
+        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary, selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary))
 }
 
 @Composable
@@ -281,5 +328,7 @@ fun Message(text: String?, error: Boolean) {
  */
 @Composable
 fun DialogText(text: String, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium) {
-    Column(Modifier.verticalScroll(rememberScrollState())) { Text(text, style = style, color = MaterialTheme.colorScheme.onSurface) }
+    // 9.2 dev.8: a bounded height, so it can sit inside a dialog body that scrolls itself (unbounded, it crashed Saved prompts
+    // and the Storage preview with "Vertically scrollable component was measured with an infinity maximum height")
+    Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) { Text(text, style = style, color = MaterialTheme.colorScheme.onSurface) }
 }

@@ -44,7 +44,7 @@ class SynapseIdentityTest {
         // 8.1: the two orbit rings became the particle halo (three dotted rings; small orbs keep the inner one)
         assertTrue(a.contains("dots(38.5f * u, 8f * u, 3f * u, green, spin)") && a.contains("dots(46f * u, 10.5f * u, 2.6f * u"))
         assertTrue(a.contains("val animate = !reduced && !still && state != OrbState.ERROR"))
-        assertTrue(a.contains("contentDescription = \"Abhify.AI: \${state.label}\""))
+        assertTrue(a.contains("contentDescription = \"Abhify.AI: \${label ?: state.label}\""))
     }
 
     @Test fun bottomNavigationKeepsFiveDestinationsWithOneSynapsePill() {

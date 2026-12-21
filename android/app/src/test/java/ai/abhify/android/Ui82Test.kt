@@ -16,7 +16,7 @@ class Ui82Test {
         val more = src("ui/V3Screens.kt")
         assertTrue(more.contains("NavRow(\"✅\", \"AI tasks\"") && more.contains("NavRow(\"🧠\", \"Memory\"") && more.contains("NavRow(\"🔖\", \"Knowledge\""))
         assertTrue(src("ui/TaskScreens.kt").contains("ScreenTitle(\"AI tasks\""))
-        assertTrue(src("ui/ManageScreens.kt").contains("SettingsGroup(\"Document processing\""))           // not a second "Performance"
+        assertTrue(src("ui/ManageScreens.kt").contains("title = \"Document processing\""))           // not a second "Performance"
         assertFalse(more.contains("semantic (embedding) search.\")"))                                    // no longer contradicts Knowledge Center
         assertTrue(src("ui/HomeScreens.kt").contains("\"🧠 Memory (on) ›\"") && src("ui/HomeScreens.kt").contains("\"🗂 Project\""))
     }

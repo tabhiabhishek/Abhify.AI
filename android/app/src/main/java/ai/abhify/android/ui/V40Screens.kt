@@ -28,23 +28,23 @@ fun UnifiedSearchScreen(vm: AppViewModel) {
     var memoryFrom by remember { mutableStateOf<UnifiedSearch.Hit?>(null) }
     Screen(vm, "Search everything") {
         Field(h.query.value, { h.query.value = it.take(80) }, "Search chats, memory, documents, notes, study, career…")
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fadingScrollRow(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {      // 9.2 UI audit: one row
             FilterChip(h.types.isEmpty(), { h.types.clear() }, { Text("All") })
             UnifiedSearch.Type.entries.forEach { t -> FilterChip(t in h.types, { if (t in h.types) h.types -= t else h.types += t }, { Text("${t.icon} ${t.label}") }) }
         }
         val f = h.filters.value                                                         // 5.6: date, project, sort
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fadingScrollRow(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(0 to "Any time", 7 to "Last 7 days", 30 to "Last 30 days").forEach { (d, l) -> FilterChip(f.days == d, { h.filters.value = f.copy(days = d) }, { Text(l) }) }
             UnifiedSearch.Sort.entries.forEach { s -> FilterChip(f.sort == s, { h.filters.value = f.copy(sort = s) }, { Text(s.label) }) }
         }
-        if (projects.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (projects.isNotEmpty()) Row(Modifier.fadingScrollRow(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(f.project == null, { h.filters.value = f.copy(project = null) }, { Text("All projects") })
             projects.take(12).forEach { w -> FilterChip(f.project == w.id, { h.filters.value = f.copy(project = if (f.project == w.id) null else w.id) }, { Text("🗂 ${w.name.take(24)}") }) }
         }
         vm.conversationId.value?.let { id -> vm.conversations.firstOrNull { it.id == id }?.title?.takeIf { it.isNotBlank() }?.let { t ->
             TextButton({ h.query.value = t.take(40); h.types.clear(); h.types += UnifiedSearch.Type.CHAT }) { Text("Related to the current chat: \"${t.take(30)}\"") } } }
         Muted("Searched on this phone only. Nothing is sent online." + if (!vm.g.memoriesEnabled) " Memories are not searched while personal memory is off." else "")
-        if (h.query.value.isBlank() && h.recent.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        if (h.query.value.isBlank() && h.recent.isNotEmpty()) Row(Modifier.fadingScrollRow(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             h.recent.forEach { q -> AssistChip({ h.query.value = q }, { Text(q) }) }
             TextButton({ h.clearRecent() }) { Text("Clear") }
         }

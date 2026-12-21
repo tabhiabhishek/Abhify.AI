@@ -30,6 +30,10 @@ class ScreensTest {
 
     private fun shoot(theme: String) {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
+        // 9.2.0-dev.6: render with Android's "remove animations" setting, the app's own reduced-motion path (reducedMotion()).
+        // The orb's and skeletons' infinite animations otherwise keep the main looper busy, and the capture sometimes never
+        // finished (two hangs of 25+ minutes in a row, stack in InfiniteTransition.onFrame). The app itself is unchanged.
+        android.provider.Settings.Global.putFloat(app.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         app.getSharedPreferences("abhify", android.content.Context.MODE_PRIVATE).edit().putBoolean("tour_v1_done", true).apply()
         val vm = AppViewModel(app)
         vm.g.prefs.edit().putBoolean("tour_v1_done", true).apply()

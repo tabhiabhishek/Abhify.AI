@@ -17,6 +17,41 @@ object Continuation {
         const val LENGTH = "length"          // the output limit was reached
         const val STOPPED = "stopped"        // the user tapped Stop
         const val INTERRUPTED = "interrupted" // the connection or the model ended early
+        const val NO_ANSWER = "no_answer"    // 9.2 dev.9 (R2): the model only repeated the question
+    }
+
+    /** 9.2 dev.9 (R4): what a stopped answer shows (and stores) when no text had come yet. */
+    const val STOPPED_EMPTY = "Stopped before answering."
+
+    /** A row of a chat as the model's history is built from it. */
+    data class Turn(val role: String, val content: String, val status: String? = null)
+
+    /**
+     * 9.2 dev.9 (R3): whether an assistant answer may be given back to the model as an earlier answer. Stopped, failed,
+     * empty and "only repeated the question" answers stay visible in the chat but are never fed to the model as if they
+     * were complete answers (a stopped turn made the next answer fail on the emulator). LENGTH answers are complete text.
+     */
+    fun usableAsContext(t: Turn): Boolean = t.role != "assistant" || (t.content.isNotBlank() && !t.content.startsWith("⚠️") &&
+        t.content.trim() != STOPPED_EMPTY && t.status !in setOf(Status.STOPPED, Status.INTERRUPTED, Status.NO_ANSWER))
+
+    /**
+     * 9.2 dev.9 (R3): the model's history: unusable answers left out together with the question they leave unanswered,
+     * so the history stays well-formed (no two questions in a row, no question without its answer). The chat on screen
+     * and in the database is unchanged.
+     */
+    fun modelContext(turns: List<Turn>, keepTrailingQuestion: Boolean = true): List<Turn> {
+        val out = ArrayList<Turn>(turns.size)
+        for (t in turns) {
+            if (usableAsContext(t)) {
+                if (t.role == "user" && out.lastOrNull()?.role == "user") out.removeAt(out.lastIndex)   // an unanswered question (app replies aside)
+                out += t
+            } else if (out.lastOrNull()?.role == "user") out.removeAt(out.lastIndex)
+        }
+        // 9.2 dev.9.1 (emulator): before a NEW question, a last question with no stored answer (a Stop that stored nothing,
+        // a crash) would make two questions in a row, and the model refused; it is left out. Continue keeps it: it is the
+        // question of the answer being continued.
+        if (!keepTrailingQuestion) while (out.lastOrNull()?.role == "user") out.removeAt(out.lastIndex)
+        return out
     }
 
     /** How a finished generation is stored: null = complete. */

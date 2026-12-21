@@ -92,8 +92,6 @@ fun OverviewScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit) {
     var data by remember { mutableStateOf<Overview?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var version by remember { mutableIntStateOf(0) }
-    var conn by remember { mutableStateOf<Map<String, Any?>?>(null) }
-    var connBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(version) {
         runCatching {
@@ -168,34 +166,8 @@ fun OverviewScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit) {
                         style = MaterialTheme.typography.bodySmall)
                     OutlinedButton({ vm.go(AppViewModel.Route.RESEARCH) }) { Text("Research") }
                 }
-                // 8.5: Connections between your own items, with the reason for each link (computed on request, nothing stored)
-                SettingsGroup("Connections") {
-                    val cn = conn
-                    if (cn == null) {
-                        Muted80("Find chats, notes, memories and research that talk about the same things, with the reason for each link.")
-                        OutlinedButton({ scope.launch { connBusy = true; conn = runCatching { vm.hub.connections() }.getOrNull() ?: mapOf("links" to emptyList<Any>(), "items" to emptyMap<String, Any>(), "scanned" to 0); connBusy = false } },
-                            enabled = !connBusy) { Text(if (connBusy) "Finding…" else "Find connections") }
-                    } else {
-                        // 8.9 quality: links you hid ("not useful") are remembered on this phone and never shown again
-                        var hidden by remember { mutableStateOf(vm.g.prefs.getStringSet("connections_hidden_v1", emptySet()).orEmpty()) }
-                        val links = (cn["links"] as? List<Map<String, Any?>>).orEmpty().filter { "${it["a"]}|${it["b"]}" !in hidden }
-                        val its = (cn["items"] as? Map<String, Map<String, Any?>>).orEmpty()
-                        if (links.isEmpty()) Muted80("No connections yet (${cn["scanned"]} items checked). Links appear when two items share at least two distinctive words.")
-                        links.forEach { l ->
-                            val a = its[l["a"]].orEmpty(); val b = its[l["b"]].orEmpty()
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                TextButton({ vm.hub.openConnection(a["kind"] as? String, a["ref"]) }) { Text("${a["title"]}".take(40)) }
-                                Text("↔", modifier = Modifier.align(Alignment.CenterVertically))
-                                TextButton({ vm.hub.openConnection(b["kind"] as? String, b["ref"]) }) { Text("${b["title"]}".take(40)) }
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Muted80("${l["reason"]}") }
-                                TextButton({ hidden = hidden + "${l["a"]}|${l["b"]}"; vm.g.prefs.edit().putStringSet("connections_hidden_v1", hidden).apply() }) { Text("Hide") }
-                            }
-                        }
-                        if (links.isNotEmpty()) Muted80("${links.size} link(s) from ${cn["scanned"]} items, computed on this phone from shared words.")
-                    }
-                }
+                // 8.5 Connections, 9.2 Phase 3: the knowledge graph explorer (Graph92.kt): recorded links, suggestions, corrections
+                SettingsGroup("Connections") { KnowledgeGraph92(vm) }
                 SettingsGroup("Abhi actions") {
                     Text(if (d.actions.permission) "On · ${d.actions.enabled.count { it.value }} action type(s) switched on" + (if (d.actions.suggest) " · AI suggestions on" else "")
                         else "Off (nothing is ever proposed)", style = MaterialTheme.typography.bodySmall)

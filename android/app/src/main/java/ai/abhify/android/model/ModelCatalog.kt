@@ -29,6 +29,8 @@ data class CatalogModel(
     /** 9.0: measured on a real phone? New models are listed for the user to choose, but never recommended automatically
      *  (setup, upgrade offers, "Best for this phone") until a phone run confirmed their memory and speed. */
     val phoneValidated: Boolean = true,
+    /** 9.1: what the publisher says the model is good at (reasoning, coding, multilingual); used only to suggest a model. */
+    val strengths: List<String> = emptyList(),
 ) {
     val sizeMb: Int get() = (sizeBytes / (1024 * 1024)).toInt()
 }
@@ -66,6 +68,7 @@ data class ModelCatalog(val format: String, val runtime: RuntimeInfo, val models
                     vulkanValidated = accel?.optBoolean("validated") ?: false,
                     notes = m.optString("notes"),
                     phoneValidated = m.optBoolean("phoneValidated", true),
+                    strengths = m.optJSONArray("strengths")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
                 ).also { c ->
                     require(c.url.startsWith("https://")) { "${c.id}: download URL must be HTTPS" }
                     require(SHA256.matches(c.sha256)) { "${c.id}: sha256 must be 64 hex characters" }

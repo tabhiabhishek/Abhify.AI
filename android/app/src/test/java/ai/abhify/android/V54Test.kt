@@ -137,8 +137,8 @@ class VoiceCompanionTest {
 
     @Test fun conversationTurnsAreSpokenAndTypedChatIsUnchanged() {
         val vm = src("ui/AppViewModel.kt")
-        assertTrue(vm.contains("if (voiceTurn) voiceState.onAnswerDone(answer, status == null && failure == null && source != null)"))
-        assertTrue(vm.contains("else if (status == null && failure == null && source != null && g.readAloud) voice.speak(answer)"))
+        assertTrue(vm.contains("val complete = status == null && failure == null && sourced") && vm.contains("source ?: attempt, source != null, citeSources"))   // 9.2 dev.9.1: moved to finishAnswer
+        assertTrue(vm.contains("if (end.voiceTurn) voiceState.onAnswerDone(answer, complete)") && vm.contains("else if (complete && g.readAloud) voice.speak(answer)"))
         assertTrue(vm.contains("voiceInstruction = if (voiceTurn) voiceSettings.value.conversationInstruction() else null"))   // 7.3.2: passed to ChatPromptAssembler
         assertTrue(src("ui/VoiceState.kt").contains("vm.send(text)"))                              // questions go through the normal chat (routing, consent, local storage)
     }
@@ -162,6 +162,9 @@ class VoiceCompanionTest {
 
     @Test fun noWakeWordIsFaked() {
         assertFalse(File("src/main/java/ai/abhify/android").walkTopDown().filter { it.extension == "kt" }.any { it.readText().contains("ForegroundService") && it.readText().contains("SpeechRecognizer") })
-        assertTrue(src("ui/VoiceScreens.kt").contains("Wake phrase: not available."))
+        // 9.2 UI audit (owner 2026-12-16): the old "Wake phrase: not available" line contradicted the working wake word
+        // (7.1, on-device Vosk) shown above it, so it was removed; the wake word's own notes stay
+        assertFalse(src("ui/VoiceScreens.kt").contains("Wake phrase: not available."))
+        assertTrue(src("ui/VoiceScreens.kt").contains("FoldingGroup(\"wake\", \"Wake word\""))
     }
 }

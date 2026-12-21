@@ -40,7 +40,7 @@ class PrivateChatCrashTest {
         assertTrue(engine.contains("System.loadLibrary(\"abhify_llm\")\n            nativeReady = true"))      // set only after a successful load
         val vm = src("ui/AppViewModel.kt")
         assertTrue(vm.contains("fun setPrivate(on: Boolean) { newChat(); privateChat.value = on }"))
-        assertTrue(vm.contains("fun stop() { genJob?.cancel(); g.engine.cancel() }") && vm.contains("fun cancelTask() { taskJob?.cancel(); g.engine.cancel(); taskBusy.value = null }"))
+        assertTrue(vm.contains("val job = genJob; val end = currentEnd\n        job?.cancel(); g.engine.cancel()") && vm.contains("fun cancelTask() { taskJob?.cancel(); g.engine.cancel(); taskBusy.value = null }"))
         // nothing outside the engine calls the JNI bridge directly
         File("src/main/java").walkTopDown().filter { it.isFile && it.name.endsWith(".kt") && it.name != "LlmEngine.kt" }.forEach {
             assertFalse(it.name, it.readText().contains("LlamaBridge."))
@@ -160,9 +160,10 @@ class NavigationSettingsTest {
             assertFalse("Settings no longer has $r", settings.contains("Route.$r)"))
         }
         assertTrue(more.contains("rerunSetup()")); assertFalse(settings.contains("rerunSetup()"))
-        for (s in listOf("MemoryProfileCard(vm)", "Copy diagnostics (no keys)")) { assertTrue(s, settings.contains(s)); assertFalse(s, more.contains(s)) }
+        for (s in listOf("MemoryProfileCard(vm", "Copy diagnostics (no keys)")) { assertTrue(s, settings.contains(s)); assertFalse(s, more.contains(s)) }
         // 8.2: "Document processing" was the second group called "Performance"
-        for (g in listOf("\"AI\"", "\"Document processing\"", "\"Appearance\"", "\"Diagnostics\"")) assertTrue(g, settings.contains("SettingsGroup($g"))
+        for (g in listOf("\"AI\"", "\"Appearance\"", "\"Diagnostics\"")) assertTrue(g, settings.contains("SettingsGroup($g"))
+        assertTrue(settings.contains("title = \"Document processing\""))          // 9.2: one card with that name (was a card in a card)
         assertTrue(settings.contains("VoiceSettingsGroup(vm"))                                    // 7.1.1: (vm, withMic) for the wake-word permission                                   // 5.4: Voice & Conversation (was Voice & audio)
         for (g in listOf("\"Knowledge\"", "\"Workspace\"", "\"Career\"", "\"AI & System\"", "\"Settings & Privacy\"")) assertTrue(g, more.contains("SettingsGroup($g"))
         // every route in More appears once

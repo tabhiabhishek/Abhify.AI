@@ -72,7 +72,11 @@ object Storage {
     }
 
     /** Deletes only temporary files (exports for sharing, OCR scratch). Never the model, database or documents. */
-    fun clearCache(g: AppGraph): Long { val before = size(g.context.cacheDir); g.context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }; return before - size(g.context.cacheDir) }
+    /** 9.2.0-dev.6: the same safe rules as Storage & data (exports, unfinished downloads and files in use are kept). */
+    fun clearCache(g: AppGraph): Long {
+        val roots = ai.abhify.android.storage.AndroidStorage.roots(g.context); val core = ai.abhify.android.storage.StorageCore
+        return core.execute(core.planCache(core.scan(roots), System.currentTimeMillis()), roots).bytesDeleted
+    }
 
     fun human(b: Long): String = when { b >= 1L shl 30 -> "%.2f GB".format(b / (1L shl 30).toDouble()); b >= 1L shl 20 -> "%.1f MB".format(b / (1L shl 20).toDouble())
         b >= 1024 -> "%.0f KB".format(b / 1024.0); else -> "$b B" }

@@ -78,7 +78,8 @@ class PrivacyFirewall90Test {
         assertEquals(setOf("HybridAi.kt"), direct)                                                       // the only caller (Providers.kt only defines it)
         val manifest = File("src/main/AndroidManifest.xml").readText()                                     // R21: no new permissions
         assertEquals(setOf("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.RECORD_AUDIO",
-            "android.permission.POST_NOTIFICATIONS", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_DATA_SYNC"),
+            "android.permission.POST_NOTIFICATIONS", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+            "android.permission.FOREGROUND_SERVICE_MICROPHONE"),                                           // 9.2.0-dev.5 (owner-approved background "Hey Abhi")
             Regex("android:name=\"(android\\.permission\\.[A-Z_]+)\"").findAll(manifest).map { it.groupValues[1] }.toSet())   // exactly the 8.x set
     }
 }

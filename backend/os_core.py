@@ -436,6 +436,106 @@ def relate(items: list[dict[str, Any]], limit: int = MAX_LINKS) -> dict[str, Any
     return {"links": links, "items": {it["id"]: {"kind": it.get("kind"), "title": it.get("title")} for it in its if it["id"] in used}}
 
 
+# --------------------------------------------------------------------------- 9.2 Phase 3: the personal knowledge graph
+# Same rules and cases as os-core.js graph and Android OsCore.graph (os_cases.json "graph"). Pure: no storage, no I/O.
+# Link kinds, strongest first: "yours" (added by you), "recorded" (a fact the app already stores: this chat is in that
+# project, this goal is for that project), "confirmed" (a suggestion you confirmed), "suggested" (shared words; a guess,
+# always labelled). Corrections: {"added": [{a, b, note}], "confirmed": ["a|b"], "hidden": ["a|b"]}; a correction whose
+# item no longer exists is dropped (returned as "corrections" with "pruned" > 0 so the caller saves the cleaned copy).
+REL_LABEL = {"in_project": "is part of", "for_project": "is a goal for", "for_goal": "belongs to", "for_skill": "practises",
+             "in_workspace": "is a note in"}
+KIND_ORDER = {"yours": 0, "recorded": 1, "confirmed": 2, "suggested": 3}
+GRAPH_MAX = 60
+
+
+def pair_key(a: str, b: str) -> str:
+    """The same key whichever way round the link was made."""
+    return f"{a}|{b}" if a <= b else f"{b}|{a}"
+
+
+def clean_corrections(c: Any) -> dict[str, list]:
+    c = c if isinstance(c, dict) else {}
+    added = [{"a": str(x["a"]), "b": str(x["b"]), "note": str(x.get("note") or "")[:200]}
+             for x in (c.get("added") if isinstance(c.get("added"), list) else []) if isinstance(x, dict) and x.get("a") and x.get("b") and x["a"] != x["b"]][:500]
+    def keys(v: Any) -> list[str]:                 # "a|b" in either order (8.9 hid links as a|b in list order) -> one key, no repeats
+        out: list[str] = []
+        for k in (v if isinstance(v, list) else [])[:500]:
+            a, sep, b = str(k).partition("|")
+            if sep and a and b and a != b and pair_key(a, b) not in out:
+                out.append(pair_key(a, b))
+        return out
+    return {"added": added, "confirmed": keys(c.get("confirmed")), "hidden": keys(c.get("hidden"))}
+
+
+def graph(items: list[dict[str, Any]], corrections: Any = None, q: str = "", kinds: list[str] | None = None,
+          since: int | None = None, until: int | None = None, focus: str | None = None, limit: int = GRAPH_MAX) -> dict[str, Any]:
+    """{links, items, corrections, pruned, counts, total}. items: {id, kind, title, text, at?, links?: [{to, rel}]}.
+    Filters: q (every word in either item's title or the link's reason), kinds (either end is of one of these kinds),
+    since/until (either end's "at", in ms; items without a date don't pass a date filter), focus (links touching that id)."""
+    its = [it for it in items or [] if it.get("id")][:400]
+    by = {it["id"]: it for it in its}
+    c = clean_corrections(corrections)
+    before = len(c["added"]) + len(c["confirmed"]) + len(c["hidden"])
+
+    def both(k: str) -> bool:
+        a, _, b = k.partition("|")
+        return a in by and b in by
+    c = {"added": [x for x in c["added"] if x["a"] in by and x["b"] in by],
+         "confirmed": [k for k in c["confirmed"] if both(k)], "hidden": [k for k in c["hidden"] if both(k)]}
+    pruned = before - (len(c["added"]) + len(c["confirmed"]) + len(c["hidden"]))
+    hidden, confirmed = set(c["hidden"]), set(c["confirmed"])
+
+    out: dict[str, dict[str, Any]] = {}
+
+    def put(a: str, b: str, kind: str, reason: str, score: int = 0, rel: str | None = None) -> None:
+        k = pair_key(a, b)
+        if k in hidden:
+            return
+        cur = out.get(k)
+        if cur is None or KIND_ORDER[kind] < KIND_ORDER[cur["kind"]]:
+            a2, b2 = k.split("|", 1)
+            out[k] = {"a": a2, "b": b2, "kind": kind, "reason": reason, "score": score, **({"rel": rel} if rel else {})}
+
+    for x in c["added"]:
+        put(x["a"], x["b"], "yours", "Linked by you" + (f": {x['note']}" if x["note"] else ""))
+    for it in its:
+        for r in it.get("links") or []:
+            to, rel = r.get("to"), r.get("rel")
+            if to in by and to != it["id"]:
+                put(it["id"], to, "recorded", f"{it.get('title') or it['id']} {REL_LABEL.get(rel, 'is linked to')} {by[to].get('title') or to}", rel=rel)
+    for l in relate(its, 10 ** 6)["links"]:
+        k = pair_key(l["a"], l["b"])
+        put(l["a"], l["b"], "confirmed" if k in confirmed else "suggested", l["reason"], l["score"])
+
+    words = [w for w in re.findall(r"[a-z0-9]+", str(q or "").lower()) if w]
+    ks = set(kinds or [])
+
+    def keep(l: dict[str, Any]) -> bool:
+        ends = (by[l["a"]], by[l["b"]])
+        if focus and focus not in (l["a"], l["b"]):
+            return False
+        if ks and not any(e.get("kind") in ks for e in ends):
+            return False
+        if since is not None or until is not None:
+            if not any(e.get("at") is not None and (since is None or e["at"] >= since) and (until is None or e["at"] <= until) for e in ends):
+                return False
+        if words:
+            hay = f"{ends[0].get('title') or ''} {ends[1].get('title') or ''} {l['reason']}".lower()
+            if not all(w in hay for w in words):
+                return False
+        return True
+
+    links = sorted((l for l in out.values() if keep(l)), key=lambda l: (KIND_ORDER[l["kind"]], -l["score"], l["a"], l["b"]))
+    total = len(links)
+    links = links[:limit]
+    used = {x for l in links for x in (l["a"], l["b"])}
+    counts: dict[str, int] = {}
+    for l in links:
+        counts[l["kind"]] = counts.get(l["kind"], 0) + 1
+    return {"links": links, "total": total, "counts": counts, "corrections": c, "pruned": pruned,
+            "items": {i: {"kind": by[i].get("kind"), "title": by[i].get("title"), "at": by[i].get("at")} for i in sorted(used)}}
+
+
 # --------------------------------------------------------------------------- habit reminders
 def clean_remind(v: Any) -> str | None:
     """A habit's optional reminder time: "HH:MM" (24-hour) or None. Raises ValueError for anything else."""

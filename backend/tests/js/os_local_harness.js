@@ -121,6 +121,26 @@ globalThis.state = { device: {} };
   check('connections write nothing', JSON.stringify([...mem.entries()]), beforeConn);
   check('connections: no network', NET, 0);
 
+  // ---------------- 9.2 Phase 3 graph: goals join, 8.9 hidden links move in (either order), corrections, deleted items cleaned
+  GRANTS.delete('assistant.memories.local');                                  // (with the memory, autoscaler is in 3 of 5 items: too common to link)
+  localStorage.setItem('abhify.connections.hidden.v1', JSON.stringify(['lesson:k8s|conversation:7']));
+  const g0 = await O.graph();
+  check('graph: 8.9 hidden link stays hidden', g0.links.filter((l) => l.a === 'conversation:7' && l.b === 'lesson:k8s').length, 0);
+  check('graph: hidden list moved in once, in one order', store.json('abhify.graph.corrections.v1', null).hidden, ['conversation:7|lesson:k8s']);
+  check('graph: goals are a source', g0.sources.goal >= 1, true);
+  const goalId = (await O.graphItems()).find((it) => it.kind === 'goal').id;
+  await O.correct({ op: 'unhide', a: 'lesson:k8s', b: 'conversation:7' });
+  await O.correct({ op: 'add', a: 'conversation:7', b: goalId, note: 'for work' });
+  const g1 = await O.graph();
+  check('graph: your link first, then the suggestion', g1.links.map((l) => l.kind), ['yours', 'suggested']);
+  check('graph: your note is the reason', g1.links[0].reason, 'Linked by you: for work');
+  check('graph: a link to a missing item is refused', await throws(() => O.correct({ op: 'add', a: 'conversation:7', b: 'conversation:404' })), true);
+  check('graph: focus and kind filters', [(await O.graph({ focus: goalId })).links.length, (await O.graph({ kinds: ['lesson'] })).links.map((l) => l.kind)], [1, ['suggested']]);
+  MSGS.splice(0, MSGS.length, ...MSGS.filter((m) => m.cid !== 7));               // the chat is deleted
+  const g2 = await O.graph();
+  check('graph: deleting the chat removes your link to it', [g2.pruned, store.json('abhify.graph.corrections.v1', null).added], [1, []]);
+  check('graph: no network', NET, 0);
+
   // ---------------- 8.0 model recommendation visibility (dismiss, remind later, quiet for a day after being seen)
   const M = await import(pathToFileURL(path.join(tmp, 'os-ui.js')).href);
   const base = { dismissed: [], later: {}, seen: {} };

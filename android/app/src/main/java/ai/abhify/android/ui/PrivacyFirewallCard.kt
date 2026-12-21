@@ -36,10 +36,14 @@ fun PrivacyFirewallCard(vm: AppViewModel) {
             "Online AI access" to if (vm.onlineAllowed.value) "On: public requests only, after the check" else "Off",
             "Your name, memories, documents, files and earlier messages" to "Never sent online",
             "Uncertain content" to "Always stays on this phone", "Online fallback and search" to "A fresh privacy check every time").forEach { (k, v) ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {          // 9.0: two even columns, both wrap
-                Text(k, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            // 9.2 UI audit: a short item keeps two columns; a long one sits above its answer (it was squeezed into five lines)
+            if (k.length <= 24) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(k, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.2f))
                 Text(v, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End,
                     color = if (v == "Always ON") MaterialTheme.colorScheme.primary else LocalExtra.current.muted)
+            } else androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+                Text(k, style = MaterialTheme.typography.bodyMedium)
+                Text(v, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
             }
         }
         Text("Every online request (your providers, your Abhify server, news search, weather) is checked on this phone first. Only your current message can be sent, " +
@@ -72,15 +76,31 @@ fun PrivacyFirewallCard(vm: AppViewModel) {
     }
 }
 
+/** 9.2 dev.8 (owner): asked once, when a memory is saved on a new install that hasn't chosen yet. */
+@Composable
+fun MemoryConsentDialog(vm: AppViewModel) {
+    if (!vm.memoryConsentAsk.value) return
+    val close = { vm.memoryConsentAsk.value = false }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Use your saved memories in answers?") },
+        text = { DialogText("You saved a memory. Abhi can use your saved memories when answering on this phone, so answers fit you better. " +
+            "They are never sent online unless you also allow that in Privacy. You can change this any time in Settings → Privacy.") },
+        confirmButton = { androidx.compose.material3.TextButton({ vm.setConsent("assistant.memories.local", true); close() }) { Text("Allow") } },
+        dismissButton = { androidx.compose.material3.TextButton({ vm.setConsent("assistant.memories.local", false); close() }) { Text("Don't allow") } })
+}
+
 /** 9.0: "Send this question online?" (Ask before sending online). Shown above everything while a question waits. */
 @Composable
 fun OnlineAskDialog(vm: AppViewModel) {
     val ask = vm.onlineAsk.value ?: return
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { ask.reply.complete(false) },
-        title = { Text("Send this question online?") },
-        text = { DialogText("${ask.provider} would answer it. Only this message is sent (no earlier messages, memories or documents); the AI Privacy Firewall found nothing personal in it.\n\nOnline requests today: ${PrivacyFirewall.usedToday()}" +
+        title = { Text(if (ask.reason != null) "Ask ${ask.provider}?" else "Send this question online?") },
+        text = { DialogText((ask.reason?.let { "$it Your next message is answered on this phone again.\n\n" } ?: "") +
+            (ask.sent?.let { "What is sent: \"${it.take(400)}${if (it.length > 400) "…" else ""}\"\n\n" } ?: "") +   // 9.2 dev.9: the exact message
+            "${ask.provider} would answer it. Only this message is sent (no earlier messages, memories or documents); the AI Privacy Firewall found nothing personal in it.\n\nOnline requests today: ${PrivacyFirewall.usedToday()}" +
             (if (PrivacyFirewall.dailyLimit > 0) " of ${PrivacyFirewall.dailyLimit}" else "") + ".") },
-        confirmButton = { androidx.compose.material3.TextButton({ ask.reply.complete(true) }) { Text("Send online") } },
-        dismissButton = { androidx.compose.material3.TextButton({ ask.reply.complete(false) }) { Text("Answer on this phone") } })
+        confirmButton = { androidx.compose.material3.TextButton({ ask.reply.complete(true) }) { Text(if (ask.reason != null) "Send to ${ask.provider}" else "Send online") } },
+        dismissButton = { androidx.compose.material3.TextButton({ ask.reply.complete(false) }) { Text(if (ask.reason != null) "Stay on this phone" else "Answer on this phone") } })
 }

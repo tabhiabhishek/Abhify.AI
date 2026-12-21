@@ -1,8 +1,15 @@
 """Shared fixtures: every test gets its own throw-away Abhify.AI data root."""
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
+
+# 9.2 audit (bug fix): a run started without ABHIFY_DATA_DIR let tests that don't use `data_root` write into the REAL
+# %LOCALAPPDATA%\AbhifyAI (model_speed.json, logs/privacy_activity.jsonl). Every test session now starts on its own
+# throw-away root before any backend module is imported; `data_root` still gives each test a fresh one of its own.
+os.environ["ABHIFY_DATA_DIR"] = str(Path(tempfile.mkdtemp(prefix="abhify-tests-")) / "AbhifyAI")
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))

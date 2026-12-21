@@ -482,6 +482,8 @@ class StudyService(
 
     // ------------------------------------------------------------------ STAR stories
     suspend fun stories(): List<Story> = read { d -> d.stories.toList() }
+    /** 9.2 knowledge graph: the written lessons ("course/lesson" key, entry), read-only. */
+    suspend fun writtenLessons(): List<Pair<String, StudyData.LessonEntry>> = read { d -> d.lessons.entries.map { it.key to it.value } }
 
     suspend fun saveStory(st: StoryInput, coach: Coach? = null): Story {
         val title = st.title.trim().take(120)

@@ -2,6 +2,9 @@ package ai.abhify.android.ui
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +45,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -94,14 +98,21 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
 @Composable
 fun SegmentedTabs(names: List<String>, selected: Int, modifier: Modifier = Modifier, glyphs: List<String> = emptyList(), accent: Accent = Accent.CHAT, onPick: (Int) -> Unit) {
     val x = LocalExtra.current
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).clip(RoundedCornerShape(50)).background(x.glass)
-        .border(1.dp, x.line, RoundedCornerShape(50)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    val scroll = rememberScrollState()
+    // 9.2 UI audit: when the names don't fit, a soft fade at the edge shows there is more to scroll (before, the last
+    // name looked cut off, e.g. "T" in AI tasks), and the selected one is scrolled into view.
+    androidx.compose.runtime.LaunchedEffect(selected, scroll.maxValue) {
+        if (scroll.maxValue > 0 && names.size > 1) scroll.animateScrollTo(scroll.maxValue * selected / (names.size - 1))
+    }
+    val pad = if (names.size >= 4) 10.dp else 12.dp                       // 9.2 dev.7: four names fit a phone (e.g. Text size "Largest")
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(x.glass).border(1.dp, x.line, RoundedCornerShape(50))
+        .fadingEdges(scroll).horizontalScroll(scroll).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         names.forEachIndexed { i, n ->
             val on = i == selected
             val bg by androidx.compose.animation.animateColorAsState(if (on) accent.g1 else Color.Transparent, Motion.tween(Motion.BASE, reducedMotion()), label = "seg")
             Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50)).background(bg)
                 .clickable(onClickLabel = n) { onPick(i) }.semantics { this.selected = on; role = Role.Tab }
-                .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                .padding(horizontal = pad, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 glyphs.getOrNull(i)?.let { GlyphIcon(it, 18, if (on) Color.White else x.muted); Spacer(Modifier.width(6.dp)) }
                 Text(n, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else MaterialTheme.colorScheme.onSurface,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
@@ -124,16 +135,66 @@ fun StatTile(value: String, label: String, modifier: Modifier = Modifier, glyph:
     }
 }
 
+/**
+ * 9.2 dev.7 (owner ok): a soft fade at an edge where a sideways row has more to scroll, so it never looks cut off
+ * (it is drawn only while there is more that way).
+ */
+fun Modifier.fadingEdges(scroll: androidx.compose.foundation.ScrollState, width: androidx.compose.ui.unit.Dp = 28.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val w = width.toPx()
+        if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
+            topLeft = androidx.compose.ui.geometry.Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = w),
+            size = androidx.compose.ui.geometry.Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    }
+
+/** A row that scrolls sideways with [fadingEdges] (chip rows: filters, folders, "Jump to"). */
+fun Modifier.fadingScrollRow(): Modifier = composed {
+    val s = rememberScrollState()
+    Modifier.fadingEdges(s).horizontalScroll(s)
+}
+
+/** The heading above a group of cards (small caps, the page's plain heading). 9.2: also used by the Models page. */
+@Composable
+fun GroupTitle(text: String) = Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = LocalExtra.current.muted, fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.padding(start = 4.dp, top = Dimens.small).semantics { heading() })
+
 /** A titled settings/section group: small caps title above one card of rows. */
 @Composable
 fun SettingsGroup(title: String?, modifier: Modifier = Modifier, accent: Accent? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().enterRise(), verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {   // 8.8: rises in as one block
       androidx.compose.runtime.CompositionLocalProvider(LocalStagger provides null) {
-        title?.let { Text(it.uppercase(), style = MaterialTheme.typography.labelMedium, color = LocalExtra.current.muted, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 4.dp, top = Dimens.small).semantics { heading() }) }
+        title?.let { GroupTitle(it) }
         if (accent != null) androidx.compose.runtime.CompositionLocalProvider(LocalRowAccent provides accent) { Glass(padding = 12, content = content) }
         else Glass(padding = 12, content = content)
       }
+    }
+}
+
+/** 9.2 UI audit: the Settings part to open now (set by "Jump to" and by other screens opening a Settings part). */
+val LocalOpenPart = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableState<String?>?> { null }
+
+/**
+ * 9.2 UI audit (owner 2026-12-16): a Settings group that folds to one line ("Wake word · Off") so a long category stays
+ * short. Tap the line to open it; "Jump to" opens it too. Open/closed is remembered while the app runs.
+ */
+@Composable
+fun FoldingGroup(key: String, title: String, summary: String, modifier: Modifier = Modifier, accent: Accent? = null, content: @Composable ColumnScope.() -> Unit) {
+    val want = LocalOpenPart.current
+    var open by androidx.compose.runtime.saveable.rememberSaveable(key) { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(want?.value) { if (want?.value == key) open = true }
+    SettingsGroup(title, modifier, accent) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = if (open) "Close $title" else "Open $title") { open = !open }
+            .semantics { stateDescription = if (open) "Open" else "Closed" }, verticalAlignment = Alignment.CenterVertically) {
+            Text(summary, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (open) LocalExtra.current.muted else MaterialTheme.colorScheme.onSurface)
+            Icon(painterResource(R.drawable.ic_chevron_right), null, tint = LocalExtra.current.muted,
+                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = if (open) 90f else 0f })
+        }
+        if (open) content()
     }
 }
 
@@ -322,7 +383,7 @@ object PageIdentity {
         "Conversation history" to (Accent.CHAT to "🕘"), "Memories" to (Accent.MEMORY to "🧠"), "Personal memory" to (Accent.MEMORY to "🧠"),
         "Model Hub" to (Accent.SYSTEM to "📦"), "Account" to (Accent.SYSTEM to "👤"), "Sync & network" to (Accent.DOCS to "🔄"),
         "Privacy" to (Accent.SYSTEM to "🔒"), "Answer style" to (Accent.CHAT to "🎛"), "About" to (Accent.CHAT to "ⓘ"),
-        "AI providers" to (Accent.CHAT to "🔑"), "Google Drive" to (Accent.DOCS to "☁"), "Storage" to (Accent.DOCS to "📊"),
+        "AI providers" to (Accent.CHAT to "🔑"), "Google Drive" to (Accent.DOCS to "☁"), "Storage" to (Accent.DOCS to "📊"), "Storage & data" to (Accent.DOCS to "📊"),
         "Backup" to (Accent.DOCS to "♻"), "Semantic search" to (Accent.KNOWLEDGE to "🧩"), "Search everything" to (Accent.KNOWLEDGE to "🔎"),
         "Connection mode" to (Accent.SYSTEM to "🔌"), "Resume" to (Accent.CAREER to "📄"), "Your profile" to (Accent.CHAT to "👤"),
         "Sign in" to (Accent.SYSTEM to "👤"), "Create account" to (Accent.SYSTEM to "👤"), "Reset password" to (Accent.SYSTEM to "🔑"),

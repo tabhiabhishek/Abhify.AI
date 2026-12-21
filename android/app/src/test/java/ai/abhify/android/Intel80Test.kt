@@ -114,6 +114,6 @@ class Intel80Test {
         assertTrue(voice.contains("(vm.voiceSettings.value.autoListen || firstMode.value)") && voice.contains("OsCore.isStop(text)"))
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertFalse(manifest.contains("android.permission.CAMERA"))                                 // no camera permission (owner decision)
-        assertEquals(6, Regex("<uses-permission ").findAll(manifest).count())                       // the same declared permissions as 7.8
+        assertEquals(7, Regex("<uses-permission ").findAll(manifest).count())                       // 7.8's + 9.2.0-dev.5 FOREGROUND_SERVICE_MICROPHONE (owner-approved)
     }
 }

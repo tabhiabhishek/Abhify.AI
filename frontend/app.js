@@ -472,10 +472,18 @@ async function newsOpen(cat = news.cat, refresh = false) {
   if (refresh) news.refreshing = run;
   return run;
 }
+/** 9.3 B.1: this computer's online-search setting (local_only | ask | auto), or null when it can't be read (e.g. a guest device). */
+async function searchMode() {
+  try { return ((await api('/realtime/status', { timeout: 8000 })).settings || {}).search_consent || 'auto'; } catch { return null; }
+}
 async function newsSearch(q) {
   q = q.trim(); if (!q) return newsOpen(news.cat);
+  // 9.3 B.1 "Ask every time": show the service and the exact words first; Cancel = only stories already saved here are searched
+  news.searchOk = (await searchMode()) === 'ask'
+    ? confirm(`Search Google News for:\n\n"${q}"\n\nOnly these words are sent (the AI Privacy Firewall keeps private details on this computer).\n\nOK = search online · Cancel = search saved stories only`)
+    : false;
   news.query = q; $('#newsMeta').textContent = `Searching for "${q}"…`; $('#newsList').innerHTML = skeleton(3);
-  try { renderNewsCenter(await api(`/news/search?q=${encodeURIComponent(q)}`, { timeout: 60000 })); } catch (e) { toast(`Search failed: ${e.message}`); }
+  try { renderNewsCenter(await api(`/news/search?q=${encodeURIComponent(q)}${news.searchOk ? '&ok=1' : ''}`, { timeout: 60000 })); } catch (e) { toast(`Search failed: ${e.message}`); }
 }
 /** 5.6: a story's image is keyed to its own id (data-for) and built only from that story's image_url; a missing and a
  *  broken image get the same placeholder (class "nimg ph"), so no story ever shows another story's picture. */
@@ -525,7 +533,7 @@ async function newsAi(mode, articleId) {
   $('#newsOrb').dataset.state = 'thinking';
   try {
     const body = { mode, article_id: articleId || null };
-    if (news.query) body.query = news.query; else body.category = news.cat;
+    if (news.query) { body.query = news.query; if (news.searchOk) body.search_ok = true; } else body.category = news.cat;
     if (state.chatModel) body.model = state.chatModel;
     const r = await api('/news/ai', { method: 'POST', body, timeout: 240000 });
     const title = mode === 'briefing' ? `Briefing from ${r.articles.length} stories` : mode === 'explain' ? 'Explained simply' : 'Summary';
@@ -1011,6 +1019,17 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
         }
       } catch { body.local_only = true; }                                // can't check: stays on this computer
     }
+    // 9.3 B.1 Search "Ask every time": before anything is looked up online, show where it goes and the exact words or values.
+    // No = answered on this computer. The server never looks anything up in this mode without this OK.
+    try {
+      const sc = await api('/search/check', { method: 'POST', body: { message: text, focus: body.focus || 'auto' }, timeout: 8000 });
+      if (sc.ask && sc.external && sc.external.length) {
+        const what = { web: 'Web search', news: 'News', weather: 'Weather', fx: 'Exchange rate' };
+        const lines = sc.external.map((x) => `• ${what[x.category] || x.category}: ${x.to}\n   Sent: "${x.sent}"`).join('\n');
+        const ok = confirm(`Look this up online?\n\n${lines}\n\nThe AI Privacy Firewall found nothing personal in it; nothing else from this computer is sent.\n\nOK = look it up · Cancel = answer on this computer`);
+        if (ok) body.search_ok = true; else body.search_local = true;
+      }
+    } catch { /* can't check (e.g. a guest device): with "Ask every time" the server then looks nothing up */ }
     if (regenerate && state.threadId) body.regenerate = true;              // 6.1: the new answer replaces the last one in history
     if (fileIds.length) body.files = fileIds;                              // 8.11: read on this computer only
     // The answer is shown while it is written (/chat/stream); a server that can't stream (guest device, older app) answers in one piece.
@@ -1047,6 +1066,7 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
       ? `<div class="app-reply" role="status">${md(data.answer)}</div>`             // 7.0: the app's own reply (no model, no answer tools)
       : botHtml(data.answer, data.tools_used, data.sources, data.served_by || data.model, data.stats, data.focus, data.context, data.live, text)
         + (data.adaptive?.reason ? `<p class="muted small adaptive-note" title="Settings → Adaptive AI">⚡ ${esc(data.adaptive.reason)}</p>` : '')   // 8.8
+        + (data.cloud_disclosure ? `<p class="muted small cloud-note" role="note">☁ ${esc(data.cloud_disclosure)}</p>` : '')   // 9.3 B.1
         + msgTools(data.answer, { text, regen: !data.guest }) + followUps(data.answer, data.focus) + actionBar(data.answer);
     if (feed) feed.finish(data.answer, acc); else if (shouldSpeak(speakAnswer)) speak(data.answer);
   } catch (e) {
@@ -1447,7 +1467,7 @@ async function clearDeviceChats() {
    is hidden, or when the microphone disappears. The transcript is put in the message box to check, edit, send or discard;
    only Hands-free conversation (off by default) sends it directly and listens again after the answer has been read. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const CACHE_HINT = 'v9.0.0';                                      // 7.1.0: one reload per update
+const CACHE_HINT = 'v9.3.0';                                      // 7.1.0: one reload per update
 const voice = { rec: null, mediaRec: null, chunks: [], listening: false, starting: false, mode: 'command', stream: null, ctx: null, meter: 0, maxTimer: 0,
   status: null, statusAt: 0, poll: 0, conversation: false, pendingSpeak: false, discard: false };
 const VOICE_LS = { engine: 'abhify_voice_engine', mic: 'abhify_mic', speak: 'abhify_speak', ttsVoice: 'abhify_tts_voice', handsFree: 'abhify_handsfree',
@@ -2440,8 +2460,9 @@ async function testPrivacyFirewall() {
   } catch (e) { out.textContent = `The test couldn't run: ${e.message}`; }
 }
 
-/* 8.13 "What's new": once after an update (a browser that already held Abhify.AI data), never on a new install. */
-const WHATS_NEW = { version: '9.0', rev: '9.0-r2', key: 'abhify_whatsnew_seen' };   // rev: shown again for the updated 9.0
+/* 8.13 "What's new": once after an update (a browser that already held Abhify.AI data), never on a new install.
+   9.2 (owner): this version's features, shown once for every new build (rev = the build). */
+const WHATS_NEW = { version: '9.3', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };
 function whatsNewDue(seen, hadData, version = WHATS_NEW.version) { return seen !== version && (Boolean(seen) || hadData); }   // pure (tested)
 function initWhatsNew() {
   const card = $('#whatsNew'); if (!card) return;
@@ -2451,7 +2472,7 @@ function initWhatsNew() {
   $('#whatsNewVer').textContent = WHATS_NEW.version; card.classList.remove('hidden');
   const done = () => { store.set(WHATS_NEW.key, WHATS_NEW.rev); card.classList.add('hidden'); };
   $('#whatsNewOk').addEventListener('click', done);
-  $('#whatsNewVoice').addEventListener('click', () => { done(); openSettings(); showSettingsFor($('#voiceSettings')); setTimeout(() => $('#voiceSettings')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); });
+  $('#whatsNewVoice').addEventListener('click', () => { done(); openSettings(); showSettingsCat('live'); setTimeout(() => $('#liveSettings')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); });   // 9.2
 }
 
 /** 8.13: Settings → Voice → Speech model (Standard / More accurate / Most accurate). Choosing saves; Download fetches it. */
@@ -3282,11 +3303,16 @@ function closeSettings() { $('#settingsSheet').classList.add('hidden'); }
 function renderLiveSettings(st) {
   const s = st.settings || {};
   $('#rtEnabled').checked = s.enabled !== false; $('#rtProvider').value = s.web_provider || 'ddgs';
+  $('#rtConsent').value = s.search_consent || 'auto'; $('#rtDdgs').value = s.ddgs_backend || 'auto';   // 9.3 B.1
+  $('#rtDdgsWrap').classList.toggle('hidden', s.web_provider !== 'ddgs');
   $('#rtWeather').checked = Boolean(s.weather); $('#rtFx').checked = Boolean(s.fx);
   if (document.activeElement !== $('#rtPlace')) $('#rtPlace').value = s.place || '';
   const prov = (st.providers || []).find((p) => p.id === s.web_provider);
   $('#rtProviderInfo').textContent = prov && prov.requires_key && !prov.key_set ? `needs key: set ${prov.requires_key} in the environment of the Abhify.AI app, then restart it`
-    : s.web_provider === 'ddgs' ? 'No key needed. Questions are sent to DuckDuckGo.' : s.web_provider === 'none' ? 'General web search is off. News still uses Google News.' : `Key found in the environment (${prov?.requires_key || ''}).`;
+    : s.web_provider === 'ddgs' ? (s.ddgs_backend === 'duckduckgo' ? 'No key needed. Search words go to DuckDuckGo only.' : 'No key needed. Search words go to several services through the ddgs library (see below).') : s.web_provider === 'none' ? 'General web search is off. News still uses Google News.'
+    : `Key found in the environment (${prov?.requires_key || ''}).`;
+  // 9.3 Phase B: web search time limit and number of results
+  $('#rtTimeout').value = String(s.web_timeout || 0); $('#rtResults').value = String(s.web_results || 5);
   $('#rtStatus').innerHTML = (st.connectors || []).map((c) => `<li data-state="${esc(c.state)}"><span class="rt-dot" aria-hidden="true"></span>`
     + `<span class="rt-name">${esc(c.label)}${c.external ? '' : ' <small class="muted">· local</small>'}</span><span class="rt-state">${esc(LIVE_STATE_LABEL[c.state] || c.state)}</span>`
     + (c.why && c.state !== 'ready' ? `<small class="rt-why">${esc(c.why)}</small>` : '') + '</li>').join('');
@@ -3306,9 +3332,14 @@ function bindLiveSettings() {
   if (!$('#liveSettings')) return;
   $('#rtEnabled').addEventListener('change', (e) => saveLiveSetting({ enabled: e.target.checked }));
   $('#rtProvider').addEventListener('change', (e) => saveLiveSetting({ web_provider: e.target.value }));
+  $('#rtConsent').addEventListener('change', (e) => saveLiveSetting({ search_consent: e.target.value }));   // 9.3 B.1
+  $('#rtDdgs').addEventListener('change', (e) => saveLiveSetting({ ddgs_backend: e.target.value }));
   $('#rtWeather').addEventListener('change', (e) => saveLiveSetting({ weather: e.target.checked }));
   $('#rtFx').addEventListener('change', (e) => saveLiveSetting({ fx: e.target.checked }));
   $('#rtPlace').addEventListener('change', (e) => saveLiveSetting({ place: e.target.value.trim().slice(0, 80) }));
+  // 9.3 Phase B: web search time limit and number of results
+  $('#rtTimeout').addEventListener('change', (e) => saveLiveSetting({ web_timeout: Number(e.target.value) }));
+  $('#rtResults').addEventListener('change', (e) => saveLiveSetting({ web_results: Number(e.target.value) }));
 }
 async function saveSettings() {
   state.userName = $('#setName').value.trim();
@@ -3601,9 +3632,10 @@ function liveOldest(live) {
 function liveStatusText(live) {
   if (!live || !live.state || live.state === 'none') return '';
   const why = (live.problems || [])[0] || 'no source answered';
-  if (live.state === 'verified') return 'Sources verified';
+  const took = live.took_ms ? ` · ${(live.took_ms / 1000).toFixed(1)} s` : '';   // 9.3 B: how long the lookup took
+  if (live.state === 'verified') return `Sources verified${took}`;
   if (live.state === 'cached') return `Using cached information (retrieved ${timeAgo(liveOldest(live) || live.retrieved_at || Date.now())})`;
-  if (live.state === 'partial') return `Some sources verified · ${why}`;
+  if (live.state === 'partial') return `Some sources verified${took} · ${why}`;
   return `Live information unavailable — ${why}`;
 }
 /** The line shown while the answer is still coming: "Searching…" first, then the outcome. */
@@ -5249,6 +5281,12 @@ function openModelLib() {
   closePages(); openSheet('modelLibSheet');
   loadModels().then(renderModelLib); renderModelLib(); pollModelPulls();
   api('/setup/advice', { timeout: 30000 }).then((a) => { state.advice = a; renderModelLib(); }).catch(() => {});   // 7.0.2
+  api('/models/speed', { timeout: 5000 }).then((r) => { state.modelSpeed = r.models || {}; renderModelLib(); }).catch(() => {});   // 9.1: measured here
+}
+/** 9.1: the speed MEASURED on this computer for an installed model (numbers only), or ''. Pure (tested). */
+function hubMeasured(sp) {
+  if (!sp || !(sp.tps > 0)) return '';
+  return `Measured here: ${sp.tps} tokens/s · first words after ${sp.first_s ?? '–'} s · ${sp.answers} answer${sp.answers === 1 ? '' : 's'}`;
 }
 /** 7.0.2: the hardware advice for an installed model name ("qwen2.5:latest" is the catalog's qwen2.5:7b). */
 function adviceFor(name) {
@@ -5260,7 +5298,9 @@ function adviceFor(name) {
 /* 9.0 Model Hub (Windows): search, filters and recommendation categories for THIS computer over the verified catalog. Traits
    are the publishers' (labelled), memory and speed are estimates; nothing downloads without confirmation. */
 const hub = { q: '', f: new Set() };
-const HUB_TRAITS = [['coder', 'coding'], ['deepseek-r1', 'reasoning'], ['qwen', 'multilingual'], ['gemma', 'multilingual']];
+// 9.1: the same list as backend adaptive_core._TRAITS (a test keeps them equal)
+const HUB_TRAITS = [['coder', 'coding'], ['deepseek-r1', 'reasoning'], ['phi4', 'reasoning'], ['phi-4', 'reasoning'], ['qwen', 'multilingual'],
+  ['gemma', 'multilingual'], ['llava', 'vision'], ['vision', 'vision']];
 function hubTraits(name) { const n = String(name || '').toLowerCase(); return [...new Set(HUB_TRAITS.filter(([k]) => n.includes(k)).map(([, t]) => t))]; }
 function hubMatch(r, fits) {                                             // pure (tested)
   const text = [r.name, r.family, r.use, r.license, r.parameters, r.parameter_size].filter(Boolean).join(' ').toLowerCase();
@@ -5310,7 +5350,8 @@ function renderModelLib() {
     return `<div class="lib-row" data-lib="${esc(x.name)}">
       <div class="lib-main"><span class="lib-title"><b class="mono">${esc(x.name)}</b>
         ${x.default ? '<span class="badge">Default</span>' : ''}${active ? '<span class="badge active">Active in this chat</span>' : ''}${x.loaded ? '<span class="badge live">In memory</span>' : ''}${recHere ? '<span class="badge rec">Recommended for this computer</span>' : ''}${adv && adv.mode ? `<span class="badge">${esc(adv.mode)}</span>` : adv && !adv.compatible ? '<span class="badge">Too large here</span>' : ''}</span>
-        <small class="muted">${esc(meta || 'Local · Ollama')}</small>
+        <small class="muted">${esc(meta || 'Local · Ollama')}${hubTraits(x.name).length ? ` · ${esc(hubTraits(x.name).join(', '))} (publisher)` : ''}</small>
+        ${hubMeasured((state.modelSpeed || {})[x.name]) ? `<small class="hub-measured">${esc(hubMeasured(state.modelSpeed[x.name]))}</small>` : ''}
         ${x.use || caps ? `<small class="opt-use">${x.use ? esc(x.use) : ''} ${caps}</small>` : ''}</div>
       <div class="lib-acts">
         ${x.default ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-lib-act="default"${m.locked ? ' disabled' : ''}>Make default</button>`}

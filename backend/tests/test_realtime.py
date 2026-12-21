@@ -766,7 +766,11 @@ def test_settings_are_validated(data_root):
         assert c.put("/realtime/settings", json={"place": "x" * 81}).status_code == 422
         assert c.put("/realtime/settings", json={"weather": "maybe"}).status_code == 422
         r = c.put("/realtime/settings", json={"weather": True, "place": "  Pune <script>  ", "fx": True, "web_provider": "none"}).json()
-        assert r["settings"] == {"enabled": True, "news": True, "web_provider": "none", "weather": True, "fx": True, "place": "Pune script"}
+        assert r["settings"] == {"enabled": True, "news": True, "web_provider": "none", "weather": True, "fx": True, "place": "Pune script",
+                                 # 9.3 Phase B: web search time limit (0 = default) and result count (SearXNG removed: owner)
+                                 "web_timeout": 0, "web_results": 5,
+                                 # 9.3 B.1: an upgraded install keeps searching without asking; all ddgs services as before
+                                 "search_consent": "auto", "ddgs_backend": "auto"}
         st = {x["id"]: x for x in r["connectors"]}
         assert st["web"]["state"] == "off" and st["weather"]["state"] == "offline"     # conftest: offline
         assert c.post("/realtime/lookup", json={"q": "Explain how RAG works."}).json() == {

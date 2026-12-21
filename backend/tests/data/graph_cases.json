@@ -1,0 +1,2234 @@
+{
+ "graph": [
+  {
+   "name": "everything",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "want": {
+    "links": [
+     {
+      "a": "conversation:c1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Pump sizing is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "document:Budget.pdf",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Budget.pdf is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "goal:g1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Goal: Finish the pump pilot is a goal for Project: Solar pump",
+      "score": 0,
+      "rel": "for_project"
+     },
+     {
+      "a": "lesson:l1",
+      "b": "note:n1",
+      "kind": "suggested",
+      "reason": "Both mention coroutines, dispatchers, kotlin",
+      "score": 3
+     }
+    ],
+    "total": 4,
+    "counts": {
+     "recorded": 3,
+     "suggested": 1
+    },
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": []
+    },
+    "pruned": 0,
+    "items": {
+     "conversation:c1": {
+      "kind": "conversation",
+      "title": "Pump sizing",
+      "at": 1765086400000
+     },
+     "document:Budget.pdf": {
+      "kind": "document",
+      "title": "Budget.pdf",
+      "at": 1765172800000
+     },
+     "goal:g1": {
+      "kind": "goal",
+      "title": "Goal: Finish the pump pilot",
+      "at": 1765259200000
+     },
+     "lesson:l1": {
+      "kind": "lesson",
+      "title": "Lesson: Kotlin coroutines",
+      "at": null
+     },
+     "note:n1": {
+      "kind": "note",
+      "title": "Coroutines cheat sheet",
+      "at": 1765432000000
+     },
+     "project:p1": {
+      "kind": "project",
+      "title": "Project: Solar pump",
+      "at": 1765000000000
+     }
+    }
+   }
+  },
+  {
+   "name": "with corrections",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "corrections": {
+    "added": [
+     {
+      "a": "memory:7",
+      "b": "goal:g1",
+      "note": "why I set this goal"
+     },
+     {
+      "a": "lesson:l1",
+      "b": "gone:1"
+     },
+     {
+      "a": "x",
+      "b": "x"
+     }
+    ],
+    "confirmed": [
+     "lesson:l1|note:n1",
+     "gone:1|project:p1"
+    ],
+    "hidden": [
+     "document:Budget.pdf|project:p1"
+    ]
+   },
+   "want": {
+    "links": [
+     {
+      "a": "goal:g1",
+      "b": "memory:7",
+      "kind": "yours",
+      "reason": "Linked by you: why I set this goal",
+      "score": 0
+     },
+     {
+      "a": "conversation:c1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Pump sizing is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "goal:g1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Goal: Finish the pump pilot is a goal for Project: Solar pump",
+      "score": 0,
+      "rel": "for_project"
+     },
+     {
+      "a": "lesson:l1",
+      "b": "note:n1",
+      "kind": "confirmed",
+      "reason": "Both mention coroutines, dispatchers, kotlin",
+      "score": 3
+     }
+    ],
+    "total": 4,
+    "counts": {
+     "yours": 1,
+     "recorded": 2,
+     "confirmed": 1
+    },
+    "corrections": {
+     "added": [
+      {
+       "a": "memory:7",
+       "b": "goal:g1",
+       "note": "why I set this goal"
+      }
+     ],
+     "confirmed": [
+      "lesson:l1|note:n1"
+     ],
+     "hidden": [
+      "document:Budget.pdf|project:p1"
+     ]
+    },
+    "pruned": 2,
+    "items": {
+     "conversation:c1": {
+      "kind": "conversation",
+      "title": "Pump sizing",
+      "at": 1765086400000
+     },
+     "goal:g1": {
+      "kind": "goal",
+      "title": "Goal: Finish the pump pilot",
+      "at": 1765259200000
+     },
+     "lesson:l1": {
+      "kind": "lesson",
+      "title": "Lesson: Kotlin coroutines",
+      "at": null
+     },
+     "memory:7": {
+      "kind": "memory",
+      "title": "Memory (preference)",
+      "at": null
+     },
+     "note:n1": {
+      "kind": "note",
+      "title": "Coroutines cheat sheet",
+      "at": 1765432000000
+     },
+     "project:p1": {
+      "kind": "project",
+      "title": "Project: Solar pump",
+      "at": 1765000000000
+     }
+    }
+   }
+  },
+  {
+   "name": "limit 3",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "corrections": {
+    "added": [
+     {
+      "a": "memory:7",
+      "b": "goal:g1",
+      "note": "why I set this goal"
+     },
+     {
+      "a": "lesson:l1",
+      "b": "gone:1"
+     },
+     {
+      "a": "x",
+      "b": "x"
+     }
+    ],
+    "confirmed": [
+     "lesson:l1|note:n1",
+     "gone:1|project:p1"
+    ],
+    "hidden": [
+     "document:Budget.pdf|project:p1"
+    ]
+   },
+   "limit": 3,
+   "want": {
+    "links": [
+     {
+      "a": "goal:g1",
+      "b": "memory:7",
+      "kind": "yours",
+      "reason": "Linked by you: why I set this goal",
+      "score": 0
+     },
+     {
+      "a": "conversation:c1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Pump sizing is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "goal:g1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Goal: Finish the pump pilot is a goal for Project: Solar pump",
+      "score": 0,
+      "rel": "for_project"
+     }
+    ],
+    "total": 4,
+    "counts": {
+     "yours": 1,
+     "recorded": 2
+    },
+    "corrections": {
+     "added": [
+      {
+       "a": "memory:7",
+       "b": "goal:g1",
+       "note": "why I set this goal"
+      }
+     ],
+     "confirmed": [
+      "lesson:l1|note:n1"
+     ],
+     "hidden": [
+      "document:Budget.pdf|project:p1"
+     ]
+    },
+    "pruned": 2,
+    "items": {
+     "conversation:c1": {
+      "kind": "conversation",
+      "title": "Pump sizing",
+      "at": 1765086400000
+     },
+     "goal:g1": {
+      "kind": "goal",
+      "title": "Goal: Finish the pump pilot",
+      "at": 1765259200000
+     },
+     "memory:7": {
+      "kind": "memory",
+      "title": "Memory (preference)",
+      "at": null
+     },
+     "project:p1": {
+      "kind": "project",
+      "title": "Project: Solar pump",
+      "at": 1765000000000
+     }
+    }
+   }
+  },
+  {
+   "name": "search pump",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "q": "Pump",
+   "want": {
+    "links": [
+     {
+      "a": "conversation:c1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Pump sizing is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "document:Budget.pdf",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Budget.pdf is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "goal:g1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Goal: Finish the pump pilot is a goal for Project: Solar pump",
+      "score": 0,
+      "rel": "for_project"
+     }
+    ],
+    "total": 3,
+    "counts": {
+     "recorded": 3
+    },
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": []
+    },
+    "pruned": 0,
+    "items": {
+     "conversation:c1": {
+      "kind": "conversation",
+      "title": "Pump sizing",
+      "at": 1765086400000
+     },
+     "document:Budget.pdf": {
+      "kind": "document",
+      "title": "Budget.pdf",
+      "at": 1765172800000
+     },
+     "goal:g1": {
+      "kind": "goal",
+      "title": "Goal: Finish the pump pilot",
+      "at": 1765259200000
+     },
+     "project:p1": {
+      "kind": "project",
+      "title": "Project: Solar pump",
+      "at": 1765000000000
+     }
+    }
+   }
+  },
+  {
+   "name": "search two words",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "q": "subsidy farmers",
+   "want": {
+    "links": [],
+    "total": 0,
+    "counts": {},
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": []
+    },
+    "pruned": 0,
+    "items": {}
+   }
+  },
+  {
+   "name": "only documents",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "kinds": [
+    "document"
+   ],
+   "want": {
+    "links": [
+     {
+      "a": "document:Budget.pdf",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Budget.pdf is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     }
+    ],
+    "total": 1,
+    "counts": {
+     "recorded": 1
+    },
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": []
+    },
+    "pruned": 0,
+    "items": {
+     "document:Budget.pdf": {
+      "kind": "document",
+      "title": "Budget.pdf",
+      "at": 1765172800000
+     },
+     "project:p1": {
+      "kind": "project",
+      "title": "Project: Solar pump",
+      "at": 1765000000000
+     }
+    }
+   }
+  },
+  {
+   "name": "documents or goals",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "kinds": [
+    "document",
+    "goal"
+   ],
+   "corrections": {
+    "added": [
+     {
+      "a": "memory:7",
+      "b": "goal:g1",
+      "note": "why I set this goal"
+     },
+     {
+      "a": "lesson:l1",
+      "b": "gone:1"
+     },
+     {
+      "a": "x",
+      "b": "x"
+     }
+    ],
+    "confirmed": [
+     "lesson:l1|note:n1",
+     "gone:1|project:p1"
+    ],
+    "hidden": [
+     "document:Budget.pdf|project:p1"
+    ]
+   },
+   "want": {
+    "links": [
+     {
+      "a": "goal:g1",
+      "b": "memory:7",
+      "kind": "yours",
+      "reason": "Linked by you: why I set this goal",
+      "score": 0
+     },
+     {
+      "a": "goal:g1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Goal: Finish the pump pilot is a goal for Project: Solar pump",
+      "score": 0,
+      "rel": "for_project"
+     }
+    ],
+    "total": 2,
+    "counts": {
+     "yours": 1,
+     "recorded": 1
+    },
+    "corrections": {
+     "added": [
+      {
+       "a": "memory:7",
+       "b": "goal:g1",
+       "note": "why I set this goal"
+      }
+     ],
+     "confirmed": [
+      "lesson:l1|note:n1"
+     ],
+     "hidden": [
+      "document:Budget.pdf|project:p1"
+     ]
+    },
+    "pruned": 2,
+    "items": {
+     "goal:g1": {
+      "kind": "goal",
+      "title": "Goal: Finish the pump pilot",
+      "at": 1765259200000
+     },
+     "memory:7": {
+      "kind": "memory",
+      "title": "Memory (preference)",
+      "at": null
+     },
+     "project:p1": {
+      "kind": "project",
+      "title": "Project: Solar pump",
+      "at": 1765000000000
+     }
+    }
+   }
+  },
+  {
+   "name": "date range",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "since": 1765086400000,
+   "until": 1765259200000,
+   "want": {
+    "links": [
+     {
+      "a": "conversation:c1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Pump sizing is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "document:Budget.pdf",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Budget.pdf is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "goal:g1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Goal: Finish the pump pilot is a goal for Project: Solar pump",
+      "score": 0,
+      "rel": "for_project"
+     }
+    ],
+    "total": 3,
+    "counts": {
+     "recorded": 3
+    },
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": []
+    },
+    "pruned": 0,
+    "items": {
+     "conversation:c1": {
+      "kind": "conversation",
+      "title": "Pump sizing",
+      "at": 1765086400000
+     },
+     "document:Budget.pdf": {
+      "kind": "document",
+      "title": "Budget.pdf",
+      "at": 1765172800000
+     },
+     "goal:g1": {
+      "kind": "goal",
+      "title": "Goal: Finish the pump pilot",
+      "at": 1765259200000
+     },
+     "project:p1": {
+      "kind": "project",
+      "title": "Project: Solar pump",
+      "at": 1765000000000
+     }
+    }
+   }
+  },
+  {
+   "name": "since only",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "since": 1765518400000,
+   "want": {
+    "links": [],
+    "total": 0,
+    "counts": {},
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": []
+    },
+    "pruned": 0,
+    "items": {}
+   }
+  },
+  {
+   "name": "focus project",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "focus": "project:p1",
+   "want": {
+    "links": [
+     {
+      "a": "conversation:c1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Pump sizing is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "document:Budget.pdf",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Budget.pdf is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "goal:g1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Goal: Finish the pump pilot is a goal for Project: Solar pump",
+      "score": 0,
+      "rel": "for_project"
+     }
+    ],
+    "total": 3,
+    "counts": {
+     "recorded": 3
+    },
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": []
+    },
+    "pruned": 0,
+    "items": {
+     "conversation:c1": {
+      "kind": "conversation",
+      "title": "Pump sizing",
+      "at": 1765086400000
+     },
+     "document:Budget.pdf": {
+      "kind": "document",
+      "title": "Budget.pdf",
+      "at": 1765172800000
+     },
+     "goal:g1": {
+      "kind": "goal",
+      "title": "Goal: Finish the pump pilot",
+      "at": 1765259200000
+     },
+     "project:p1": {
+      "kind": "project",
+      "title": "Project: Solar pump",
+      "at": 1765000000000
+     }
+    }
+   }
+  },
+  {
+   "name": "focus memory with corrections",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "focus": "memory:7",
+   "corrections": {
+    "added": [
+     {
+      "a": "memory:7",
+      "b": "goal:g1",
+      "note": "why I set this goal"
+     },
+     {
+      "a": "lesson:l1",
+      "b": "gone:1"
+     },
+     {
+      "a": "x",
+      "b": "x"
+     }
+    ],
+    "confirmed": [
+     "lesson:l1|note:n1",
+     "gone:1|project:p1"
+    ],
+    "hidden": [
+     "document:Budget.pdf|project:p1"
+    ]
+   },
+   "want": {
+    "links": [
+     {
+      "a": "goal:g1",
+      "b": "memory:7",
+      "kind": "yours",
+      "reason": "Linked by you: why I set this goal",
+      "score": 0
+     }
+    ],
+    "total": 1,
+    "counts": {
+     "yours": 1
+    },
+    "corrections": {
+     "added": [
+      {
+       "a": "memory:7",
+       "b": "goal:g1",
+       "note": "why I set this goal"
+      }
+     ],
+     "confirmed": [
+      "lesson:l1|note:n1"
+     ],
+     "hidden": [
+      "document:Budget.pdf|project:p1"
+     ]
+    },
+    "pruned": 2,
+    "items": {
+     "goal:g1": {
+      "kind": "goal",
+      "title": "Goal: Finish the pump pilot",
+      "at": 1765259200000
+     },
+     "memory:7": {
+      "kind": "memory",
+      "title": "Memory (preference)",
+      "at": null
+     }
+    }
+   }
+  },
+  {
+   "name": "hide a suggestion",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "corrections": {
+    "hidden": [
+     "note:n1|lesson:l1",
+     "lesson:l1|note:n1"
+    ]
+   },
+   "want": {
+    "links": [
+     {
+      "a": "conversation:c1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Pump sizing is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "document:Budget.pdf",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Budget.pdf is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "goal:g1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Goal: Finish the pump pilot is a goal for Project: Solar pump",
+      "score": 0,
+      "rel": "for_project"
+     }
+    ],
+    "total": 3,
+    "counts": {
+     "recorded": 3
+    },
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": [
+      "lesson:l1|note:n1"
+     ]
+    },
+    "pruned": 0,
+    "items": {
+     "conversation:c1": {
+      "kind": "conversation",
+      "title": "Pump sizing",
+      "at": 1765086400000
+     },
+     "document:Budget.pdf": {
+      "kind": "document",
+      "title": "Budget.pdf",
+      "at": 1765172800000
+     },
+     "goal:g1": {
+      "kind": "goal",
+      "title": "Goal: Finish the pump pilot",
+      "at": 1765259200000
+     },
+     "project:p1": {
+      "kind": "project",
+      "title": "Project: Solar pump",
+      "at": 1765000000000
+     }
+    }
+   }
+  },
+  {
+   "name": "bad corrections",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "corrections": {
+    "added": "nope",
+    "confirmed": null,
+    "hidden": [
+     "nobar",
+     "|x",
+     "a|a",
+     7
+    ]
+   },
+   "want": {
+    "links": [
+     {
+      "a": "conversation:c1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Pump sizing is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "document:Budget.pdf",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Budget.pdf is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "goal:g1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Goal: Finish the pump pilot is a goal for Project: Solar pump",
+      "score": 0,
+      "rel": "for_project"
+     },
+     {
+      "a": "lesson:l1",
+      "b": "note:n1",
+      "kind": "suggested",
+      "reason": "Both mention coroutines, dispatchers, kotlin",
+      "score": 3
+     }
+    ],
+    "total": 4,
+    "counts": {
+     "recorded": 3,
+     "suggested": 1
+    },
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": []
+    },
+    "pruned": 0,
+    "items": {
+     "conversation:c1": {
+      "kind": "conversation",
+      "title": "Pump sizing",
+      "at": 1765086400000
+     },
+     "document:Budget.pdf": {
+      "kind": "document",
+      "title": "Budget.pdf",
+      "at": 1765172800000
+     },
+     "goal:g1": {
+      "kind": "goal",
+      "title": "Goal: Finish the pump pilot",
+      "at": 1765259200000
+     },
+     "lesson:l1": {
+      "kind": "lesson",
+      "title": "Lesson: Kotlin coroutines",
+      "at": null
+     },
+     "note:n1": {
+      "kind": "note",
+      "title": "Coroutines cheat sheet",
+      "at": 1765432000000
+     },
+     "project:p1": {
+      "kind": "project",
+      "title": "Project: Solar pump",
+      "at": 1765000000000
+     }
+    }
+   }
+  },
+  {
+   "name": "8.9 hidden in list order",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "corrections": {
+    "hidden": [
+     "note:n1|lesson:l1"
+    ]
+   },
+   "want": {
+    "links": [
+     {
+      "a": "conversation:c1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Pump sizing is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "document:Budget.pdf",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Budget.pdf is part of Project: Solar pump",
+      "score": 0,
+      "rel": "in_project"
+     },
+     {
+      "a": "goal:g1",
+      "b": "project:p1",
+      "kind": "recorded",
+      "reason": "Goal: Finish the pump pilot is a goal for Project: Solar pump",
+      "score": 0,
+      "rel": "for_project"
+     }
+    ],
+    "total": 3,
+    "counts": {
+     "recorded": 3
+    },
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": [
+      "lesson:l1|note:n1"
+     ]
+    },
+    "pruned": 0,
+    "items": {
+     "conversation:c1": {
+      "kind": "conversation",
+      "title": "Pump sizing",
+      "at": 1765086400000
+     },
+     "document:Budget.pdf": {
+      "kind": "document",
+      "title": "Budget.pdf",
+      "at": 1765172800000
+     },
+     "goal:g1": {
+      "kind": "goal",
+      "title": "Goal: Finish the pump pilot",
+      "at": 1765259200000
+     },
+     "project:p1": {
+      "kind": "project",
+      "title": "Project: Solar pump",
+      "at": 1765000000000
+     }
+    }
+   }
+  },
+  {
+   "name": "nothing",
+   "items": [
+    {
+     "id": "project:p1",
+     "kind": "project",
+     "title": "Project: Solar pump",
+     "text": "solar pump irrigation farmers village budget",
+     "at": 1765000000000
+    },
+    {
+     "id": "conversation:c1",
+     "kind": "conversation",
+     "title": "Pump sizing",
+     "text": "solar pump irrigation sizing panels litres",
+     "at": 1765086400000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "document:Budget.pdf",
+     "kind": "document",
+     "title": "Budget.pdf",
+     "text": "village budget farmers subsidy panels",
+     "at": 1765172800000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "in_project"
+      },
+      {
+       "to": "project:gone",
+       "rel": "in_project"
+      }
+     ]
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "title": "Goal: Finish the pump pilot",
+     "text": "pilot pump village",
+     "at": 1765259200000,
+     "links": [
+      {
+       "to": "project:p1",
+       "rel": "for_project"
+      }
+     ]
+    },
+    {
+     "id": "memory:7",
+     "kind": "memory",
+     "title": "Memory (preference)",
+     "text": "prefers subsidy reports with litres per panels"
+    },
+    {
+     "id": "research:r1",
+     "kind": "research",
+     "title": "Research: Subsidy rules",
+     "text": "subsidy rules farmers irrigation state scheme",
+     "at": 1765777600000
+    },
+    {
+     "id": "lesson:l1",
+     "kind": "lesson",
+     "title": "Lesson: Kotlin coroutines",
+     "text": "kotlin coroutines dispatchers flows"
+    },
+    {
+     "id": "note:n1",
+     "kind": "note",
+     "title": "Coroutines cheat sheet",
+     "text": "kotlin coroutines dispatchers scopes",
+     "at": 1765432000000
+    }
+   ],
+   "q": "zebra",
+   "want": {
+    "links": [],
+    "total": 0,
+    "counts": {},
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": []
+    },
+    "pruned": 0,
+    "items": {}
+   }
+  },
+  {
+   "name": "code point order",
+   "items": [
+    {
+     "id": "doc:😀",
+     "kind": "document",
+     "title": "a",
+     "text": "alpha bravo charlie"
+    },
+    {
+     "id": "doc:～",
+     "kind": "document",
+     "title": "b",
+     "text": "alpha bravo delta"
+    },
+    {
+     "id": "doc:x",
+     "kind": "document",
+     "title": "c",
+     "text": "echo foxtrot golf"
+    }
+   ],
+   "want": {
+    "links": [
+     {
+      "a": "doc:～",
+      "b": "doc:😀",
+      "kind": "suggested",
+      "reason": "Both mention alpha, bravo",
+      "score": 2
+     }
+    ],
+    "total": 1,
+    "counts": {
+     "suggested": 1
+    },
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": []
+    },
+    "pruned": 0,
+    "items": {
+     "doc:～": {
+      "kind": "document",
+      "title": "b",
+      "at": null
+     },
+     "doc:😀": {
+      "kind": "document",
+      "title": "a",
+      "at": null
+     }
+    }
+   }
+  },
+  {
+   "name": "empty",
+   "items": [],
+   "want": {
+    "links": [],
+    "total": 0,
+    "counts": {},
+    "corrections": {
+     "added": [],
+     "confirmed": [],
+     "hidden": []
+    },
+    "pruned": 0,
+    "items": {}
+   }
+  }
+ ],
+ "pair_key": [
+  {
+   "a": "b",
+   "b": "a",
+   "want": "a|b"
+  },
+  {
+   "a": "a",
+   "b": "b",
+   "want": "a|b"
+  },
+  {
+   "a": "doc:😀",
+   "b": "doc:～",
+   "want": "doc:～|doc:😀"
+  },
+  {
+   "a": "doc:～",
+   "b": "doc:😀",
+   "want": "doc:～|doc:😀"
+  }
+ ]
+}

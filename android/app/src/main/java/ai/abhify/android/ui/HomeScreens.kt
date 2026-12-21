@@ -189,7 +189,7 @@ fun ChatTab(vm: AppViewModel, withMic: (() -> Unit) -> Unit, onModels: () -> Uni
             if (vm.messages.isEmpty()) item {
                 Column(Modifier.fillMaxWidth().padding(top = Dimens.gap, start = Dimens.tiny, end = Dimens.tiny), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(Dimens.gap)) {
-                    AiOrb(orbStateOf(vm), 96)
+                    AiOrb(orbStateOf(vm), 96, label = orbStatusOf(vm))           // 9.2 dev.9 (R1): never "Ready" with no model
                     Text("Ask ${vm.assistantName.value} anything", style = MaterialTheme.typography.headlineSmall,   // 7.1.0: a heading, not a greeting that looks like an answer
                         color = MaterialTheme.colorScheme.onBackground)
                     val st = vm.states()
@@ -243,7 +243,7 @@ fun ChatTab(vm: AppViewModel, withMic: (() -> Unit) -> Unit, onModels: () -> Uni
                     onCopy = { clip.setText(AnnotatedString(m.text)) }, onSpeak = { vm.speak(m.text) }, onRegenerate = vm::regenerate,
                     onShare = { share(m.text) }, onEdit = if (vm.generating.value) null else if (lastUser) ({ input = m.text; editingLast = true; branchFrom = null })
                         else if (m.role == "user" && m.dbId != null && !vm.privateChat.value) ({ input = m.text; branchFrom = i; editingLast = false }) else null,
-                    onProviders = { vm.go(AppViewModel.Route.PROVIDERS) },
+                    onProviders = { vm.go(AppViewModel.Route.PROVIDERS) }, onMusicSettings = { vm.openSettingsAt("music") }, onModelHub = { vm.go(AppViewModel.Route.MODELS) },
                     onContinue = if (i == vm.messages.lastIndex && vm.canContinue(m)) vm::continueAnswer else null,
                     onFeedback = { v -> vm.setFeedback(i, v) },
                     onSave = { vm.life.save("ai-answer", vm.messages.getOrNull(i - 1)?.text?.take(80) ?: "AI answer", m.text, "AI answers", emptyList(), "message", m.dbId) },
@@ -276,6 +276,7 @@ fun ChatTab(vm: AppViewModel, withMic: (() -> Unit) -> Unit, onModels: () -> Uni
         }
         DocumentBar(vm)
         ChatContextBar(vm)
+        ModelSuggestionBar(vm)                                               // 9.1: a better installed phone model (tap to use)
         Column(Modifier.fillMaxWidth().background(LocalExtra.current.glassStrong)) {
         // 8.1.1: one scrollable line, labels never wrap (the Voice-first chip used to break into "Voice-firs / t" on phones)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically,
@@ -472,7 +473,9 @@ private fun Bubble(m: AppViewModel.UiMsg, isLast: Boolean, generating: Boolean, 
                    onSave: () -> Unit = {}, onOnline: Pair<String, () -> Unit>? = null, onNote: (() -> Unit)? = null, onAction: ((String) -> Unit)? = null,
                    /** 5.0 controlled learning: the correction becomes a candidate for review, never knowledge by itself */ onCorrect: ((String) -> Unit)? = null,
                    /** 5.3: retrieval is running for this answer (neural core SEARCHING) */ searching: Boolean = false,
-                   /** 6.2: re-ask with fresh live information */ onRefreshLive: (() -> Unit)? = null) {
+                   /** 6.2: re-ask with fresh live information */ onRefreshLive: (() -> Unit)? = null,
+                   /** 9.2: open Settings at Music (music answers that point there) */ onMusicSettings: () -> Unit = {},
+                   /** 9.2 dev.8: "No AI model on this phone yet" gets a button to Model Hub */ onModelHub: () -> Unit = {}) {
     val user = m.role == "user"
     var correcting by remember { mutableStateOf(false) }
     val x = LocalExtra.current
@@ -500,10 +503,11 @@ private fun Bubble(m: AppViewModel.UiMsg, isLast: Boolean, generating: Boolean, 
                     Text(if (expanded) "Show less ▲" else "Read more ▼ (${"%,d".format(m.text.length - previewOf(m.text).length)} more characters)",
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
                 }
-                if (!m.streaming && m.status != null) {
+                if (!m.streaming && m.status != null && m.text.trim() != ai.abhify.android.chat.Continuation.STOPPED_EMPTY) {   // that text says it already
                     val (icon, what) = when (m.status) {
                         ai.abhify.android.chat.Continuation.Status.LENGTH -> "⚠" to "Partial answer: it reached the answer length limit."
-                        ai.abhify.android.chat.Continuation.Status.STOPPED -> "■" to "Partial answer: you stopped it."
+                        ai.abhify.android.chat.Continuation.Status.STOPPED -> "■" to "Stopped: partial answer (you stopped it)."     // 9.2 dev.9 (R4)
+                        ai.abhify.android.chat.Continuation.Status.NO_ANSWER -> "⚠" to "No answer: the model only repeated your question."   // 9.2 dev.9 (R2)
                         else -> "⚠" to "Partial answer: the connection or the model ended early."
                     }
                     Text("$icon $what", style = MaterialTheme.typography.bodyMedium, color = x.warn, fontWeight = FontWeight.SemiBold)
@@ -514,6 +518,11 @@ private fun Bubble(m: AppViewModel.UiMsg, isLast: Boolean, generating: Boolean, 
                         m.source?.let { Pill(it.label, if (it.cloud) MaterialTheme.colorScheme.tertiary else x.ok) }
                         m.note?.takeIf { !it.contains("unavailable (") }?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = x.muted) }
                     }
+                    // 9.2 (owner): a music answer that points to Settings opens Settings right at Music
+                    if (m.role == "assistant" && m.note == MUSIC_NOTE && m.text.contains("Settings →"))
+                        TextButton(onMusicSettings) { Text("Open Music settings") }
+                    if (m.role == "assistant" && !m.streaming && m.text.contains("No AI model on this phone yet"))
+                        TextButton(onModelHub) { Text("Open Model Hub") }
                     if (m.sources.isNotEmpty()) {
                         val cited = ai.abhify.android.docs.Library.cited(m.text)
                         Text("Sources sent: " + m.sources.joinToString(" · ") { it + if (it.removePrefix("[S").substringBefore(']').toIntOrNull() in cited) " ✓" else "" },

@@ -24,7 +24,7 @@ class BrandLauncherTest {
     @Test fun openingTheLauncherStartsNothing() {
         for (bad in listOf("aiTask(", "vm.send(", "ensureModel", "pickModel", "readyDevice", ".load(", "startDownload", "refresh", "newsCenter.open")) assertFalse(bad, sheet.contains(bad))
         assertTrue(sheet.contains("onClose()") && sheet.contains("vm.home(); vm.tab.value = it.tab") && sheet.contains("it.route?.let(vm::go)"))   // closes, then navigates
-        assertTrue(sheet.contains("AiOrb(orbStateOf(vm), 36, still = true)"))                                                  // status from existing state
+        assertTrue(sheet.contains("AiOrb(orbStateOf(vm), 36, still = true, label = orbStatusOf(vm))"))                                                  // status from existing state
     }
 
     @Test fun reachedFromTheHeaderLogoAndTheBottomBarStays() {

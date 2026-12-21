@@ -32,6 +32,9 @@ data class VoiceSettings(
     val maleVoice: String? = null,
     val femaleVoice: String? = null,
     val assistantVoice: String? = null,
+    /** 9.2.0-dev.5 (owner-approved 2026-12-16): also listen for the name while other apps are open (a foreground service
+     *  with a permanent "listening" notification; on-device Vosk only; stops on low battery). Off by default. */
+    val backgroundWake: Boolean = false,
 ) {
     fun picked(style: Style): String? = when (style) { Style.MALE -> maleVoice; Style.FEMALE -> femaleVoice; Style.ASSISTANT -> assistantVoice }
     fun withPicked(style: Style, name: String?): VoiceSettings = when (style) {
@@ -82,7 +85,8 @@ data class VoiceSettings(
         .put("customRate", customRate.toDouble()).put("language", language.name).put("responseMode", responseMode.name).put("interruptions", interruptions)
         .put("autoListen", autoListen).put("spokenNotifications", spokenNotifications).put("quietFrom", quietFrom).put("quietTo", quietTo)
         .put("screenHelp", screenHelp).put("style", style.name).put("wakeWord", wakeWord)
-        .put("maleVoice", maleVoice ?: JSONObject.NULL).put("femaleVoice", femaleVoice ?: JSONObject.NULL).put("assistantVoice", assistantVoice ?: JSONObject.NULL).toString()
+        .put("maleVoice", maleVoice ?: JSONObject.NULL).put("femaleVoice", femaleVoice ?: JSONObject.NULL).put("assistantVoice", assistantVoice ?: JSONObject.NULL)
+        .put("backgroundWake", backgroundWake).toString()
 
     companion object {
         const val SOFT_PITCH = 1.05f
@@ -101,7 +105,7 @@ data class VoiceSettings(
                 enumOr(o.optString("language"), d.language), enumOr(o.optString("responseMode"), d.responseMode), o.optBoolean("interruptions", true),
                 o.optBoolean("autoListen", true), o.optBoolean("spokenNotifications", false), o.optInt("quietFrom", 22).coerceIn(0, 23),
                 o.optInt("quietTo", 7).coerceIn(0, 23), o.optBoolean("screenHelp", true), VoiceChoice.fromLegacy(o.optString("style").ifBlank { null }), o.optBoolean("wakeWord", false),
-                str(o, "maleVoice"), str(o, "femaleVoice"), str(o, "assistantVoice"))
+                str(o, "maleVoice"), str(o, "femaleVoice"), str(o, "assistantVoice"), o.optBoolean("backgroundWake", false))
         }
 
         /** A voice the engine itself marks as female (by name or feature); never guessed from anything else. */

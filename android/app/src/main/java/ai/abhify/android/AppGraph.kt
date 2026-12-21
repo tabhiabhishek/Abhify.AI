@@ -77,6 +77,8 @@ class AppGraph(val context: Context) {
     val prefs = context.getSharedPreferences("abhify", Context.MODE_PRIVATE)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val setup = SetupController(this)
+    /** 7.1.0 offline wake word engine. 9.2.0-dev.5: one instance for the app and the background "Hey Abhi" service (one model in memory). */
+    val vosk by lazy { ai.abhify.android.voice.VoskWake(context) }
     val runtimeLabel get() = "${catalog.runtime.name} ${catalog.runtime.version} (${catalog.runtime.commit.take(8)})"
 
     /** 7.1.0-dev.2: the assistant's personal name on this phone (chat/Identity.kt); the product name stays Abhify.AI. */
@@ -98,6 +100,20 @@ class AppGraph(val context: Context) {
         val m = ai.abhify.android.model.GpuPolicy.migrateLegacy(prefs.getBoolean(ai.abhify.android.model.GpuPolicy.LEGACY_KEY, false), store.installed().map { it.id }.toSet())
         prefs.edit().putString(ai.abhify.android.model.GpuPolicy.KEY, m).remove(ai.abhify.android.model.GpuPolicy.LEGACY_KEY).apply()
         return m
+    }
+    /** 9.1: a phone-model start that never finished the last time the app ran (the app was closed or stopped during the load),
+     *  or null. A GPU start that never finished switches the GPU off for that model (the CPU is the fallback). */
+    val interruptedLoad: ai.abhify.android.model.LoadGuard.Interrupted? = ai.abhify.android.model.LoadGuard.onAppStart(prefs)?.also { i ->
+        if (i.gpu && prefs.getString(ai.abhify.android.model.GpuPolicy.KEY, null) == i.modelId)
+            prefs.edit().remove(ai.abhify.android.model.GpuPolicy.KEY).commit()
+    }
+    /** 9.1: every phone-model load goes through here, so an interrupted one is noticed the next time the app starts. */
+    suspend fun guardedLoad(id: String, file: File, ctx: Int, gpuLayers: Int, lite: Boolean): String? {
+        ai.abhify.android.model.LoadGuard.begin(prefs, id, gpuLayers > 0)
+        var ok = false
+        try {
+            return engine.load(file, ctx, threads(), gpuLayers = gpuLayers, lite = lite).also { ok = it == null }
+        } finally { ai.abhify.android.model.LoadGuard.end(prefs, id, ok) }
     }
     var threadsOverride: Int
         get() = prefs.getInt("threads", 0)
@@ -215,6 +231,11 @@ class AppGraph(val context: Context) {
     var onlineBackup: Boolean
         get() = prefs.getBoolean("online_backup", false)
         set(v) { prefs.edit().putBoolean("online_backup", v).apply() }
+    /** 9.2 dev.8 (owner): cloud help, "ask each time" for one question that needs current information or that the phone's
+     *  model couldn't answer ([ai.abhify.android.chat.CloudHelp]). Off by default. */
+    var cloudHelp: Boolean
+        get() = prefs.getBoolean("cloud_help", false)
+        set(v) { prefs.edit().putBoolean("cloud_help", v).apply() }
     /** Auto: may this phone's model answer when no online route works? */
     var fallbackToDevice: Boolean
         get() = prefs.getBoolean("fallback_device", true)
@@ -372,15 +393,18 @@ class AppGraph(val context: Context) {
         val tight = ModelSelector.loadBlocker(model, DeviceProbe.read(context).availRamMb) != null
         if (lite || tight) freeForLargeModel()
         ModelSelector.loadBlocker(model, DeviceProbe.read(context).availRamMb)?.let { return@withLock withOthers(it, inst.id) }
-        var err = engine.load(file, inst.context, threads(), gpuLayers = if (gpu) 99 else 0, lite = lite)
+        if (ai.abhify.android.model.LoadGuard.blocked(prefs, inst.id))                 // 9.1: it stopped the app while starting, twice
+            return@withLock withOthers("${model.name} stopped the app while it was starting, ${ai.abhify.android.model.LoadGuard.count(prefs, inst.id)} times in a row " +
+                "(usually not enough memory), so it isn't started again by itself. To try anyway: Model Hub → In use → Try starting again.", inst.id)
+        var err = guardedLoad(inst.id, file, inst.context, gpuLayers = if (gpu) 99 else 0, lite = lite)
         if (err != null && gpu) {                                          // GPU failed: CPU is always the fallback
             gpuEnabled = false
-            err = engine.load(file, inst.context, threads(), gpuLayers = 0, lite = lite)?.let { "GPU failed, and the CPU fallback too: $it" }
+            err = guardedLoad(inst.id, file, inst.context, gpuLayers = 0, lite = lite)?.let { "GPU failed, and the CPU fallback too: $it" }
         }
         if (err != null) {                                                 // 9.0: free everything once more, then one retry
             engine.unload(); freeForLargeModel()
             kotlinx.coroutines.delay(1500)                                 // lets Android finish giving memory back
-            err = engine.load(file, inst.context, threads(), gpuLayers = 0, lite = lite)?.let { withOthers(it, inst.id) }
+            err = guardedLoad(inst.id, file, inst.context, gpuLayers = 0, lite = lite)?.let { withOthers(it, inst.id) }
         }
         err
     }

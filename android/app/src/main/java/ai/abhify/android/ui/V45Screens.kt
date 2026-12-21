@@ -56,6 +56,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -136,6 +137,12 @@ fun ModelSheet(vm: AppViewModel, onClose: () -> Unit) {
             (vm.engine.value as? AppViewModel.Engine.Error)?.takeIf { inputs.mode == ai.abhify.android.ai.AiMode.DEVICE && vm.modelPickError.value == null }
                 ?.let { ErrorBanner("The phone model could not start: ${it.message}", onRetry = { vm.retryModel(); Unit }) }
             val busy = vm.modelSwitching.value != null || vm.generating.value
+            // 9.2 dev.8: the rows are disabled while an answer is written; say why, with a way out (before: they just didn't respond)
+            if (vm.generating.value && vm.modelSwitching.value == null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("An answer is being written. Wait for it, or stop it, then pick a model.", Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium, color = LocalExtra.current.muted)
+                TextButton({ vm.stop() }) { Text("Stop answer") }
+            }
             ModelGroup("Automatic", choices.filter { it.kind == ModelChoices.Kind.AUTO }, busy, vm)
             ModelGroup("On this phone · private, offline", choices.filter { it.kind == ModelChoices.Kind.DEVICE }, busy, vm, onGet = { onClose(); vm.go(AppViewModel.Route.MODELS) }) {
                 if (choices.none { it.kind == ModelChoices.Kind.DEVICE && it.state != ModelChoices.State.NOT_INSTALLED })
@@ -303,7 +310,7 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
         val e = vm.engine.value
         AccentCard(Accent.SYSTEM, Modifier.fillMaxWidth(), onClick = onModels) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AiOrb(if (m == null) OrbState.ERROR else orbStateOf(vm), 36); Spacer(Modifier.width(10.dp))
+                AiOrb(if (m == null) OrbState.ERROR else orbStateOf(vm), 36, label = if (m == null) "No AI model yet" else orbStatusOf(vm)); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Phone AI · " + (m?.name ?: "Not installed"), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(when { m == null -> "Download one in Model Hub"; e is AppViewModel.Engine.Ready -> "Ready · offline"; e is AppViewModel.Engine.Loading -> "Loading…"
@@ -337,15 +344,20 @@ private fun HeroCard(vm: AppViewModel, onModels: () -> Unit) {
             drawCircle(Brush.radialGradient(listOf(Brand.Cyan.copy(alpha = if (x.dark) 0.10f else 0.06f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width, size.height), radius = size.width * 0.5f))
         }.padding(horizontal = 16.dp, vertical = if (compact) 14.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val greeting = if (vm.g.userName.isNotBlank()) "$hello, ${vm.g.userName}" else hello
-        val dateLine = remember { java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM")) } + " · " + state.label
+        // 9.2 dev.8: "Ready" only when something can answer; with no phone model (and nothing online to answer) it says so.
+        // 9.2 dev.9 (R1): the same words are the orb's spoken label (TalkBack said "Ready" with no model), incl. downloading/starting/failed
+        val setupState by vm.g.setup.state.collectAsStateWithLifecycle()
+        val status = orbStatusOf(vm, state, downloading = setupState is ai.abhify.android.SetupController.State.Downloading ||
+            setupState is ai.abhify.android.SetupController.State.Verifying || setupState is ai.abhify.android.SetupController.State.SelfTesting)
+        val dateLine = remember { java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM")) } + " · " + status
         if (compact) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {   // 8.10: returning users: the orb beside the greeting
-            AiOrb(state, 52); Spacer(Modifier.width(12.dp))
+            AiOrb(state, 52, label = status); Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(greeting, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.semantics { heading() })
                 Text(dateLine, style = MaterialTheme.typography.bodySmall, color = x.muted)
             }
         } else {
-        AiOrb(state, 88)
+        AiOrb(state, 88, label = status)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(greeting, style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onBackground, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.semantics { heading() })

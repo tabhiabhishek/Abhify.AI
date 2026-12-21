@@ -3,6 +3,9 @@ package ai.abhify.android.ui
 import ai.abhify.android.chat.Workspace
 import ai.abhify.android.chat.WorkspaceLink
 import ai.abhify.android.chat.addWorkspace
+import ai.abhify.android.chat.allDocs
+import ai.abhify.android.chat.docText
+import ai.abhify.android.chat.tasks
 import ai.abhify.android.chat.linkToWorkspace
 import ai.abhify.android.chat.memoryItems
 import ai.abhify.android.chat.notes
@@ -91,6 +94,107 @@ class WorkspaceHub(private val vm: AppViewModel) {
             "note" -> openWorkspace((ref as? Number)?.toLong())
             "research" -> vm.go(AppViewModel.Route.RESEARCH)
         }
+    }
+
+    // ------------------------------------------------------------------ 9.2 Phase 3: the knowledge graph (local; same rules as Windows and Web)
+    /**
+     * Everything Connections compares, plus documents (Privacy Center: documents), projects, to-dos (records), written
+     * lessons, interview stories and goals, each with its date and the links the app already records: a chat, document or
+     * memory linked to a project, a note or to-do in a project, a to-do linked to a goal. Read-only.
+     */
+    @Suppress("UNCHECKED_CAST")
+    suspend fun graphItems(): List<Map<String, Any?>> = withContext(Dispatchers.IO) {
+        val out = LinkedHashMap<String, MutableMap<String, Any?>>()
+        fun add(id: String, kind: String, ref: Any?, title: String, text: String, at: Long?) {
+            out[id] = mutableMapOf("id" to id, "kind" to kind, "ref" to ref, "title" to title, "text" to text.take(3000), "at" to at, "links" to ArrayList<Map<String, Any?>>())
+        }
+        fun link(from: String, to: String, rel: String) { (out[from]?.get("links") as? ArrayList<Map<String, Any?>>)?.add(mapOf("to" to to, "rel" to rel)) }
+        g.db.conversations().take(150).forEach { c ->
+            val text = g.db.messages(c.id).filter { it.role == "user" }.takeLast(12).joinToString(" ") { it.content }
+            if (text.isNotBlank()) add("conversation:${c.id}", "conversation", c.id, c.title.ifBlank { "Chat" }, text, c.updatedAt)
+        }
+        if (g.consent.allows("assistant.memories.local")) g.db.memoryItems().filter { it.confirmed && !it.expired() }.forEach { m ->
+            add("memory:${m.id}", "memory", m.id, "Memory (${m.category})", m.content, m.updatedAt) }
+        if (g.consent.allows("assistant.documents.local")) runCatching { g.db.allDocs() }.getOrDefault(emptyList()).take(30).forEach { d ->
+            add("document:${d.id}", "document", d.id, d.name, g.db.docText(d.id).orEmpty(), d.updatedAt) }
+        val records = g.consent.allows("assistant.records.local")
+        if (records) g.db.workspaces().forEach { w ->
+            add("project:${w.id}", "project", w.id, "Project: ${w.name}", w.name, null)
+            g.db.notes(w.id).forEach { n -> add("note:${n.id}", "note", w.id, n.title.ifBlank { "Note" }, n.title + ". " + n.body, n.updatedAt); link("note:${n.id}", "project:${w.id}", "in_workspace") }
+            runCatching { g.db.tasks(w.id) }.getOrDefault(emptyList()).forEach { t ->
+                add("task:${t.id}", "task", w.id, "To-do: ${t.title}", t.title, t.dueAt); link("task:${t.id}", "project:${w.id}", "in_project") }
+        }
+        runCatching { vm.research.notebooks() }.getOrDefault(emptyList()).forEach { nb ->
+            val pins = (nb["pins"] as? List<Map<String, Any?>>).orEmpty().joinToString(" ") { "${it["title"] ?: ""} ${it["excerpt"] ?: ""}" }
+            add("research:${nb["id"]}", "research", nb["id"], "Research: ${nb["title"] ?: "Notebook"}", "${nb["question"] ?: ""} ${nb["notes"] ?: ""} $pins", (nb["updated_at"] as? Number)?.toLong())
+        }
+        runCatching { vm.study.service.writtenLessons() }.getOrDefault(emptyList()).forEach { (k, e) -> add("lesson:$k", "lesson", k, e.title.ifBlank { "Lesson" }, e.markdown, e.at) }
+        runCatching { vm.study.service.stories() }.getOrDefault(emptyList()).forEach { s ->
+            add("story:${s.id}", "story", s.id, s.title.ifBlank { "Story" }, "${s.situation} ${s.task} ${s.action} ${s.result}", s.updated) }
+        if (records) runCatching { vm.personalHub.goals() }.getOrDefault(emptyList()).filter { it["status"] != "archived" }.forEach { gl ->
+            val id = "goal:${gl["id"]}"
+            val ms = (gl["milestones"] as? List<Map<String, Any?>>).orEmpty().joinToString(" ") { "${it["title"] ?: ""}" }
+            add(id, "goal", gl["id"], "Goal: ${gl["title"] ?: ""}", "${gl["title"] ?: ""} ${gl["why"] ?: ""} $ms",
+                ((gl["updated_at"] ?: gl["created_at"]) as? Number)?.toLong())
+            (gl["links"] as? List<Map<String, Any?>>).orEmpty().filter { it["kind"] == "project_todo" }.forEach { l -> link("task:${l["ref"]}", id, "for_goal") }
+        }
+        if (records) g.db.workspaces().forEach { w -> runCatching { g.db.workspaceLinks(w.id) }.getOrDefault(emptyList()).forEach { l ->
+            val from = when (l.kind) { "chat" -> "conversation:${l.refId}"; "doc" -> "document:${l.refId}"; "memory" -> "memory:${l.refId}"; else -> null }
+            if (from != null) link(from, "project:${w.id}", "in_project")
+        } }
+        if (records && g.consent.allows("assistant.documents.local")) runCatching { g.db.allDocs() }.getOrDefault(emptyList()).forEach { d ->
+            d.workspaceId?.let { link("document:${d.id}", "project:$it", "in_project") } }
+        out.values.filter { (it["text"] as String).isNotBlank() || (it["title"] as String).isNotBlank() }.map { it.toMap() }
+    }
+
+    private val graphPrefs get() = g.context.getSharedPreferences("abhify_graph", android.content.Context.MODE_PRIVATE)   // not in backups (allowBackup=false)
+    /** Your corrections on this phone; the first time, the links hidden in 8.9 move in (either order, one key). */
+    fun graphCorrections(): Map<String, List<Any>> {
+        val s = graphPrefs.getString("corrections_v1", null)
+        if (s == null) {
+            val c = ai.abhify.android.agent.OsCore.cleanCorrections(mapOf("hidden" to g.prefs.getStringSet("connections_hidden_v1", emptySet()).orEmpty().toList()))
+            saveCorrections(c); return c
+        }
+        return ai.abhify.android.agent.OsCore.cleanCorrections(runCatching { ai.abhify.android.hub.HubStore.fromJson(org.json.JSONObject(s)) }.getOrNull())
+    }
+    private fun saveCorrections(c: Map<String, Any?>) {
+        graphPrefs.edit().putString("corrections_v1", ai.abhify.android.hub.HubStore.toJson(ai.abhify.android.agent.OsCore.cleanCorrections(c)).toString()).commit()
+    }
+
+    /** The graph view: {links, items, total, counts, corrections, pruned, scanned, sources}. Corrections of deleted items are removed. */
+    @Suppress("UNCHECKED_CAST")
+    suspend fun graph(q: String = "", kinds: List<String>? = null, since: Long? = null, until: Long? = null, focus: String? = null,
+                      limit: Int = ai.abhify.android.agent.OsCore.GRAPH_MAX): Map<String, Any?> {
+        val items = graphItems()
+        return withContext(Dispatchers.IO) {
+            val res = ai.abhify.android.agent.OsCore.graph(items, graphCorrections(), q, kinds, since, until, focus, limit)
+            if ((res["pruned"] as Int) > 0) saveCorrections(res["corrections"] as Map<String, Any?>)
+            val refs = items.associate { it["id"] as String to it["ref"] }
+            val its = (res["items"] as Map<String, Map<String, Any?>>).mapValues { (k, v) -> v + ("ref" to refs[k]) }
+            res + mapOf("items" to its, "scanned" to items.size, "sources" to items.groupingBy { it["kind"] as String }.eachCount())
+        }
+    }
+
+    /** One correction: confirm / unconfirm / hide / unhide / add / remove. "add" needs two items that exist now. */
+    @Suppress("UNCHECKED_CAST")
+    suspend fun correct(op: String, a: String, b: String, note: String = ""): Map<String, List<Any>> {
+        require(op in setOf("confirm", "unconfirm", "hide", "unhide", "add", "remove")) { "Unknown correction." }
+        require(a.isNotEmpty() && b.isNotEmpty() && a != b) { "Choose two different items." }
+        if (op == "add") { val ids = graphItems().map { it["id"] }.toSet(); require(a in ids && b in ids) { "One of these items no longer exists." } }
+        val c = graphCorrections()
+        val k = ai.abhify.android.agent.OsCore.pairKey(a, b)
+        val other = { x: Map<String, Any?> -> ai.abhify.android.agent.OsCore.pairKey(x["a"] as String, x["b"] as String) != k }
+        var added = c.getValue("added") as List<Map<String, Any?>>; var confirmed = c.getValue("confirmed") as List<String>; var hidden = c.getValue("hidden") as List<String>
+        when (op) {
+            "add" -> { added = added.filter(other) + mapOf("a" to a, "b" to b, "note" to note); hidden = hidden - k }
+            "remove" -> added = added.filter(other)
+            "confirm" -> { confirmed = confirmed + k; hidden = hidden - k }
+            "unconfirm" -> confirmed = confirmed - k
+            "hide" -> { hidden = hidden + k; confirmed = confirmed - k }
+            "unhide" -> hidden = hidden - k
+        }
+        saveCorrections(mapOf("added" to added, "confirmed" to confirmed, "hidden" to hidden))
+        return graphCorrections()
     }
 
     private fun searchByMeaning(q: String) = scope.launch {

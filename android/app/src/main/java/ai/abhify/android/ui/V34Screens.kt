@@ -2,6 +2,7 @@ package ai.abhify.android.ui
 
 import ai.abhify.android.backup.Backup
 import ai.abhify.android.backup.Storage
+import ai.abhify.android.storage.Cat as StorageCat
 import ai.abhify.android.chat.MemoryItem
 import ai.abhify.android.drive.DriveApi
 import ai.abhify.android.drive.DriveStatus
@@ -73,7 +74,7 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
                 style = MaterialTheme.typography.bodyMedium)
             Muted("Only memories related to your question are given to the AI (shown under each answer). Online providers get them only if you allow it in Privacy. Stored on this phone.")
             SwitchRow("Use personal memory", "Off: nothing is stored from chats and no memory is used.", vm.memoriesEnabled.value) { vm.setMemoriesEnabled(it) }
-            Text("${m.items.size} memories · ${Storage.human(m.bytes.value)} · last backup: " + (m.lastBackup()?.let { when_(it.createdAt) + " (" + it.location + ")" } ?: "never"),
+            Text("${m.items.size} ${if (m.items.size == 1) "memory" else "memories"} · ${Storage.human(m.bytes.value)} · last backup: " + (m.lastBackup()?.let { when_(it.createdAt) + " (" + it.location + ")" } ?: "never"),
                 style = MaterialTheme.typography.labelLarge)
         }
         if (m.items.isNotEmpty()) MemoryOverview(vm)
@@ -135,7 +136,7 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
         m.update(grp.first(), c, cat, imp, days); grp.drop(1).forEach { m.delete(it) }; mergeGroup = null } }
     deleting?.let { d -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete this memory?") }, text = { DialogText(d.content) },
         confirmButton = { TextButton({ m.delete(d); deleting = null }) { Text("Delete", color = LocalExtra.current.bad) } }, dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } }) }
-    if (clearAll) AlertDialog(onDismissRequest = { clearAll = false }, title = { Text("Delete all ${m.items.size} memories?") },
+    if (clearAll) AlertDialog(onDismissRequest = { clearAll = false }, title = { Text(if (m.items.size == 1) "Delete the 1 memory?" else "Delete all ${m.items.size} memories?") },
         text = { DialogText("They are removed from this phone (and from your account if sync is on). Chats and documents are not affected.") },
         confirmButton = { TextButton({ vm.clearAllMemories(); clearAll = false; m.load() }) { Text("Delete all", color = LocalExtra.current.bad) } },
         dismissButton = { TextButton({ clearAll = false }) { Text("Cancel") } })
@@ -285,35 +286,138 @@ fun DriveScreen(vm: AppViewModel) {
 }
 
 // ====================================================================== storage
+/** 9.2.0-dev.6 Storage & data (owner 2026-12-16): measured sizes, separate safe actions, saved content protected. */
 @Composable
 fun StorageScreen(vm: AppViewModel) {
     val s = vm.storage
-    LaunchedEffect(Unit) { s.measure() }
-    var clearing by remember { mutableStateOf(false) }
-    Screen(vm, "Storage") {
-        val r = s.report.value
-        if (r == null) { CircularProgressIndicator(); return@Screen }
+    LaunchedEffect(Unit) { s.measure(); vm.backup.loadHistory() }
+    val core = ai.abhify.android.storage.StorageCore
+    var keepCrash by remember { mutableStateOf(true) }
+    val chosen = remember { mutableStateListOf<String>() }
+    var removing by remember { mutableStateOf<Pair<String, String>?>(null) }      // "model:<id>" / "search" / "speech" → name
+    Screen(vm, "Storage & data") {
+        val scan = s.scan.value
+        s.busy.value?.let { b -> Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(b, Modifier.weight(1f)); TextButton(s::cancel) { Text("Stop") } } }
+        s.result.value?.let { Glass { Text(it, style = MaterialTheme.typography.bodyMedium) } }
+        if (scan == null) return@Screen
         Glass {
-            Text("Abhify on this phone: ${Storage.human(r.total)}", style = MaterialTheme.typography.titleLarge)
-            listOf("Database (chats, memory, documents' text, notes, study, career)" to r.database, "  of which archived conversations" to r.archive,
-                "  of which personal memory" to r.memory, "  of which imported documents' text" to r.documents, "Google Drive downloads" to r.driveDownloads,
-                "AI model files" to r.models, "Temporary cache" to r.cache).forEach { (k, v) ->
-                Row { Text(k, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(Storage.human(v), fontWeight = FontWeight.SemiBold) }
+            val sys = s.system.value
+            Text("Abhify on this phone: ${core.human(sys?.total ?: scan.total)}", style = MaterialTheme.typography.titleLarge)
+            if (sys != null) {
+                Muted("Android's figures: app ${core.human(sys.appBytes)} (the installed app and its compiled code) · data ${core.human(sys.dataBytes)} (of which cache ${core.human(sys.cacheBytes)}).")
+                val unseen = sys.dataBytes - scan.total
+                if (unseen > (1L shl 20)) Muted("${core.human(unseen)} of the data is counted by Android but can't be measured file by file by the app (not classified).")
+            } else Muted("Android didn't give its own figures on this phone; the sizes below are Abhify's own measurement of its folders.")
+            Spacer(Modifier.height(6.dp))
+            StorageCat.entries.forEach { c -> val b = scan.bytes(c); if (b > 0 || c == StorageCat.MODELS) Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text((if (c in StorageCat.protectedCats) "🔒 " else "") + c.label, style = MaterialTheme.typography.bodyMedium)
+                    Text(c.what, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Text(core.human(b), fontWeight = FontWeight.SemiBold)
+            } }
+            if (s.dbParts.value.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("Inside the database (stored text, approximate):", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+                s.dbParts.value.forEach { (k, v) -> Row { Text("  $k", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall); Text(core.human(v), style = MaterialTheme.typography.bodySmall) } }
             }
-            Muted("Measured now. The model is never deleted automatically.")
+            Muted("Measured now, file by file. 🔒 = never removed by a cleanup here.")
         }
-        SettingsGroup("Actions") {
-            OutlinedButton({ clearing = true }) { Text("Clear temporary cache (${Storage.human(r.cache)})") }
-            NavRow("📚", "Delete imported documents", "Documents tab") { vm.tab.value = AppViewModel.Tab.DOCS; vm.home() }
+        // 9.2 dev.8 (owner): where the space goes, in plain words, and the manual encrypted backup
+        SettingsGroup("Where the space goes") {
+            val active = vm.g.store.activeId()
+            val models = scan.items(StorageCat.MODELS).filter { (id, _) -> vm.g.catalog.byId(id) != null }
+                .map { (id, b) -> ai.abhify.android.storage.StorageTips.Model(id, vm.g.catalog.byId(id)!!.name, b, id == active) }
+            val personal = scan.bytes(StorageCat.DATABASE) + scan.bytes(StorageCat.SAVED) + scan.bytes(StorageCat.DRIVE)
+            ai.abhify.android.storage.StorageTips.lines(s.system.value?.total ?: scan.total, models, personal).forEach {
+                Text(it, style = MaterialTheme.typography.bodyMedium) }
+            NavRow("💾", "Back up to my Google Drive", "Encrypted, started by you") { vm.go(AppViewModel.Route.BACKUP) }
+        }
+        val idle = s.busy.value == null
+        SettingsGroup("Clean up safely") {
+            Button({ s.preview(StorageState.Req.Cache) }, enabled = idle) { Text("Clear temporary cache only (${core.human(scan.bytes(StorageCat.CACHE))})") }
+            Muted("Safe: removes only files Abhify can fetch or make again. Your saved content is never included.")
+            if (scan.bytes(StorageCat.LEFTOVER) > 0) OutlinedButton({ s.preview(StorageState.Req.Leftovers) }, enabled = idle) {
+                Text("Remove unfinished downloads (${core.human(scan.bytes(StorageCat.LEFTOVER))})") }
+            OutlinedButton({ s.preview(StorageState.Req.Index) }, enabled = idle) { Text("Rebuild search indexes (${core.human(scan.bytes(StorageCat.INDEX) + s.vectorBytes.value)})") }
+            Muted("The indexes are made again from your documents, chats and notes, which are kept.")
+        }
+        SettingsGroup("Logs and diagnostics") {
+            Muted("Kept so a problem can be reported: the last crash report and the voice pipeline log (events only, no personal text). Nothing is uploaded.")
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(!keepCrash, { keepCrash = !it }); Text("Also delete the last crash report", style = MaterialTheme.typography.bodyMedium) }
+            OutlinedButton({ s.preview(StorageState.Req.Logs(keepCrash)) }, enabled = idle && scan.bytes(StorageCat.LOGS) > 0) { Text("Delete logs (${core.human(scan.bytes(StorageCat.LOGS))})") }
+        }
+        SettingsGroup("Downloaded models") {
+            scan.items(StorageCat.MODELS).filter { it.first != "model records" }.forEach { (id, b) ->
+                val search = id == "semantic search model"
+                val name = if (search) "Semantic search model" else vm.g.catalog.byId(id)?.name ?: id
+                val block = if (search) null else s.modelBlock(id)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(name, style = MaterialTheme.typography.bodyMedium)
+                        Text(core.human(b) + " · " + (if (!search && id == vm.g.store.activeId()) "in use" else "installed") + (block?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+                    }
+                    TextButton({ removing = (if (search) "search" else "model:$id") to name }, enabled = idle && block == null) { Text("Remove") }
+                }
+            }
+            if (scan.bytes(StorageCat.SPEECH) > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Speech engine (wake word)", style = MaterialTheme.typography.bodyMedium)
+                    Text(core.human(scan.bytes(StorageCat.SPEECH)), style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+                }
+                TextButton({ removing = "speech" to "the speech engine" }, enabled = idle) { Text("Remove") }
+            }
+            Muted("A removed model has to be downloaded again to use it. The model in use can't be removed here.")
+            NavRow("📦", "Model Hub", vm.activeModel()?.name ?: "No model") { vm.go(AppViewModel.Route.MODELS) }
+        }
+        SettingsGroup("Exports and backups") {
+            val exports = scan.entries.filter { it.cat == StorageCat.EXPORTS }
+            if (exports.isEmpty()) Muted("No exported files are kept in the app.")
+            exports.forEach { e -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(e.rel in chosen, { if (it) chosen += e.rel else chosen -= e.rel })
+                Text(e.rel.substringAfterLast('/'), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(core.human(e.size), style = MaterialTheme.typography.bodySmall)
+            } }
+            if (exports.isNotEmpty()) OutlinedButton({ s.preview(StorageState.Req.Exports(chosen.toSet())) }, enabled = idle && chosen.isNotEmpty()) { Text("Delete selected (${chosen.size})") }
+            val last = vm.backup.history.firstOrNull()
+            Muted("Backups are saved where you chose (a folder or Google Drive), outside the app's storage, and are never deleted here." +
+                (last?.let { " Latest: ${it.location} · ${core.human(it.size)}." } ?: " No backup yet."))
+            NavRow("💾", "Backup & restore", null) { vm.go(AppViewModel.Route.BACKUP) }
+        }
+        SettingsGroup("Saved content (never cleaned automatically)") {
+            NavRow("💬", "Conversations", "Delete or archive in History") { vm.historyArchived.value = false; vm.go(AppViewModel.Route.HISTORY) }
             NavRow("🗄", "Archived conversations", "Delete or restore in History") { vm.historyArchived.value = true; vm.go(AppViewModel.Route.HISTORY) }
-            NavRow("💾", "Export or back up data", null) { vm.go(AppViewModel.Route.BACKUP) }
-            NavRow("📦", "Model storage", vm.activeModel()?.name ?: "No model") { vm.go(AppViewModel.Route.MODELS) }
+            NavRow("🧠", "Memories", null) { vm.go(AppViewModel.Route.MEMORIES) }
+            NavRow("📚", "Documents", "Documents tab") { vm.tab.value = AppViewModel.Tab.DOCS; vm.home() }
+            NavRow("📁", "Projects", null) { vm.go(AppViewModel.Route.PROJECTS) }
+            NavRow("🚩", "Goals & habits", null) { vm.go(AppViewModel.Route.GOALS) }
             NavRow("☁", "Google Drive", if (vm.drive.connected.value) "Connected" else "Not connected") { vm.go(AppViewModel.Route.DRIVE) }
         }
     }
-    if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text("Clear temporary cache?") },
-        text = { DialogText("Removes temporary files only (shared exports, OCR scratch). Chats, documents, memory and the model are kept.") },
-        confirmButton = { TextButton({ s.clearCache(); clearing = false }) { Text("Clear") } }, dismissButton = { TextButton({ clearing = false }) { Text("Cancel") } })
+    s.pending.value?.let { p ->
+        val plan = p.plan
+        val canRun = plan.blocked == null && (plan.delete.isNotEmpty() || p.req == StorageState.Req.Index)
+        AlertDialog(onDismissRequest = { s.pending.value = null }, title = { Text(plan.title + "?") },
+            text = { Box(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) { DialogText(plan.blocked?.let { "Can't do this now: $it" } ?: buildString {
+                append("Deletes ${plan.delete.size} file(s), about ${core.human(plan.bytes)} (estimated; measured again afterwards).")
+                plan.delete.take(5).forEach { append("\n• ${it.rel.substringAfterLast('/')} (${core.human(it.size)})") }
+                if (plan.delete.size > 5) append("\n• and ${plan.delete.size - 5} more")
+                if (p.req == StorageState.Req.Index) append("\n• the semantic search vectors inside the database (${core.human(s.vectorBytes.value)})")
+                append("\n\n${plan.keeps}\n\nCan't be undone. ${plan.consequence}")
+            }) } },
+            confirmButton = { if (canRun) TextButton({ s.confirm(); chosen.clear() }) { Text("Delete") } },
+            dismissButton = { TextButton({ s.pending.value = null }) { Text(if (canRun) "Cancel" else "Close") } })
+    }
+    removing?.let { (what, name) -> AlertDialog(onDismissRequest = { removing = null }, title = { Text("Remove $name?") },
+        text = { DialogText(when (what) {
+            "search" -> "Search uses keywords until you download it again (Knowledge). Your documents and the stored vectors are kept."
+            "speech" -> "\"Hey Abhi\" stops (also in other apps) until you download the speech engine again. Nothing else changes."
+            else -> "Your chats and settings are kept. To use $name again you download it again in Model Hub." } + " Can't be undone.") },
+        confirmButton = { TextButton({ when (what) { "search" -> s.removeSearchModel(); "speech" -> s.removeSpeech()
+            else -> s.removeModel(what.removePrefix("model:")) }; removing = null }) { Text("Remove") } },
+        dismissButton = { TextButton({ removing = null }) { Text("Cancel") } }) }
 }
 
 // ====================================================================== backup and restore

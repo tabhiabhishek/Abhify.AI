@@ -95,13 +95,50 @@ fun orbStateOf(vm: AppViewModel): OrbState = when {
     else -> OrbState.IDLE
 }
 
+/** 9.2 dev.9 (R1): the phone model's real condition, for the status text the orb speaks and Home shows (one source for both). */
+enum class PhoneModelCondition { NONE, DOWNLOADING, NOT_STARTED, STARTING, READY, FAILED }
+
+/**
+ * 9.2 dev.9 (R1): the words for the orb's state, used for BOTH the visible Home line and the orb's TalkBack label, so the
+ * two never disagree. "Ready" only when something can answer; with no phone model (and nothing online to answer) it says
+ * "No AI model yet". [nothingCanAnswer] = the route plan has no AI at all. Pure: unit-tested.
+ */
+fun orbStatusText(state: OrbState, model: PhoneModelCondition, nothingCanAnswer: Boolean, deviceMode: Boolean): String = when {
+    state != OrbState.IDLE && state != OrbState.ERROR -> state.label                           // listening, thinking, speaking, offline…
+    model == PhoneModelCondition.DOWNLOADING && nothingCanAnswer -> "Downloading an AI model"
+    state == OrbState.ERROR && model == PhoneModelCondition.FAILED -> "Needs attention: the phone model couldn't start"
+    state == OrbState.ERROR -> state.label
+    nothingCanAnswer && (model == PhoneModelCondition.NONE || model == PhoneModelCondition.DOWNLOADING) -> "No AI model yet"
+    !deviceMode -> state.label                                                                 // Auto / Online: "Ready" as before
+    model == PhoneModelCondition.STARTING -> "Starting the phone model"
+    model == PhoneModelCondition.NOT_STARTED -> "Ready · the phone model starts on your first question"
+    model == PhoneModelCondition.FAILED -> "Needs attention: the phone model couldn't start"
+    else -> state.label
+}
+
+/** 9.2 dev.9 (R1): [orbStatusText] from the view model ([downloading] = a model download is running). */
+fun orbStatusOf(vm: AppViewModel, state: OrbState = orbStateOf(vm), downloading: Boolean = false): String {
+    val cond = when {
+        vm.activeModel() == null -> if (downloading) PhoneModelCondition.DOWNLOADING else PhoneModelCondition.NONE
+        else -> when (vm.engine.value) {
+            is AppViewModel.Engine.Ready -> PhoneModelCondition.READY
+            is AppViewModel.Engine.Loading -> PhoneModelCondition.STARTING
+            is AppViewModel.Engine.Error -> PhoneModelCondition.FAILED
+            else -> PhoneModelCondition.NOT_STARTED
+        }
+    }
+    val nothing = runCatching { ai.abhify.android.ai.RoutePolicy.plan(vm.routeInputs()).first() is ai.abhify.android.ai.Route.Unavailable }.getOrDefault(false)
+    return orbStatusText(state, cond, nothing, vm.aiMode.value == ai.abhify.android.ai.AiMode.DEVICE)
+}
+
 /**
  * The Abhify.AI orb (8.1): the particle halo around the logo's A-mark, with a soft glow.
  * Idle: slow breathing. Listening: an expanding ring. Thinking: the light swirls fast. Generating: it swirls slowly.
  * Error: coral and still. Reduced motion: still in every state (the state is also in its spoken description).
  */
 @Composable
-fun AiOrb(state: OrbState, size: Int = 48, modifier: Modifier = Modifier, still: Boolean = false) {
+fun AiOrb(state: OrbState, size: Int = 48, modifier: Modifier = Modifier, still: Boolean = false,
+          /** 9.2 dev.9 (R1): the spoken status when it is more exact than [OrbState.label] (e.g. "No AI model yet") */ label: String? = null) {
     val reduced = reducedMotion()
     val animate = !reduced && !still && state != OrbState.ERROR && state != OrbState.OFFLINE      // static fallback
     val t = rememberInfiniteTransition(label = "orb")
@@ -128,7 +165,7 @@ fun AiOrb(state: OrbState, size: Int = 48, modifier: Modifier = Modifier, still:
     val swooshMs = when (state) { OrbState.THINKING, OrbState.PROCESSING -> 1200; OrbState.GENERATING, OrbState.SPEAKING -> 2200; else -> 4000 }
     val swoosh by if (animate) t.animateFloat(0f, 1f, infiniteRepeatable(tween(swooshMs, easing = LinearEasing)), label = "swoosh")
         else remember { androidx.compose.runtime.mutableFloatStateOf(0.3f) }
-    Canvas(modifier.size(size.dp).semantics { contentDescription = "Abhify.AI: ${state.label}" }) {
+    Canvas(modifier.size(size.dp).semantics { contentDescription = "Abhify.AI: ${label ?: state.label}" }) {
         val r = this.size.minDimension / 2f
         val c = Offset(this.size.width / 2f, this.size.height / 2f)
         val u = this.size.minDimension / 120f                                            // the orb is drawn on a 120-unit box
@@ -407,7 +444,7 @@ fun BrandLauncherSheet(vm: AppViewModel, onClose: () -> Unit) {
         containerColor = LocalExtra.current.glassStrong, shape = RoundedCornerShape(topStart = Dimens.dialogRadius, topEnd = Dimens.dialogRadius)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.gutter).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AiOrb(orbStateOf(vm), 36, still = true); Spacer(Modifier.width(10.dp))
+                AiOrb(orbStateOf(vm), 36, still = true, label = orbStatusOf(vm)); Spacer(Modifier.width(10.dp))
                 Column { Text("Abhify.AI", style = MaterialTheme.typography.titleMedium)
                     Text(ai.abhify.android.ai.ModelChoices.chipLabel(vm.modelInputs()), style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted) }
             }

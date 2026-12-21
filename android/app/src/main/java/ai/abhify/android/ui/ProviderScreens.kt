@@ -195,6 +195,10 @@ private fun RoutingCard(vm: AppViewModel) {
         SwitchRow("Fall back to this phone's AI", "When online AI isn't available in Auto mode.", vm.fallbackToDevice.value) { vm.setFallbackToDevice(it) }
         SwitchRow("Online backup for \"On this phone\"", "Off by default. On: when the phone's model is missing or fails before writing anything, your selected provider answers (shown in the chat). Needs online AI allowed in Privacy; memories and documents follow your Privacy settings as always.",
             vm.onlineBackup.value) { vm.setOnlineBackup(it) }
+        // 9.2 dev.8 (owner: ask each time)
+        SwitchRow("Cloud help for current information", "Off by default. On: when a question needs current information the phone can't look up (news, prices, scores, " +
+            "\"today…\"), or the phone's model can't answer, Abhi asks before sending that one question to your provider. The AI Privacy Firewall still keeps " +
+            "anything personal on the phone, and your next message is answered on this phone again.", vm.cloudHelp.value) { vm.setCloudHelp(it) }
         Text("Online mode uses exactly one:", style = MaterialTheme.typography.labelLarge)
         val options = Provider.entries.map<Provider, Pair<String?, String>> { it.id to it.title } +
             (if (vm.account.value is Account.SignedIn) listOf("shared" to "Shared access (Abhify server)") else emptyList())

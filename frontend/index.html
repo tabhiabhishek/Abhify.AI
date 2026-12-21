@@ -143,14 +143,12 @@
         <section class="card card--raised whats-new hidden" id="whatsNew" aria-labelledby="whatsNewTitle">
           <div class="card-head"><h3 class="card-title" id="whatsNewTitle"><span class="wn-badge">New</span> What's new in Abhify.AI <span id="whatsNewVer"></span></h3></div>
           <ul class="wn-list">
-            <li><b>AI Privacy Firewall</b> · always on: nothing personal is ever sent online. See what was allowed or blocked in Settings → Privacy &amp; data.</li>
-            <li data-desktop><b>Ask before online</b> · Abhi asks before sending a question online, and switches to another online provider when one doesn't answer (then your local model).</li>
-            <li data-desktop><b>Discover models</b> · search online for models, with recommendations for this computer, in AI models.</li>
-            <li><b>Talk to Abhi</b> · Abhi speaks while it writes; talk at any time and it stops and answers your new question.</li>
-            <li data-desktop><b>Better listening</b> · a more accurate speech model in Settings → Voice, better with Hindi, accents and names.</li>
-            <li><b>Your style</b> · settings in categories, accent colours, compact layout and text size in Settings → Appearance.</li>
+            <li data-desktop><b>Search asks first</b> · Settings → Live information → Online search: Ask every time, Automatic or Local only. Private questions never leave this computer.</li>
+            <li data-desktop><b>Honest web search</b> · every search passes the AI Privacy Firewall, the services it uses are named, and answers show how long the lookup took.</li>
+            <li><b>Knowledge graph</b> · Abhi overview → Connections: how your notes, projects, goals and documents link up; confirm, hide or link items yourself.</li>
+            <li data-desktop><b>Smarter models</b> · AI models shows the speeds measured on this computer, and Abhi picks a model that suits the task.</li>
           </ul>
-          <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="whatsNewOk">Got it</button><button type="button" class="btn btn-ghost btn-sm" id="whatsNewVoice">Voice settings</button></div>
+          <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="whatsNewOk">Got it</button><button type="button" class="btn btn-ghost btn-sm" id="whatsNewVoice" data-desktop>Search settings</button></div>
         </section>
         <div class="hero" id="homeHero">
           <div class="orb" id="homeOrb" data-state="idle" role="img" aria-label="Abhify.AI: ready"><svg class="core" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="core-glow" cx="60" cy="60" r="58"/><g class="core-r3"><circle class="core-dots" cx="60" cy="60" r="54"/></g><g class="core-r2"><circle class="core-dots" cx="60" cy="60" r="46"/></g><g class="core-r1"><circle class="core-dots" cx="60" cy="60" r="38.5"/></g><g class="core-face"><circle class="core-sphere" cx="60" cy="60" r="30"/><path class="core-a1" d="M50 76 L60 44"/><path class="core-a2" d="M60 44 L70 76"/><path class="core-swoosh" d="M43 71 Q60 82 79 62"/></g></svg></div>
@@ -482,6 +480,14 @@
       <p class="muted small hidden" id="liveSettingsOff">Live information is set up on the computer running Abhify.AI (Settings there).</p>
       <div id="liveSettings" class="live-settings">
         <label class="field check"><input type="checkbox" id="rtEnabled"><span>Look up current information before answering (news, releases, weather, exchange rates, your projects and tasks, this computer's status). Sources are shown under the answer.</span></label>
+        <label class="field">Online search
+          <select id="rtConsent" class="select">
+            <option value="ask">Ask every time</option>
+            <option value="auto">Automatic</option>
+            <option value="local_only">Local only</option>
+          </select>
+          <small class="muted">Ask every time: shows where it goes and the exact words first. Automatic: public questions are looked up without asking. Local only: nothing is looked up online. Private or unclear questions always stay on this computer (AI Privacy Firewall).</small>
+        </label>
         <label class="field">General web search
           <select id="rtProvider" class="select">
             <option value="ddgs">DuckDuckGo (default, no key)</option>
@@ -491,6 +497,17 @@
           </select>
           <small class="muted" id="rtProviderInfo"></small>
         </label>
+        <label class="field" id="rtDdgsWrap">Services DuckDuckGo search may ask
+          <select id="rtDdgs" class="select">
+            <option value="auto">All its services</option>
+            <option value="duckduckgo">DuckDuckGo only</option>
+          </select>
+          <small class="muted">The DuckDuckGo option uses the ddgs library. "All its services" sends your search words to Wikipedia, Grokipedia, Google, Startpage, Yahoo, DuckDuckGo, Mojeek and Brave. "DuckDuckGo only" may find nothing when DuckDuckGo limits automated searches.</small>
+        </label>
+        <label class="field">Search time limit
+          <select id="rtTimeout" class="select"><option value="0">Default (6 s)</option><option value="4">4 s</option><option value="10">10 s</option><option value="15">15 s</option></select></label>
+        <label class="field">Web results to read
+          <select id="rtResults" class="select"><option value="3">3</option><option value="5">5 (default)</option><option value="8">8</option><option value="10">10</option></select></label>
         <label class="field check"><input type="checkbox" id="rtWeather"><span>Weather <small class="muted">· sends the place name to Open-Meteo (CC BY 4.0)</small></span></label>
         <label class="field">Place for weather <span class="muted small">(a town or city; no device location is used)</span>
           <input id="rtPlace" maxlength="80" autocomplete="off" placeholder="e.g. Pune"></label>
@@ -525,8 +542,8 @@
       </label>
       <label class="field">Where the AI runs
         <select id="setEngine" class="select">
-          <option value="pc">My computer (the Abhify.AI app) · all features</option>
-          <option value="device">This device · Abhify Lite, no computer needed</option>
+          <option value="pc">My computer · all features</option>
+          <option value="device">This device · Abhify Lite</option>
         </select>
         <small class="muted" id="deviceInfo"></small><div id="deviceFacts" aria-live="polite"></div>
       </label>

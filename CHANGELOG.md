@@ -3,6 +3,280 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [9.3.0]: final: the 9.1 and 9.2 work released, Stop that always frees the chat, music buttons without access (2026-12-18)
+
+The final release of everything built since 9.0.0 as 9.1.0-dev.1 and 9.2.0-dev.1 to dev.9 (owner decision 2026-12-18: released as 9.3.0, versionCode 9030099). The owner validated 9.2.0-dev.9 (debug APK) on the phone and the desktop; 9.3.0 adds only the fixes below and waits for the owner's check. Same package and signing key as 9.0.0; the 10 Android permissions of 9.2.0-dev.5 (one more than 9.0.0: `FOREGROUND_SERVICE_MICROPHONE`, owner-approved, used only by the optional background "Hey Abhi"); no new dependencies; no database schema change. The full feature list since 9.0.0 is in `docs/ABHIFY_9_3_0_RELEASE_NOTES.md`; each step is in the sections below.
+
+### Fixed since 9.2.0-dev.9 (Android)
+- **Stop always frees the chat.** On the emulator, Stop could leave the chat on "Thinking" until the app was closed. The end of an answer is now a small separate step that shows and stores it once. If it hasn't run 3 seconds after Stop, it is done anyway with what is on screen, marked Stopped. A New chat started meanwhile is never touched.
+- **A question left without an answer** (a Stop that stored nothing, a crash) is no longer given to the model before the next question. Two questions in a row made small models refuse. Regenerate no longer sends the question twice.
+- **"Switch to the best model" in Auto** (the default): when the phone would answer anyway, it says "Already using the best installed model (…)" and stays in Auto (before: "Switched to…" and the picker moved to the phone model).
+- **No "Ready" before there is a model:** the opening screen and the welcome screen's logo now say the same as Home.
+- **Music: next, previous, pause and play work without Notification access** (owner's phone: "next track" kept asking for "Allow restricted settings" and the track didn't change). Without access they go as a media button, like a headset button, to the app that's playing (no permission). The reply says it was sent, not that it changed. Access stays optional, for what's playing, artwork, confirmation and choosing an app. Its help now gives both Android steps: Allow restricted settings, then turn on Notification access (the first alone doesn't).
+- **What's new for 9.3** lists models by name and cloud help.
+- **A stopped reply is kept after reopening the chat** (found by the emulator on the first 9.3.0 build, fixed before release): the 3-second Stop safety net now knows the conversation as soon as it exists, so it saves the stopped reply instead of nothing. The first 9.3.0 build is kept unchanged in `release/_superseded/Abhify.AI-9.3.0-build1`.
+- **No crash after an early Stop** (found by the emulator on the second 9.3.0 build, debug APK; fixed before release): the answer's work now runs in its own part of the code. In the debug build it was one method too large for Android's interpreter (76,318 code units, 394 registers), which crashed (or, in earlier builds, hung) when Stop interrupted it. Now it is 2,868 + 14,486 units. The optimized APK was never affected. Nothing changes in what the app does. The second build is kept unchanged in `release/_superseded/Abhify.AI-9.3.0-build2`.
+
+## [9.2.0-dev.9]: development candidate: conversation reliability R1–R5 (2026-12-18)
+
+Everything in 9.2.0-dev.8, plus fixes for the five problems an emulator run of dev.8 found (Android 15 x86_64 emulator, not a physical phone). Android only; Windows and Web are unchanged apart from the version. No new permissions, dependencies or database changes (the existing `status` column of chat messages gains the value `no_answer`). Automated, simulated, Sandbox and screen tests only; not validated on devices.
+
+### Fixed (Android)
+- **R1, Home orb status.** With no AI model the orb's TalkBack label still said "Ready". The Home status line and the orb's label now come from one function and always match: "No AI model yet", "Downloading an AI model", "Starting the phone model", "Ready · the phone model starts on your first question", "Ready", "Needs attention: the phone model couldn't start", or the activity (Listening, Thinking…).
+- **R2, answers that only repeat the question.** Small models sometimes answer a Hinglish question by repeating it. Such an answer is now recognised (conservatively: no new words other than pronoun swaps, same order, same shape; asking to repeat, translate, quote or correct, code, short answers and clarifying questions never count) and marked "No answer: the model only repeated your question."
+  - Cloud help on: the existing "Ask <provider>?" dialog, now showing the exact message that would be sent. The AI Privacy Firewall checks that message again right before it goes.
+  - Otherwise: Abhi names a larger model already on the phone and what to say ("switch to qwen 1.5b"). Nothing is switched, downloaded or sent by itself.
+- **R3, model history.** Stopped, failed, empty and repeat-only answers stay visible in the chat but are no longer given to the model as earlier answers. The question they left unanswered is left out of the model's history too, so it stays well-formed. The chat on screen and in the database is unchanged.
+- **R4, Stop.** A Stop before the first word left nothing to store, so the reply vanished when the chat reloaded. It now shows and stores "Stopped before answering." A stopped partial answer keeps its text, marked "Stopped: partial answer (you stopped it)." It is stored once.
+- **R5, "switch to the best model".** When already on the best (or fastest) installed model, Abhi says "Already using the best installed model (…)" and nothing reloads. A better model that isn't installed is named, never downloaded. A switch by name or to fastest/best that the model can't start is now said in the chat.
+
+## [9.2.0-dev.8]: development candidate: phone models by name, cloud help, storage tips, emulator fixes (2026-12-16)
+
+Everything in 9.2.0-dev.7, plus the owner's decisions of 2026-12-16 and fixes from an emulator run of dev.7 (Android 15 x86_64; emulator only, not a physical phone). Android only; Windows and Web are unchanged apart from the version. No new permissions; the database is unchanged. Automated, simulated, Sandbox and screen tests only; not validated on devices.
+
+### Added (Android)
+- **Switch to a phone model by name**, typed or spoken: "switch to qwen 1.5b", "use the 0.5b model", "change to gemma". It is checked against the models installed on this phone, like the desktop. Several matches: Abhi asks which. Not installed: Abhi says so, with the download size. Before, such a message went to the model, which could claim it had switched.
+- "Switch to the fastest/best model" now picks among the installed models (the smallest / the largest). Before, it kept the model in use.
+- **Cloud help for current information** (Settings → AI providers, off by default). When a question needs current information the phone can't look up, or the phone's model fails, gives nothing or only declines ("I'm sorry, but I can't assist with that"), Abhi asks "Ask <provider>?" with Send / Stay on this phone. Only that one question goes, and only when the AI Privacy Firewall finds nothing personal in it. The AI mode doesn't change, so the next message is answered on the phone again. The answer is labelled, and says a cloud model may not know events after its training date.
+- **Storage & data → Where the space goes**: how much the AI models use (usually most of it, and they must stay on the phone to answer offline), which installed model isn't in use and what removing it frees, and the size of your own data with a link to the manual, encrypted backup to your own Google Drive. Nothing uploads by itself.
+- A new install is asked whether answers may use the saved memories: in setup (step "Privacy and memory") and when the first memory is saved. Until chosen they aren't used, as before.
+
+### Fixed (Android, from the emulator run)
+- More → Saved prompts and the Storage & data cleanup preview crashed (a scrolling text inside a scrolling dialog).
+- Picking a model while an answer was being written did nothing and said nothing. The picker now says why, with Stop answer. A second pick while the first model is still starting waits its turn.
+- Home said "Ready" with no AI model; it now says "No AI model yet", and the chat's "No AI model on this phone yet" has an Open Model Hub button.
+- The "weren't used" memory note showed under every answer; now once.
+- Small models sometimes repeated an instruction about page markers in document answers; the instruction is now given only for documents that have page, sheet or slide markers.
+- Wording: setup gives the recommended model's real size (it said "about 1 GB" while recommending 0.5 GB); "More → Model Hub" everywhere; the welcome screen no longer mentions cloud sync; "1 memory"; What's new lists Storage & data.
+- The download notification updates at most twice a second (Android dropped updates above five per second).
+
+## [9.2.0-dev.7]: development candidate: UI regression fixes (2026-12-16)
+
+Everything in 9.2.0-dev.6, plus five small fixes from a UI regression check of dev.6 (owner ok 2026-12-16). No new features, permissions or settings; the database is unchanged. Automated, simulated, Sandbox and screen tests only; not validated on devices.
+
+### Fixed (Android)
+- Rows that scroll sideways (Settings categories and "Jump to", choices such as Answer style, Search filters and projects, History folders) fade at the edge where there is more, instead of ending in a cut-off word.
+- Appearance → Text size: all four sizes fit the bar ("Largest" was half faded).
+- Storage & data: a size stays on one line ("345 KB", "0 B" broke between number and unit).
+- Privacy: "Set by … · Dec 16, 2026, 12:31 PM" no longer breaks inside the date.
+
+### Fixed (Windows and Web)
+- At phone width, notices ("Limited mode: …") use the screen width instead of half of it (they covered the Ask box in seven short lines). Web cache `abhify-v9.2.0-dev.7+ui920.5`, so open pages update once.
+
+## [9.2.0-dev.6]: development candidate: Storage & data on Android, a 29 MB optimized APK, UI audit of every page (2026-12-16)
+
+Everything in 9.2.0-dev.5, plus the UI fixes the owner approved on 2026-12-16 after a page-by-page audit of Android, Windows and Web, an Android Storage Manager, and the optimized APK as the main Android package. No new permissions; the database is unchanged. Automated, simulated, Sandbox and screen tests only; not validated on devices.
+
+### Added (Android): Storage & data
+- **Settings → App → Storage & data** (also More → Storage & data): what Abhify keeps on the phone, **measured file by file**: AI models (each one), speech engine, unfinished downloads, the database (with the stored text of conversations, memories, documents, document sections and search vectors inside it), saved files (projects, goals, habits, calendar, study and career progress, notebooks, routines), Google Drive files, search index, temporary cache, exports, logs, settings, files managed by Android, and anything not recognised ("Not classified": shown, never deleted). Android's own figures for the app (installed app, data, cache) are shown beside them, with the part the app can't measure file by file.
+- Separate actions, each with a preview (what goes, what stays, the space, that it can't be undone, and the consequence), then a new measurement showing the space really freed:
+  - **Clear temporary cache only** (the safe default): news pages and text-recognition scratch files; files changed in the last 2 minutes (maybe in use), exports and unfinished downloads are kept.
+  - **Remove unfinished downloads** (a paused model download, a model download that failed its check, downloaded app updates); not while a download is running.
+  - **Rebuild search indexes**: the semantic index file and the search vectors inside the database; documents, their text and sections are kept, and the index is built again in Knowledge or as you ask. The database file doesn't shrink (SQLite reuses the room); the page says so.
+  - **Logs and diagnostics**: shows what is kept and why; the last crash report stays unless you tick "Also delete the last crash report".
+  - **Downloaded models**: name, size, in use or installed; remove one at a time. The model in use can't be removed, nor any model while a download or a model start is running. The semantic search model and the speech engine can be removed too.
+  - **Exports**: delete only the ones you tick. Backups live where you chose (a folder or Google Drive), outside the app's storage, and are never deleted here.
+  - **Saved content** (conversations, archived conversations, memories, documents, projects, goals, Drive): links to their own pages, where deleting asks first. No cleanup includes them, and there is no "delete everything" action.
+- Safety is enforced in the cleanup code, not only on screen: a deletion re-checks each file's type from its path, never touches saved content, databases, models, settings or unrecognised files (even if asked), never follows links out of the app's folders, can be stopped, and reports any file it couldn't delete. Only this phone's app folders are involved; Windows and Web data are on their own devices.
+- The old "Clear temporary cache" (it emptied the whole cache folder, including shared exports and a speech-engine download in progress) now follows the same safe rules.
+
+### Changed (Android packages)
+- The release has two APKs: **optimized** (R8-shrunk, arm64 only, about 29 MB; the main candidate) and **debug** (about 86 MB; the fallback). Same package, version, development certificate and permissions, so either installs over the current app with `adb install -r` and keeps your data. The optimized APK becomes the only package only after it passes on the phone.
+
+### Added (release tooling)
+- `packaging/release/`: the release, Sandbox, APK comparison, checksum and Web update/layout check scripts, kept in the repository with instructions (they were in temporary folders). The Web update check takes about 30 s instead of 6 minutes (the test server is closed before the offline step).
+
+### Not changed: the splash screen
+- The app still waits for the AI model before showing the ready screen. Opening at once and loading the model in the background would feel faster, but needs careful handling of a message sent before the model is ready; it waits for timings on the phone.
+
+### Changed (Android Settings)
+- **Compact top:** the categories are one row that stays at the top and scrolls sideways (before: three rows of buttons that scrolled away). "Jump to" is one row and appears only where a category has three or more parts.
+- **Shorter switch text:** long explanations show two lines with **More** / **Less**; the switch sits next to its title.
+- **Tidy choices:** options are one bar or one sideways-scrolling row of chips (tone, speed, language, answer style, text size, OCR, processing profile), not several wrapped rows with a lone button.
+- **Assistant & voice:** **Wake word** and **Conversation** fold to a one-line summary and open with a tap (the page was taller than eleven screens). "Jump to" opens the part it scrolls to.
+- **Regrouped:** the last crash report moved to App → Diagnostics; the Home switches live only in Appearance → Home (the AI category links there); Documents is one "Document processing" card (was a card inside a card); an out-of-date line "Wake phrase: not available" was removed.
+
+### Changed (other Android pages)
+- AI tasks and other segmented bars: a soft fade shows there is more to scroll (the last name looked cut off), and the selected one scrolls into view.
+- Search: type and time filters each in one sideways-scrolling row (they took six rows). History: short "From"/"To" labels with the date format below; folders in one row. Sync: buttons no longer wrap inside themselves. Privacy summary: a long item sits above its answer. Models: one heading style.
+
+### Changed (Windows and Web)
+- The "What's new" badge is readable in dark mode (contrast was 1.9:1). The "Where the AI runs" options have shorter labels that fit a phone-width window. The web cache moves to `abhify-v9.2.0-dev.6+ui920.4`, so open pages update once.
+
+### Not changed
+- Permissions (10), privacy rules, music control, the background wake word, the splash screen, the database.
+
+## [9.2.0-dev.5]: development candidate: "Hey Abhi" in other apps, song requests, volume by voice (2026-12-16)
+
+Everything in 9.2.0-dev.4, plus the three Android features the owner approved on 2026-12-16. Android only; Windows and Web are unchanged apart from the version number. Automated, simulated, Sandbox and screen tests only; not validated on devices.
+
+### Added (Android)
+- **"Hey Abhi" while other apps are open** (off by default): Settings → Assistant & voice → **Also listen in other apps**. It needs the wake word switch and the offline wake word (Vosk). Say "Hey Abhi", wait for the short beep, then the command (up to 6 seconds).
+  - Music, song requests and volume are done at once and answered aloud. Any other question becomes a notification; tapping it opens Abhify with your words in the chat box (not sent).
+  - A permanent notification shows while it listens, with **Stop** (which turns the switch off). It pauses while Abhify itself is on screen, where the normal wake word works.
+  - Speech is recognised on the phone by Vosk only; nothing is uploaded and nothing is sent to an AI.
+  - It stops by itself at 15% battery or below (unless charging) and after repeated microphone errors; Settings says why. It does not work with the screen off.
+- **Song requests:** "play Kesariya on Spotify", "play songs by Arijit Singh", "play Shape of You by Ed Sheeran", "kesariya gaana chalao". The words go only to that music app (Android's "play from search"); they are not saved or logged. Without a named app: the approved app that is playing, then the preferred app, then the only approved app; otherwise Abhi asks which app. A denied app is never used. "Play a game", "play chess" and the like still go to the AI.
+- **Volume by voice or text:** "volume up/down", "louder", "quieter", "mute", "unmute", "set the volume to 40%", "volume to max", "awaaz badhao / kam karo". Changes only the phone's media volume, like the volume keys.
+- What's new card: the 9.2 items now include "Hey Abhi in other apps" and song requests/volume.
+
+### Changed
+- **One new permission: `FOREGROUND_SERVICE_MICROPHONE`** (owner-approved), used only while the new switch is on. The APK now declares 10 permissions (9 before). The 7.1.1 rule "the microphone is released when you leave the app" still holds whenever the switch is off.
+
+### Not changed
+- Music privacy rules (per-app Allow/Deny/Revoke bound to the signature, no notifications read, music replies never saved or given to a model), Windows and Web features, the database.
+
+## [9.2.0-dev.4]: development candidate: music from the owner's screenshots, What's new for 9.2 (2026-12-16)
+
+Everything in 9.2.0-dev.3, plus fixes from the owner's dev.3 screenshots. Automated, simulated, Sandbox and screen tests only; not validated on devices.
+
+### Fixed (Android music)
+- **"Hai Abhi …" is understood.** Greetings like "hai", "hy", "hiya", "helo" and the names "Abi", "Abby", "Avi" are recognised; before, the whole sentence went to the AI.
+- **Speech-recognition spellings of an app's name:** "YouTube revengeance", "YouTube vance", "re vanced" and similar find YouTube ReVanced, never the original YouTube; "OuterTune" finds InterTune. Unrelated apps (e.g. Telegram) are still not matched.
+- **"Open music app and play some music"** opens the phone's Music player. If that player can't take a play request, the reply says it was opened, not that it is playing.
+
+### Changed
+- **What's new card for 9.2** on Home (Android, Windows and Web): this version's new features at the top until you tap **Got it**; it comes back once for each new build. Android has a "Music settings" button, Windows/Web a "Search settings" button.
+
+### Not changed
+- Permissions (the same 9), music privacy rules, search behaviour.
+
+## [9.2.0-dev.3]: development candidate: music by app name, private search (2026-12-15)
+
+Everything in 9.2.0-dev.2, plus fixes from the owner's phone test and the Windows search review. Automated, simulated, Sandbox and screen tests only; not validated on devices.
+
+### Fixed (Android music)
+- **Apps open by their full name.** "Open YouTube ReVanced" opened the original YouTube (only the word "youtube" was matched). Every spoken word must now match the app's name or package, among the music apps Android already lets Abhify see: YouTube, YouTube ReVanced, InterTune, JioSaavn, the Music player and others. If a name fits two apps, the one playing, then the approved one, is used. Chat apps and browsers are not treated as music apps.
+- **"Resume / continue / keep / start playing"** are music commands (they went to the AI).
+- **Clearer help when music access is off:** the reply explains Android's "restricted settings" step.
+- **Settings → Music** shows the package under apps with the same name and the last command's result.
+
+### Changed (Windows: search and privacy)
+- **Online search setting:** Ask every time (default for new installations; shows where it goes and the exact words first), Automatic (an upgraded installation keeps this), Local only.
+- **Every search goes through the AI Privacy Firewall**, including the AI's own search tool, guest chats and News tab searches. Each request (retries included, and weather and exchange rates) is checked again right before it is sent.
+- **"DuckDuckGo" honesty:** the ddgs library asks several services (Wikipedia, Grokipedia, Google, Startpage, Yahoo, DuckDuckGo, Mojeek, Brave). This is now named in Settings and in the prompt, each request is checked against that list and logged (no words), and "DuckDuckGo only" can be chosen.
+- **Research answers stay on this computer:** Auto routing and the online fallback never move them to a cloud model without your OK; a cloud model you chose says what was sent.
+- "No results" is no longer shown as an error; search time limit and result count settings; the lookup time is shown ("Sources verified · 3.2 s").
+- SearXNG (tried during development) is not included (owner decision: no extra service to install).
+
+### Not changed
+- Permissions (the same 9), music privacy rules, Web standalone features, Android search.
+
+## [9.2.0-dev.2]: development candidate: fixes from the 9.2.0 audit (2026-12-15)
+
+Everything in 9.2.0-dev.1, plus fixes for what the owner found on the phone. Automated, simulated and screen tests only; not validated on devices.
+
+### Fixed
+- **Android music control understands natural requests.** "Hey Abhi, open YouTube and play some music" (also as speech recognition writes it: "hay abhi can you…") was answered by the AI instead of the music control. Greetings, polite openings ("can you", "please"), endings ("for me", "now") and "open X and play some music" are now music commands.
+- **The YouTube app** (not only YouTube Music) can be opened, approved and controlled; it was added by name to the app list, like the other music apps (no new permission). "YouTube" and "YouTube Music" stand in for each other when only one is installed.
+- **Starting music in a named app.** When you name an app that isn't playing, Abhify asks that app to start through Android's standard "play from search" request. It says "Playing" only after it sees the app playing; otherwise it says what it did, or opens the app and asks you to pick something. A plain "play music" still never opens an app by itself, and a denied app is never started.
+- **Settings "Jump to".** Each Settings category with several groups has a "Jump to" row (Assistant & voice: Name · Voice · Music) that slides the page to that group. A music answer that points to Settings has an "Open Music settings" button.
+- **Tests never touch your real data folder** (Windows tests). A test run started without its data-folder setting could write test entries into `%LOCALAPPDATA%\AbhifyAI`; every test session now uses its own throw-away folder.
+
+### Not changed
+- Permissions (the same 9), the music privacy rules (per-app Allow/Deny/Revoke bound to the app's signature, no notifications read, nothing saved or sent), Windows and Web features.
+
+## [9.2.0-dev.1]: development candidate: Adaptive AI (Phase 2) and the Personal Knowledge Graph (Phase 3) (2026-12-15)
+
+**Development candidate, not production-validated.** `release/Abhify.AI-9.2.0-dev.1`, built from branch `dev/9.1.0` (uncommitted, on top of the 9.0.0 safety commit `98fd0c8`). It contains everything in 9.1.0-dev.1, plus the two sections below. Android versionCode 9020001 (installs over 9.0.0 and 9.1.0-dev.1 and keeps data); Web cache `abhify-v9.2.0-dev.1` / `ui920.1`. Automated, simulated and screen tests only: no physical-device validation yet.
+
+### Phase 3: Personal Knowledge Graph
+
+Extends the 8.5 "Connections" (Abhi overview → Connections) on all three platforms; no second memory system. Automated, simulated and screen tests only. No new permissions or dependencies, and no database migration.
+
+- **Two kinds of link, labelled apart.**
+  - **Recorded:** facts the app already stores.
+    - Windows: a chat or document in a project, a goal for a project.
+    - Android: a chat, document or memory linked to a project; a note or to-do in a project; a to-do linked to a goal.
+  - **Suggested:** the existing shared-words rule, always labelled as a guess.
+  - One shared rule (Python reference `os_core.graph`, identical in `os-core.js` and Android `OsCore.graph`), checked by `backend/tests/data/graph_cases.json`.
+- **More sources.**
+  - Android: documents, projects, to-dos, written lessons, interview stories and goals.
+  - Windows and Web: goals.
+  - Each stays behind its existing Privacy Center switch.
+- **Exploring.**
+  - Search links by topic or title.
+  - Filter by source type and by date.
+  - "Related to" any item.
+  - A simple map (plain SVG on Windows and Web, a Compose drawing on Android; no new library). Tap a point to focus on it.
+- **Your corrections.**
+  - Confirm a suggestion, hide any link, link two items yourself with an optional note, and show hidden links again.
+  - **Storage:** kept on each device apart: `data/graph_corrections.json` on Windows (not in backups), browser storage on Web, and an `abhify_graph` preferences file on Android (system backup is off). They hold item ids and your note only.
+  - **Migration:** links hidden in 8.9 move in once.
+  - **Deleted items:** corrections pointing at a deleted item are removed the next time the graph is built.
+- **Privacy:** the graph is built on the device and never sent anywhere. It is not used as chat context.
+- **Windows endpoints:** `GET /graph`, `GET /graph/items`, `POST /graph/corrections` (this computer only). `/graph/connections` (8.5) is unchanged.
+
+### Phase 2: Adaptive AI, completed since 9.1.0-dev.1
+
+Source changes since the 9.1.0-dev.1 build. Automated tests only. No new permissions, dependencies or database changes.
+
+#### Phone
+- **A model that stops the app while starting is noticed.** Each phone-model start writes a small "starting" mark that is removed once the start finishes. If the mark is still there the next time the app opens, Android stopped the app during the start, usually because memory ran out.
+  - A GPU start that never finished switches the GPU off for that model; the CPU is used instead.
+  - After two such starts in a row, the model is no longer started by itself. Chat explains why and names another installed model. **Model Hub → In use → Try starting again** lets you retry.
+  - The GPU test is covered the same way.
+  - Only a model id and a count are kept, and they are not in backups.
+- **The benchmark keeps more:** battery temperature before and after, Android's thermal status (normal, light, moderate…), and whether it ran on an emulator. **Compare** shows these, and emulator results are labelled "not on a phone". Older benchmark records still load.
+- **Model Hub cards** list parameters, the largest context, the memory estimate (labelled as an estimate) and the publisher's stated strengths.
+- **Test GPU compares like for like.**
+  - It runs Benchmark's own prompt twice on the CPU and twice on the GPU, with the settings chat uses: memory-saving mode for large models, and the same free-memory check first. It used to run one short prompt once.
+  - It reports load time, time to first words, tokens/s and memory for each side, and refuses to start while an answer is being written.
+  - The result is saved per model and shown in **Compare**.
+  - The decision rule is unchanged: the GPU is used only when it gives the same answer and is more than 10 % faster. The GPU stays off until this test passes.
+- **Background memory:** already present since 4.x/7.x (the model unloads after a while in the background, and at once under memory pressure). No change.
+
+#### Windows
+- **Model Hub:** installed models show the speed measured on this computer (tokens/s, time to first words, number of answers). Nothing is shown before a model has answered.
+- **Strength labels:** the Model Hub's labels now match the ones the model picker uses, adding phi-4 (reasoning) and llava/vision (vision). A test keeps the two lists equal.
+
+## [9.1.0-dev.1]: development candidate: Adaptive AI and personal music control (2026-12-14)
+
+**Development candidate, not production-validated.** `release/Abhify.AI-9.1.0-dev.1`, built from branch `dev/9.1.0` (uncommitted, on top of the 9.0.0 safety commit `98fd0c8`). Automated tests only: no physical-device or real-music-app validation yet. Android versionCode 9010001 (installs over 9.0.0 and keeps data); Web cache `abhify-v9.1.0-dev.1` / `ui910.1`.
+
+### Adaptive AI
+- **Task categories** (Windows and Android use the same rules, checked by `backend/tests/data/task_cases.json`): general, reasoning, coding, document, summary, research, Hindi and other languages (Devanagari or Hinglish), translation, speech, image.
+- **Phone: a one-tap suggestion, never an automatic switch** (owner decision).
+  - When an installed model suits the question better, a card above the chat box says so. It shows the publisher-stated strength, the measured speed (or "not measured yet"), and a **Use it** button.
+  - It is shown only for models that can start with the memory free now and aren't measured as too slow (under 3 tokens/s).
+  - "Not now" hides it for the conversation. Nothing is downloaded.
+- **Windows:** with "Pick the best model for each question" on (off by default, as in 8.8), Hindi/translation, coding and reasoning questions go to a measured, fast-enough model with that strength (qwen/gemma: multilingual; coder: coding; deepseek-r1/phi-4: reasoning). Otherwise the 8.8 rules apply unchanged.
+- **Phone model catalog:** publisher-stated `strengths` per model (Qwen3.5 4B: reasoning, multilingual, coding; Gemma 4 E2B: multilingual; Phi-4-mini: reasoning, coding).
+- **Fix:** a failed phone model switch now keeps the previous working model (before, the new model stayed the default and the previous one was unloaded).
+- **Benchmark (Model Hub → In use):** now also measures:
+  - cold load time;
+  - a Hindi check (the answer is in Devanagari: a script check, not a quality score);
+  - a long-context check (a code word from about 500 tokens back);
+  - repeated-run stability;
+  - peak memory, and memory given back after unloading.
+  
+  It won't run during an answer. **Compare models on this phone** lists the measured values per installed model, apart from the catalog estimates.
+
+### Personal music control (Android only)
+- **What it does:** Abhi controls the user's own music app through Android's standard media sessions: play, pause, next, previous, seek, and what's playing (title, artist, album, artwork, progress). It never plays music itself.
+- **Access:**
+  - Android shows other apps' media sessions only to an enabled notification listener. The new `MediaSessionListener` service overrides **no** notification callback, so it never receives or reads a notification.
+  - **No new `uses-permission`.** The service is protected by `BIND_NOTIFICATION_LISTENER_SERVICE` (only Android can bind it).
+  - The user turns it on in Android settings, after an explanation in Settings → Assistant & voice → Music. On Android 13+, a sideloaded APK first needs "Allow restricted settings".
+- **Per-app approval:** Allow, Deny and Revoke for each app.
+  - An approval is bound to the package and its signing certificate. An update with the same signer keeps it; a different signer removes it.
+  - A denied app stays denied. Sessions without a package name are never controlled.
+  - An app can be approved only when Android lets Abhify check its signing certificate. Otherwise it is listed as "can't be approved".
+  - Until an app is allowed, Abhify reads nothing from its session but its name and the controls it offers (no song details).
+  - Only the controls an app actually reports are offered.
+- **Honest results:** each command reports "sent", "accepted" or "confirmed" (the asked-for state seen within 2 s). Missing song details are reported as missing. With several approved apps, Abhi asks which one (or uses the one playing, or the preferred app).
+- **Commands:**
+  - "Play/pause/resume music", "Next/previous song", "What is playing?", "Open Spotify", "Open my music app";
+  - a few Hindi forms ("gaana chalao", "agla gaana");
+  - by voice or typed; they're handled before any AI.
+- **`<queries>`** (owner-approved) names Spotify, YouTube Music, Amazon Music, Apple Music, JioSaavn, Musicolet and Poweramp, so they can be opened by name. It also includes the standard media-browser-service intent (owner-approved 2026-12-14), so other installed music players are listed and their signatures can be checked. No broad package visibility (no QUERY_ALL_PACKAGES).
+- **Privacy:**
+  - music answers are shown in the chat but **not saved**, and never given to a model: they are left out of the private-chat history and the memory search; nothing about songs is stored;
+  - the in-memory log holds only app, command and result;
+  - the decisions live in their own preferences file, which backups don't include;
+  - the music code has no network access.
+- **Windows and Web:** no music control. Windows could later use the system media controls (needs a new Python dependency, so it waits for approval). Browsers can't control other apps.
+
 ## [9.0.0]: stable: AI Privacy Firewall, faster two-way voice, Model Hub and final polish (2026-12-04)
 
 ### Released build (2026-12-07, version 9.0.0; `release/Abhify.AI-9.0.0`, earlier called final candidate 3). Validated by the owner on the phone and laptop (2026-12-14)

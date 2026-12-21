@@ -35,7 +35,7 @@ class AuroraDesignTest {
         // every state comes from the view model: voice, generation, the phone model's error
         assertTrue(f.contains("vm.listening.value") && f.contains("vm.generating.value") && f.contains("Engine.Error"))
         assertTrue(a.contains("val animate = !reduced && !still && state != OrbState.ERROR"))        // reduced motion and errors are still
-        assertTrue(a.contains("contentDescription = \"Abhify.AI: \${state.label}\""))                  // the state is spoken too
+        assertTrue(a.contains("contentDescription = \"Abhify.AI: \${label ?: state.label}\""))                  // the state is spoken too
         // history messages use a still orb: only the message being written animates
         assertTrue(ui.getValue("HomeScreens.kt").contains("still = !m.streaming"))
     }

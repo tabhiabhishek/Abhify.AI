@@ -37,7 +37,7 @@ class Ui811Test {
     @Test fun homeHeroIsCalmAndTodayIsCompact() {
         val home = src("ui/V45Screens.kt")
         assertFalse(home.contains("HeroBrush"))                                                       // no solid blue card
-        assertTrue(home.contains("AiOrb(state, 88)") && home.contains("HeroChip(\"Summarise my day\")"))
+        assertTrue(home.contains("AiOrb(state, 88, label = status)") && home.contains("HeroChip(\"Summarise my day\")"))
         val hub = src("ui/HubScreens.kt")
         // 8.12 (owner): Today as tiles (it was lines in 8.1.1)
         assertTrue(listOf("Top 3", "Agenda", "Focus", "Goals", "Habits").all { hub.contains("HubTile(\"") && hub.contains("\"$it\"") })

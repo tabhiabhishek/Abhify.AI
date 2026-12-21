@@ -286,11 +286,16 @@ async def search(q: str) -> dict[str, Any]:
     if not q:
         return {"articles": [], "retrieved_at": 0, "from_cache": False, "failed": [], "problem": "Type something to search."}
     p = prefs()
-    online = await _run("search", [("Google News", _google(catalog()["google"]["search"], {**p, "language": lang}, q=q), "google-news")
-                                   for lang in languages(p)], "search", p, cache=False)
     words = [w for w in q.lower().split() if len(w) > 1]
     local = [a for f in (lfs.cache_dir() / "news").glob("cat-*.json") for a in (cached(f.stem) or {}).get("articles", [])
              if all(w in f"{a['title']} {a['summary']} {a['publisher']}".lower() for w in words)]
+    import realtime                                           # 9.3 Phase B (owner approved): the Privacy Firewall before Google News
+    try:
+        realtime.news_gate(q)
+    except realtime.Unavailable as u:                         # kept on this computer: only stories already saved here are searched
+        return {"articles": merge([local], p), "retrieved_at": 0, "from_cache": False, "failed": [], "problem": u.why, "blocked": True}
+    online = await _run("search", [("Google News", _google(catalog()["google"]["search"], {**p, "language": lang}, q=q), "google-news")
+                                   for lang in languages(p)], "search", p, cache=False)
     return {**online, "articles": merge([online["articles"], local], p)}
 
 

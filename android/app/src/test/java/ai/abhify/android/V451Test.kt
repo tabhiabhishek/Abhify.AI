@@ -43,7 +43,7 @@ class PageRedesignTest {
         val groups = ui.values.sumOf { Regex("SettingsGroup\\(\"").findAll(it).count() }
         assertTrue("groups: $groups", groups >= 60)
         // stability milestone: the personalization page became Settings (AI, models, system and diagnostics moved in from More)
-        assertTrue(ui.getValue("ManageScreens.kt").contains("Page(\"Settings\", vm)"))
+        assertTrue(ui.getValue("ManageScreens.kt").contains("ScreenTitle(\"Settings\""))   // 9.2: own layout so the categories stay at the top
         val setup = ui.getValue("SetupScreens.kt")
         assertTrue(setup.contains("contentDescription = \"Step \${i + 1} of \${steps.size}") && setup.contains("widthIn(max = Dimens.maxWidth)"))
     }

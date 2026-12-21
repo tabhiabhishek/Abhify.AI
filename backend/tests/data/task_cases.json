@@ -1,0 +1,188 @@
+{
+ "tasks": [
+  {
+   "text": "hi",
+   "focus": null,
+   "attachment": null,
+   "want": "GENERAL"
+  },
+  {
+   "text": "How are you today?",
+   "focus": null,
+   "attachment": null,
+   "want": "GENERAL"
+  },
+  {
+   "text": "Tell me a joke",
+   "focus": null,
+   "attachment": null,
+   "want": "GENERAL"
+  },
+  {
+   "text": "Translate 'good morning' into Hindi",
+   "focus": null,
+   "attachment": null,
+   "want": "TRANSLATION"
+  },
+  {
+   "text": "इसका अनुवाद करो",
+   "focus": null,
+   "attachment": null,
+   "want": "TRANSLATION"
+  },
+  {
+   "text": "say this in french please",
+   "focus": null,
+   "attachment": null,
+   "want": "TRANSLATION"
+  },
+  {
+   "text": "भारत की राजधानी क्या है?",
+   "focus": null,
+   "attachment": null,
+   "want": "MULTILINGUAL"
+  },
+  {
+   "text": "mujhe batao kal ka mausam kaisa hai",
+   "focus": null,
+   "attachment": null,
+   "want": "MULTILINGUAL"
+  },
+  {
+   "text": "aap kaise ho",
+   "focus": null,
+   "attachment": null,
+   "want": "MULTILINGUAL"
+  },
+  {
+   "text": "Summarize this article in short",
+   "focus": null,
+   "attachment": null,
+   "want": "SUMMARY"
+  },
+  {
+   "text": "give me the key points",
+   "focus": null,
+   "attachment": null,
+   "want": "SUMMARY"
+  },
+  {
+   "text": "इस लेख का सारांश दो",
+   "focus": null,
+   "attachment": null,
+   "want": "MULTILINGUAL"
+  },
+  {
+   "text": "Fix this Python error: list index out of range",
+   "focus": null,
+   "attachment": null,
+   "want": "CODING"
+  },
+  {
+   "text": "write a SQL query for top customers",
+   "focus": null,
+   "attachment": null,
+   "want": "CODING"
+  },
+  {
+   "text": "```val x = 1```",
+   "focus": null,
+   "attachment": null,
+   "want": "CODING"
+  },
+  {
+   "text": "make it faster",
+   "focus": "CODING",
+   "attachment": null,
+   "want": "CODING"
+  },
+  {
+   "text": "latest news on ISRO",
+   "focus": null,
+   "attachment": null,
+   "want": "RESEARCH"
+  },
+  {
+   "text": "what happened in the latest cricket match",
+   "focus": null,
+   "attachment": null,
+   "want": "RESEARCH"
+  },
+  {
+   "text": "tell me about mars",
+   "focus": "RESEARCH",
+   "attachment": null,
+   "want": "RESEARCH"
+  },
+  {
+   "text": "Why is the sky blue?",
+   "focus": null,
+   "attachment": null,
+   "want": "REASONING"
+  },
+  {
+   "text": "solve 3x + 5 = 20 step by step",
+   "focus": null,
+   "attachment": null,
+   "want": "REASONING"
+  },
+  {
+   "text": "plan my week",
+   "focus": "DEEP",
+   "attachment": null,
+   "want": "REASONING"
+  },
+  {
+   "text": "what is in this picture",
+   "focus": null,
+   "attachment": "image",
+   "want": "IMAGE"
+  },
+  {
+   "text": "explain this",
+   "focus": null,
+   "attachment": "document",
+   "want": "DOCUMENT"
+  },
+  {
+   "text": "summarize this",
+   "focus": null,
+   "attachment": "document",
+   "want": "SUMMARY"
+  },
+  {
+   "text": "Kya aap Python code debug kar sakte ho",
+   "focus": null,
+   "attachment": null,
+   "want": "MULTILINGUAL"
+  },
+  {
+   "text": "",
+   "focus": null,
+   "attachment": null,
+   "want": "GENERAL"
+  }
+ ],
+ "traits": {
+  "qwen2.5:7b": [
+   "multilingual"
+  ],
+  "gemma3:4b": [
+   "multilingual"
+  ],
+  "qwen2.5-coder:7b": [
+   "coding",
+   "multilingual"
+  ],
+  "deepseek-r1:8b": [
+   "reasoning"
+  ],
+  "phi4-mini": [
+   "reasoning"
+  ],
+  "llama3.2:3b": [],
+  "llava:7b": [
+   "vision"
+  ]
+ }
+}

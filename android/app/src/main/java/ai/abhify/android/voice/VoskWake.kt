@@ -14,7 +14,8 @@ import java.util.zip.ZipInputStream
  * the assistant's name (a grammar of the name plus greetings, everything else is "[unk]"). Audio is processed on the
  * phone; nothing is uploaded. The model (≈41 MB) is downloaded only when the user taps Install, from Vosk's official
  * site, and its SHA-256 is checked before it is unpacked. Listening happens only while the app is open (the caller
- * stops it when the app leaves the screen).
+ * stops it when the app leaves the screen), or, from 9.2.0-dev.5, in [BackgroundWakeService] while the owner-approved,
+ * off-by-default "Also listen in other apps" switch is on.
  */
 class VoskWake(private val context: Context) {
     companion object {
@@ -138,6 +139,30 @@ class VoskWake(private val context: Context) {
                 override fun onTimeout() {}
             })
         }.getOrElse { stop(); onError("The microphone couldn't be used for the wake word."); false }
+    }
+
+    /**
+     * 9.2.0-dev.5 (background "Hey Abhi"): listens once, on the phone, for a free spoken command after the name was heard
+     * (no grammar: Vosk's English vocabulary). Calls [onText] once with the first finished sentence, or with what was heard
+     * so far after [timeoutMs] (blank = nothing). Audio never leaves the phone. Main thread, after [prepare].
+     */
+    fun listenCommand(timeoutMs: Int, onText: (String) -> Unit): Boolean {
+        stop()
+        val m = model ?: run { onText(""); return false }
+        return runCatching {
+            val r = org.vosk.Recognizer(m, RATE)
+            val s = org.vosk.android.SpeechService(r, RATE)
+            recognizer = r; service = s
+            var done = false; var partial = ""
+            fun finish(text: String) { if (done) return; done = true; stop(); onText(text.trim()) }
+            s.startListening(object : org.vosk.android.RecognitionListener {
+                override fun onPartialResult(hypothesis: String?) { textOf(hypothesis).takeIf { it.isNotBlank() }?.let { partial = it } }
+                override fun onResult(hypothesis: String?) { val t = textOf(hypothesis); if (t.isNotBlank()) finish(t) }
+                override fun onFinalResult(hypothesis: String?) = finish(textOf(hypothesis).ifBlank { partial })
+                override fun onError(e: Exception?) = finish(partial)
+                override fun onTimeout() = finish(partial)
+            }, timeoutMs)
+        }.getOrElse { stop(); onText(""); false }
     }
 
     /** Stops listening and releases the microphone at once. */

@@ -204,9 +204,6 @@ def web_search(query: str) -> str:
         log.info("web search refused: the query repeated personal context")
         return ("NOT SEARCHED: that query repeated the user's personal details (name, memories, documents or project records), which are "
                 "never sent to a web search service. Search with general terms only, or answer without searching.")
-    sent = WEB_QUERIES.get()
-    if sent is not None:
-        sent.append(query[:200])                                     # 7.3.1: shown under the answer
     already = realtime.evidence_text(LIVE_TURN.get(), "web") or realtime.evidence_text(LIVE_TURN.get(), "news")
     if already:                                     # the engine already searched for this turn: no second search
         return already
@@ -214,15 +211,13 @@ def web_search(query: str) -> str:
         return "Web search is disabled in settings. Answer from local knowledge and say so."
     if not internet_available():
         return "OFFLINE: this computer has no internet connection, so live web search is unavailable."
-    try:
-        from ddgs import DDGS
-        results = DDGS().text(query, max_results=5)
-    except Exception as e:
-        log.warning("web_search failed: %s", type(e).__name__)
-        return f"Web search is unavailable right now ({type(e).__name__})."
-    if not results:
-        return "No web results found."
-    return "\n\n".join(f"{r.get('title', '')}\n{r.get('body', '')}\nSource: {r.get('href', '')}" for r in results)
+    # 9.3 Phase B (owner approved): no direct DuckDuckGo call any more. The engine's web path applies the Live information
+    # settings (incl. provider "none"), the Privacy Firewall (decision, pass at the call, activity log) and source cleaning.
+    out, left = realtime.tool_search(query)
+    sent = WEB_QUERIES.get()
+    if left and sent is not None:
+        sent.append(query[:200])                                     # 7.3.1: shown under the answer (9.3: only when it was sent)
+    return out
 
 
 TOOLS = [knowledge_base_search, search_memory, save_memory, web_search]
@@ -607,6 +602,14 @@ def _fallback_note(fb: dict, e: Exception) -> str:
     return f"The model on this computer {why}, so {fb['provider_title']} ({fb['model']}) answered online (Settings → Adaptive AI → Fall back to online)."
 
 
+def _research_turn(message: str, focus: str = "auto") -> bool:
+    """9.3 B.1: does this message use online lookups (web, news, weather, rates)? When unsure: yes."""
+    try:
+        return any(c in realtime.EXTERNAL for c in realtime.resolve(message, focus or "auto"))
+    except Exception:                                                      # noqa: BLE001
+        return True
+
+
 async def run_agent(message: str, conversation_id: str | None, guest: bool = False, model: str | None = None,
                     project_id: str | None = None, focus: str = "auto", regenerate: bool = False, refresh_live: bool = False) -> dict:
     """run_agent with the 8.9 online fallback around it (see fallback_cloud); otherwise unchanged."""
@@ -617,6 +620,10 @@ async def run_agent(message: str, conversation_id: str | None, guest: bool = Fal
         raise                                                              # the user's own choices (projects, consent): never rerouted
     except Exception as e:
         fb = None if guest or providers.is_cloud(model) else fallback_cloud(project_id)
+        if fb and _research_turn(message, focus):              # 9.3 B.1: research (web results) never moves online by itself
+            raise RuntimeError(f"The model on this computer couldn't answer ({type(e).__name__}). Answers that use web results are "
+                               f"written on this computer; to send this question and its public results online, choose "
+                               f"{fb['provider_title']} in the model menu.") from None
         if fb and providers.router_settings().get("ask"):        # 9.0: online fallback only after the owner's OK
             raise RuntimeError(f"The model on this computer couldn't answer ({type(e).__name__}). Online fallback asks first: choose "
                                f"{fb['provider_title']} in the model menu to send this question online, or turn off "
@@ -695,6 +702,10 @@ async def stream_agent(message: str, conversation_id: str | None, model: str | N
         raise
     except Exception as e:
         fb = None if started or providers.is_cloud(model) else fallback_cloud(project_id)
+        if fb and _research_turn(message, focus):              # 9.3 B.1: research (web results) never moves online by itself
+            raise RuntimeError(f"The model on this computer couldn't answer ({type(e).__name__}). Answers that use web results are "
+                               f"written on this computer; to send this question and its public results online, choose "
+                               f"{fb['provider_title']} in the model menu.") from None
         if fb and providers.router_settings().get("ask"):        # 9.0: online fallback only after the owner's OK
             raise RuntimeError(f"The model on this computer couldn't answer ({type(e).__name__}). Online fallback asks first: choose "
                                f"{fb['provider_title']} in the model menu to send this question online, or turn off "
@@ -859,7 +870,8 @@ async def stream_cloud(message: str, conversation_id: str | None, model: str, fo
         p = providers.provider(providers.split(cand)[0])
         ok = pf.guard("ai", p.chat_url, items, consent_action=True)
         ok = pf.Pass(ok.purpose, ok.host, pf.payload_digest([m["content"] for m in msgs]))   # bound to the exact messages sent
-        or_search = bool(rs.get("or_search")) and p.id == "openrouter" and any(c in ("web", "news") for c in realtime.resolve(message, focus))
+        or_search = (bool(rs.get("or_search")) and p.id == "openrouter" and any(c in ("web", "news") for c in realtime.resolve(message, focus))
+                     and realtime.consent_allows(realtime.settings())[0])     # 9.3 B.1: Local only / Ask every time apply here too
         extra = {"plugins": [{"id": "web", "max_results": 3}]} if or_search else None          # 9.0 (charged; off unless confirmed)
         try:
             async for tok in providers.stream_chat(cand, msgs, temperature=(intelligence.profile(detection) or {}).get("temperature") or 0.4, privacy_pass=ok, extra=extra):
@@ -880,6 +892,11 @@ async def stream_cloud(message: str, conversation_id: str | None, model: str, fo
     done["cloud"] = True
     if or_search:
         done["online_search"] = "OpenRouter web search (charged by OpenRouter)"
+    ext = [x for x in (live.get("sources") or []) if x.get("kind") in ("news", "web", "weather", "fx")]
+    if ext:                                                    # 9.3 B.1: say plainly what the cloud model received
+        done["cloud_disclosure"] = (f"Sent to {providers.label(model)}: your current question and the {len(ext)} public result"
+                                    f"{'s' if len(ext) != 1 else ''} found online (titles, short excerpts, links and dates). "
+                                    "Nothing else from this computer was sent. For answers written on this computer, choose a local model.")
     if dropped:
         done["history_notice"] = (f"Only your current message was sent to {pname}: the {dropped} earlier message{'s' if dropped != 1 else ''} "
                                   "in this chat stayed on this computer (AI Privacy Firewall).")

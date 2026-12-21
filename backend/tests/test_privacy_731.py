@@ -52,12 +52,11 @@ def test_web_search_refuses_personal_queries_and_records_the_rest(migrated, monk
     _plant()
     sent = []
 
-    class FakeDDGS:
-        def text(self, q, max_results=5):
-            sent.append(q)
-            return [{"title": "Result", "body": "general", "href": "https://example.com"}]
-    import ddgs
-    monkeypatch.setattr(ddgs, "DDGS", FakeDDGS)
+    def fake_ddgs(q, max_results=5):      # 9.3: the tool now searches through realtime's DuckDuckGo hook (firewall + settings)
+        sent.append(q)
+        return [{"title": "Result", "body": "general", "href": "https://example.com"}]
+    import realtime
+    monkeypatch.setattr(realtime, "_ddgs_text", fake_ddgs)
     monkeypatch.setattr(agent, "internet_available", lambda: True)
     lfs.update_settings(features={**lfs.load_settings()["features"], "web_search": True})
     async def turn():                     # one turn, as in the app: the tools run in the context _prepare set up

@@ -38,11 +38,18 @@ class DownloadService : Service() {
             if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
         scope.launch {
             launch {
+                // 9.2 dev.8: progress at most twice a second (Android drops updates above 5 per second; the emulator logged it)
+                var lastProgress = 0L
                 graph.setup.state.collectLatest { s ->
                     val nm = getSystemService(NotificationManager::class.java)
                     when (s) {
-                        is SetupController.State.Downloading -> nm.notify(NOTIFICATION_ID,
-                            notification("Downloading ${model.name}", (s.done / 1048576).toInt(), (s.total / 1048576).toInt()))
+                        is SetupController.State.Downloading -> {
+                            val now = android.os.SystemClock.uptimeMillis()
+                            if (now - lastProgress >= PROGRESS_EVERY_MS || s.done >= s.total) {
+                                lastProgress = now
+                                nm.notify(NOTIFICATION_ID, notification("Downloading ${model.name}", (s.done / 1048576).toInt(), (s.total / 1048576).toInt()))
+                            }
+                        }
                         is SetupController.State.Verifying -> nm.notify(NOTIFICATION_ID, notification("Checking the download…", 0, 0))
                         is SetupController.State.SelfTesting -> nm.notify(NOTIFICATION_ID, notification("Testing the AI model…", 0, 0))
                         else -> {}
@@ -77,6 +84,7 @@ class DownloadService : Service() {
     companion object {
         private const val CHANNEL = "download"
         private const val NOTIFICATION_ID = 1
+        const val PROGRESS_EVERY_MS = 500L
         const val EXTRA_MODEL = "model"
         fun start(context: Context, modelId: String) {
             context.startForegroundService(Intent(context, DownloadService::class.java).putExtra(EXTRA_MODEL, modelId))

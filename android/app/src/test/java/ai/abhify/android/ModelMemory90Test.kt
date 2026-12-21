@@ -101,7 +101,7 @@ class ModelMemory90Test {
         val ui = File("src/main/java/ai/abhify/android/ui/ManageScreens.kt").readText()
         val page = ui.substringAfter("fun ModelsScreen(").substringBefore("\n}\n")
         assertTrue(page.contains("Page(\"Model Hub\", vm)") || ui.contains("Page(\"Model Hub\", vm)"))
-        assertTrue(page.indexOf("vm.compat().forEach") < page.indexOf("SectionTitle(\"Model in use\")"))   // list first
+        assertTrue(page.indexOf("vm.compat().forEach") < page.indexOf("GroupTitle(\"Model in use\")"))   // list first
         assertTrue(page.contains("GradientButton(\"Download (\${m.sizeMb} MB)…\""))
         assertFalse(page.contains("Also installed on this phone"))                       // merged into the cards
         assertTrue(File("src/main/java/ai/abhify/android/voice/AppActions.kt").readText().contains("model hub"))

@@ -9,17 +9,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-/** 8.13 (owner): a short "What's new" card on Home, once after an update. Never on a new install; "Got it" hides it for good. */
+/**
+ * 8.13 (owner): a short "What's new" card on Home after an update. Never on a new install; "Got it" hides it until the next
+ * build. 9.2 (owner): the card shows THIS version's features and comes back once for every new build (REV changes per build).
+ */
 object WhatsNew {
-    const val VERSION = "9.0"
-    /** Shown again for the updated 9.0 (owner): the card's revision, stored when "Got it" is pressed. */
-    const val REV = "9.0-r2"
+    const val VERSION = "9.3"
+    /** The card's revision, stored when "Got it" is pressed: the app version, so each new build shows its news once. */
+    val REV: String = ai.abhify.android.BuildConfig.VERSION_NAME
     const val PREF = "whats_new_seen"
     val ITEMS = listOf(
-        "AI Privacy Firewall" to "always on: nothing personal is ever sent online. See its decisions in Settings → Privacy.",
-        "Ask before online" to "Abhi asks before sending a question online, and tries your other providers if one doesn't answer.",
-        "New phone models" to "Qwen3.5 4B, Gemma 4 E2B and Phi-4-mini in Model Hub (choose one; not yet measured on phones). Large models now start on 8 GB phones.",
-        "Your style" to "a new opening, Home as tiles, accent colours and the Compact layout in Settings → Appearance.",
+        "Hey Abhi in other apps" to "optional (off by default): Settings → Assistant & voice → \"Also listen in other apps\". A notification shows while it listens; speech stays on this phone.",
+        "Music by voice" to "\"play Kesariya on YouTube\", \"pause\", \"next\", \"volume up\", \"what's playing\": your own music apps (YouTube, ReVanced, InterTune, JioSaavn, Music…), each one only after you Allow it.",
+        "Knowledge graph" to "Abhi overview → Connections: how your notes, projects, goals and documents link up; confirm, hide or link items yourself.",
+        "Models by name" to "Say or type \"switch to qwen 1.5b\"; optional cloud help (Settings → AI providers) asks before sending one question that needs current information.",
+        "Storage & data" to "Settings → App → Storage & data: what uses space (mostly the AI models), safe cleanups, and an encrypted backup to your own Drive that you start.",
     )
 
     /** Pure: due when this revision wasn't seen yet and the app was already set up before (an update, not a new install). */
@@ -42,7 +46,7 @@ fun WhatsNewCard(vm: AppViewModel) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(vm::dismissWhatsNew) { Text("Got it") }
-            OutlinedButton({ vm.dismissWhatsNew(); vm.g.prefs.edit().putString("settings_cat", "appearance").apply(); vm.go(AppViewModel.Route.SETTINGS) }) { Text("Appearance") }
+            OutlinedButton({ vm.dismissWhatsNew(); vm.openSettingsAt("music") }) { Text("Music settings") }   // 9.2
         }
     }
 }

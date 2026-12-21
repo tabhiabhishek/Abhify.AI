@@ -246,6 +246,10 @@ class AppGraph(val context: Context) {
     var memoriesEnabled: Boolean
         get() = prefs.getBoolean("memories_enabled", true)
         set(v) { prefs.edit().putBoolean("memories_enabled", v).apply() }
+    /** 9.6 dev.2 (owner decision D2): relevant parts of other chats as local context (default on; never sent online). */
+    var earlierChatsContext: Boolean
+        get() = prefs.getBoolean(ai.abhify.android.chat.PersonalContext.PREF_EARLIER_CHATS, true)
+        set(v) { prefs.edit().putBoolean(ai.abhify.android.chat.PersonalContext.PREF_EARLIER_CHATS, v).apply() }
     var customSystemPrompt: String
         get() = prefs.getString("system_prompt", "") ?: ""
         set(v) { prefs.edit().putString("system_prompt", v.take(1500)).apply() }

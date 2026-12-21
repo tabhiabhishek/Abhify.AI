@@ -74,7 +74,8 @@ object ChatPromptAssembler {
     /** Selected documents / workspace / knowledge as one numbered-source document, or null when there is none. */
     fun ragDoc(d: Docs, ragText: String, workspaceText: String): PromptBuilder.Doc? =
         if (!d.useRag && workspaceText.isBlank()) null else PromptBuilder.Doc(
-            if (d.workspaceName != null) "your workspace \"${d.workspaceName}\"" else if (d.knowledge) "your knowledge (documents and saved items)" else "your selected documents",
+            if (d.workspaceName != null) "your workspace \"${d.workspaceName}\"" else if (d.knowledge) "your knowledge (documents and saved items)"
+            else if (d.useRag) "your selected documents" else "your own records on this phone",          // 9.6 dev.2: no documents, only records
             workspaceText.let { if (it.isBlank()) "" else it + "\n\n" } + (if (!d.useRag) "" else
                 Library.CITE + "\n\n" + ragText.ifBlank { if (d.knowledge) "(Nothing in the user's knowledge matches this question. Say that " +
                     "their documents and saved knowledge don't contain it, then answer from general knowledge only if that is clearly marked.)"

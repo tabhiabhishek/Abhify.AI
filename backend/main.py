@@ -362,6 +362,7 @@ class PrefsIn(BaseModel):
     adaptive_model: bool | None = None                             # 8.8 (off by default)
     adaptive_context: bool | None = None                           # 8.8 (off by default)
     online_fallback: bool | None = None                            # 8.9 (off by default)
+    earlier_chats_context: bool | None = None                      # 9.6 dev.2 (D2, on by default)
 
 
 class ProfileIn(BaseModel):

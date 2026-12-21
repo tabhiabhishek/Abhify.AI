@@ -3,6 +3,23 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.6.0-dev.2]: unified personal context (source only, not built)
+
+The second step of the approved 9.6 plan, on `dev/9.6.0`. No new permissions, dependencies, downloads or database changes. Everything added here goes into the **local** prompt only: online answers still get only the current message after the AI Privacy Firewall, and tests check it on all three platforms.
+
+### Added
+- **Abhi uses what your device already knows, when it's relevant** (Android, Windows, Web app):
+  - **Your earlier chats** (owner decision D2: on by default). The best one or two matching questions and answers from your other chats, ranked by shared words, how recent they are and how reliable (your own words count more than the AI's earlier answer). "Remember that …" turns are never reused, so a memory you deleted can't come back through an old chat. Stopped or failed answers are left out. Switch: Memory → "Use my earlier chats as context".
+  - **Your goals, today's agenda, habits, study and focus time**, when the question is about them ("what are my goals?", "aaj ka schedule", "meri padhai kaisi chal rahi hai"). The lines are the same ones Home shows. General questions ("what is the goal of gradient descent?") don't trigger it.
+  - **The saved summary of a long chat** (Android, Chats → Summarize), once older messages have left the prompt window. Windows and the Web app have no saved chat summaries.
+- **One budget.** Personal context gets only what the documents left (priority: this chat, memories, documents, other chats) and is skipped with an attached file, in a project chat and in a private chat. A 400 ms limit on the phone (0.6 s on Windows) skips a slow read instead of waiting for it.
+- **Listed under the answer**: "💬 earlier chat …" on Android, "Earlier chat: …" / "Home: goals" on Windows and the Web app.
+- **Why a memory was used** (Android): the memories list under an answer shows the matched words, for example "(matched: exam)".
+- **Replies in your language with every persona** (owner decision D3). A Hindi or Hinglish message now gets "reply in the same language and mix" with every answer style, not only Friend. English prompts are unchanged.
+
+### Fixed
+- **Hindi words are no longer dropped from document search** (Android). The search query left out every word with a vowel sign: an all-Hindi question fell back to slower matching, and a question mixing Hindi and English searched only the English words.
+
 ## [Unreleased: 9.6.0-dev.1]: correctness and safety (source only, not built)
 
 The first step of the approved 9.6 plan (`docs/ABHIFY_9_6_IMPLEMENTATION_PLAN.md`), on the local branch `dev/9.6.0`. It will be built only after 9.3.0 passes the owner's phone test. No new permissions, dependencies or database changes.

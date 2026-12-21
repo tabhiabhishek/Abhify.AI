@@ -1,0 +1,38 @@
+{
+  "_about": "9.6 dev.2 unified personal context: the same cases for Android (PersonalContext.kt), Windows (personal_context.py) and the Web app (personal-context.js).",
+  "topics": [
+    {"q": "What are my goals for this month?", "want": ["goals"]},
+    {"q": "What is the goal of gradient descent?", "want": []},
+    {"q": "What's on the agenda today?", "want": ["agenda"]},
+    {"q": "Do I have any meetings tomorrow?", "want": ["agenda"]},
+    {"q": "meri padhai kaisi chal rahi hai", "want": ["study"]},
+    {"q": "मेरी आदतें कैसी चल रही हैं?", "want": ["habits"]},
+    {"q": "How is my habit streak and my study course?", "want": ["habits", "study"]},
+    {"q": "Explain transformers", "want": []},
+    {"q": "How much focus time did I do?", "want": ["focus"]}
+  ],
+  "language": [
+    {"q": "मुझे पायथन सिखाओ", "note": true},
+    {"q": "mujhe python kaise seekhna chahiye?", "note": true},
+    {"q": "kya hai ye, batao", "note": true},
+    {"q": "How do I learn Python?", "note": false},
+    {"q": "Abhi, what is a tensor?", "note": false},
+    {"q": "I have a meeting at the hai street office", "note": false}
+  ],
+  "rank": [
+    {"q": "How should I prepare for the Kotlin interview?", "now_days": 0,
+     "hits": [{"c": "1", "q": "Kotlin interview tips please", "a": "Practise coroutines and collections.", "days": 200},
+              {"c": "2", "q": "Kotlin interview questions list", "a": "Here are common questions.", "days": 2},
+              {"c": "3", "q": "Best pizza in town", "a": "Try the corner place.", "days": 1}],
+     "want": ["2", "1"]},
+    {"q": "Kotlin interview prep", "hits": [{"c": "1", "q": "Kotlin basics", "a": "val and var", "days": 1}], "want": []},
+    {"q": "my exam date in May", "hits": [{"c": "1", "q": "remember that my exam date is in May", "a": "Saved: my exam date is in May", "days": 1}], "want": []},
+    {"q": "Kotlin interview prep", "hits": [{"c": "1", "q": "Kotlin interview prep", "a": "", "days": 1}], "want": []},
+    {"q": "python pandas groupby",
+     "hits": [{"c": "1", "q": "how does python pandas groupby work", "a": "It splits rows.", "days": 3},
+              {"c": "1", "q": "pandas groupby again with python", "a": "Same idea.", "days": 3},
+              {"c": "2", "q": "data question", "a": "In python, pandas groupby splits rows.", "days": 3}],
+     "want": ["1", "2"]},
+    {"q": "मशीन लर्निंग परीक्षा की तैयारी", "hits": [{"c": "1", "q": "मशीन लर्निंग परीक्षा कब है", "a": "अगले महीने।", "days": 1}], "want": ["1"]}
+  ]
+}

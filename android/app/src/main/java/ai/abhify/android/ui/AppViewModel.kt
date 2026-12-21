@@ -30,6 +30,8 @@ import ai.abhify.android.chat.savePrompt
 import ai.abhify.android.chat.deletePrompt
 import ai.abhify.android.chat.promptUsed
 import ai.abhify.android.chat.conversationTitle
+import ai.abhify.android.chat.earlierChatHits
+import ai.abhify.android.chat.conversationSummary
 import ai.abhify.android.cloud.Account
 import ai.abhify.android.cloud.ApiException
 import ai.abhify.android.cloud.NetworkException
@@ -59,6 +61,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
@@ -1152,6 +1155,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val useRag = docIds.isNotEmpty() || knowledge
                 val localCtx = ai.abhify.android.docs.Library.context(hits, maxOf(600, g.memoryProfile().first.localDocChars - wsLocal.text.length))
                 val onlineCtx = ai.abhify.android.docs.Library.context(hits, 20_000)
+                // 9.6 dev.2: personal context gets what the documents left (not with an attached file, not in a project chat,
+                // which is scoped to its project); local prompt only
+                val pc = if (d != null || ws != null) ai.abhify.android.chat.PersonalContext.Result.NONE else personalContext(question, rq, c, history.size,
+                    brainPlan.profile.historyMessages, g.memoryProfile().first.localDocChars - wsLocal.text.length - localCtx.text.length)
                 // knowledge goes online only when allowed in the Knowledge Center, and then after consent (as documents always did)
                 val docsConsented = contextKey(knowledge) in docConsent && (!knowledge || g.consent.allows("assistant.documents.online"))
                 // a project (workspace) chat: its instructions are added; personal memories only if the project allows them
@@ -1186,12 +1193,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     historyWindow = win, staleWarning = stale,
                     docs = ai.abhify.android.chat.ChatPromptAssembler.Docs(useRag = useRag, knowledge = knowledge, workspaceName = ws?.name,
                         workspacePartsPresent = wsParts.isNotEmpty(), localRagText = localCtx.text, onlineRagText = onlineCtx.text,
-                        workspaceLocalText = wsLocal.text, workspaceOnlineText = wsOnline.text,
+                        workspaceLocalText = listOf(wsLocal.text, pc.text).filter { it.isNotBlank() }.joinToString("\n\n"), workspaceOnlineText = wsOnline.text,
                         attachedLocal = doc(g.memoryProfile().first.localDocChars), attachedOnline = doc(24_000)),
                     evidenceLocal = evidenceCtx(900, online = false), evidenceOnline = evidenceCtx(2400, online = true))
                 val assembled = ai.abhify.android.chat.ChatPromptAssembler.assemble(promptInputs)
                 val mems = assembled.memoriesUsed
-                memUsed = mems
+                memUsed = mems.map { ai.abhify.android.chat.PersonalContext.withWhy(it, question) }     // 9.6 dev.2: and why
                 val local = assembled.local
                 // 9.0 AI Privacy Firewall (owner: strict): what may go online is built here from provenance-tagged parts only: Abhi's
                 // generic instructions, public live results and the current question. Name, history, memories, documents, projects
@@ -1252,7 +1259,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             if (!e.source.cloud) runCatching { ai.abhify.android.ai.SpeedStats.record(g.prefs, e.source.model, e.tokensPerSecond, e.firstTokenMs?.let { it / 1000.0 }) }   // 8.8
                             if (useRag && (!e.source.cloud || docsConsented)) srcs = (if (e.source.cloud) onlineCtx else localCtx).sources.mapIndexed { i, c -> "[S${i + 1}] ${c.where}" }
                             srcs = srcs + (if (e.source.cloud) wsOnline else wsLocal).parts.filter { !it.first.startsWith("your records") }.map { "📝 ${it.first}" } +
-                                (if (e.source.cloud) emptyList() else personal.map { "🧭 ${it.record.source.label}: ${it.record.title.take(50)} (${it.freshness.label})" }) +
+                                (if (e.source.cloud) emptyList() else personal.map { "🧭 ${it.record.source.label}: ${it.record.title.take(50)} (${it.freshness.label})" } + pc.labels) +
                                 webItems.mapIndexed { i, a -> "🌐 [W${i + 1}] ${a.publisher}: ${a.title.take(60)}" + (if (a.publishedAt > 0) " (${ai.abhify.android.intel.ProjectBrief.age(webNow - a.publishedAt)} ago)" else "") }
                             if (e.source.cloud) links = links.filter { it.label.startsWith("[W") }       // own records weren't sent online
                             if (e.source.cloud && !g.shareMemoriesOnline) memUsed = emptyList()
@@ -1481,6 +1488,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val picked = ai.abhify.android.memory.MemoryKit.relevant(question, g.db.memoryItems(), context = context)
         if (mark) runCatching { g.db.markMemoriesUsed(picked.map { it.item.id }) }
         return picked.map { it.item.content }
+    }
+    // ------------------------------------------------------------------ 9.6 dev.2 unified personal context (local prompt only)
+    val earlierChats = mutableStateOf(g.earlierChatsContext)
+    fun setEarlierChats(on: Boolean) { g.earlierChatsContext = on; earlierChats.value = on }
+    /**
+     * This chat's saved summary, the asked-about Home sections and the best earlier-chat Q&As, in [budget] characters
+     * ([ai.abhify.android.chat.PersonalContext]). Not in a private chat. Capped at TIME_CAP_MS: a slow read is abandoned
+     * (logged), never waited for; a failure adds nothing.
+     */
+    private suspend fun personalContext(question: String, rq: String, conv: Long, historySize: Int, window: Int, budget: Int): ai.abhify.android.chat.PersonalContext.Result {
+        val none = ai.abhify.android.chat.PersonalContext.Result.NONE
+        if (privateChat.value || budget < 120) return none
+        val t0 = System.currentTimeMillis()
+        val job = viewModelScope.async(Dispatchers.IO) { runCatching {
+            val pc = ai.abhify.android.chat.PersonalContext
+            val summary = if (conv > 0) pc.summaryPart(g.db.conversationSummary(conv), historySize, window) else null
+            val topics = if (g.consent.allows("assistant.records.local")) pc.topics(question) else emptySet()
+            val hub = if (topics.isEmpty()) emptyList() else pc.hubParts(ai.abhify.android.hub.HubCore.sections(hubInputs(this@AppViewModel)), topics)
+            val now = System.currentTimeMillis()
+            val chats = if (!g.earlierChatsContext) emptyList() else pc.rankChats(rq, g.db.earlierChatHits(pc.terms(rq), conv), now).map { pc.chatPart(it, now) }
+            pc.assemble(summary, hub, chats, budget)
+        }.getOrElse { android.util.Log.w("AbhifyContext", "personal context skipped: ${it.javaClass.simpleName}"); none } }
+        val r = kotlinx.coroutines.withTimeoutOrNull(ai.abhify.android.chat.PersonalContext.TIME_CAP_MS) { job.await() }
+        if (r == null) { job.cancel(); android.util.Log.w("AbhifyContext", "personal context skipped: over ${ai.abhify.android.chat.PersonalContext.TIME_CAP_MS} ms") }
+        else android.util.Log.i("AbhifyContext", "personal context ${System.currentTimeMillis() - t0} ms: ${r.labels.size} parts")
+        return r ?: none
     }
     private fun recentContext(): String = messages.filter { !isMusicNote(it) }.takeLast(5).dropLast(1).joinToString("\n") { it.text.take(400) }
     /** 9.1: a music command or its answer (shown on screen, never saved, never given to a model or the memory search). */

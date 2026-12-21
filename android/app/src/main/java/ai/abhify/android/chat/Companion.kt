@@ -29,6 +29,15 @@ object Companion {
 
     fun smallTalk(q: String) = SMALL_TALK.matches(q.trim())
 
+    // 9.6 dev.2 (owner decision D3): every persona replies in the user's language, not only Friend. Added only for a Hindi or
+    // Hinglish message, so English prompts stay exactly as they were (and small models get no extra text).
+    private val DEVANAGARI = Regex("[\\u0900-\\u097F]")
+    private val HINGLISH = Regex("(?i)(?<![\\p{L}])(hai|hain|kya|kyun|kyon|kaise|kaisa|nahi|nahin|mujhe|mera|meri|mere|aap|tum|batao|bataiye|karo|kar|raha|rahi|tha|thi|kuch|accha|acha|matlab|samjhao|chahiye|hoga|wala|wali)(?![\\p{L}])")      // not "abhi": it's also the assistant's name
+    const val LANGUAGE_NOTE = "Reply in the same language and mix the user writes in (Hindi, English or Hinglish; Hindi typed in English letters stays in English letters)."
+    /** The language rule for this message: Devanagari, or two or more common Hinglish words. Null for English. */
+    fun languageNote(q: String): String? =
+        if (DEVANAGARI.containsMatchIn(q) || HINGLISH.findAll(q).map { it.value.lowercase() }.distinct().count() >= 2) LANGUAGE_NOTE else null
+
     /** A short question that leans on the previous turn (starts like a follow-up, or is ≤ 6 words and points back with "it/that/…"). */
     fun isFollowUp(q: String, history: List<PromptBuilder.Msg>): Boolean {
         if (history.none { it.role == "user" }) return false
@@ -64,6 +73,7 @@ object Companion {
     /** The per-turn guidance appended to the system prompt. */
     fun turn(q: String, history: List<PromptBuilder.Msg>, window: Int = PromptBuilder.HISTORY_MESSAGES): String = listOfNotNull(
         CHARTER,
+        languageNote(q),
         earlier(history, window),
         if (isFollowUp(q, history)) activeTopic(history)?.let { "The user's message is a follow-up to: \"${it.take(160)}\". Answer it in that context." } else null,
         if (smallTalk(q)) "The user is just chatting: reply in one or two friendly sentences; don't list features or start a task." else null,

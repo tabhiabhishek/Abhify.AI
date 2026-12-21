@@ -93,9 +93,24 @@ def earlier(history: list[Msg], window: int = HISTORY_WINDOW) -> str | None:
     return f"Earlier in this conversation (outside the recent messages) the user asked: {quoted}."
 
 
+# 9.6 dev.2 (owner decision D3): every persona replies in the user's language, not only Friend (same rule as Android's
+# Companion.languageNote). Added only for a Hindi or Hinglish message, so English prompts stay exactly as they were.
+_DEVANAGARI = re.compile(r"[ऀ-ॿ]")
+_HINGLISH = re.compile(r"(?<![^\W\d_])(hai|hain|kya|kyun|kyon|kaise|kaisa|nahi|nahin|mujhe|mera|meri|mere|aap|tum|batao|bataiye|karo|kar|raha|rahi|"
+                       r"tha|thi|kuch|accha|acha|matlab|samjhao|chahiye|hoga|wala|wali)(?![^\W\d_])", re.I)   # not "abhi": the assistant's name
+LANGUAGE_NOTE = ("Reply in the same language and mix the user writes in (Hindi, English or Hinglish; Hindi typed in English letters "
+                 "stays in English letters).")
+
+
+def language_note(q: str) -> str | None:
+    """The language rule for this message: Devanagari, or two or more common Hinglish words. None for English."""
+    q = q or ""
+    return LANGUAGE_NOTE if _DEVANAGARI.search(q) or len({m.lower() for m in _HINGLISH.findall(q)}) >= 2 else None
+
+
 def turn(q: str, history: list[Msg], window: int = HISTORY_WINDOW) -> str:
     """The per-turn guidance appended to the system prompt: charter, earlier questions, follow-up and small-talk hints."""
-    parts: list[str | None] = [CHARTER, earlier(history, window)]
+    parts: list[str | None] = [CHARTER, language_note(q), earlier(history, window)]
     if is_follow_up(q, history):
         topic = active_topic(history)
         parts.append(f'The user\'s message is a follow-up to: "{topic[:160]}". Answer it in that context.' if topic else None)

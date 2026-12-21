@@ -74,6 +74,9 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
                 style = MaterialTheme.typography.bodyMedium)
             Muted("Only memories related to your question are given to the AI (shown under each answer). Online providers get them only if you allow it in Privacy. Stored on this phone.")
             SwitchRow("Use personal memory", "Off: nothing is stored from chats and no memory is used.", vm.memoriesEnabled.value) { vm.setMemoriesEnabled(it) }
+            // 9.6 dev.2 (owner decision D2)
+            SwitchRow("Use my earlier chats as context", "Relevant parts of your other chats help answers on this phone. Listed under each answer; never sent online.",
+                vm.earlierChats.value) { vm.setEarlierChats(it) }
             Text("${m.items.size} ${if (m.items.size == 1) "memory" else "memories"} · ${Storage.human(m.bytes.value)} · last backup: " + (m.lastBackup()?.let { when_(it.createdAt) + " (" + it.location + ")" } ?: "never"),
                 style = MaterialTheme.typography.labelLarge)
         }

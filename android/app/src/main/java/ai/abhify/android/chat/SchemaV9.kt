@@ -58,6 +58,8 @@ object SearchIndex {
         return if (words.isEmpty()) null else words.joinToString(" ") { "$it*" }
     }
     /** OR-query for retrieval candidates (any word may match; BM25 ranks them afterwards). */
-    fun anyOf(words: List<String>): String? = words.filter { it.length >= 2 && it.all { c -> c.isLetterOrDigit() } }.distinct().take(16)
+    // 9.6 dev.2: vowel signs (Devanagari marks) count as word characters, so Hindi words aren't dropped from retrieval
+    fun anyOf(words: List<String>): String? = words.filter { it.length >= 2 && it.all { c -> c.isLetterOrDigit() || Character.getType(c).let { t ->
+        t == Character.NON_SPACING_MARK.toInt() || t == Character.COMBINING_SPACING_MARK.toInt() } } }.distinct().take(16)
         .takeIf { it.isNotEmpty() }?.joinToString(" OR ")
 }

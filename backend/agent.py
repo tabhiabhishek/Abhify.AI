@@ -45,6 +45,7 @@ import database as db
 import knowledge
 import local_file_service as lfs
 import memory_service as mem
+import personal_context
 import realtime
 from config import get_settings
 from system_service import active_models, internet_available, record_inference
@@ -452,6 +453,7 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
     # 7.3 M1: consent read for this request (a revoke applies now); unreadable consent = no personal context
     allow_mem, allow_docs = consent.allows("assistant.memories.local"), consent.allows("assistant.documents.local")
     project = None
+    pc: dict[str, Any] = {"text": "", "labels": []}             # 9.6 dev.2 personal context (none in a project chat)
     if project_id:
         import projects
         project = projects.get(project_id)
@@ -473,7 +475,14 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
         else:
             docs_text, doc_sources = await asyncio.to_thread(document_context, rq)
         memory_block = "" if minimal or not allow_mem else mem.memory_context(rq)
-        system = identity.named(SYSTEM_PROMPT, identity.current(prefs)) + memory_block + docs_text
+        # 9.6 dev.2: unified personal context (Home topics, earlier chats), local only, time-capped; not in a project chat
+        if not minimal:
+            try:
+                pc = await asyncio.wait_for(asyncio.to_thread(personal_context.gather, message, rq, cid, prefs,
+                                                              consent.allows("assistant.records.local")), personal_context.TIME_CAP_S)
+            except asyncio.TimeoutError:
+                log.info("personal context skipped: over %.1f s", personal_context.TIME_CAP_S)
+        system = identity.named(SYSTEM_PROMPT, identity.current(prefs)) + memory_block + docs_text + pc["text"]
         agent_ = get_agent(False, model) if model else get_agent()
         if prof and (prof["temperature"] is not None or prof["num_predict"]):
             agent_ = _mode_agent(model, prof["temperature"], prof["num_predict"])
@@ -495,7 +504,7 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
     LIVE_TURN.set(live)
     PROJECT_SCOPE.set(project["id"] if project else None)
     # 7.3.1: what a model-written web query may not repeat (the name even when it isn't in the prompt)
-    PERSONAL_TURN.set((str(prefs.get("user_name") or ""), memory_block or "", (docs_text or "") + files_block,
+    PERSONAL_TURN.set((str(prefs.get("user_name") or ""), memory_block or "", (docs_text or "") + files_block + pc["text"],
                        (project.get("instructions") or "") + " " + json.dumps(project.get("status") or {}) if project else "",
                        live.get("block", "") if any(e.get("kind") in ("project", "task", "system") for e in (live or {}).get("sources") or []) else ""))
     WEB_QUERIES.set([])
@@ -512,7 +521,7 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
                      "mode": detection["focus"] if prof else None, "replace": replace,
                      "sampling": ((prof or {}).get("temperature"), (prof or {}).get("num_predict")),   # internal (not returned)
                      "live": live, "consent": consent.status(), "undecided": consent.undecided(),
-                     "used": _used_labels(memory_block or "", doc_sources, project, live) + [f"📎 {n}" for n in file_names]}
+                     "used": _used_labels(memory_block or "", doc_sources, project, live) + [f"📎 {n}" for n in file_names] + pc["labels"]}
     return prefs, cid, inputs, agent_, doc_sources, project
 
 

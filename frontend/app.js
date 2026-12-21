@@ -34,7 +34,8 @@ const LS = {                                   // localStorage keys
   news: 'abhify_cache_news', questions: 'abhify_cache_questions', mcqs: 'abhify_cache_mcqs',
   progress: 'abhify_progress', queue: 'abhify_queue', thread: 'abhify_thread',
   migrated: 'abhify_migrated_v1',
-  engine: 'abhify_engine', deviceThread: 'abhify_device_thread',   // on-device mode (Abhify Lite)
+  engine: 'abhify_engine', deviceThread: 'abhify_device_thread',
+  earlierChats: 'abhify_earlier_chats',                               // 9.6 dev.2 (D2): '0' = off (Web app, in-browser AI)   // on-device mode (Abhify Lite)
   threadModels: 'abhify_thread_models',        // dev.8: chat model chosen per conversation (this browser only)
 };
 
@@ -1393,12 +1394,20 @@ async function deviceChat(text, { speakAnswer = false } = {}) {
     memories.forEach((m) => { od.local.updateMemory(m.id, { last_used_at: Date.now(), use_count: (m.use_count || 0) + 1 }).catch(() => {}); localMemEvent('used', m.id, 'assistant'); });
     const msgs = od.buildMessages(text, history, memories, useName ? displayName() : '', state.assistantName);
     msgs[0].content += await appGuideBlock(text);                          // 8.9: questions about the app get the matching guide sections
+    // 9.6 dev.2: personal context (Home topics, other chats in this browser) and the reply-language rule; in-browser model only
+    const pcm = await import('./personal-context.js').catch(() => null);
+    const pcx = pcm ? await pcm.gather(text, cid, { messages: () => od.local.allMessages(),
+      sections: async () => (await (await import('./hub-ui.js')).webBriefing()).sections, earlierChats: store.get(LS.earlierChats) !== '0', homeTopics: useMem })
+      : { text: '', labels: [] };
+    msgs[0].content += pcx.text + (pcm?.languageNote(text) ? '
+
+' + pcm.languageNote(text) : '');
     let answer = identityAnswer(text, state.assistantName)                  // 7.1.0-dev.2: "what is your name?"
       || await od.chat(msgs);
     try { osCoreModule ??= await import('./os-core.js'); answer = osCoreModule.honestAnswer(answer, [])[0]; } catch { /* the answer as written */ }   // 8.0
     await od.local.addMessage(cid, 'user', text);
     await od.local.addMessage(cid, 'assistant', answer);
-    const ctx = { used: memories.map((m) => 'Memory: ' + String(m.content || '').slice(0, 48)), consent: cm.load() ? 'ok' : 'unavailable',
+    const ctx = { used: memories.map((m) => 'Memory: ' + String(m.content || '').slice(0, 48)).concat(pcx.labels), consent: cm.load() ? 'ok' : 'unavailable',
       undecided: cm.view().undecided, history: history.length };
     typing.querySelector('.bubble').innerHTML = botHtml(answer, [], [], null, null, null, ctx)
       + (fact ? '<div class="sources">🧠 Saved to memory on this device</div>' : '');
@@ -5831,10 +5840,12 @@ async function openMemory() {
   $('#memoryList').innerHTML = skeleton(1);
   const local = consentIsLocal();
   ['#prefMemory', '#prefHistory', '#prefRetention'].forEach((s) => { const l = $(s)?.closest('label'); if (l) l.hidden = local; });
+  if (local && $('#prefEarlierChats')) $('#prefEarlierChats').checked = store.get(LS.earlierChats) !== '0';     // 9.6 dev.2: this browser's
   try {
     if (!local) {
       const prefs = await api('/preferences');
       $('#prefMemory').checked = prefs.memory_enabled;
+      $('#prefEarlierChats').checked = prefs.earlier_chats_context !== false;
       $('#prefHistory').checked = prefs.save_history;
       $('#prefRetention').value = String(prefs.history_retention_days);
     }
@@ -6073,6 +6084,9 @@ function bindV2Events() {
     try { await (await memStore()).closeReview(); renderMemoryReview(null); toast('See you next week.'); } catch (err) { toast(err.message); }
   });
   $('#prefMemory').addEventListener('change', (e) => savePref({ memory_enabled: e.target.checked }));
+  // 9.6 dev.2 (D2): the computer's setting, or this browser's when the in-browser AI is used
+  $('#prefEarlierChats')?.addEventListener('change', (e) => (consentIsLocal() ? store.set(LS.earlierChats, e.target.checked ? '1' : '0')
+    : savePref({ earlier_chats_context: e.target.checked })));
   [['#setDetail', 'answer_detail'], ['#setDepth', 'answer_depth'], ['#setStyle', 'answer_style'], ['#setPersona', 'persona']].forEach(([sel, key]) =>
     $(sel)?.addEventListener('change', (e) => savePref({ [key]: e.target.value })));
   $('#setLanguage')?.addEventListener('change', (e) => {

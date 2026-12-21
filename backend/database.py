@@ -228,6 +228,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "persona": "assistant",          # 8.9: assistant (default) | friend (warm companion; same text as Android)
     "adaptive_model": False,         # 8.8: pick the best installed model for each question (off by default)
     "adaptive_context": False,
+    "earlier_chats_context": True,   # 9.6 dev.2 (owner decision D2): relevant parts of other chats as local context (never online)
     "online_fallback": False,        # 8.9: when the local model fails, a connected online provider answers (off by default)       # 8.8: size the context window to the model and free memory (off by default)
 }
 

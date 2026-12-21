@@ -119,7 +119,8 @@ class BrainState(private val vm: AppViewModel) {
             out += ContextResolver.Record(Source.PROJECT, "p${w.id}", w.name, listOf(st.objective, st.current, st.next.joinToString("; "), st.issues.joinToString("; ")).joinToString(" "), st.updatedAt)
             g.db.tasks(w.id).filter { !it.done }.forEach { out += ContextResolver.Record(Source.TASK, "t${it.id}", it.title, "To-do in ${w.name}", 0) }
             g.db.notes(w.id).forEach { out += ContextResolver.Record(Source.NOTE, "n${it.id}", it.title, it.body, it.updatedAt) } }
-        if (g.memoriesEnabled) g.db.memoryItems().filter { it.confirmed }.forEach { out += ContextResolver.Record(Source.MEMORY, "m${it.id}", it.category, it.content, it.updatedAt) }
+        // 9.6 dev.1 (B5): an expired memory is kept (shown in Memory) but never used, here too (briefings)
+        if (g.memoriesEnabled) g.db.memoryItems().filter { it.confirmed && !it.expired() }.forEach { out += ContextResolver.Record(Source.MEMORY, "m${it.id}", it.category, it.content, it.updatedAt) }
         g.db.allDocs().forEach { out += ContextResolver.Record(Source.DOCUMENT, "d${it.id}", it.name, it.kind, it.updatedAt) }
         g.db.vault("", null, false, "recent").forEach { v -> out += ContextResolver.Record(if (v.kind == "news") Source.NEWS else Source.KNOWLEDGE, "v${v.id}", v.title, v.body.take(400), v.updatedAt) }
         vm.tasks.tasks.forEach { t -> out += ContextResolver.Record(Source.AI_TASK, "a${t.id}", t.title, t.status.name.lowercase(), t.completedAt ?: t.createdAt) }

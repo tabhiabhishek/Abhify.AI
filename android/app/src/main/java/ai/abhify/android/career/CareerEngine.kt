@@ -193,7 +193,7 @@ object MatchEngine {
 
     private val STOP = setOf("and", "or", "the", "a", "an", "of", "to", "in", "for", "with", "on", "at", "by", "we", "you", "our", "your", "will", "be", "is",
         "are", "as", "from", "that", "this", "using", "work", "working", "team", "teams", "strong", "experience", "ability", "good", "knowledge", "etc")
-    private fun terms(s: String) = Regex("[\\p{L}\\p{N}+#.]{3,}").findAll(s.lowercase()).map { it.value.trimEnd('.') }.filter { it !in STOP }.toSet()
+    private fun terms(s: String) = Regex("[\\p{L}\\p{M}\\p{N}+#.]{3,}").findAll(s.lowercase()).map { it.value.trimEnd('.') }.filter { it !in STOP }.toSet()
 
     fun match(resumeText: String, jd: JobFields, tax: SkillTaxonomy, w: Weights = Weights(), today: LocalDate = LocalDate.now()): Result {
         val p = Resume.parse(resumeText)

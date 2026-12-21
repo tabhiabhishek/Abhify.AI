@@ -115,7 +115,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val actionUndo = mutableStateOf<String?>(null)
     val mcq by lazy { McqState(this) }
     val newsCenter by lazy { NewsState(this) }
-    val knowledge by lazy { KnowledgeCenterState(this) }
+    private val knowledgeLazy = lazy { KnowledgeCenterState(this) }
+    val knowledge by knowledgeLazy
+    /**
+     * 9.6 dev.1 (B6): after memories are deleted (anywhere), their text also leaves the correction log: the open
+     * Knowledge Center's list when it is loaded (its next save would write the old text back), else the stored file.
+     */
+    fun forgetDeletedMemoryText() = viewModelScope.launch {
+        val live = withContext(Dispatchers.IO) { runCatching { g.db.memoryItems().map { it.id }.toSet() }.getOrNull() } ?: return@launch
+        if (knowledgeLazy.isInitialized()) knowledge.forgetDeleted(live)
+        else withContext(Dispatchers.IO) { runCatching { ai.abhify.android.memory.KnowledgeUpdateStore(java.io.File(g.context.filesDir, "knowledge_updates.json")).forgetDeleted(live) } }
+    }
+    init { forgetDeletedMemoryText() }                                  // 9.6 (B6): also memories deleted before this version
     val companion by lazy { CompanionState(this) }
     val discover by lazy { DiscoverState(this) }
     // next build: Personal AI Brain data side, Agent 2.0, briefing
@@ -1000,11 +1011,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val c = conversationId.value ?: g.db.newConversation(text.take(60))
                     end.conv = c                     // 9.3.0: known at once, so the Stop watchdog can store a stopped reply (it had -1: nothing stored)
                     val cmd = if (regenerate || !g.memoriesEnabled) null else PromptBuilder.memoryCommand(question)
-                    // "remember that …" is explicit, but anything that looks sensitive is not stored silently
-                    val sens = cmd?.let { ai.abhify.android.memory.MemoryKit.sensitive(it) }.orEmpty()
-                    val f = cmd?.takeIf { sens.isEmpty() }
+                    // "remember that …" is explicit, but anything sensitive, already saved or contradicting is not stored silently (9.6 B4)
+                    val block = cmd?.let { ai.abhify.android.memory.MemoryReview.chatRememberBlock(it, g.db.memoryItems()) }
+                    val f = cmd?.takeIf { block == null }
                     if (f != null) g.db.addMemoryItem(f, "General", 2, "remember:$c")              // provenance: the chat it was said in
-                    if (cmd != null && sens.isNotEmpty()) notice = "Not saved to memory: it looks like a ${sens.joinToString()}. Add it in Personal memory if you really want to."
+                    if (block != null) notice = block
                     val all = g.db.messages(c)
                     // 9.2 dev.9 (R3): stopped, failed, empty and echo-only answers stay in the chat but aren't given back to the model
                     val history = ai.abhify.android.chat.Continuation.modelContext((if (regenerate) all.dropLast(1) else all)
@@ -1780,6 +1791,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (chats) ai.abhify.android.chat.ConversationData.clearConversations(g.db)
             if (memories) ai.abhify.android.chat.ConversationData.clearMemories(g.db)
         }
+        if (memories) forgetDeletedMemoryText()                         // 9.6 (B6)
         if (extras) {
             knowledge.clearHistory()
             g.prefs.edit().remove("suggestions_dismissed").remove("voice_settings").apply()
@@ -1898,7 +1910,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun instructionsPreview(): String = PromptBuilder.buildNamed(g.assistantName, "(your question)", emptyList(), emptyList(), g.userName, onDevice = false, custom = g.effectiveInstructions())[0].content
     fun clearAllMemories() = viewModelScope.launch {
         withContext(Dispatchers.IO) { g.db.memories().forEach { g.db.deleteMemory(it.id) } }       // soft deletes, so the removal also syncs
-        loadMemories(); g.localChanged()
+        loadMemories(); g.localChanged(); forgetDeletedMemoryText()
     }
     fun resetProviders() { g.providerStore.resetAll(); setOnlineTarget(null); loadProviders() }
     /** Where Online / Auto would send the next question (for the chat header and the disclosure). */

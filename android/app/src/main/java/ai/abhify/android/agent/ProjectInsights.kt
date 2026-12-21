@@ -50,7 +50,7 @@ object ProjectInsights {
     private val STOP = setOf("the", "a", "an", "to", "of", "for", "and", "or", "in", "on", "at", "my", "our", "this", "that", "with", "file", "please", "do")
 
     /** 5.6: normalised terms — lower case, punctuation dropped, stop words removed, light stemming (-ing/-ed/-es/-s). */
-    fun norm(s: String): Set<String> = Regex("[\\p{L}\\p{N}]{2,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.map { w ->
+    fun norm(s: String): Set<String> = Regex("[\\p{L}\\p{M}\\p{N}]{2,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.map { w ->
         when { w.length > 5 && w.endsWith("ing") -> w.dropLast(3); w.length > 4 && w.endsWith("ed") -> w.dropLast(2)
             w.length > 4 && w.endsWith("es") -> w.dropLast(2); w.length > 3 && w.endsWith("s") && !w.endsWith("ss") -> w.dropLast(1); else -> w } }
         .map { if (it.length > 3 && it.endsWith("e")) it.dropLast(1) else it }.toSet()             // write / writing / writes → writ
@@ -96,7 +96,7 @@ object ProjectInsights {
     /** Library documents not yet linked whose name or beginning shares ≥ 2 meaningful terms with the project. */
     fun relatedDocs(projectText: String, docs: List<Triple<Long, String, String>>, linked: Set<Long>): List<DocMatch> {
         val stop = setOf("the", "and", "for", "with", "this", "that", "from", "project", "notes", "pdf", "docx", "txt")
-        fun terms(s: String) = Regex("[\\p{L}\\p{N}]{3,}").findAll(s.lowercase()).map { it.value }.filter { it !in stop }.toSet()
+        fun terms(s: String) = Regex("[\\p{L}\\p{M}\\p{N}]{3,}").findAll(s.lowercase()).map { it.value }.filter { it !in stop }.toSet()
         val p = terms(projectText)
         return docs.filter { it.first !in linked }.mapNotNull { (id, name, text) ->
             val shared = p.intersect(terms(name + " " + text.take(4_000)))

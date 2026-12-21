@@ -19,11 +19,11 @@ vector store.
 from __future__ import annotations
 
 import json
-import re
 import uuid
 from typing import Any
 
 import database as db
+import textwords
 
 STOPWORDS = set("""a an and are as at be but by can could did do does for from had has have how i if in into is it
 its me my of on or our please so tell that the their them then there these they this to was what when where which
@@ -379,7 +379,7 @@ def delete_all_memories() -> int:
 
 
 def _fts_query(text: str) -> str | None:
-    words = [w.lower() for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9+#.\-]{1,}", text)]
+    words = [w.lower() for w in textwords.words(text, extra="+#.-")]          # 9.6 (B3): Hindi words stay whole
     terms = [w.strip(".-") for w in words if w not in STOPWORDS and len(w.strip(".-")) > 2]
     terms = list(dict.fromkeys(terms))[:12]
     return " OR ".join(f'"{t}"*' for t in terms) if terms else None   # quoted = no FTS syntax injection
@@ -410,6 +410,13 @@ def search_memories(text: str, limit: int = 4, fallback_recent: bool = False) ->
     return list(out.values())
 
 
+def usable(mems: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The memories an answer may use: expired ones are kept (and shown in Memory) but never used (7.3.3).
+    9.6: shared by every answer path (memory_context and the model's search_memory tool, which used to skip it)."""
+    d = _load_meta()
+    return [m for m in mems if not is_expired(with_details(m, d))]
+
+
 def count_memories() -> int:
     with db.connect() as c:
         return c.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
@@ -420,9 +427,7 @@ def memory_context(text: str) -> str:
     if not db.get_prefs().get("memory_enabled", True):
         return ""
     # Few memories: include them all (cheap, and recall never misses). Many: only relevant ones.
-    mems = list_memories() if count_memories() <= SMALL_MEMORY else search_memories(text)
-    d = _load_meta()
-    mems = [m for m in mems if not is_expired(with_details(m, d))]        # 7.3.3: an expired memory is kept but not used
+    mems = usable(list_memories() if count_memories() <= SMALL_MEMORY else search_memories(text))
     if not mems:
         return ""
     record_use([m["id"] for m in mems], "assistant")

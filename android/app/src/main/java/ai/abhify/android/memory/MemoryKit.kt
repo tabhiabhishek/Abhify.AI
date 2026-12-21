@@ -26,7 +26,7 @@ object MemoryKit {
     )
     private val STOP = setOf("the", "a", "an", "and", "or", "of", "to", "in", "is", "are", "i", "me", "my", "you", "your", "what", "how", "why", "it",
         "for", "on", "with", "this", "that", "be", "do", "does", "can", "should", "about", "please")
-    fun terms(s: String) = Regex("[\\p{L}\\p{N}+#]{2,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.toSet()
+    fun terms(s: String) = Regex("[\\p{L}\\p{M}\\p{N}+#]{2,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.toSet()
 
     data class Scored(val item: MemoryItem, val score: Double, val why: String)
     /** A memory is kept only if it scores at least this share of the best match for the question. */

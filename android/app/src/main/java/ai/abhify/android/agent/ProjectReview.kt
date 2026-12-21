@@ -54,5 +54,5 @@ object ProjectReview {
             if (dup != null) p.copy(duplicateOf = dup) else p
         }
 
-    fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
 }

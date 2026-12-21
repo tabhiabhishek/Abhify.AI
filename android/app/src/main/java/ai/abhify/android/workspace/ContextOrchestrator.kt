@@ -14,7 +14,7 @@ object ContextOrchestrator {
     data class Built(val text: String, val parts: List<Pair<String, Int>>, val truncated: Boolean)
 
     private val STOP = setOf("the", "a", "an", "and", "or", "of", "to", "in", "is", "are", "what", "how", "why", "for", "on", "with", "my", "me", "i", "it", "this", "that")
-    private fun terms(s: String) = Regex("[\\p{L}\\p{N}]{3,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.toSet()
+    private fun terms(s: String) = Regex("[\\p{L}\\p{M}\\p{N}]{3,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.toSet()
 
     /** The workspace's most relevant notes (by shared words, newest on ties; up to 3) and its open tasks (up to 10). */
     fun workspaceParts(name: String, notes: List<Note>, tasks: List<Task>, question: String): List<Part> {

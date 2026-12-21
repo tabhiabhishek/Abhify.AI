@@ -54,7 +54,7 @@ object SearchIndex {
 
     /** Turns user input into a safe FTS query: words only, each as a prefix term, AND-ed. Empty → null (use LIKE). */
     fun query(input: String): String? {
-        val words = Regex("[\\p{L}\\p{N}]{2,}").findAll(input.lowercase()).map { it.value }.take(8).toList()
+        val words = Regex("[\\p{L}\\p{M}\\p{N}]{2,}").findAll(input.lowercase()).map { it.value }.take(8).toList()
         return if (words.isEmpty()) null else words.joinToString(" ") { "$it*" }
     }
     /** OR-query for retrieval candidates (any word may match; BM25 ranks them afterwards). */

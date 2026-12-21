@@ -176,7 +176,7 @@ def search_memory(query: str) -> str:
         return "Memory is off for this project."
     if not consent.allows("assistant.memories.local"):                  # 7.3 M1
         return "The user hasn't allowed the Assistant to use their memories (Privacy Center)."
-    found = mem.search_memories(query, limit=6, fallback_recent=True)
+    found = mem.usable(mem.search_memories(query, limit=6, fallback_recent=True))      # 9.6 (B1): never an expired memory
     return "\n".join(f"- ({m['category']}) {m['content']}" for m in found) or "No saved memories match."
 
 

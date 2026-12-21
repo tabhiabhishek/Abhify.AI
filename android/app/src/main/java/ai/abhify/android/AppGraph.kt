@@ -76,6 +76,8 @@ class AppGraph(val context: Context) {
     val engine = LlmEngine(context.applicationInfo.nativeLibraryDir ?: File(context.filesDir, "lib").path)   // 8.2.1: never null on a phone; the screen tests have none
     val prefs = context.getSharedPreferences("abhify", Context.MODE_PRIVATE)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // 9.6 dev.1 (B7): a read-only health check of the chat database, in the background (shown in Storage & data)
+    init { scope.launch(Dispatchers.IO) { runCatching { ai.abhify.android.chat.DbSafety.record(prefs, ai.abhify.android.chat.DbSafety.quickCheck(db.readableDatabase)) } } }
     val setup = SetupController(this)
     /** 7.1.0 offline wake word engine. 9.2.0-dev.5: one instance for the app and the background "Hey Abhi" service (one model in memory). */
     val vosk by lazy { ai.abhify.android.voice.VoskWake(context) }

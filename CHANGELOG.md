@@ -3,6 +3,25 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.6.0-dev.1]: correctness and safety (source only, not built)
+
+The first step of the approved 9.6 plan (`docs/ABHIFY_9_6_IMPLEMENTATION_PLAN.md`), on the local branch `dev/9.6.0`. It will be built only after 9.3.0 passes the owner's phone test. No new permissions, dependencies or database changes.
+
+### Fixed
+- **Windows: expired memories stay out of every answer.** The AI's own memory search could still return them; it now uses the same rule as the rest of the app. Expired memories are still kept and shown in Memory.
+- **Hindi words stay whole when matching** (Android in 17 places: memories, documents, context, chat search, projects, career, courses, quizzes, news; Windows: memory search and the meaning-search fallback). Hindi vowel signs used to cut words apart ("समझना") or drop them, so Hindi questions missed Hindi memories and documents.
+- **"Remember that …" in chat** (Android) uses the Memory screen's checks. A near-duplicate or a possible contradiction is no longer saved silently; the note under the answer says why, and Personal memory offers keep-both or replace.
+- **Expired memories no longer appear in briefings** (Android).
+- **Deleting a memory also removes its text from the correction log** (Android), including memories deleted before this version.
+- **A damaged chat database is never lost without a copy** (Android). Android's default is to delete a corrupt database. Now the damaged files are copied to the app's `damaged-databases` folder first, and only removed once the copy is complete; if copying fails, nothing is deleted. A read-only health check runs at start, and Storage & data shows a problem only when there is one.
+
+### Added
+- **Hindi and Hinglish follow-ups** ("aur?", "kyon?", "iska example do", "इसका उदाहरण दो") are understood like English ones (Android and Windows), so retrieval also searches the topic being discussed.
+- **Release check for oversized methods:** `packaging/release/dex_method_check.py`, run by `run_checks.sh`, fails when any method in the debug APK exceeds 30,000 code units or 255 registers. It would have caught the 9.3.0 Stop crash (76,318 units); 9.3.0 final's largest method is 14,486.
+
+### Tests
+- Backend 1391 passed (10 new: `test_memory_96.py`, `test_followup_96.py`, `test_dex_method_check_96.py`). Android 843, 0 failures (10 new: `HindiWords96Test`, `HindiFollowUp96Test`, `Dev1Fixes96Test`). Lint 0 errors.
+
 ## [9.3.0]: final: the 9.1 and 9.2 work released, Stop that always frees the chat, music buttons without access (2026-12-18)
 
 The final release of everything built since 9.0.0 as 9.1.0-dev.1 and 9.2.0-dev.1 to dev.9 (owner decision 2026-12-18: released as 9.3.0, versionCode 9030099). The owner validated 9.2.0-dev.9 (debug APK) on the phone and the desktop; 9.3.0 adds only the fixes below and waits for the owner's check. Same package and signing key as 9.0.0; the 10 Android permissions of 9.2.0-dev.5 (one more than 9.0.0: `FOREGROUND_SERVICE_MICROPHONE`, owner-approved, used only by the optional background "Hey Abhi"); no new dependencies; no database schema change. The full feature list since 9.0.0 is in `docs/ABHIFY_9_3_0_RELEASE_NOTES.md`; each step is in the sections below.

@@ -1,6 +1,8 @@
 # Abhify.AI 9.6: Personal AI Intelligence & Reliability, implementation plan
 
-**Status:** PLAN ONLY, waiting for the owner's approval. No source code has been changed for 9.6.
+**Status:** **APPROVED by the owner on 2026-12-21 ("approve as recommended")**: every decision D1–D7 as recommended in section 10.
+- D1 done: 9.3.0 committed locally as `010da6f` on `dev/9.1.0` (no push, no tag); 9.6 work on the new local branch `dev/9.6.0`.
+- Per D7, source work may start, but dev.1 is built only after 9.3.0 passes the owner's phone test.
 **Date:** 2026-12-21
 **Roadmap:** "Master Development Roadmap, 9.5.0 → 10.0.0" (owner, 2026-12-16), Part 3 (Phase 9.6.x) and Part 11 (initial steps 1–5).
 **Scope:** 9.6 only. 9.7 (Agent Workspace), 9.8 (Learning & Career), 9.9 (Multimodal 2.0) and 10.0 (Personal AI OS) are not touched.

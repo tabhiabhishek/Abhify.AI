@@ -21,6 +21,10 @@ object Companion {
     private val FOLLOW_START = Regex("(?i)^(and|but|so|also|then|why|how come|what about|how about|and what|ok(ay)?|really|more|explain (it|that|this)|in (hindi|english)|" +
         "give (me )?(an )?example|which one|the (first|second|third|last) one)\\b")
     private val ANAPHORA = Regex("(?i)\\b(it|its|that|this|those|these|they|them|he|she|the same|above|previous|earlier|last one)\\b")
+    // 9.6 dev.1: Hindi / Hinglish follow-ups ("aur?", "kyon?", "iska example do"). Devanagari has marks, so no \b here:
+    // a word ends at a space, punctuation or the end.
+    private val HI_FOLLOW_START = Regex("(?i)^(aur|aur batao|lekin|par|toh|phir|fir|kyun|kyu|kyon|kaise|matlab|example do|udaharan do|pehla wala|doosra wala|aakhri wala|और|लेकिन|पर|तो|फिर|क्यों|कैसे|मतलब|उदाहरण)(?=[\\s?!.,]|$)")
+    private val HI_ANAPHORA = Regex("(?i)(?<![\\p{L}\\p{M}])(ye|yeh|ise|isko|iska|iske|isme|woh|wo|vo|usko|uska|uske|usme|inka|unka|यह|ये|इसे|इसको|इसका|इसके|इसमें|वह|वो|उसे|उसको|उसका|उसके|उसमें)(?![\\p{L}\\p{M}])")
     private val SMALL_TALK = Regex("(?i)^(hi|hello|hey|namaste|good (morning|afternoon|evening|night)|thanks?( you)?|thank you( so much)?|ok(ay)?|cool|great|nice|bye|see you)[.!? ]*$")
 
     fun smallTalk(q: String) = SMALL_TALK.matches(q.trim())
@@ -29,7 +33,8 @@ object Companion {
     fun isFollowUp(q: String, history: List<PromptBuilder.Msg>): Boolean {
         if (history.none { it.role == "user" }) return false
         val t = q.trim(); val words = t.split(Regex("\\s+")).size
-        return words <= 12 && (FOLLOW_START.containsMatchIn(t) || (words <= 6 && ANAPHORA.containsMatchIn(t)))
+        return words <= 12 && (FOLLOW_START.containsMatchIn(t) || HI_FOLLOW_START.containsMatchIn(t) ||
+            (words <= 6 && (ANAPHORA.containsMatchIn(t) || HI_ANAPHORA.containsMatchIn(t))))
     }
 
     /** The topic a follow-up refers to: the latest user message that was not itself a follow-up or small talk. */

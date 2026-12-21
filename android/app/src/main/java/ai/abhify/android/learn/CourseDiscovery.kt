@@ -101,5 +101,5 @@ object CourseDiscovery {
     }
 
     private val STOP = setOf("and", "the", "for", "of", "to", "in", "a", "an", "with", "intro", "introduction")
-    fun terms(s: String) = Regex("[\\p{L}\\p{N}+#]{2,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.toSet()
+    fun terms(s: String) = Regex("[\\p{L}\\p{M}\\p{N}+#]{2,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.toSet()
 }

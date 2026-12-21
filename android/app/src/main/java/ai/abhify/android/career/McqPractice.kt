@@ -116,7 +116,7 @@ object McqPractice {
 
     // ------------------------------------------------------------------ validation and deduplication
     /** Lowercase letters and digits only, single spaces: the exact-duplicate key. */
-    fun normalize(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    fun normalize(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
 
     private val STOP = setOf("the", "and", "for", "with", "which", "what", "when", "why", "how", "did", "does", "use", "used", "uses", "using",
         "from", "that", "this", "are", "was", "were", "into", "about", "your", "you", "candidate", "candidates", "following", "best", "most")

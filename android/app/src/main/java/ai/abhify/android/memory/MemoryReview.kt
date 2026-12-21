@@ -47,6 +47,23 @@ object MemoryReview {
     fun conflictWith(content: String, items: List<MemoryItem>, related: (String, String) -> Boolean = { _, _ -> false }): MemoryItem? =
         items.firstOrNull { contradicts(content, it.content, related) }
 
+    /** Skills that are alternatives in the skill taxonomy (e.g. Flask and FastAPI): the same rule the Memory screen uses. */
+    val skillRelated: (String, String) -> Boolean = { a, b -> ai.abhify.android.career.SkillTaxonomy.current?.let { t ->
+        val x = t.normalize(a); val y = t.normalize(b); x != null && y != null && t.related(x, y) } ?: false }
+
+    /**
+     * 9.6 dev.1 (B4): "remember that …" in chat gets the Memory screen's checks. Returns why it is NOT saved (shown under
+     * the answer), or null to save it. Sensitive content, a near-duplicate or a possible contradiction is never saved
+     * silently: the user decides in Personal memory, where keep-both / replace is offered.
+     */
+    fun chatRememberBlock(content: String, items: List<MemoryItem>, related: (String, String) -> Boolean = skillRelated): String? {
+        val sens = MemoryKit.sensitive(content)
+        if (sens.isNotEmpty()) return "Not saved to memory: it looks like a ${sens.joinToString()}. Add it in Personal memory if you really want to."
+        MemoryKit.duplicateOf(content, items)?.let { return "Already in memory: \"${it.content.take(80)}\". Nothing new was saved." }
+        conflictWith(content, items, related)?.let { return "Not saved to memory: it may contradict \"${it.content.take(80)}\". Open Personal memory to keep both or replace it." }
+        return null
+    }
+
     // ------------------------------------------------------------------ 7.3.3 weekly review: "What Abhi learned about me"
     /** The weekly card's content. [due] only when 7 days have passed since it was last closed AND there is something to show. */
     data class Weekly(val due: Boolean, val learned: List<MemoryItem>, val expiring: Int, val expired: Int, val stale: Int, val needsReview: Int)

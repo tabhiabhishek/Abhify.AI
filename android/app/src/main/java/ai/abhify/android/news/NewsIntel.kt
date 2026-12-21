@@ -9,7 +9,7 @@ object NewsIntel {
     private val STOP = setOf("the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with", "at", "by", "from", "is", "are", "was", "be",
         "as", "after", "over", "new", "says", "say", "its", "it", "this", "that", "will", "has", "have", "how", "why", "what", "who",
         "के", "की", "का", "में", "और", "से", "को", "पर", "है", "हैं", "ने", "एक", "भी", "लिए")
-    fun terms(s: String) = Regex("[\\p{L}\\p{N}]{3,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.toSet()
+    fun terms(s: String) = Regex("[\\p{L}\\p{M}\\p{N}]{3,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.toSet()
 
     fun similarity(a: String, b: String): Double {
         val x = terms(a); val y = terms(b)
@@ -37,7 +37,7 @@ object NewsIntel {
 
     /** A short topic from a headline for Study → Discover (the most specific words, original casing). */
     fun learnTopic(title: String): String {
-        val words = Regex("[\\p{L}\\p{N}+#.-]{3,}").findAll(title).map { it.value }.filter { it.lowercase() !in STOP }.toList()
+        val words = Regex("[\\p{L}\\p{M}\\p{N}+#.-]{3,}").findAll(title).map { it.value }.filter { it.lowercase() !in STOP }.toList()
         val caps = words.filter { it.first().isUpperCase() && it.lowercase() != it }
         return (caps.ifEmpty { words }).take(3).joinToString(" ").take(60)
     }

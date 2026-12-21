@@ -35,6 +35,27 @@ object KnowledgeUpdates {
             related?.id, related?.content, MemoryKit.sensitive(t), createdAt = now)
     }
 
+    /**
+     * 9.6 dev.1 (B6): a deleted memory leaves no copy of its text in this log. For every update that points at a memory
+     * that no longer exists ([live] = ids of memories still kept), the quoted memory text and the "before" value are
+     * cleared, and an approved correction whose memory was deleted keeps only a placeholder. Returns null if nothing changed.
+     */
+    fun forgetDeleted(updates: List<Update>, live: Set<Long>): List<Update>? {
+        var changed = false
+        val out = updates.map { u ->
+            var n = u
+            if (n.relatedId != null && n.relatedId !in live && n.relatedText != null) n = n.copy(relatedText = null)
+            if (n.memoryId != null && n.memoryId !in live) {
+                if (n.previous != null) n = n.copy(previous = null)
+                if (n.status == Status.APPROVED && n.text != DELETED) n = n.copy(text = DELETED)
+            }
+            if (n != u) changed = true
+            n
+        }
+        return out.takeIf { changed }
+    }
+    const val DELETED = "(memory deleted)"
+
     /** What approving will do, in words (shown before the user decides). */
     fun plan(u: Update): String = when (u.kind) {
         Kind.NEW -> "Saves it as a new memory (category Corrections)."
@@ -55,6 +76,13 @@ class KnowledgeUpdateStore(private val file: File) {
                 KnowledgeUpdates.Status.valueOf(o.getString("status")), o.getLong("createdAt"), l("decidedAt"), l("memoryId"), s("previous"))
         }
     }.getOrDefault(emptyList())
+
+    /** 9.6 (B6): clears the text of deleted memories from the stored log (no file write when nothing changed). */
+    fun forgetDeleted(live: Set<Long>): Boolean {
+        if (!file.exists()) return false
+        val cleaned = KnowledgeUpdates.forgetDeleted(load(), live) ?: return false
+        save(cleaned); return true
+    }
 
     fun save(items: List<KnowledgeUpdates.Update>) = runCatching {
         file.parentFile?.mkdirs()

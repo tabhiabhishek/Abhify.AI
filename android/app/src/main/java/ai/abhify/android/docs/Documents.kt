@@ -221,5 +221,5 @@ object Documents {
     }
 
     private val STOP = setOf("the", "a", "an", "and", "or", "of", "to", "in", "is", "are", "what", "how", "why", "does", "do", "this", "that", "for", "on", "with", "it", "me", "about", "document", "file")
-    private fun terms(s: String) = Regex("[\\p{L}\\p{N}]{2,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.toSet()
+    private fun terms(s: String) = Regex("[\\p{L}\\p{M}\\p{N}]{2,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.toSet()
 }

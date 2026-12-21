@@ -44,7 +44,7 @@ object Library {
 
     private val STOP = setOf("the", "a", "an", "and", "or", "of", "to", "in", "is", "are", "was", "were", "be", "what", "how", "why", "does", "do",
         "this", "that", "for", "on", "with", "it", "me", "about", "document", "file", "please", "tell", "explain", "can", "you", "i", "my", "by", "as", "at")
-    fun terms(s: String): List<String> = Regex("[\\p{L}\\p{N}]{2,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.toList()
+    fun terms(s: String): List<String> = Regex("[\\p{L}\\p{M}\\p{N}]{2,}").findAll(s.lowercase()).map { it.value }.filter { it !in STOP }.toList()
 
     /** BM25 (k1 1.2, b 0.75) over [chunks]; only chunks sharing at least one query term are returned. */
     fun search(chunks: List<Chunk>, query: String, k: Int = 6): List<Hit> {

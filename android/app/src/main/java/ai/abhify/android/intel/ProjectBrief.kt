@@ -36,7 +36,7 @@ object ProjectBrief {
     /** A project named in [question] (name of at least 4 characters, whole words), for Auto Intelligence. */
     fun <T> mentioned(question: String, projects: List<Pair<T, String>>): T? = projects.filter { it.second.trim().length >= 4 }
         .sortedByDescending { it.second.length }
-        .firstOrNull { (_, n) -> Regex("(?i)(?<![\\p{L}\\p{N}])" + Regex.escape(n.trim()) + "(?![\\p{L}\\p{N}])").containsMatchIn(question) }?.first
+        .firstOrNull { (_, n) -> Regex("(?i)(?<![\\p{L}\\p{M}\\p{N}])" + Regex.escape(n.trim()) + "(?![\\p{L}\\p{M}\\p{N}])").containsMatchIn(question) }?.first
 
     fun age(ms: Long): String {
         val d = ms / 86_400_000L

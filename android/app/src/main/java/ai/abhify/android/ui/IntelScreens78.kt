@@ -141,7 +141,7 @@ fun SkillsScreen(vm: AppViewModel) {
 // ---------------------------------------------------------------- 7.7 Research notebooks
 /** Candidates to pin: your own material on this phone, each kind behind its own permission (keyword match, nothing indexed). */
 fun researchCandidates(vm: AppViewModel, q: String): List<Map<String, Any?>> {
-    val g = vm.g; val words = q.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
+    val g = vm.g; val words = q.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.length >= 2 }
     if (words.isEmpty()) return emptyList()
     fun score(t: String) = t.lowercase().let { s -> words.count { s.contains(it) }.toDouble() / words.size }
     val off = offsetNow(); val out = ArrayList<Pair<Double, Map<String, Any?>>>()
@@ -277,7 +277,7 @@ class AndroidActionOps(private val vm: AppViewModel) : ActionOps {
     override fun taskDelete(id: String) = g.db.deleteTask(id.toLong()) > 0
     override fun memoryEnabled() = g.memoriesEnabled
     override fun memorySave(text: String) = g.db.addMemoryItem(text, "General", source = "action").toString()
-    override fun memoryDelete(id: String): Boolean { val n = id.toLong(); val had = g.db.memoryItems().any { it.id == n }; if (had) g.db.deleteMemory(n); return had }
+    override fun memoryDelete(id: String): Boolean { val n = id.toLong(); val had = g.db.memoryItems().any { it.id == n }; if (had) { g.db.deleteMemory(n); vm.forgetDeletedMemoryText() }; return had }   // 9.6 (B6)
 }
 
 /** The preview card for a proposal from your own words: "Do it" or "Not now". Shown over the chat. */

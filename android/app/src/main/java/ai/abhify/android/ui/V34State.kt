@@ -67,7 +67,7 @@ class MemoryState(private val vm: AppViewModel) {
     fun keepBoth(r: ai.abhify.android.memory.MemoryReview.Item) = scope.launch { withContext(Dispatchers.IO) { g.db.dismissMemoryPair(r.key, r.kind.name) }; load() }
     /** Conflict: keep [keep], delete the others (after the user chose). */
     fun keepOnly(r: ai.abhify.android.memory.MemoryReview.Item, keep: MemoryItem) = scope.launch {
-        withContext(Dispatchers.IO) { r.memories.filter { it.id != keep.id }.forEach { g.db.deleteMemory(it.id) }; g.db.setMemoryReviewed(keep.id) }; load(); g.localChanged() }
+        withContext(Dispatchers.IO) { r.memories.filter { it.id != keep.id }.forEach { g.db.deleteMemory(it.id) }; g.db.setMemoryReviewed(keep.id) }; load(); g.localChanged(); vm.forgetDeletedMemoryText() }
     /** Expired / expiring / stale: "Keep" clears the expiry (expired/expiring) or just marks it reviewed (stale). */
     fun keepMemory(r: ai.abhify.android.memory.MemoryReview.Item) = scope.launch {
         val m = r.memories.single()
@@ -105,7 +105,7 @@ class MemoryState(private val vm: AppViewModel) {
         val exp = expiresInDays?.let { if (it > 0) System.currentTimeMillis() + it * 86_400_000L else null } ?: m.expiresAt
         withContext(Dispatchers.IO) { g.db.updateMemoryItem(m.id, content, category, importance, exp) }; load(); g.localChanged()
     }
-    fun delete(m: MemoryItem) = scope.launch { withContext(Dispatchers.IO) { g.db.deleteMemory(m.id) }; load(); g.localChanged() }
+    fun delete(m: MemoryItem) = scope.launch { withContext(Dispatchers.IO) { g.db.deleteMemory(m.id) }; load(); g.localChanged(); vm.forgetDeletedMemoryText() }
 
     /** The AI proposes facts from the current chat; nothing is stored until the user ticks and approves them. */
     fun suggestFromChat() {
@@ -131,7 +131,7 @@ class MemoryState(private val vm: AppViewModel) {
     fun merge(group: List<MemoryItem>, keep: String) = scope.launch {
         val head = group.first()
         withContext(Dispatchers.IO) { g.db.updateMemoryItem(head.id, keep, head.category, group.maxOf { it.importance }, head.expiresAt); group.drop(1).forEach { g.db.deleteMemory(it.id) } }
-        load(); g.localChanged()
+        load(); g.localChanged(); vm.forgetDeletedMemoryText()
     }
 
     fun exportJson(): String = JSONObject().put("format", "abhify-memory").put("exported_at", System.currentTimeMillis())

@@ -101,6 +101,8 @@ class KnowledgeCenterState(private val vm: AppViewModel) {
     private val store = KnowledgeUpdateStore(File(g.context.filesDir, "knowledge_updates.json"))
     val updates = mutableStateListOf<KnowledgeUpdates.Update>().apply { addAll(store.load()) }
     private fun save() = store.save(updates.toList())
+    /** 9.6 dev.1 (B6): see [KnowledgeUpdates.forgetDeleted]; [live] = ids of memories still kept. */
+    fun forgetDeleted(live: Set<Long>) { KnowledgeUpdates.forgetDeleted(updates.toList(), live)?.let { updates.clear(); updates.addAll(it); save() } }
 
     /** A correction typed for an answer: becomes a pending candidate (nothing is stored as knowledge yet). */
     fun propose(text: String, question: String, source: String) = vm.viewModelScope.launch {

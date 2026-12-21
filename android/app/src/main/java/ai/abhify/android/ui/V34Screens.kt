@@ -300,6 +300,8 @@ fun StorageScreen(vm: AppViewModel) {
         s.busy.value?.let { b -> Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(b, Modifier.weight(1f)); TextButton(s::cancel) { Text("Stop") } } }
         s.result.value?.let { Glass { Text(it, style = MaterialTheme.typography.bodyMedium) } }
+        // 9.6 dev.1 (B7): the start-up database check, and a kept copy of a damaged database (only when there is something to say)
+        remember { ai.abhify.android.chat.DbSafety.status(vm.g.prefs) }?.let { Glass { Text("⚠ $it", style = MaterialTheme.typography.bodyMedium) } }
         if (scan == null) return@Screen
         Glass {
             val sys = s.system.value

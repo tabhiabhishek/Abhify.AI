@@ -14,7 +14,10 @@ import java.util.UUID
  * v3 adds what sync needs: a stable uid, updated_at, a deleted flag (tombstone) and a dirty flag per
  * record. Data stays on the phone unless the user signs in and keeps sync on.
  */
-class ChatDb(context: Context, name: String? = "abhify.db") : SQLiteOpenHelper(context, name, null, VERSION), SyncStore {
+class ChatDb(context: Context, name: String? = "abhify.db") : SQLiteOpenHelper(context, name, null, VERSION,
+    // 9.6 dev.1 (B7): a corrupt database is copied aside before a new one starts (Android's default only deletes it)
+    DbSafety.KeepCopyErrorHandler(java.io.File(context.filesDir, DbSafety.DIR)) { kept ->
+        context.getSharedPreferences("abhify", Context.MODE_PRIVATE).edit().putString(DbSafety.PREF_COPY, kept.path).apply() }), SyncStore {
     companion object { const val VERSION = 17 }
     data class Conversation(val id: Long, val uid: String, val title: String, val updatedAt: Long, val pinned: Boolean = false,
                             val folder: String? = null, val summary: String? = null, val archived: Boolean = false)

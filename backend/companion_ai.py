@@ -32,6 +32,9 @@ CHARTER = ("How you talk: friendly, calm, clear and honest — like a knowledgea
 _FOLLOW_START = re.compile(r"^(and|but|so|also|then|why|how come|what about|how about|and what|ok(ay)?|really|more|explain (it|that|this)|in (hindi|english)|"
                            r"give (me )?(an )?example|which one|the (first|second|third|last) one)\b", re.I)
 _ANAPHORA = re.compile(r"\b(it|its|that|this|those|these|they|them|he|she|the same|above|previous|earlier|last one)\b", re.I)
+# 9.6 dev.1: Hindi / Hinglish follow-ups ("aur?", "kyon?", "iska example do"). Devanagari has marks, so no  here.
+_HI_FOLLOW_START = re.compile(r"^(aur|aur batao|lekin|par|toh|phir|fir|kyun|kyu|kyon|kaise|matlab|example do|udaharan do|pehla wala|doosra wala|aakhri wala|और|लेकिन|पर|तो|फिर|क्यों|कैसे|मतलब|उदाहरण)(?=[\s?!.,]|$)", re.I)
+_HI_ANAPHORA = re.compile(r"(?<![^\W\d_])(ye|yeh|ise|isko|iska|iske|isme|woh|wo|vo|usko|uska|uske|usme|inka|unka|यह|ये|इसे|इसको|इसका|इसके|इसमें|वह|वो|उसे|उसको|उसका|उसके|उसमें)(?![^\W\d_]|[ऀ-ःऺ-ॏ॑-ॗॢॣ])", re.I)
 _SMALL_TALK = re.compile(r"(hi|hello|hey|namaste|good (morning|afternoon|evening|night)|thanks?( you)?|thank you( so much)?|ok(ay)?|cool|great|nice|bye|see you)[.!? ]*",
                          re.I)
 
@@ -54,7 +57,8 @@ def is_follow_up(q: str, history: list[Msg]) -> bool:
         return False
     t = (q or "").strip()
     words = len(re.split(r"\s+", t))
-    return words <= 12 and (_FOLLOW_START.search(t) is not None or (words <= 6 and _ANAPHORA.search(t) is not None))
+    return words <= 12 and (_FOLLOW_START.search(t) is not None or _HI_FOLLOW_START.search(t) is not None or
+                            (words <= 6 and (_ANAPHORA.search(t) is not None or _HI_ANAPHORA.search(t) is not None)))
 
 
 def active_topic(history: list[Msg]) -> str | None:

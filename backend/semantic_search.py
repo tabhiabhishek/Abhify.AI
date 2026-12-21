@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import re
 import threading
 from typing import Any
+
+import textwords
 
 log = logging.getLogger("abhify.semantic")
 
@@ -26,7 +27,11 @@ COLLECTION = "abhify_personal_v1"
 KINDS = ("conversation", "memory", "lesson", "story", "project", "document")
 MAX_MESSAGES = 4000
 _lock = threading.RLock()
-_WORD = re.compile(r"[a-z0-9]{2,}")
+
+
+def _words(text: str) -> set[str]:
+    """Lowercased words of 2+ characters; 9.6 (B3): Hindi words stay whole (was [a-z0-9] only)."""
+    return set(textwords.words(text.lower()))
 
 
 # --------------------------------------------------------------------------- sources (permission-aware)
@@ -181,7 +186,7 @@ def status() -> dict[str, Any]:
 
 # --------------------------------------------------------------------------- search
 def _preview(text: str, query: str, n: int = 220) -> str:
-    words = set(_WORD.findall(query.lower()))
+    words = _words(query)
     low = text.lower()
     pos = min((low.find(w) for w in words if low.find(w) >= 0), default=0)
     start = max(0, pos - 60)
@@ -189,10 +194,10 @@ def _preview(text: str, query: str, n: int = 220) -> str:
 
 
 def _keyword(items: dict[str, dict[str, Any]], query: str, k: int) -> list[tuple[str, float]]:
-    q = set(_WORD.findall(query.lower()))
+    q = _words(query)
     scored = []
     for i, it in items.items():
-        w = set(_WORD.findall(it["text"].lower()))
+        w = _words(it["text"])
         s = len(q & w) / (len(q) or 1)
         if s > 0:
             scored.append((i, s))

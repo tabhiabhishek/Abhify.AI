@@ -514,6 +514,12 @@ Total: 213 method+path entries in 35 groups.
 | POST | `/agent/apply` | this computer only | Applies only the approved REVERSIBLE proposals of a plan (link a document, add a next action) and verifies eac |
 | POST | `/agent/undo` | this computer only | Reverts exactly what that run applied. |
 
+#### `/agents`
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/agents` | this computer only | 9.7: the Agent Workspace catalogue (agents.json) for this computer: what each agent does and never does, its steps and their risk, whether the current model is big enough. Read-only. |
+
 #### `/backup`
 
 | Method | Path | Access | Purpose |
@@ -916,7 +922,7 @@ Total: 213 method+path entries in 35 groups.
 | POST | `/tasks/{task_id}/run` | this computer only |  |
 | POST | `/tasks/{task_id}/retry/{step_id}` | this computer only |  |
 | POST | `/tasks/{task_id}/cancel` | this computer only |  |
-| DELETE | `/tasks/{task_id}` | this computer only |  |
+| DELETE | `/tasks/{task_id}` | this computer only | Deletes a task from the history; requires confirm=true (9.7). |
 | POST | `/tasks/{task_id}/save` | this computer only | Saves one finished result to Knowledge. Requires confirm=true (an explicit choice); never personal memory. |
 
 #### `/transcribe`
@@ -958,6 +964,21 @@ Total: 213 method+path entries in 35 groups.
 | POST | `/voice` | this computer; paired phones only if allow-listed |  |
 
 ---
+
+#### `/workflows`
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/workflows` | this computer only | 9.7: agent workflows on this computer (newest first), with `limit` and `full`. |
+| POST | `/workflows` | this computer only | Plans a workflow (the local AI's plan if it passes the checks, else the agent's template). Nothing runs until start. |
+| GET | `/workflows/{wid}` | this computer only | One workflow: steps, approvals waiting, report, what was sent online, audit trail. |
+| POST | `/workflows/{wid}/start` | this computer only | Starts a planned workflow (or retries a failed one from its last finished step). |
+| POST | `/workflows/{wid}/pause` | this computer only | Pauses after the current step. |
+| POST | `/workflows/{wid}/resume` | this computer only | Resumes a paused workflow from its last finished step. |
+| POST | `/workflows/{wid}/retry/{step_id}` | this computer only | Runs that step and every later one again; approvals are asked again. |
+| POST | `/workflows/{wid}/approve/{step_id}` | this computer only | Your answer (`approved`: true/false) to the step that is waiting; no means the step is skipped. |
+| POST | `/workflows/{wid}/cancel` | this computer only | Cancels the workflow. |
+| DELETE | `/workflows/{wid}` | this computer only | Deletes it from the history; requires confirm=true, never while running. |
 
 ## 23. Security, consent and privacy safeguards
 

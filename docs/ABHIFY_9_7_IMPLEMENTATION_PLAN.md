@@ -1,7 +1,7 @@
 # Abhify.AI 9.7: Advanced AI Agent Workspace, implementation plan
 
 **Status:** **APPROVED by the owner on 2026-12-22 ("approve as recommended")**: every decision D1–D9 as recommended in section 11. Work is on the local branch `dev/9.7.0` (from `38615c0`); each dev step is committed locally only with the owner's OK.
-**Progress:** dev.1 done in source on 2026-12-22 (not committed, not built): C1–C5 fixed, shared workflow rules and `agents.json` on all three platforms. Tests: backend 1497 passed / 0 failed; Android 881 / 0, lint 0.
+**Progress:** dev.1 committed `79b5a72` (2026-12-22). dev.2 done in source (not committed, not built): the workflow engine on Windows, Android and the Web, with the AgentGate. Tests: backend 1518 / 0; Android 892 / 0, lint 0.
 **Date:** 2026-12-22
 **Roadmap:** "Master Development Roadmap, 9.5.0 → 10.0.0" (owner, 2026-12-16), Part 4 (Phase 9.7.x), Parts 9–10 (tests and releases).
 **Also asked for by the owner (2026-12-22):** phone speed numbers and search by meaning, folded into this plan because agents depend on both.

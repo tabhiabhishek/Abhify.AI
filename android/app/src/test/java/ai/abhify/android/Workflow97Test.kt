@@ -60,6 +60,16 @@ class Workflow97Test {
             assertEquals(c["counts"], WorkflowCore.counts(steps.map { it["status"] as String }))
         }
         for (c in cases.getValue("model")) assertEquals(c.toString(), c["ok"], WorkflowCore.modelOk(cat, c["agent"] as String, num(c["params_b"])))
+        for (c in cases.getValue("plan_prompts")) {
+            val p = WorkflowCore.planPrompt(cat, c["agent"] as String, c["request"] as String, c["platform"] as String)
+            assertEquals(c.toString(), c["prompt"], mapOf("system" to p.system, "user" to p.user))
+        }
+        for (c in cases.getValue("step_prompts")) {
+            val st = c["step"] as Map<String, Any?>
+            val step = WorkflowCore.Step(st["id"] as String, st["type"] as String, st["title"] as String, (st["args"] as Map<String, String>), emptyList())
+            val p = WorkflowCore.stepPrompt(cat, c["request"] as String, step, (c["inputs"] as List<List<String>>).map { it[0] to it[1] }, (c["max_chars"] as Number).toInt())
+            assertEquals(c["request"].toString(), c["prompt"], mapOf("system" to p.system, "user" to p.user))
+        }
     }
 
     @Test fun noAgentCanDoWhatNoAgentMayDo() {

@@ -102,6 +102,7 @@ import career_mcq
 import news_center
 import projects
 import task_runner
+import workflow_runner
 import setup_manager
 import updates
 import system_service as system
@@ -909,6 +910,19 @@ async def news(limit: int = 8, refresh: bool = False):
 
 
 # --------------------------------------------------------------------------- AI Task Runner (dev.8)
+class WorkflowCreate(BaseModel):              # 9.7 Agent Workspace
+    request: str = Field(..., min_length=3, max_length=2000)
+    agent: str | None = Field(None, max_length=40)
+    source_text: str = Field("", max_length=20_000)
+    source_label: str = Field("", max_length=120)
+    model: str | None = Field(None, max_length=200)
+    use_ai_plan: bool = True
+
+
+class WorkflowApproveIn(BaseModel):
+    approved: bool
+
+
 class TaskCreate(BaseModel):
     template: Literal["summary", "study", "quiz", "news", "custom"]
     request: str = Field("", max_length=1000)
@@ -2419,6 +2433,95 @@ def task_delete(task_id: str, confirm: bool = False):
     if not confirm:                       # 9.7 (C4): like projects and backups, a delete is confirmed
         raise HTTPException(400, "Confirm to delete this task (confirm=true).")
     return {"deleted": task_runner.delete(task_id)}
+
+
+# --------------------------------------------------------------------------- 9.7 Agent Workspace (workflow_runner)
+@app.get("/agents", dependencies=[Depends(local_only)])
+def agents_list():
+    return workflow_runner.agents()
+
+
+@app.get("/workflows", dependencies=[Depends(local_only)])
+def workflow_list():
+    items = workflow_runner.load_all()
+    return {"workflows": list(reversed(items)), "limit": workflow_runner.MAX_WORKFLOWS, "full": len(items) >= workflow_runner.MAX_WORKFLOWS}
+
+
+@app.post("/workflows", dependencies=[Depends(local_only)])
+async def workflow_create(req: WorkflowCreate):
+    model = None
+    if req.model:
+        try:
+            model = await system.resolve_chat_model(req.model)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except ConnectionError as e:
+            raise _unavailable(e)
+    try:
+        return await workflow_runner.create(req.request, req.agent, req.source_text, req.source_label, model, req.use_ai_plan)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+def _wf_call(fn, *args):
+    try:
+        return fn(*args)
+    except KeyError:
+        raise HTTPException(404, "Workflow not found.")
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/workflows/{wid}", dependencies=[Depends(local_only)])
+def workflow_get(wid: str):
+    w = workflow_runner.get(wid)
+    if not w:
+        raise HTTPException(404, "Workflow not found.")
+    return w
+
+
+@app.post("/workflows/{wid}/start", dependencies=[Depends(local_only)])
+async def workflow_start(wid: str):
+    return _wf_call(workflow_runner.start, wid)
+
+
+@app.post("/workflows/{wid}/pause", dependencies=[Depends(local_only)])
+async def workflow_pause(wid: str):
+    return _wf_call(workflow_runner.pause, wid)
+
+
+@app.post("/workflows/{wid}/resume", dependencies=[Depends(local_only)])
+async def workflow_resume(wid: str):
+    return _wf_call(workflow_runner.start, wid)
+
+
+@app.post("/workflows/{wid}/retry/{step_id}", dependencies=[Depends(local_only)])
+async def workflow_retry(wid: str, step_id: str):
+    return _wf_call(workflow_runner.retry, wid, step_id)
+
+
+@app.post("/workflows/{wid}/approve/{step_id}", dependencies=[Depends(local_only)])
+async def workflow_approve(wid: str, step_id: str, req: WorkflowApproveIn):
+    return _wf_call(workflow_runner.approve, wid, step_id, req.approved)
+
+
+@app.post("/workflows/{wid}/cancel", dependencies=[Depends(local_only)])
+async def workflow_cancel(wid: str):
+    try:
+        return await workflow_runner.cancel(wid)
+    except KeyError:
+        raise HTTPException(404, "Workflow not found.")
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.delete("/workflows/{wid}", dependencies=[Depends(local_only)])
+def workflow_delete(wid: str, confirm: bool = False):
+    if not confirm:
+        raise HTTPException(400, "Confirm to delete this workflow (confirm=true).")
+    return {"deleted": _wf_call(workflow_runner.delete, wid)}
 
 
 @app.post("/tasks/{task_id}/save", dependencies=[Depends(local_only)])

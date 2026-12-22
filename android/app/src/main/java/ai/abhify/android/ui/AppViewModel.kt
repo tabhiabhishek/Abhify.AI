@@ -135,6 +135,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // next build: Personal AI Brain data side, Agent 2.0, briefing
     val brain by lazy { BrainState(this) }
     val agent by lazy { AgentState(this) }
+    /** 9.7: Agent Workspace (workflows run by the agents in agents.json); created on first use. */
+    val workspace by lazy { WorkspaceState(this) }
     /** 7.2 Study: courses, interview plan, STAR stories (filesDir/study.json; AI on this phone). */
     val study by lazy { StudyState(this) }
     val briefingOpen = mutableStateOf(false)

@@ -41,6 +41,10 @@ def test_python_matches_the_shared_cases():
         assert (wc.resume_point(c["steps"]), wc.outcome(c["steps"]), wc.counts(c["steps"])) == (c["resume"], c["outcome"], c["counts"])
     for c in CASES["model"]:
         assert wc.model_ok(CAT, c["agent"], c["params_b"]) == c["ok"]
+    for c in CASES["plan_prompts"]:
+        assert wc.plan_prompt(CAT, c["agent"], c["request"], c["platform"]) == c["prompt"]
+    for c in CASES["step_prompts"]:
+        assert wc.step_prompt(CAT, c["request"], c["step"], c["inputs"], c["max_chars"]) == c["prompt"]
 
 
 def test_a_trailing_newline_is_not_a_valid_id():
@@ -108,6 +112,8 @@ for (const c of C.delegate) ok(m.delegateCheck(CAT, c.chain, c.target, c.key, c.
 for (const c of C.budget) ok(m.budgetCheck(CAT, c.started, c.step_started, c.steps_run, c.now) === c.result, ['budget', c]);
 for (const c of C.outcome) ok(m.resumePoint(c.steps) === c.resume && m.outcome(c.steps) === c.outcome && same(m.counts(c.steps), c.counts), ['outcome', c.steps]);
 for (const c of C.model) ok(m.modelOk(CAT, c.agent, c.params_b) === c.ok, ['model', c.agent, c.params_b]);
+for (const c of C.plan_prompts) ok(same(m.planPrompt(CAT, c.agent, c.request, c.platform), c.prompt), ['plan prompt', c.agent, c.platform]);
+for (const c of C.step_prompts) ok(same(m.stepPrompt(CAT, c.request, c.step, c.inputs, c.max_chars), c.prompt), ['step prompt', c.request]);
 console.log(JSON.stringify({{ passed, failed }}));
 """
     out = subprocess.run([node, "--input-type=commonjs", "-e", f"(async () => {{ {script} }})().catch((e) => {{ console.error(e); process.exit(1); }})"],

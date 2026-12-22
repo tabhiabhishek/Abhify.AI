@@ -3,6 +3,29 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.7.0-dev.2]: the workflow engine on every platform (source only, not built)
+
+The engine that runs an agent's plan step by step, on Windows (`backend/workflow_runner.py`, routes `/agents` and `/workflows/*`), Android (`agent/WorkflowEngine.kt`, `ui/WorkspaceState.kt`) and the Web app on its own (`frontend/workflow-engine.js`). Each platform runs its own workflows with its own model and data; nothing is shared. No screens yet (dev.3). No new permissions, dependencies or downloads; no database change (workflows are kept in `workflows.json` on Windows and Android and in browser storage on the Web, with atomic writes; a damaged file is kept aside).
+
+### Added
+- **Plan first, then run.** A request is matched to an agent (or you choose one). The device's own AI writes a short plan, which must pass the shared checks; otherwise the agent's usual steps are used, and the reason is shown. Nothing runs until Start.
+- **The AgentGate.** Every step goes through one gate:
+  - its risk comes from the read-only catalogue;
+  - a step no agent may do is refused outright and **never offered for approval**;
+  - going online and saving wait for your answer, with the exact action shown;
+  - online words must pass the Privacy Firewall, even after you said yes.
+- **Only the Research agent goes online.** On Windows it uses web search through the existing Live information path (settings, firewall, activity log). On the phone, which has no general web search, it searches recent news. The Web app never goes online for agents. What was sent is listed with the workflow.
+- **Pause, Resume, Cancel and Retry.** Pause takes effect after the current step. Retry runs a step and everything after it again, and asks again for approvals.
+- **Restarts.** A workflow that was running when the app or page closed comes back "paused" and resumes from its last finished step (D7, no background service).
+- **Time limits:** 5 minutes per step and 30 minutes per workflow. They count running time only, so waiting for your answer doesn't use them up.
+- **Asking another agent for help.** One agent may ask another, at most 3 times per workflow, and the helper can't ask anyone else. It gets only the asking step's own text, and can't ask you for approval. Every hand-over is in the audit trail.
+- **Honest outcomes.** A workflow is never "completed" when a step failed or nothing was done. Missing data is reported, not invented: a step with nothing to work on says what is missing.
+- **Saving a report** goes to Knowledge after you agree. The report says whether anything was sent online.
+- **One instruction per writing step,** kept in the catalogue, so all three platforms send the model the same prompt (pinned by shared cases).
+
+### Not yet
+- Reading documents, memories, study, career, agenda and goals inside workflows is connected in dev.4, with their existing consent. Until then those steps say they aren't available yet; on Windows, documents, memories and notes can already be searched.
+
 ## [Unreleased: 9.7.0-dev.1]: task fixes and the shared workflow rules (source only, not built)
 
 First step of the approved 9.7 plan (`docs/ABHIFY_9_7_IMPLEMENTATION_PLAN.md`, decisions D1–D9 as recommended), on the local branch `dev/9.7.0`. No new permissions, dependencies or downloads; no database change (Android v17, Windows v7). Nothing new is visible yet apart from the fixes.

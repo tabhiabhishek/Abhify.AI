@@ -35,6 +35,7 @@ object AppIcons {
         "🗑" to R.drawable.ic_delete_outline, "🔀" to R.drawable.ic_compare_arrows, "👁" to R.drawable.ic_visibility, "❔" to R.drawable.ic_help_outline,
         "▶" to R.drawable.ic_play_arrow, "⟳" to R.drawable.ic_refresh, "⏱" to R.drawable.ic_timer, "📤" to R.drawable.ic_upload_file,
         "🚩" to R.drawable.ic_flag, "🏠" to R.drawable.ic_home, "⭐" to R.drawable.ic_bookmark_border,
+        "🤖" to R.drawable.ic_assignment,   // 9.7 Agents
     )
     fun of(glyph: String): Int? = byGlyph[glyph.removeSuffix("️")]
 }

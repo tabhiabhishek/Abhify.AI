@@ -2048,3 +2048,16 @@ html.intro-short .launch-bar i { animation-duration: 2.6s; animation-delay: 0ms;
 .set-body p + label.field.check, .sheet p + label.field.check { margin-top: var(--sp-3); }
 /* every Settings category visible at every width (wraps to a second line instead of hiding past the edge; stays pinned on wide screens) */
 .set-cats { flex-wrap: wrap; overflow-x: visible; }
+/* 9.7 Agent Workspace */
+.wf-new { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.wf-new textarea, .wf-new input { width: 100%; box-sizing: border-box; }
+.wf-card { margin-bottom: var(--sp-2); }
+.wf-steps { list-style: none; padding: 0; margin: var(--sp-2) 0; display: grid; gap: var(--sp-2); }
+.wf-step { display: flex; gap: var(--sp-2); align-items: flex-start; }
+.wf-step .text { flex: 1; min-width: 0; }
+.wf-failed > span, .wf-cancelled > span { color: var(--muted); }
+.wf-done > span { color: var(--violet); }
+.wf-approval { border: 1px solid var(--violet); background: var(--violet-soft); border-radius: var(--r-md); padding: var(--sp-3); margin: var(--sp-2) 0; }
+.wf-approval code { overflow-wrap: anywhere; }
+.wf-agent, .wf-report { border-bottom: 1px solid var(--line); padding: var(--sp-2) 0; }
+.wf-agent summary, .wf-report summary { cursor: pointer; }

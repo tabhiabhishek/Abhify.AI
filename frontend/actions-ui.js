@@ -286,5 +286,8 @@ export async function openActions() {
   render();
 }
 
+/** 9.7: the activity list (action, status, time; never any content), read-only, for the Agent Workspace's History. */
+export const activityLog = () => A.log();
+
 /* Test hooks (the Node harness): the Web app's local engine only. */
 export const _local = local;

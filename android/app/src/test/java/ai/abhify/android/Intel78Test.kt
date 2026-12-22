@@ -109,7 +109,7 @@ class Intel78Test {
     @Test fun backupsAndWiringAreAdditive() {
         assertTrue("notebooks.json" in AppFiles.NAMES && "actions.json" in AppFiles.NAMES && "goals.json" in AppFiles.NAMES)
         val vm = File("src/main/java/ai/abhify/android/ui/AppViewModel.kt").readText()
-        assertTrue(vm.contains("CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT }"))   // 8.0 appended
+        assertTrue(vm.contains("CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT, AGENTS }"))   // 8.0 appended (9.7: AGENTS)
         assertTrue(vm.contains("val hub by lazy { WorkspaceHub(this) }") && vm.contains("val personalHub by lazy"))
         val send = vm.substring(vm.indexOf("    fun send(textIn: String) {"))
         assertTrue(send.indexOf("proposeAction(text)") in 1 until send.indexOf("Identity.answer"))

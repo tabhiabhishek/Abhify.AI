@@ -3942,6 +3942,7 @@ const LAUNCH = {
   home: () => switchTab('home'), chat: () => switchTab('chat'), interview: () => switchTab('interview'), mcq: () => switchTab('mcq'),
   news: () => switchTab('news'), study: () => switchTab('study'), tasks: () => openTasks(), projects: () => openProjects(),   // 8.2: study in the launcher
   calendar: () => openCalendar(), focus: () => openFocus(), goals: () => openGoals(), skills: () => openSkills(), research: () => openResearch(), actions: () => openActions(),
+  agents: () => openWorkspace(),   // 9.7 Agent Workspace
   overview: () => openOverview(), voicefirst: () => startVoiceFirst(), vision: () => openVision(),   // 8.0, 7.9 (7.4-7.8 entries above)
   documents: () => { closePages(); $('#openKnowledge').click(); },   // 8.0 fix: this entry had been commented out by a trailing comment (Knowledge did nothing)
   memory: () => { closePages(); $('#openMemory').click(); }, models: () => openModelLib(),
@@ -3950,7 +3951,7 @@ const LAUNCH = {
 };
 let launchOpener = null;
 function launcherCurrent() {
-  const pages = { tasksSheet: 'tasks', calendarSheet: 'calendar', focusSheet: 'focus', hubSheet: 'goals', skillsSheet: 'skills', researchSheet: 'research', actionsSheet: 'actions', osSheet: 'overview', visionSheet: 'vision', projectsSheet: 'projects', newsReaderSheet: 'news', knowledgeSheet: 'documents', memorySheet: 'memory', perfSheet: 'performance', systemSheet: 'system', setupSheet: 'models', modelLibSheet: 'models', settingsSheet: 'settings' };
+  const pages = { tasksSheet: 'tasks', workspaceSheet: 'agents', calendarSheet: 'calendar', focusSheet: 'focus', hubSheet: 'goals', skillsSheet: 'skills', researchSheet: 'research', actionsSheet: 'actions', osSheet: 'overview', visionSheet: 'vision', projectsSheet: 'projects', newsReaderSheet: 'news', knowledgeSheet: 'documents', memorySheet: 'memory', perfSheet: 'performance', systemSheet: 'system', setupSheet: 'models', modelLibSheet: 'models', settingsSheet: 'settings' };
   const open = Object.keys(pages).find((id) => $('#' + id) && !$('#' + id).classList.contains('hidden'));
   return open ? pages[open] : current;
 }
@@ -4191,9 +4192,10 @@ async function openFocus() { try { (await productivityUi()).openFocus(); } catch
 let hubModule = null;
 async function hubUi() { hubModule ??= await import('./hub-ui.js'); return hubModule; }
 async function openGoals() { try { (await hubUi()).openGoals(); } catch (e) { toast(`Couldn't open Goals & habits: ${e.message}`); } }
-let careerModule = null, researchModule = null, actionsModule = null;   // 7.6, 7.7, 7.8: loaded on first use
+let careerModule = null, researchModule = null, actionsModule = null, workspaceModule = null;   // 7.6, 7.7, 7.8, 9.7: loaded on first use
 async function openSkills(tab) { try { careerModule ??= await import('./career-ui.js'); careerModule.openSkills(tab); } catch (e) { toast(`Couldn't open Skills & jobs: ${e.message}`); } }
 async function openResearch() { try { researchModule ??= await import('./research-ui.js'); researchModule.openResearch(); } catch (e) { toast(`Couldn't open Research: ${e.message}`); } }
+async function openWorkspace(tab = null) { try { workspaceModule ??= await import('./workspace-ui.js'); await workspaceModule.openWorkspace(tab); } catch (e) { toast(`Couldn't open Agents: ${e.message}`); } }   // 9.7
 async function openActions() { try { actionsModule ??= await import('./actions-ui.js'); actionsModule.openActions(); } catch (e) { toast(`Couldn't open Abhi actions: ${e.message}`); } }
 /** 7.8: a preview card instead of an AI answer, only when Abhi actions are allowed and your words match a fixed pattern. */
 let osModule = null, visionModule = null, osCoreModule = null;
@@ -4531,7 +4533,7 @@ function palCommands(q) {
     ['Home', 'Go to', go('home')], ['Chat', 'Go to', go('chat')], ['Study · Discover', 'Go to', go('study')], ['News', 'Go to', go('news')], ['More', 'Go to', go('more')],
     ['Question Bank (interview practice)', 'Go to', go('interview')], ['MCQs (quiz)', 'Go to', go('mcq')], ['New chat', 'Command', () => { newChat(); switchTab('chat'); }],
     ['Knowledge (your documents)', 'Open', click('openKnowledge')], ['Memory (and chat history)', 'Open', click('openMemory')], ['System & data', 'Open', click('openSystem')],
-    ['Performance', 'Open', () => openPerf()], ['AI tasks', 'Open', () => openTasks()], ['Calendar (import .ics)', 'Open', () => openCalendar()], ['Focus (Pomodoro timer)', 'Open', () => openFocus()], ['Goals & habits', 'Open', () => openGoals()], ['Habits (check in)', 'Open', () => openGoals()], ['Skills & jobs', 'Open', () => openSkills()], ['Weekly learning report', 'Open', () => openSkills('week')], ['Saved jobs', 'Open', () => openSkills('jobs')], ['Research notebooks', 'Open', () => openResearch()], ['Abhi actions', 'Open', () => openActions()], ['Abhi overview (monthly review)', 'Open', () => openOverview()], ['Monthly review', 'Open', () => openOverview()], ['Voice-first mode', 'Start', () => startVoiceFirst()], ...(PLATFORM === 'web' ? [] : [['Ask about an image', 'Open', () => openVision()], ['Transcribe audio or video', 'Open', () => { $('#openKnowledge').click(); setTimeout(() => $('#mediaBox')?.scrollIntoView({ block: 'center' }), 300); }], ['Routines (repeat an AI task on a schedule)', 'Open', () => openTasks().then(() => $('#routineList')?.scrollIntoView({ block: 'center' }))]]), ['Connections (related chats, notes and research)', 'Open', () => openOverview()], ['Projects (workspaces)', 'Open', () => openProjects()], ['AI models', 'Open', () => LAUNCH.models()],
+    ['Performance', 'Open', () => openPerf()], ['AI tasks', 'Open', () => openTasks()], ['Calendar (import .ics)', 'Open', () => openCalendar()], ['Focus (Pomodoro timer)', 'Open', () => openFocus()], ['Goals & habits', 'Open', () => openGoals()], ['Habits (check in)', 'Open', () => openGoals()], ['Skills & jobs', 'Open', () => openSkills()], ['Weekly learning report', 'Open', () => openSkills('week')], ['Saved jobs', 'Open', () => openSkills('jobs')], ['Research notebooks', 'Open', () => openResearch()], ['Abhi actions', 'Open', () => openActions()], ['Agents (workflows, approvals, reports)', 'Open', () => openWorkspace()], ['Agent approvals', 'Open', () => openWorkspace('approvals')], ['Abhi overview (monthly review)', 'Open', () => openOverview()], ['Monthly review', 'Open', () => openOverview()], ['Voice-first mode', 'Start', () => startVoiceFirst()], ...(PLATFORM === 'web' ? [] : [['Ask about an image', 'Open', () => openVision()], ['Transcribe audio or video', 'Open', () => { $('#openKnowledge').click(); setTimeout(() => $('#mediaBox')?.scrollIntoView({ block: 'center' }), 300); }], ['Routines (repeat an AI task on a schedule)', 'Open', () => openTasks().then(() => $('#routineList')?.scrollIntoView({ block: 'center' }))]]), ['Connections (related chats, notes and research)', 'Open', () => openOverview()], ['Projects (workspaces)', 'Open', () => openProjects()], ['AI models', 'Open', () => LAUNCH.models()],
     ['Open the Abhify navigation', 'Command', () => openLauncher($('#brandLauncher').offsetParent ? $('#brandLauncher') : $('#brandLauncherMobile'))],
     ...tasks.templates.map((t) => [`New task: ${t.title}`, 'Task', () => openTasks().then(() => pickTemplate(t.id))]), ['Settings', 'Open', click('settingsBtn')], ['News sources', 'Open', () => { switchTab('news'); newsSources(); }],
     ['Customize Home', 'Command', () => openHomeLayout()], ['Switch theme (system → light → dark)', 'Command', click('themeBtn')],
@@ -4804,7 +4806,8 @@ function renderMore() {
       ['Goals & habits', 'Goals with milestones, habits with check-ins and reminders', () => openGoals(), 'study'],
       ['Skills & jobs', 'Your skills from practice, the weekly report and saved jobs', () => openSkills(), 'study'],
       ['Research', 'Notebooks: pin your own sources, draft a cited brief', () => openResearch(), 'docs']]],
-    ['Abhi', [['Abhi actions', 'Let Abhi do simple things after a preview (off until you allow it)', () => openActions(), 'chat'],
+    ['Abhi', [['Agents', 'Agents plan a task, ask before going online or saving, and write a report', () => openWorkspace(), 'chat'],
+      ['Abhi actions', 'Let Abhi do simple things after a preview (off until you allow it)', () => openActions(), 'chat'],
       ['Voice-first mode', 'Talk hands-free; say "stop" to end', () => startVoiceFirst(), 'chat'],
       ...(PLATFORM === 'web' ? [] : [['Ask about an image', 'A local image model on this computer (optional download)', () => openVision(), 'docs']])]],
     ['Study practice', [['Question Bank', 'Interview questions with model answers', () => switchTab('interview'), 'study'],

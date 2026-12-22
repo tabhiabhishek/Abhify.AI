@@ -1,0 +1,64 @@
+package ai.abhify.android
+
+import ai.abhify.android.agent.WorkflowCore
+import ai.abhify.android.agent.WorkflowEngine
+import ai.abhify.android.agent.WorkspaceView
+import ai.abhify.android.ui.AppViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** 9.7 dev.3: what the phone's Agents screen shows (the same rules as frontend/workspace-ui.js), and its wiring. */
+class WorkspaceView97Test {
+    private val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "backend/agents.json").exists() }
+    private val cat = WorkflowCore.parseCatalog(File(root, "android/app/src/main/assets/agents.json").readText())
+    private fun src(p: String) = File(root, "android/app/src/main/java/ai/abhify/android/$p").readText()
+
+    private fun wf(id: String, status: String, outcome: String? = null, finished: Long? = null, updated: Long = 2) =
+        WorkflowEngine.Workflow(id, "coding", id, "r", "", "", status, "template", emptyList(), null, mutableListOf(), 1, updated,
+            finishedAt = finished, chain = listOf("coding"), outcome = outcome)
+
+    @Test fun sizes() {
+        assertEquals(1.5, WorkspaceView.paramsFromName("1.5B")!!, 0.0)
+        assertEquals(1.5, WorkspaceView.paramsFromName("Qwen2.5-1.5B-Instruct")!!, 0.0)
+        assertEquals(3.0, WorkspaceView.paramsFromName("Llama 3.2 3B")!!, 0.0)
+        assertNull(WorkspaceView.paramsFromName("Gemma")); assertNull(WorkspaceView.paramsFromName(null))
+        assertEquals(false, WorkflowCore.modelOk(cat, "coding", WorkspaceView.paramsFromName("1B")))
+        assertEquals(true, WorkflowCore.modelOk(cat, "learning", WorkspaceView.paramsFromName("1B")))
+    }
+
+    @Test fun buttons() {
+        assertEquals(listOf("start", "cancel", "delete"), WorkspaceView.buttons("planned", false))
+        assertEquals(listOf("pause", "cancel"), WorkspaceView.buttons("running", true))
+        assertEquals(listOf("resume", "cancel", "delete"), WorkspaceView.buttons("paused", false))
+        assertEquals(listOf("resume", "cancel", "delete"), WorkspaceView.buttons("failed", false))
+        assertEquals(listOf("cancel", "delete"), WorkspaceView.buttons("waiting_approval", false))
+        assertEquals(listOf("delete"), WorkspaceView.buttons("completed", false))
+        assertFalse(WorkspaceView.buttons("running", true).contains("delete"))
+    }
+
+    @Test fun historyMergesNewestFirstAndKeepsActiveOut() {
+        val list = listOf(wf("a", "running"), wf("c", "completed", "partial", finished = 50), wf("d", "cancelled", finished = 40), wf("e", "failed", updated = 45))
+        val rows = WorkspaceView.history(list, listOf(WorkspaceView.Row("task", "t", "Summary", "completed", 48)),
+            listOf(WorkspaceView.Row("agent_run", "r", "Project X", "done", 47)), listOf(WorkspaceView.Row("action", "x", "Add a goal", "done", 60)))
+        assertEquals(listOf("x", "c", "t", "r", "e", "d"), rows.map { it.id })
+        assertEquals("partial", rows[1].status)
+        assertTrue(WorkspaceView.statusWords("partial").contains("skipped"))
+        assertEquals("Waiting for your answer", WorkspaceView.statusWords("waiting_approval"))
+        assertTrue(cat.never.all { WorkspaceView.NEVER_WORDS.containsKey(it) })
+    }
+
+    @Test fun wiring() {
+        assertTrue(AppViewModel.Route.entries.any { it.name == "AGENTS" })
+        assertTrue(src("ui/MainActivity.kt").contains("AppViewModel.Route.AGENTS -> AgentsScreen(vm)"))
+        assertTrue(src("ui/V3Screens.kt").contains("vm.go(AppViewModel.Route.AGENTS)"))
+        assertTrue(src("ui/Aurora.kt").contains("route = AppViewModel.Route.AGENTS"))
+        val screen = src("ui/WorkspaceScreens.kt")
+        assertTrue(screen.contains("Cancel this workflow?") && screen.contains("Delete this workflow?"))   // both ask first
+        assertTrue(screen.contains("vm.agent.resumeWaiting()"))                                          // the project agent's approval, in the same inbox
+        assertFalse(screen.contains("Dispatchers") || screen.contains("HttpURLConnection"))               // no I/O of its own
+    }
+}

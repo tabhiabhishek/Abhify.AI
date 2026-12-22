@@ -13,7 +13,7 @@
 const CACHE_VERSION = 'abhify-v9.6.0';
 // 5.6 Neural UI (7.0: Synapse, fonts bundled): the shell changed within the same app version, so the cache name carries a shell revision too
 // (installed browsers drop the old cache and fetch the new shell). Bump SHELL_REV whenever shell files change.
-const SHELL_REV = 'ui970.2';
+const SHELL_REV = 'ui970.3';
 const CACHE_NAME = `${CACHE_VERSION}+${SHELL_REV}`;
 const SHELL = [
   './',
@@ -41,6 +41,7 @@ const SHELL = [
   './career-ui.js',         // 7.6: Skills & jobs (My skills, weekly report, saved jobs)
   './skills-core.js',       // 7.6: skill mastery, weekly report and job match rules
   './research-ui.js',       // 7.7: research notebooks
+  './workspace-ui.js',      // 9.7: the Agent Workspace screen
   './research-core.js',     // 7.7: sources, citation check, freshness
   './actions-ui.js',        // 7.8: Abhi actions (preview, confirm, activity log, undo)
   './actions-core.js',      // 7.8: phrase patterns, permission and log rules

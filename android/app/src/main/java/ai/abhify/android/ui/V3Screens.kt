@@ -741,6 +741,7 @@ fun SettingsTab(vm: AppViewModel) {
             NavRow("🚩", "Goals & habits", "Goals with milestones, habits with check-ins and streaks — kept on this phone") { vm.go(AppViewModel.Route.GOALS) }
             NavRow("📈", "My skills", "One score per skill from your practice, and this week's learning report") { vm.go(AppViewModel.Route.SKILLS) }
             NavRow("🔍", "Research", "Notebooks: pin your own sources, draft a cited brief on this phone") { vm.go(AppViewModel.Route.RESEARCH) }
+            NavRow("🤖", "Agents", "Agents plan a task, ask before going online or saving, and write a report; approvals and history") { vm.go(AppViewModel.Route.AGENTS) }
             NavRow("✨", "Abhi actions", "Let Abhi do simple things you ask for, after a preview — all off until you allow them") { vm.go(AppViewModel.Route.ACTIONS) }
             NavRow("📊", "Abhi overview", "Today, your monthly review, goals, skills, research and actions in one place; voice-first mode") { vm.go(AppViewModel.Route.OVERVIEW) }
             NavRow("🖼", "Text from an image", "Read the text in a photo on this phone, then ask about it, save it as a note or add it to research") { vm.go(AppViewModel.Route.IMAGE_TEXT) }

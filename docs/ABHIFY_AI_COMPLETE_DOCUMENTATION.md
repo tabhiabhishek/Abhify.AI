@@ -980,6 +980,15 @@ Total: 213 method+path entries in 35 groups.
 | POST | `/workflows/{wid}/cancel` | this computer only | Cancels the workflow. |
 | DELETE | `/workflows/{wid}` | this computer only | Deletes it from the history; requires confirm=true, never while running. |
 
+**The Agents page (9.7 dev.3)** uses these routes on Windows. It opens from the sidebar and the launcher (Windows/Web), and from More, the launcher or Quick access (Android). It has five views:
+- **Agents:** the directory and "Make a plan".
+- **Active:** steps, Start, Pause, Resume, Retry and Cancel.
+- **Approvals:** each step waiting for your yes, with the exact action and words. On Android, the project agent's waiting run too.
+- **History:** finished workflows plus AI tasks, project-agent runs (Android) and Abhi actions, read from their own stores.
+- **Reports:** each report with what was sent online and the audit trail.
+
+The Web app runs the same page on `workflow-engine.js` in the browser.
+
 ## 23. Security, consent and privacy safeguards
 
 - **Network exposure:**

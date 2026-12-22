@@ -37,7 +37,7 @@ object QuickAccess {
         AppViewModel.Route.RESEARCH to ("🔍" to "Research"), AppViewModel.Route.CALENDAR to ("🗓" to "Calendar"),
         AppViewModel.Route.FOCUS to ("⏱" to "Focus"), AppViewModel.Route.MEMORIES to ("🧠" to "Memory"),
         AppViewModel.Route.MODELS to ("📦" to "Model Hub"), AppViewModel.Route.SETTINGS to ("⚙" to "Settings"),
-        AppViewModel.Route.SEMANTIC to ("🧩" to "Knowledge Center"), AppViewModel.Route.ACTIONS to ("✨" to "Abhi actions"),
+        AppViewModel.Route.SEMANTIC to ("🧩" to "Knowledge Center"), AppViewModel.Route.ACTIONS to ("✨" to "Abhi actions"), AppViewModel.Route.AGENTS to ("🤖" to "Agents"),
         AppViewModel.Route.IMAGE_TEXT to ("🖼" to "Text from an image"), AppViewModel.Route.HISTORY to ("🕘" to "History"),
         AppViewModel.Route.BACKUP to ("♻" to "Backup"), AppViewModel.Route.PRIVACY to ("🔒" to "Privacy"))
 

@@ -85,7 +85,7 @@ END:VCALENDAR
 
     @Test fun wiringIsAdditive() {
         val vm = File("src/main/java/ai/abhify/android/ui/AppViewModel.kt").readText()
-        assertTrue(vm.contains("CONNECTION, TASKS, PROJECTS, CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT }"))      // appended (GOALS: 7.5; SKILLS, RESEARCH, ACTIONS: 7.6-7.8); existing routes unchanged
+        assertTrue(vm.contains("CONNECTION, TASKS, PROJECTS, CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT, AGENTS }"))      // appended (GOALS: 7.5; SKILLS, RESEARCH, ACTIONS: 7.6-7.8); existing routes unchanged
         val more = File("src/main/java/ai/abhify/android/ui/V3Screens.kt").readText()
         val tasks = more.indexOf("\"AI tasks\""); val cal = more.indexOf("\"Calendar\""); val focus = more.indexOf("\"Focus\""); val hist = more.indexOf("\"Conversation history & export\"")
         assertTrue(tasks in 1 until cal && cal < focus && focus < hist)

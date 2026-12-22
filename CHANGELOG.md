@@ -3,6 +3,23 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.7.0-dev.3]: the Agents screen on every platform (source only, not built)
+
+A new **Agents** page with five views:
+- **Agents:** the directory (what each agent does and never does, whether this device's model is big enough) and "Make a plan". A plan is shown first; nothing runs until Start.
+- **Active:** planned, running, paused and stopped workflows with their steps and results; Start, Pause after this step, Resume, Retry from a step, Cancel.
+- **Approvals:** everything waiting for your yes, with the exact action (and for a search, the exact words). On the phone the project agent's waiting run is here too.
+- **History:** finished workflows together with AI tasks (Windows and phone), the project agent's runs (phone; stored since 6.x but never shown) and Abhi actions, read from their own stores. Nothing is copied or deleted from here.
+- **Reports:** finished reports with what was sent online (if anything) and the audit trail.
+
+Where:
+- **Windows/Web:** sidebar and launcher "Agents" (`frontend/workspace-ui.js`, loaded on first use). On the Web it runs on the on-device model in this browser; a saved report stays in this browser.
+- **Android:** More → Agents, the launcher and Quick access (`ui/WorkspaceScreens.kt`, `agent/WorkspaceView.kt`; new route `AGENTS`, appended).
+
+Cancel and Delete ask first. No new permissions, dependencies, downloads or database changes. `actions-ui.js` gains a read-only `activityLog()`. Service worker `SHELL_REV` `ui970.3`.
+
+Tests: `test_workspace_ui_97.py` (17 Node checks plus wiring) and `WorkspaceView97Test` (4); the route-list pins in three older Android tests gain `AGENTS`.
+
 ## [Unreleased: 9.7.0-dev.2]: the workflow engine on every platform (source only, not built)
 
 The engine that runs an agent's plan step by step, on Windows (`backend/workflow_runner.py`, routes `/agents` and `/workflows/*`), Android (`agent/WorkflowEngine.kt`, `ui/WorkspaceState.kt`) and the Web app on its own (`frontend/workflow-engine.js`). Each platform runs its own workflows with its own model and data; nothing is shared. No screens yet (dev.3). No new permissions, dependencies or downloads; no database change (workflows are kept in `workflows.json` on Windows and Android and in browser storage on the Web, with atomic writes; a damaged file is kept aside).

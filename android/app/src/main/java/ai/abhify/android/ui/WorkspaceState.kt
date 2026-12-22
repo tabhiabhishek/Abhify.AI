@@ -2,6 +2,7 @@ package ai.abhify.android.ui
 
 import ai.abhify.android.agent.WorkflowCore
 import ai.abhify.android.agent.WorkflowEngine
+import ai.abhify.android.agent.WorkspaceView
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.viewModelScope
@@ -16,7 +17,7 @@ import java.io.File
  *   finds them public, and only for the Research agent;
  * - Knowledge, for a report you agreed to save.
  * Reading your documents, memories, study, career, agenda and goals is wired in dev.4 (with their existing consent);
- * until then those steps say they aren't available yet. The screens arrive in dev.3.
+ * until then those steps say they aren't available yet. The screen is [AgentsScreen] (dev.3).
  */
 class WorkspaceState(private val vm: AppViewModel) {
     private val g = vm.g
@@ -60,6 +61,38 @@ class WorkspaceState(private val vm: AppViewModel) {
         WorkflowEngine(catalog, WorkflowEngine.Store(File(g.context.filesDir, "workflows.json")), host, vm.viewModelScope,
             onChange = { list -> vm.viewModelScope.launch { workflows.clear(); workflows.addAll(list.reversed()) } })
             .also { workflows.clear(); workflows.addAll(it.all().reversed()) }
+    }
+
+    /** 9.7 dev.3: the screen's state: the open tab, the expanded workflow and whether a plan is being made. */
+    val tab = mutableStateOf(0)
+    val openId = mutableStateOf<String?>(null)
+    val planning = mutableStateOf(false)
+
+    /** The size of the phone's active model in billions of parameters, for "needs a bigger model". */
+    fun modelSize(): Double? = vm.activeModel()?.let { WorkspaceView.paramsFromName(it.parameters) ?: WorkspaceView.paramsFromName(it.name) }
+    fun modelName(): String? = vm.activeModel()?.name
+
+    /** Makes the plan (nothing runs until Start) and opens it under Active. */
+    fun plan(request: String, agentId: String?, sourceText: String, sourceLabel: String, useAiPlan: Boolean) {
+        if (planning.value) return
+        planning.value = true; message.value = null
+        vm.viewModelScope.launch {
+            try {
+                val w = engine.create(request, agentId, sourceText, sourceLabel, useAiPlan)
+                openId.value = w.id; tab.value = 1
+                message.value = "Plan ready. Check the steps, then tap Start."
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: Exception) { message.value = e.message ?: "Couldn't make a plan."
+            } finally { planning.value = false }
+        }
+    }
+
+    /** History rows from the other stores (read only). */
+    fun otherHistory(): Triple<List<WorkspaceView.Row>, List<WorkspaceView.Row>, List<WorkspaceView.Row>> {
+        val tasks = runCatching { vm.tasks.tasks.map { WorkspaceView.Row("task", it.id, it.title, it.status.name.lowercase(), it.completedAt ?: it.createdAt) } }.getOrDefault(emptyList())
+        val runs = runCatching { vm.agent.history.map { WorkspaceView.Row("agent_run", it.id, it.subject.ifBlank { it.workflow }, it.outcome.ifBlank { "finished" }, it.startedAt) } }.getOrDefault(emptyList())
+        val acts = runCatching { vm.actions.log().map { WorkspaceView.Row("action", it.id, it.label, it.status, it.at) } }.getOrDefault(emptyList())
+        return Triple(tasks, runs, acts)
     }
 
     /** Runs [block] and shows its refusal (a reason, never a crash). */

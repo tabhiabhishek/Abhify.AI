@@ -4369,11 +4369,13 @@ function renderTaskQuiz(quiz) {
 async function renderTaskHistory() {
   renderRoutines();
   try {
-    const { tasks: list } = await api('/tasks');
-    $('#taskHistory').innerHTML = list.length ? list.slice(0, 12).map((t) => `<div class="list-item" data-tid="${t.id}"><div class="text"><b>${esc(t.title)}</b>
+    const { tasks: list, full, limit } = await api('/tasks');
+    // 9.7 (C3): say so before the oldest task is dropped
+    const fullNote = full ? `<p class="muted small" role="status">The history is full (${limit} tasks). Each new task removes the oldest one; delete tasks you no longer need to keep the others.</p>` : '';
+    $('#taskHistory').innerHTML = fullNote + (list.length ? list.slice(0, 12).map((t) => `<div class="list-item" data-tid="${t.id}"><div class="text"><b>${esc(t.title)}</b>
       <div class="meta">${esc(t.status)} · ${new Date(t.created_at).toLocaleString()}</div></div>
       <span class="actions"><button class="mini-btn" data-hact="open" aria-label="Open">↗</button><button class="mini-btn" data-hact="del" aria-label="Delete">✕</button></span></div>`).join('')
-      : '<p class="muted small">No tasks yet.</p>';
+      : '<p class="muted small">No tasks yet.</p>');
   } catch { /* shown elsewhere */ }
 }
 /* ---------- 8.6 routines: a finished task repeated on your schedule while the app is open (backend routines_service) ---------- */
@@ -4478,7 +4480,7 @@ function bindTasks() {
   }
   $('#taskHistory').addEventListener('click', async (e) => {
     const row = e.target.closest('[data-tid]'); if (!row) return;
-    if (e.target.closest('[data-hact=del]')) { if (confirm('Delete this task from the history? (Anything you saved to Knowledge stays.)')) { await api(`/tasks/${row.dataset.tid}`, { method: 'DELETE' }); renderTaskHistory(); } }
+    if (e.target.closest('[data-hact=del]')) { if (confirm('Delete this task from the history? (Anything you saved to Knowledge stays.)')) { await api(`/tasks/${row.dataset.tid}?confirm=true`, { method: 'DELETE' }); renderTaskHistory(); } }
     else showTask(row.dataset.tid);
   });
   $('#taskView').addEventListener('click', async (e) => {

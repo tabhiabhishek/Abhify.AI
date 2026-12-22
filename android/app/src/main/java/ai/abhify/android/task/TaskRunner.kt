@@ -263,24 +263,30 @@ object TaskRunner {
     }
 }
 
-/** Task history in one JSON file (filesDir/tasks.json): no database change. Keeps the latest 50. */
+/** Task history in one JSON file (filesDir/tasks.json): no database change. Keeps the latest [MAX_TASKS]. */
 class TaskStore(private val file: File) {
-    fun load(): List<Task> = runCatching {
-        val a = JSONArray(file.readText())
-        (0 until a.length()).map { fromJson(a.getJSONObject(it)) }.map { t ->
+    fun load(): List<Task> {
+        if (!file.isFile) return emptyList()
+        // 9.7 (C1): a damaged file is kept aside (like routines.json), never overwritten by the next save
+        val read = runCatching { val a = JSONArray(file.readText()); (0 until a.length()).map { fromJson(a.getJSONObject(it)) } }
+        return read.getOrElse {
+            file.renameTo(File(file.parentFile, "tasks.damaged-${System.currentTimeMillis()}.json")); emptyList()
+        }.map { t ->
             if (t.status == TaskStatus.RUNNING) t.copy(status = TaskStatus.FAILED, error = TaskRunner.INTERRUPTED,
                 steps = t.steps.map { if (it.status == StepStatus.RUNNING) it.copy(status = StepStatus.FAILED, error = "Interrupted") else it }) else t
         }
-    }.getOrDefault(emptyList())
+    }
 
     fun save(tasks: List<Task>) = runCatching {
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(JSONArray(tasks.takeLast(50).map(::toJson)).toString())
+        tmp.writeText(JSONArray(tasks.takeLast(MAX_TASKS).map(::toJson)).toString())
         if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
     }
 
     companion object {
+        /** 9.7 (C3): was 50, dropped silently; the Tasks screen now says when the history is full. */
+        const val MAX_TASKS = 200
         fun toJson(t: Task): JSONObject = JSONObject().put("id", t.id).put("title", t.title).put("type", t.type).put("request", t.request)
             .put("source", JSONObject().put("type", t.source.type).put("id", t.source.id ?: JSONObject.NULL).put("label", t.source.label)
                 .put("categories", JSONArray(t.source.categories)).put("text", t.source.text))

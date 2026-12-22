@@ -90,7 +90,7 @@ class AgentState(private val vm: AppViewModel) {
                         items.addAll(sugg.map { Item(it.title, it.reason + " → " + (it.priority?.let { p -> "set ${p.label} priority" } ?: "mark blocked"), "priority", it.taskId, it.priority, it.blocked) })
                         items.indices.forEach { selected += it }
                         step("Check due dates and blocked wording", "tasks.list", "done", "${sugg.size} suggestion(s)")
-                        if (items.isEmpty()) finish(Phase.DONE, "No priority changes are suggested by the saved due dates or wording.") else phase.value = Phase.AWAITING_APPROVAL
+                        if (items.isEmpty()) finish(Phase.DONE, "No priority changes are suggested by the saved due dates or wording.") else { phase.value = Phase.AWAITING_APPROVAL; savePending() }
                     }
                     Workflow.DOCS -> {
                         step("Compare library documents with the project", "docs.related", "running")
@@ -99,7 +99,7 @@ class AgentState(private val vm: AppViewModel) {
                             ai.abhify.android.agent.ProjectInsights.relatedDocs(text, g.db.allDocs().map { Triple(it.id, it.name, g.db.docText(it.id).orEmpty()) }, g.db.workspaceDocIds(id).toSet()) } }
                         items.addAll(matches.map { Item(it.name, "shares: ${it.shared.joinToString()}", "link", it.docId) })
                         step("Compare library documents with the project", "docs.related", "done", "${matches.size} candidate(s)")
-                        if (items.isEmpty()) finish(Phase.DONE, "No unlinked library document shares enough terms with \"${ws.name}\".") else phase.value = Phase.AWAITING_APPROVAL
+                        if (items.isEmpty()) finish(Phase.DONE, "No unlinked library document shares enough terms with \"${ws.name}\".") else { phase.value = Phase.AWAITING_APPROVAL; savePending() }
                     }
                     Workflow.REVIEW -> Unit
                 }
@@ -113,7 +113,7 @@ class AgentState(private val vm: AppViewModel) {
         if (phase.value != Phase.AWAITING_APPROVAL || workflow.value == Workflow.REVIEW) return
         val chosen = selected.sorted().mapNotNull { items.getOrNull(it) }
         if (chosen.isEmpty()) { finish(Phase.DONE, "Nothing selected, so nothing was changed."); return }
-        phase.value = Phase.RUNNING
+        phase.value = Phase.RUNNING; approvalStarted()
         job = vm.viewModelScope.launch {
             try {
                 var verified = 0
@@ -177,7 +177,7 @@ class AgentState(private val vm: AppViewModel) {
                 step("Find unfinished work", null, "done", "${merged.count { it.verified }} found in your records · ${merged.count { !it.verified }} suggestions · ${merged.count { it.duplicateOf != null }} already to-dos")
                 if (merged.isEmpty()) { finish(Phase.DONE, "No unfinished work is recorded in \"${ws.name}\"'s status or notes. Nothing to create."); return@launch }
                 step("Your approval", null, "waiting", "Tick what to create, then Approve")
-                phase.value = Phase.AWAITING_APPROVAL
+                phase.value = Phase.AWAITING_APPROVAL; savePending()
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: Exception) { finish(Phase.FAILED, "Stopped: ${e.message ?: "unknown error"}. Nothing was changed.") }
         }
@@ -199,7 +199,7 @@ class AgentState(private val vm: AppViewModel) {
         if (phase.value != Phase.AWAITING_APPROVAL) return
         val titles = selected.sorted().mapNotNull { proposals.getOrNull(it)?.title?.take(300) }
         if (titles.isEmpty()) { finish(Phase.DONE, "Nothing selected, so nothing was created."); return }
-        phase.value = Phase.RUNNING
+        phase.value = Phase.RUNNING; approvalStarted()
         step("Your approval", null, "done", "${titles.size} approved")
         job = vm.viewModelScope.launch {
             try {
@@ -234,11 +234,47 @@ class AgentState(private val vm: AppViewModel) {
 
     fun close() { if (phase.value == Phase.RUNNING) cancel(); reset() }
 
-    private fun finish(p: Phase, msg: String) { phase.value = p; report.value = msg; save(msg) }
+    private fun finish(p: Phase, msg: String) { phase.value = p; report.value = msg; save(msg); pendingStore.clear(); waiting.value = null }
+
+    // ------------------------------------------------------------------ 9.7 dev.1 (C5): a run waiting for approval survives the app closing
+    private val pendingStore = ai.abhify.android.agent.PendingRun.Store(File(g.context.filesDir, "agent_pending.json"))
+    /** A run saved while it waited for approval and the app closed; offered again on its project's page. */
+    val waiting = mutableStateOf(pendingStore.load())
+    private fun savePending() {
+        val snap = ai.abhify.android.agent.PendingRun.Snapshot(runId, startedAt, projectId, workflow.value.name, subject.value,
+            steps.map { ai.abhify.android.agent.PendingRun.StepSnap(it.title, it.tool, it.status, it.detail) }, proposals.toList(),
+            items.map { ai.abhify.android.agent.PendingRun.ItemSnap(it.title, it.detail, it.kind, it.refId, it.priority?.name, it.blocked) },
+            selected.toList(), log.toList(), System.currentTimeMillis())
+        pendingStore.save(snap)                         // a few KB, written in order with clear() (like the audit file)
+    }
+    /** Approval has started: the saved copy goes first, so a crash while applying can never offer the same changes twice. */
+    private fun approvalStarted() { pendingStore.clear(); waiting.value = null }
+    /** Opens the saved run again, still waiting for approval; nothing is applied until you approve. */
+    fun resumeWaiting() {
+        val s = waiting.value ?: return
+        if (open) return
+        reset(keepPending = true)
+        runId = s.runId; startedAt = s.startedAt; projectId = s.projectId; subject.value = s.subject
+        workflow.value = Workflow.entries.firstOrNull { it.name == s.workflow } ?: Workflow.REVIEW
+        steps.addAll(s.steps.map { StepUi(it.title, it.tool, it.status, it.detail) }); proposals.addAll(s.proposals)
+        items.addAll(s.items.map { Item(it.title, it.detail, it.kind, it.refId,
+            it.priority?.let { p -> DailyPlanner.Priority.entries.firstOrNull { e -> e.name == p } }, it.blocked) })
+        selected.addAll(s.selected); log.addAll(s.log)
+        log += AgentTools.Step("resume", "waiting", "Opened again after the app was closed", System.currentTimeMillis())
+        phase.value = Phase.AWAITING_APPROVAL
+    }
+    /** Drops the saved run without applying anything (recorded in the agent history). */
+    fun discardWaiting() {
+        val s = waiting.value ?: return
+        audit.append(AgentTools.Run(s.runId, s.workflow.lowercase(), s.subject, s.startedAt,
+            s.log + AgentTools.Step("discard", "cancelled", "Not approved; nothing was changed", System.currentTimeMillis()), "Discarded. Nothing was changed."))
+        history.clear(); history.addAll(audit.load().reversed()); pendingStore.clear(); waiting.value = null
+    }
     private fun save(outcome: String) {
         val run = AgentTools.Run(runId, workflow.value.name.lowercase(), subject.value, startedAt, log.toList(), outcome)
         audit.append(run); history.removeAll { it.id == runId }; history.add(0, run)
     }
-    private fun reset() { steps.clear(); proposals.clear(); selected.clear(); report.value = null; createdIds.clear(); log.clear(); subject.value = ""; phase.value = Phase.IDLE
-        items.clear(); summary.value = null; undoActions.clear(); workflow.value = Workflow.REVIEW }
+    private fun reset(keepPending: Boolean = false) { steps.clear(); proposals.clear(); selected.clear(); report.value = null; createdIds.clear(); log.clear(); subject.value = ""; phase.value = Phase.IDLE
+        items.clear(); summary.value = null; undoActions.clear(); workflow.value = Workflow.REVIEW
+        if (!keepPending && waiting.value == null) pendingStore.clear() }
 }

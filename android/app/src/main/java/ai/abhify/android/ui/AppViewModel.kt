@@ -1790,7 +1790,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         val goesOnline = first is ai.abhify.android.ai.Route.Personal || first is ai.abhify.android.ai.Route.Server
-        if (sensitive != null && goesOnline && decided != null && decided != Decision.CANCEL) start(decided == Decision.DEVICE)
+        // 9.7 (C2): when the firewall keeps this input on the phone anyway, don't ask a question whose "Online" answer can't happen
+        val keptLocal = if (!goesOnline) null else ai.abhify.android.privacy.PrivacyFirewall.decide(listOf(ai.abhify.android.privacy.PrivacyFirewall.Item("system_generic", system),
+            ai.abhify.android.privacy.PrivacyFirewall.Item("document", userOnline)), g.privateTerms()).takeIf { !it.allowed }
+        if (keptLocal != null) { ai.abhify.android.privacy.PrivacyFirewall.record("(not sent)", keptLocal); start(true) }   // still in the privacy activity log
+        else if (sensitive != null && goesOnline && decided != null && decided != Decision.CANCEL) start(decided == Decision.DEVICE)
         else if (sensitive != null && goesOnline) {
             consent.value = Consent("Send $sensitive online?",
                 "To $label, the text of $sensitive (up to about ${"%,d".format(userOnline.length)} characters) will be sent to ${onlineDestination() ?: "the online AI"}. " +

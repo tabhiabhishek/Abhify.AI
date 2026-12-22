@@ -23,7 +23,7 @@ import local_file_service as lfs
 log = logging.getLogger(__name__)
 
 MAX_SOURCE_CHARS = 12_000
-MAX_TASKS = 50
+MAX_TASKS = 200                    # 9.7 (C3): was 50; the Tasks screen says when the history is full
 # Below these lengths a template can't do meaningful work from the source (it would have to invent content).
 MIN_SOURCE_CHARS = {"study": 40, "quiz": 80}
 QUIZ_COUNTS = (3, 5, 10)
@@ -79,10 +79,25 @@ def _file():
     return lfs.data_dir() / "tasks.json"
 
 
+def _quarantine() -> None:
+    """9.7 (C1): a damaged tasks file is kept aside, never overwritten by the next save."""
+    try:
+        _file().replace(_file().with_name(f"tasks.damaged-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}.json"))
+    except OSError:
+        pass
+
+
 def load_all() -> list[dict[str, Any]]:
     try:
-        tasks = json.loads(_file().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        raw = _file().read_text(encoding="utf-8")
+    except OSError:
+        return []
+    try:
+        tasks = json.loads(raw)
+        if not isinstance(tasks, list) or not all(isinstance(t, dict) and "id" in t and "status" in t and isinstance(t.get("steps"), list) for t in tasks):
+            raise ValueError("not a task list")
+    except ValueError:
+        _quarantine()
         return []
     for t in tasks:                       # a task that was running when the app stopped: mark it, keep its results
         if t["status"] == "running" and t["id"] not in _running:

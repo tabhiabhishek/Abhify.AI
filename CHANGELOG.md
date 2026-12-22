@@ -3,6 +3,22 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.7.0-dev.1]: task fixes and the shared workflow rules (source only, not built)
+
+First step of the approved 9.7 plan (`docs/ABHIFY_9_7_IMPLEMENTATION_PLAN.md`, decisions D1–D9 as recommended), on the local branch `dev/9.7.0`. No new permissions, dependencies or downloads; no database change (Android v17, Windows v7). Nothing new is visible yet apart from the fixes.
+
+### Fixed
+- **A damaged task history file is kept, not overwritten** (Android, Windows; C1). Before, an unreadable `tasks.json` loaded as empty and the next save replaced it, losing every task. It is now moved aside as `tasks.damaged-<time>.json`, as `routines.json` already was.
+- **No pointless "Send … online?" question for AI tasks** (Android; C2). A task's input is your own material, so the Privacy Firewall always keeps it on the phone; the question's "Online" answer could never happen. The task now runs on the phone straight away, and the privacy activity log still records "(not sent)".
+- **Task history keeps 200 tasks and says when it is full** (Android, Windows/Web; C3). Before, it kept 50 and dropped the oldest silently.
+- **Deleting a task needs `confirm=true`** in the Windows API, like projects and backups (C4). The app already asked first.
+- **A project-agent run waiting for your approval survives the app closing** (Android; C5). It is offered again on its project's page ("Open it" or "Discard"); nothing is applied until you approve, and the saved copy is removed the moment approval starts, so a crash can never offer the same changes twice. Kept for 7 days at most.
+
+### Added (not visible yet)
+- **Shared workflow rules** on all three platforms: `backend/workflow_core.py`, `frontend/workflow-core.js`, `android/.../agent/WorkflowCore.kt`, pinned by 131 shared cases in `backend/tests/data/workflow_cases.json`. Plan checks (known step types only, at most 8 steps, dependencies only on earlier steps, plain short arguments, online steps only for the Research agent and never on the Web app), state changes, delegation limits (depth 1, 3 per workflow, no loops or repeats), time limits (5 minutes per step, 30 per workflow) and an honest outcome (never "completed" when a step failed or nothing was done).
+- **The agent catalogue** `agents.json` (identical copies in `backend/`, the Android assets and `frontend/`): Research, Documents, Learning, Career, Productivity, Knowledge and Coding, with what each does and never does, its step types, who it may ask for help, the model size it needs and its platforms. No agent has a step that deletes data, changes settings or privacy, sends messages, uploads personal data, spends money or runs code.
+- The Windows installer now includes `agents.json`, and the Web app caches the two new files for offline use.
+
 ## [9.6.0]: personal context, memory intelligence, Home your way, reliability and storage (2026-12-21)
 
 Final release of the approved 9.6 plan (dev.1 to dev.5 below), built as a local release in `release/Abhify.AI-9.6.0` (not published). **Validated by the owner on the phone and the computer on 2026-12-22.** The owner validated 9.3.0 on the phone first (decision D7). Android versionCode `9060099`. No new permissions, no new dependencies, no database schema change (Android stays v17, Windows v7): the planned v18 task table (D5) wasn't needed because phone AI tasks already keep their state in their own file. Same package and signing key, so it installs over 9.3.0 and earlier builds and keeps all data; 9.3.0 can be installed back over it. Details: `docs/ABHIFY_9_6_0_RELEASE_NOTES.md`; checks and open items: `docs/ABHIFY_9_6_RELEASE_READINESS.md`.

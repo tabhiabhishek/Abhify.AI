@@ -120,10 +120,21 @@ private fun ProjectPage(vm: AppViewModel, w: Workspace) {
             OutlinedButton({ editingStatus = true }) { Text(if (m.status.isEmpty) "Add status" else "Update status") }
             if (brief != null) TextButton({ p.continueInChat(w) }) { Text("Continue in chat") }
             // next build: Agent 2.0 — reads this project's status and notes, proposes to-dos, creates only what you approve
-            TextButton({ vm.agent.reviewProject(w.id) }, enabled = !vm.agent.open) { Text("🤖 Find unfinished work") }
-            TextButton({ vm.agent.run(w.id, AgentState.Workflow.STATUS) }, enabled = !vm.agent.open) { Text("🤖 Status & blockers") }
-            TextButton({ vm.agent.run(w.id, AgentState.Workflow.PRIORITIZE) }, enabled = !vm.agent.open) { Text("🤖 Suggest priorities") }
-            TextButton({ vm.agent.run(w.id, AgentState.Workflow.DOCS) }, enabled = !vm.agent.open) { Text("🤖 Related documents") }
+            val idle = !vm.agent.open && vm.agent.waiting.value == null
+            TextButton({ vm.agent.reviewProject(w.id) }, enabled = idle) { Text("🤖 Find unfinished work") }
+            TextButton({ vm.agent.run(w.id, AgentState.Workflow.STATUS) }, enabled = idle) { Text("🤖 Status & blockers") }
+            TextButton({ vm.agent.run(w.id, AgentState.Workflow.PRIORITIZE) }, enabled = idle) { Text("🤖 Suggest priorities") }
+            TextButton({ vm.agent.run(w.id, AgentState.Workflow.DOCS) }, enabled = idle) { Text("🤖 Related documents") }
+        }
+        // 9.7 dev.1 (C5): a run that was waiting for approval when the app closed; one waits at a time
+        vm.agent.waiting.value?.takeIf { !vm.agent.open }?.let { pend ->
+            Text(if (pend.projectId == w.id) "An agent run is waiting for your approval. Nothing has been changed yet."
+                else "An agent run for \"${pend.subject}\" is waiting for your approval. Open or discard it before starting another.",
+                style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(vm.agent::resumeWaiting) { Text("Open it") }
+                TextButton(vm.agent::discardWaiting) { Text("Discard") }
+            }
         }
         Text("Written by you, from your records only. Used in this project's chats (on this phone; online only after you agree).",
             style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)

@@ -83,6 +83,9 @@ fun TasksScreen(vm: AppViewModel) {
             RoutinesSection(vm)
             SectionTitle("Recent tasks")
             if (ts.tasks.isEmpty()) InfoNote("No tasks yet. Results are kept here (on this phone) until you delete them; they are never added to your memory.")
+            // 9.7 (C3): say so before the oldest task is dropped
+            if (ts.tasks.size >= ai.abhify.android.task.TaskStore.MAX_TASKS)
+                InfoNote("The history is full (${ai.abhify.android.task.TaskStore.MAX_TASKS} tasks). Each new task removes the oldest one; delete tasks you no longer need to keep the others.")
             ts.tasks.take(12).forEach { t ->
                 Glass(padding = 10, onClick = { ts.open(t) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

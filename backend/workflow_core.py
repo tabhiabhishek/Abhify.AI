@@ -1,0 +1,278 @@
+"""9.7 Agent Workspace: the shared workflow rules (pure; no I/O except reading the catalogue).
+
+The same rules exist in frontend/workflow-core.js and android .../agent/WorkflowCore.kt, pinned by
+tests/data/workflow_cases.json. Each platform runs its own workflows with its own data and models; nothing is shared
+at run time.
+
+- agents.json is the read-only catalogue: agent profiles, step types and their risk, limits, and what no agent may do.
+- check_plan() validates a plan (from the AI or a template) before anything runs: known step types the agent may use,
+  at most `max_steps`, dependencies only on earlier steps (so no cycles), short plain arguments, delegation only to
+  allowed agents, online steps only for agents that may ask, never on the Web app.
+- delegate_check() enforces depth, budget, loop and repeat limits when one agent hands work to another.
+- budget_check() enforces the per-step and per-workflow time limits and the step budget.
+- outcome() never reports "completed" when a step failed (no false completion claims).
+"""
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from textwords import words
+
+CATALOG_FILE = Path(__file__).with_name("agents.json")
+
+WORKFLOW_STATES = ("draft", "planned", "waiting_approval", "running", "paused", "completed", "failed", "cancelled")
+STEP_STATES = ("pending", "running", "done", "failed", "skipped", "cancelled")
+TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("planned", "cancelled"),
+    "planned": ("running", "waiting_approval", "cancelled"),
+    "waiting_approval": ("running", "cancelled"),
+    "running": ("paused", "waiting_approval", "completed", "failed", "cancelled"),
+    "paused": ("running", "cancelled"),
+    "failed": ("running", "cancelled"),          # retry from the failed step
+    "completed": (),
+    "cancelled": (),
+}
+_ID = re.compile(r"^[a-z0-9_-]{1,24}$")
+_ARG_KEY = re.compile(r"^[a-z_]{1,24}$")
+
+
+@lru_cache(maxsize=1)
+def load_catalog() -> dict[str, Any]:
+    return json.loads(CATALOG_FILE.read_text(encoding="utf-8"))
+
+
+def agent(cat: dict[str, Any], agent_id: str) -> dict[str, Any] | None:
+    return next((a for a in cat["agents"] if a["id"] == agent_id), None)
+
+
+def risk(cat: dict[str, Any], step_type: str) -> str:
+    """The step type's risk level; "not_available" for anything no agent may do (or an unknown type)."""
+    if step_type in cat["never"] or step_type not in cat["step_types"]:
+        return "not_available"
+    return cat["step_types"][step_type]["risk"]
+
+
+def needs_approval(cat: dict[str, Any], step_type: str) -> bool:
+    r = risk(cat, step_type)
+    return r == "not_available" or bool(cat["risks"][r]["approval"])
+
+
+def can_move(frm: str, to: str) -> bool:
+    return to in TRANSITIONS.get(frm, ())
+
+
+def _control(s: str) -> bool:
+    return any(unicodedata.category(c) == "Cc" and c not in "\n\t" for c in s)
+
+
+def check_plan(cat: dict[str, Any], agent_id: str, steps: Any, platform: str) -> dict[str, Any]:
+    """{"ok", "errors" (stable codes), "steps" (normalised; only when ok)}."""
+    lim = cat["limits"]
+    errors: list[str] = []
+
+    def err(code: str) -> None:
+        if code not in errors:
+            errors.append(code)
+
+    a = agent(cat, agent_id)
+    if a is None:
+        return {"ok": False, "errors": ["UNKNOWN_AGENT"], "steps": []}
+    if platform not in a["platforms"]:
+        err("NOT_ON_PLATFORM")
+    if not isinstance(steps, list) or not steps:
+        return {"ok": False, "errors": errors + ["EMPTY"], "steps": []}
+    if len(steps) > lim["max_steps"]:
+        err("TOO_MANY_STEPS")
+    seen: list[str] = []
+    out: list[dict[str, Any]] = []
+    delegations = 0
+    for i, s in enumerate(steps):
+        if not isinstance(s, dict):
+            err(f"BAD_STEP:{i}")
+            continue
+        sid = s.get("id")
+        if not isinstance(sid, str) or not _ID.fullmatch(sid):
+            err(f"BAD_ID:{i}")
+            continue
+        if sid in seen:
+            err(f"DUP_ID:{sid}")
+            continue
+        t = s.get("type")
+        t = t if isinstance(t, str) else ""
+        if t in cat["never"]:
+            err(f"NEVER:{t}")
+        elif t not in cat["step_types"]:
+            err(f"UNKNOWN_TYPE:{t}")
+        elif t not in a["steps"]:
+            err(f"NOT_ALLOWED:{t}")
+        elif risk(cat, t) == "online":
+            if a["online"] != "ask_each_time":
+                err("ONLINE_NOT_ALLOWED")
+            elif platform == "web":
+                err("ONLINE_NOT_ON_PLATFORM")
+        title = s.get("title")
+        if title is None:
+            title = cat["step_types"].get(t, {}).get("label") or t or "Step"
+        if not isinstance(title, str) or not title.strip() or len(title.strip()) > lim["max_title"] or _control(title):
+            err(f"BAD_TITLE:{sid}")
+            title = ""
+        args = s.get("args", {})
+        if args is None:
+            args = {}
+        if (not isinstance(args, dict) or len(args) > lim["max_args"]
+                or any(not isinstance(k, str) or not _ARG_KEY.fullmatch(k) for k in args)
+                or any(not isinstance(v, str) or len(v) > lim["max_arg"] or _control(v) for v in args.values())):
+            err(f"BAD_ARGS:{sid}")
+            args = {}
+        after = s.get("after", [])
+        if after is None:
+            after = []
+        if not isinstance(after, list) or any(not isinstance(d, str) or d not in seen for d in after):
+            err(f"BAD_DEP:{sid}")
+            after = []
+        if t == "delegate":
+            delegations += 1
+            target = args.get("agent", "")
+            if agent(cat, target) is None:
+                err(f"DELEGATE_UNKNOWN:{sid}")
+            elif target == agent_id:
+                err("DELEGATE_SELF")
+            elif target not in a["delegates"]:
+                err(f"DELEGATE_NOT_ALLOWED:{target}")
+        seen.append(sid)
+        out.append({"id": sid, "type": t, "title": title.strip(), "args": dict(args), "after": list(dict.fromkeys(after))})
+    if delegations > lim["max_delegations"]:
+        err("TOO_MANY_DELEGATIONS")
+    return {"ok": not errors, "errors": errors, "steps": out if not errors else []}
+
+
+def template(cat: dict[str, Any], agent_id: str) -> list[dict[str, Any]]:
+    a = agent(cat, agent_id)
+    return [dict(s) for s in a["template"]] if a else []
+
+
+def plan_or_template(cat: dict[str, Any], agent_id: str, steps: Any, platform: str) -> dict[str, Any]:
+    """The AI's plan when it passes check_plan, otherwise the agent's own template (dropping online steps on the Web)."""
+    r = check_plan(cat, agent_id, steps, platform)
+    if r["ok"]:
+        return {"source": "ai", "steps": r["steps"], "errors": []}
+    tpl = template(cat, agent_id)
+    if platform == "web":
+        dropped = {s["id"] for s in tpl if risk(cat, s["type"]) == "online"}
+        tpl = [{**s, "after": [d for d in s.get("after", []) if d not in dropped]} for s in tpl if s["id"] not in dropped]
+    t = check_plan(cat, agent_id, tpl, platform)
+    return {"source": "template", "steps": t["steps"], "errors": r["errors"]}
+
+
+def parse_plan(text: str) -> list[Any] | None:
+    """Steps from the AI's reply: {"steps": [...]} or a bare [...] (code fences and chatter around it are ignored)."""
+    s = str(text or "")
+    i, j = s.find("{"), s.rfind("}")
+    if 0 <= i < j:
+        try:
+            o = json.loads(s[i:j + 1])
+            if isinstance(o, dict) and isinstance(o.get("steps"), list):
+                return o["steps"]
+        except ValueError:
+            pass
+    i, j = s.find("["), s.rfind("]")
+    if 0 <= i < j:
+        try:
+            o = json.loads(s[i:j + 1])
+            if isinstance(o, list):
+                return o
+        except ValueError:
+            pass
+    return None
+
+
+def _norm(text: str) -> str:
+    return " " + " ".join(words(str(text or "").lower(), min_len=1, extra="-")) + " "
+
+
+def choose_agent(cat: dict[str, Any], text: str, platform: str) -> str | None:
+    """The agent whose words match the request best (catalogue order breaks ties); None when nothing matches."""
+    t = _norm(text)
+    best, score = None, 0
+    for a in cat["agents"]:
+        if platform not in a["platforms"]:
+            continue
+        n = sum(1 for k in a["keywords"] if _norm(k) in t)
+        if n > score:
+            best, score = a["id"], n
+    return best
+
+
+def delegate_check(cat: dict[str, Any], chain: list[str], target: str, key: str, seen: list[str], used: int) -> str | None:
+    """None when `chain[-1]` may hand `key` to `target` now; otherwise the reason code."""
+    lim = cat["limits"]
+    if used >= lim["max_delegations"]:
+        return "BUDGET"
+    if len(chain) > lim["max_depth"]:
+        return "DEPTH"
+    if target in chain:
+        return "LOOP"
+    a = agent(cat, chain[-1]) if chain else None
+    if a is None or agent(cat, target) is None or target not in a["delegates"]:
+        return "NOT_ALLOWED"
+    if f"{target}|{key}" in seen:
+        return "REPEAT"
+    return None
+
+
+def narrow(cat: dict[str, Any], text: str) -> str:
+    """What a delegated agent gets: only the delegating step's own text, capped."""
+    return str(text or "")[: cat["limits"]["delegate_chars"]]
+
+
+def budget_check(cat: dict[str, Any], started_at: float, step_started_at: float | None, steps_run: int, now: float) -> str | None:
+    lim = cat["limits"]
+    if now - started_at > lim["workflow_timeout_s"]:
+        return "WORKFLOW_TIME"
+    if step_started_at is not None and now - step_started_at > lim["step_timeout_s"]:
+        return "STEP_TIME"
+    if steps_run > lim["max_steps"] * 2:          # retries included; a runaway loop stops here
+        return "STEPS"
+    return None
+
+
+def resume_point(steps: list[dict[str, Any]]) -> str | None:
+    """The first step that isn't done or skipped (where Resume or Retry continues); None when all are."""
+    return next((s["id"] for s in steps if s.get("status") not in ("done", "skipped")), None)
+
+
+def outcome(steps: list[dict[str, Any]]) -> str:
+    st = [s.get("status") for s in steps]
+    if not st:
+        return "failed"
+    if "failed" in st:
+        return "failed"
+    if "cancelled" in st:
+        return "cancelled"
+    if all(x in ("done", "skipped") for x in st):
+        return "completed" if "done" in st else "failed"
+    return "incomplete"
+
+
+def counts(steps: list[dict[str, Any]]) -> dict[str, int]:
+    c = {k: 0 for k in STEP_STATES}
+    for s in steps:
+        if s.get("status") in c:
+            c[s["status"]] += 1
+    c["total"] = len(steps)
+    return c
+
+
+def model_ok(cat: dict[str, Any], agent_id: str, params_b: float | None) -> bool | None:
+    """Whether a model of `params_b` billion parameters is big enough for the agent; None when the size is unknown."""
+    a = agent(cat, agent_id)
+    if a is None:
+        return False
+    if params_b is None:
+        return None
+    return params_b + 1e-9 >= a["min_model_b"]

@@ -2355,7 +2355,9 @@ async def routines_run(rid: str):
 
 @app.get("/tasks", dependencies=[Depends(local_only)])
 def task_list():
-    return {"tasks": list(reversed(task_runner.load_all()))}
+    tasks = task_runner.load_all()
+    # 9.7 (C3): say when the history is full instead of dropping the oldest silently
+    return {"tasks": list(reversed(tasks)), "limit": task_runner.MAX_TASKS, "full": len(tasks) >= task_runner.MAX_TASKS}
 
 
 @app.post("/tasks", dependencies=[Depends(local_only)])
@@ -2413,7 +2415,9 @@ async def task_cancel(task_id: str):
 
 
 @app.delete("/tasks/{task_id}", dependencies=[Depends(local_only)])
-def task_delete(task_id: str):
+def task_delete(task_id: str, confirm: bool = False):
+    if not confirm:                       # 9.7 (C4): like projects and backups, a delete is confirmed
+        raise HTTPException(400, "Confirm to delete this task (confirm=true).")
     return {"deleted": task_runner.delete(task_id)}
 
 

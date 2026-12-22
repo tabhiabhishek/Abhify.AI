@@ -1,0 +1,207 @@
+package ai.abhify.android.agent
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 9.7 Agent Workspace: the shared workflow rules on the phone. Same rules as backend/workflow_core.py and the Web's
+ * workflow-core.js (shared cases in backend/tests/data/workflow_cases.json). Pure: no storage, no network.
+ * The catalogue is the read-only asset agents.json (agent profiles, step types and their risk, limits, and what no
+ * agent may do); agents can't change it. The phone runs its own workflows with its own data and models.
+ */
+object WorkflowCore {
+    val WORKFLOW_STATES = listOf("draft", "planned", "waiting_approval", "running", "paused", "completed", "failed", "cancelled")
+    val STEP_STATES = listOf("pending", "running", "done", "failed", "skipped", "cancelled")
+    private val TRANSITIONS = mapOf(
+        "draft" to listOf("planned", "cancelled"),
+        "planned" to listOf("running", "waiting_approval", "cancelled"),
+        "waiting_approval" to listOf("running", "cancelled"),
+        "running" to listOf("paused", "waiting_approval", "completed", "failed", "cancelled"),
+        "paused" to listOf("running", "cancelled"),
+        "failed" to listOf("running", "cancelled"),
+        "completed" to emptyList(),
+        "cancelled" to emptyList(),
+    )
+    private val ID = Regex("[a-z0-9_-]{1,24}")
+    private val ARG_KEY = Regex("[a-z_]{1,24}")
+    private val WORD = Regex("[\\p{L}\\p{M}\\p{N}-]+")
+
+    data class Limits(val maxSteps: Int, val maxDelegations: Int, val maxDepth: Int, val stepTimeoutS: Long, val workflowTimeoutS: Long,
+                      val maxTitle: Int, val maxArg: Int, val maxArgs: Int, val delegateChars: Int)
+    data class StepType(val risk: String, val label: String)
+    data class Agent(val id: String, val name: String, val glyph: String, val purpose: String, val does: List<String>, val neverDoes: List<String>,
+                     val steps: List<String>, val delegates: List<String>, val online: String, val minModelB: Double, val platforms: List<String>,
+                     val keywords: List<String>, val template: List<Map<String, Any?>>)
+    data class Catalog(val limits: Limits, val approval: Map<String, Boolean>, val riskLabels: Map<String, String>,
+                       val stepTypes: Map<String, StepType>, val never: List<String>, val agents: List<Agent>)
+    data class Step(val id: String, val type: String, val title: String, val args: Map<String, String>, val after: List<String>)
+    data class PlanCheck(val ok: Boolean, val errors: List<String>, val steps: List<Step>)
+    data class Plan(val source: String, val steps: List<Step>, val errors: List<String>)
+
+    /** JSON → plain Kotlin values (maps, lists, strings, numbers, booleans, null). */
+    fun plain(v: Any?): Any? = when (v) {
+        null, JSONObject.NULL -> null
+        is JSONObject -> v.keys().asSequence().associateWith { plain(v.get(it)) }
+        is JSONArray -> (0 until v.length()).map { plain(v.get(it)) }
+        else -> v
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun parseCatalog(json: String): Catalog {
+        val o = JSONObject(json)
+        val l = o.getJSONObject("limits")
+        val strs = { a: JSONArray -> (0 until a.length()).map { a.getString(it) } }
+        val risks = o.getJSONObject("risks")
+        val st = o.getJSONObject("step_types")
+        return Catalog(
+            Limits(l.getInt("max_steps"), l.getInt("max_delegations"), l.getInt("max_depth"), l.getLong("step_timeout_s"), l.getLong("workflow_timeout_s"),
+                l.getInt("max_title"), l.getInt("max_arg"), l.getInt("max_args"), l.getInt("delegate_chars")),
+            risks.keys().asSequence().associateWith { risks.getJSONObject(it).getBoolean("approval") },
+            risks.keys().asSequence().associateWith { risks.getJSONObject(it).getString("label") },
+            st.keys().asSequence().associateWith { StepType(st.getJSONObject(it).getString("risk"), st.getJSONObject(it).getString("label")) },
+            strs(o.getJSONArray("never")),
+            (0 until o.getJSONArray("agents").length()).map { i ->
+                val a = o.getJSONArray("agents").getJSONObject(i)
+                Agent(a.getString("id"), a.getString("name"), a.getString("glyph"), a.getString("purpose"), strs(a.getJSONArray("does")),
+                    strs(a.getJSONArray("never_does")), strs(a.getJSONArray("steps")), strs(a.getJSONArray("delegates")), a.getString("online"),
+                    a.getDouble("min_model_b"), strs(a.getJSONArray("platforms")), strs(a.getJSONArray("keywords")),
+                    plain(a.getJSONArray("template")) as List<Map<String, Any?>>)
+            })
+    }
+
+    fun agent(cat: Catalog, id: String?): Agent? = cat.agents.firstOrNull { it.id == id }
+
+    /** The step type's risk level; "not_available" for anything no agent may do (or an unknown type). */
+    fun risk(cat: Catalog, type: String): String = if (type in cat.never || type !in cat.stepTypes) "not_available" else cat.stepTypes.getValue(type).risk
+    fun needsApproval(cat: Catalog, type: String): Boolean = risk(cat, type).let { it == "not_available" || cat.approval[it] == true }
+    fun canMove(from: String, to: String): Boolean = TRANSITIONS[from]?.contains(to) == true
+
+    private fun control(s: String) = s.any { it.isISOControl() && it != '\n' && it != '\t' }
+    private fun cpLen(s: String) = s.codePointCount(0, s.length)
+
+    /** Validates a plan (from the AI or a template) before anything runs; errors are stable codes shared with the other platforms. */
+    fun checkPlan(cat: Catalog, agentId: String, steps: Any?, platform: String): PlanCheck {
+        val lim = cat.limits; val errors = mutableListOf<String>()
+        fun err(c: String) { if (c !in errors) errors += c }
+        val a = agent(cat, agentId) ?: return PlanCheck(false, listOf("UNKNOWN_AGENT"), emptyList())
+        if (platform !in a.platforms) err("NOT_ON_PLATFORM")
+        if (steps !is List<*> || steps.isEmpty()) return PlanCheck(false, errors + "EMPTY", emptyList())
+        if (steps.size > lim.maxSteps) err("TOO_MANY_STEPS")
+        val seen = mutableListOf<String>(); val out = mutableListOf<Step>(); var delegations = 0
+        steps.forEachIndexed { i, s ->
+            if (s !is Map<*, *>) { err("BAD_STEP:$i"); return@forEachIndexed }
+            val sid = s["id"]
+            if (sid !is String || !ID.matches(sid)) { err("BAD_ID:$i"); return@forEachIndexed }
+            if (sid in seen) { err("DUP_ID:$sid"); return@forEachIndexed }
+            val t = s["type"] as? String ?: ""
+            when {
+                t in cat.never -> err("NEVER:$t")
+                t !in cat.stepTypes -> err("UNKNOWN_TYPE:$t")
+                t !in a.steps -> err("NOT_ALLOWED:$t")
+                risk(cat, t) == "online" -> if (a.online != "ask_each_time") err("ONLINE_NOT_ALLOWED") else if (platform == "web") err("ONLINE_NOT_ON_PLATFORM")
+            }
+            var title: Any? = s["title"]
+            if (title == null) title = cat.stepTypes[t]?.label?.takeIf { it.isNotEmpty() } ?: t.ifEmpty { "Step" }
+            if (title !is String || title.isBlank() || cpLen(title.trim()) > lim.maxTitle || control(title)) { err("BAD_TITLE:$sid"); title = "" }
+            val rawArgs = s["args"] ?: emptyMap<String, Any?>()
+            var args: Map<String, String> = emptyMap()
+            val argsOk = rawArgs is Map<*, *> && rawArgs.size <= lim.maxArgs &&
+                rawArgs.keys.all { it is String && ARG_KEY.matches(it) } &&
+                rawArgs.values.all { it is String && cpLen(it) <= lim.maxArg && !control(it) }
+            if (argsOk) args = (rawArgs as Map<*, *>).entries.associate { (k, v) -> k as String to v as String } else err("BAD_ARGS:$sid")
+            val rawAfter = s["after"] ?: emptyList<String>()
+            var after: List<String> = emptyList()
+            if (rawAfter is List<*> && rawAfter.all { it is String && it in seen }) after = rawAfter.map { it as String }.distinct() else err("BAD_DEP:$sid")
+            if (t == "delegate") {
+                delegations++
+                val target = args["agent"].orEmpty()
+                when {
+                    agent(cat, target) == null -> err("DELEGATE_UNKNOWN:$sid")
+                    target == agentId -> err("DELEGATE_SELF")
+                    target !in a.delegates -> err("DELEGATE_NOT_ALLOWED:$target")
+                }
+            }
+            seen += sid
+            out += Step(sid, t, (title as String).trim(), args, after)
+        }
+        if (delegations > lim.maxDelegations) err("TOO_MANY_DELEGATIONS")
+        return PlanCheck(errors.isEmpty(), errors, if (errors.isEmpty()) out else emptyList())
+    }
+
+    fun template(cat: Catalog, agentId: String): List<Map<String, Any?>> = agent(cat, agentId)?.template.orEmpty()
+
+    /** The AI's plan when it passes [checkPlan], otherwise the agent's own template (dropping online steps on the Web). */
+    @Suppress("UNCHECKED_CAST")
+    fun planOrTemplate(cat: Catalog, agentId: String, steps: Any?, platform: String): Plan {
+        val r = checkPlan(cat, agentId, steps, platform)
+        if (r.ok) return Plan("ai", r.steps, emptyList())
+        var tpl = template(cat, agentId)
+        if (platform == "web") {
+            val dropped = tpl.filter { risk(cat, it["type"] as String) == "online" }.map { it["id"] }.toSet()
+            tpl = tpl.filter { it["id"] !in dropped }.map { s -> s + ("after" to (s["after"] as? List<String>).orEmpty().filter { it !in dropped }) }
+        }
+        return Plan("template", checkPlan(cat, agentId, tpl, platform).steps, r.errors)
+    }
+
+    /** Steps from the AI's reply: {"steps": [...]} or a bare [...] (code fences and chatter around it are ignored). */
+    fun parsePlan(text: String?): List<Any?>? {
+        val s = text.orEmpty()
+        var i = s.indexOf('{'); var j = s.lastIndexOf('}')
+        if (i in 0 until j) runCatching { (plain(JSONObject(s.substring(i, j + 1))) as Map<*, *>)["steps"] as? List<Any?> }.getOrNull()?.let { return it }
+        i = s.indexOf('['); j = s.lastIndexOf(']')
+        if (i in 0 until j) runCatching { plain(JSONArray(s.substring(i, j + 1))) as List<Any?> }.getOrNull()?.let { return it }
+        return null
+    }
+
+    private fun norm(t: String?) = " " + WORD.findAll(t.orEmpty().lowercase()).joinToString(" ") { it.value } + " "
+
+    /** The agent whose words match the request best (catalogue order breaks ties); null when nothing matches. */
+    fun chooseAgent(cat: Catalog, text: String?, platform: String): String? {
+        val t = norm(text); var best: String? = null; var score = 0
+        for (a in cat.agents) {
+            if (platform !in a.platforms) continue
+            val n = a.keywords.count { norm(it) in t }
+            if (n > score) { best = a.id; score = n }
+        }
+        return best
+    }
+
+    /** Null when `chain.last()` may hand [key] to [target] now; otherwise the reason code. */
+    fun delegateCheck(cat: Catalog, chain: List<String>, target: String, key: String, seen: List<String>, used: Int): String? {
+        val lim = cat.limits
+        if (used >= lim.maxDelegations) return "BUDGET"
+        if (chain.size > lim.maxDepth) return "DEPTH"
+        if (target in chain) return "LOOP"
+        val a = chain.lastOrNull()?.let { agent(cat, it) }
+        if (a == null || agent(cat, target) == null || target !in a.delegates) return "NOT_ALLOWED"
+        if ("$target|$key" in seen) return "REPEAT"
+        return null
+    }
+    fun narrow(cat: Catalog, text: String?): String = text.orEmpty().take(cat.limits.delegateChars)
+
+    fun budgetCheck(cat: Catalog, startedAt: Double, stepStartedAt: Double?, stepsRun: Int, now: Double): String? {
+        val lim = cat.limits
+        if (now - startedAt > lim.workflowTimeoutS) return "WORKFLOW_TIME"
+        if (stepStartedAt != null && now - stepStartedAt > lim.stepTimeoutS) return "STEP_TIME"
+        if (stepsRun > lim.maxSteps * 2) return "STEPS"
+        return null
+    }
+
+    /** The first step that isn't done or skipped (where Resume or Retry continues); null when all are. */
+    fun resumePoint(steps: List<Pair<String, String>>): String? = steps.firstOrNull { it.second != "done" && it.second != "skipped" }?.first
+
+    /** Never "completed" when a step failed or nothing was actually done (no false completion claims). */
+    fun outcome(statuses: List<String>): String = when {
+        statuses.isEmpty() || "failed" in statuses -> "failed"
+        "cancelled" in statuses -> "cancelled"
+        statuses.all { it == "done" || it == "skipped" } -> if ("done" in statuses) "completed" else "failed"
+        else -> "incomplete"
+    }
+
+    fun counts(statuses: List<String>): Map<String, Int> = STEP_STATES.associateWith { k -> statuses.count { it == k } } + ("total" to statuses.size)
+
+    fun modelOk(cat: Catalog, agentId: String, paramsB: Double?): Boolean? {
+        val a = agent(cat, agentId) ?: return false
+        return paramsB?.let { it + 1e-9 >= a.minModelB }
+    }
+}

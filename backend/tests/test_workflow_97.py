@@ -53,6 +53,15 @@ def test_python_matches_the_shared_cases():
         assert wc.records_text(c["sections"], c["type"]) == c["text"]
     for c in CASES["career"]:
         assert wc.career_text(c["skills"]) == c["text"]
+    for c in CASES["items"]:
+        r = wc.parse_items(c["type"], c["text"], c["today"])
+        assert r == c["result"] and (wc.items_text(c["type"], r["items"]) if r["items"] else None) == c["approval"]
+    for c in CASES["available"]:
+        assert wc.create_available(c["type"], c["platform"]) == c["ok"]
+    for c in CASES["offers"]:
+        assert wc.workflow_offer(CAT, c["text"], c["platform"]) == c["offer"]
+    for c in CASES["prepare_prompts"]:
+        assert wc.prepare_prompt(CAT, c["request"], c["step"], c["inputs"], c["max_chars"], c["today"]) == c["prompt"]
 
 
 def test_a_trailing_newline_is_not_a_valid_id():
@@ -126,6 +135,10 @@ for (const c of C.words) ok(same(m.queryWords(c.text), c.words), ['words', c.tex
 for (const c of C.rank) ok(m.foundText(m.rankItems(c.query, c.items, c.k)) === c.found, ['rank', c.query]);
 for (const c of C.records) ok(m.recordsText(c.sections, c.type) === c.text, ['records', c.type]);
 for (const c of C.career) ok(m.careerText(c.skills) === c.text, ['career', c.text]);
+for (const c of C.items) {{ const r = m.parseItems(c.type, c.text, c.today); ok(same(r, c.result) && (r.items.length ? m.itemsText(c.type, r.items) : null) === c.approval, ['items', c.type, c.text, r]); }}
+for (const c of C.available) ok(m.createAvailable(c.type, c.platform) === c.ok, ['available', c.type, c.platform]);
+for (const c of C.offers) ok(same(m.workflowOffer(CAT, c.text, c.platform), c.offer), ['offer', c.text]);
+for (const c of C.prepare_prompts) ok(same(m.preparePrompt(CAT, c.request, c.step, c.inputs, c.max_chars, c.today), c.prompt), ['prepare', c.request]);
 console.log(JSON.stringify({{ passed, failed }}));
 """
     out = subprocess.run([node, "--input-type=commonjs", "-e", f"(async () => {{ {script} }})().catch((e) => {{ console.error(e); process.exit(1); }})"],

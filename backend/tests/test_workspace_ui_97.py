@@ -75,6 +75,15 @@ ok((await ui.webRead('read_career', 'x', deps)).includes('- Python: 72'), 'skill
 ok((await refused(ui.webRead('find_docs', 'x', deps))).includes('computer and phone apps only'), 'no documents on the Web');
 allowed.delete('assistant.memories.local');
 ok((await refused(ui.webRead('read_goals', 'x', deps))) === ui.WEB_READ_OFF.memories && (await refused(ui.webRead('search_memory', 'RAG', deps))) === ui.WEB_READ_OFF.memories, 'memories switch');
+// 9.7 dev.4: what is created after your yes (goals and events through Abhi actions, with Undo)
+const acts = [], notes = [];
+const cdeps = { act: async (a, p) => { if (p.title === 'Broken') throw new Error('disk full'); acts.push([a, p]); }, note: async (t, b) => notes.push([t, b]) };
+const ev = await ui.webCreate('event', [{ title: 'Exam', date: '2099-01-05', start: '09:30', minutes: 120 }, { title: 'Holiday', date: '2099-01-06', start: null, minutes: null }, { title: 'Broken', date: '2099-01-07', start: null, minutes: null }], cdeps);
+ok(acts[0][0] === 'calendar.add' && acts[0][1].start_min === 570 && acts[0][1].minutes === 120 && acts[1][1].start_min === null, 'event mapping');
+ok(ev.startsWith('Done (in Abhi actions') && ev.includes('Not created:\n- "Broken" on 2099-01-07 (all day): disk full'), 'each item says what happened');
+await ui.webCreate('goal', [{ title: 'Learn RAG', target_date: null }], cdeps);
+ok(acts[2][0] === 'goal.create' && acts[2][1].title === 'Learn RAG', 'goal mapping');
+ok((await refused(ui.webCreate('goal', [{ title: 'Broken' }], cdeps))).startsWith('Nothing was created'), 'all failed: an error, never "done"');
 allowed.delete('search.semantic.local');
 ok((await refused(ui.webRead('search_notes', 'RAG', deps))) === ui.WEB_READ_OFF.search, 'search switch');
 console.log(JSON.stringify({ passed, failed }));
@@ -90,7 +99,7 @@ def test_workspace_helpers():
     assert out.stdout.strip(), out.stderr
     r = json.loads(out.stdout.strip().splitlines()[-1])
     assert r["failed"] == [], r["failed"]
-    assert r["passed"] == 24
+    assert r["passed"] == 28
 
 
 def test_workspace_is_wired_everywhere():
@@ -113,3 +122,14 @@ def test_workspace_asks_before_anything_final_and_has_no_network_of_its_own():
     assert "XMLHttpRequest" not in ui
     act = (FE / "actions-ui.js").read_text(encoding="utf-8")
     assert "export const activityLog = () => A.log();" in act                  # read-only; Undo stays in Abhi actions
+
+
+def test_chat_offers_a_workflow_and_never_starts_one():
+    """9.7 dev.4: explicit words in chat ("ask the research agent to …") show a card; "Plan it" only makes the plan."""
+    js = (FE / "app.js").read_text(encoding="utf-8")
+    ui = (FE / "workspace-ui.js").read_text(encoding="utf-8")
+    assert "if (!reuse && !regenerate && await agentOffer(text, speakAnswer)) return;" in js
+    assert js.index("await abhiAction(text)) return;") < js.index("await agentOffer(text, speakAnswer)) return;")   # actions first, as before
+    assert "Plan it" in js and "Just answer" in js and "nothing runs until you press Start" in js
+    plan = ui.split("export async function planFromChat")[1].split("\n}\n")[0]
+    assert "W.create(" in plan and "W.act(" not in plan and "start" not in plan.replace("Start.", "")       # planned, never started

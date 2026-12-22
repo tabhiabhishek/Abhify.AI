@@ -3,6 +3,38 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.7.0-dev.4, part 2]: agents create things after you approve the exact list; chat offers a workflow (source only, not built)
+
+**Creating things (owner decisions, 2026-12-22): exact list first; the workflow yes is the permission.**
+- When a step would create to-dos, goals, calendar events or notes, the agent first drafts them (one call to this device's model). The step then waits with the exact list, for example "Add 2 calendar events: "Exam" on 2027-01-05 at 09:30 for 120 min …". Nothing else is created. If you say no, nothing is created.
+- Every drafted item is checked: a title, real dates not in the past, a sensible time and length, no repeats, at most 5. Anything that fails is left out and counted in the question. It is never repaired or guessed.
+- If the model's answer can't be read, or nothing usable is left, the step is skipped and you aren't asked.
+- **Where things go:**
+  - Goals and events are created through Abhi actions, on every platform.
+  - To-dos are created through Abhi actions on the phone only. Windows and the Web have no general to-do list, so there the step says so without asking.
+  - Each one is in Abhi actions → What Abhi did, with Undo.
+  - Abhi actions' own on/off switches aren't needed: your yes on the exact list is the permission.
+  - Notes are saved in Knowledge (Windows, phone) or beside the reports (Web).
+- The drafted list is saved with the workflow, so it survives a restart. Retry drafts it again and asks again.
+- **Not yet:** flashcards, and changing a saved item. These still say they aren't available.
+- **New in the code:** `actions.run_for_agent` (Windows), `runForAgent` (Web, Android).
+- The shared rules are in all three cores (`prepare_prompt`, `parse_items`, `items_text`, `create_available`), pinned by shared cases.
+
+**Chat offers a workflow.**
+- Only explicit words get the offer: "ask the research agent to …", "use an agent to …", "start a workflow to …", "agent: …".
+- Abhi then shows "Plan this with an agent?" with Plan it and Just answer:
+  - **Plan it** makes the plan and opens it in Agents; nothing runs until Start.
+  - **Just answer** lets the chat answer as usual.
+- Abhi actions are still checked first, as before.
+- On the phone the offer is a dialog; on Windows and the Web it is a chat card.
+
+202 shared cases. Tests:
+- Windows runner +5.
+- Web engine +7 and Web screen +4 Node checks, plus the offer wiring.
+- Android engine +2 and view +2.
+
+Service worker `SHELL_REV` `ui970.4`.
+
 ## [Unreleased: 9.7.0-dev.4, part 1]: agents read your data, with permission (source only, not built)
 
 Reading steps now read your own data on each platform (before, they said "not available yet"). They are read only and use word matching; search by meaning comes in dev.5. Each source is behind its existing Privacy Center switch, checked on every read. If a switch is off, the step is skipped, says which switch it is, and the next step is told there is nothing (it gets nothing).

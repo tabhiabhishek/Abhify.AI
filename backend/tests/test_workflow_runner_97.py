@@ -13,6 +13,7 @@ import workflow_core as wc
 
 class FakeLLM:
     plan = None                 # the JSON the "AI" plans with (None: something unusable)
+    items = None                # 9.7 dev.4: the items it drafts for a creating step (None: an unreadable answer)
     calls: list = []
     delay = 0.02
     fail_on = None
@@ -29,6 +30,9 @@ class FakeLLM:
         if system == wc.PLAN_SYSTEM:
             r.content = json.dumps({"steps": FakeLLM.plan}) if FakeLLM.plan is not None else "Sorry, I can't plan that."
             return r
+        if system == wc.PREPARE_SYSTEM:                                         # 9.7 dev.4: the drafted items
+            r.content = json.dumps({"items": FakeLLM.items}) if FakeLLM.items is not None else "I can't list anything."
+            return r
         step = next(line for line in user.splitlines() if line.startswith("THIS STEP: "))[11:]
         if FakeLLM.fail_on and step.startswith(FakeLLM.fail_on):
             raise RuntimeError("model crashed")
@@ -42,7 +46,7 @@ def client(kb, monkeypatch):
     import main
     import realtime
     import system_service as system
-    FakeLLM.plan, FakeLLM.calls, FakeLLM.delay, FakeLLM.fail_on = None, [], 0.02, None
+    FakeLLM.plan, FakeLLM.calls, FakeLLM.delay, FakeLLM.fail_on, FakeLLM.items = None, [], 0.02, None, None
     monkeypatch.setattr(agent, "get_llm", lambda *a, model=None, **k: FakeLLM(model or "llama3.2:3b"))
 
     async def note(name):
@@ -369,3 +373,71 @@ def test_career_reads_my_skills(client, monkeypatch):
     client.post(f"/workflows/{w['id']}/start")
     w = wait(client, w["id"])
     assert w["status"] == "completed" and "- Python: 72 (Strong, high confidence)" in w["steps"][0]["result"]
+
+
+# ---------------------------------------------------------------- 9.7 dev.4: creating things (owner: exact list first)
+def _goal_flow(client, items):
+    FakeLLM.plan = [{"id": "p", "type": "plan_day"}, {"id": "g", "type": "create_goal", "after": ["p"]}]
+    FakeLLM.items = items
+    w = make(client, "set goals for my week", agent="productivity")
+    client.post(f"/workflows/{w['id']}/start")
+    return wait(client, w["id"])
+
+
+def test_creating_shows_the_exact_list_first_and_creates_only_that(client):
+    import actions
+    import hub
+    w = _goal_flow(client, [{"title": "Learn RAG", "target_date": "2027-01-31"}, {"title": "Old", "target_date": "2020-01-01"}])
+    g = w["steps"][1]
+    assert w["status"] == "waiting_approval" and w["waiting_for"] == "g" and hub.goals() == []          # nothing created yet
+    assert g["approval_text"] == 'Create 1 goal:\n- "Learn RAG" (target 2027-01-31)\nNothing else is created.\n(1 unusable items were left out.)'
+    assert actions.settings()["enabled"]["goal.create"] is False                                       # the owner: your yes is enough
+    client.post(f"/workflows/{w['id']}/approve/g", json={"approved": True})
+    w = wait(client, w["id"])
+    assert w["status"] == "completed" and [x["title"] for x in hub.goals()] == ["Learn RAG"]
+    assert w["steps"][1]["result"].startswith("Done (in Abhi actions")
+    log = actions.log()["log"]
+    assert log[0]["action"] == "goal.create" and log[0]["status"] == "done" and log[0]["can_undo"] is True
+    actions.undo(log[0]["id"])
+    assert hub.goals() == []                                                                          # Undo works as for any action
+
+
+def test_saying_no_to_the_list_creates_nothing(client):
+    import hub
+    w = _goal_flow(client, [{"title": "Learn RAG"}])
+    client.post(f"/workflows/{w['id']}/approve/g", json={"approved": False})
+    w = wait(client, w["id"])
+    assert w["steps"][1]["status"] == "skipped" and hub.goals() == []
+
+
+def test_nothing_drafted_is_skipped_and_never_asked(client):
+    w = _goal_flow(client, None)
+    assert w["status"] == "completed" and w["steps"][1]["status"] == "skipped" and "couldn't be read" in w["steps"][1]["error"]
+    assert not any(e["event"] == "waiting_approval" for e in w["audit"])
+    w = _goal_flow(client, [{"title": ""}])
+    assert w["steps"][1]["status"] == "skipped" and "nothing it could create" in w["steps"][1]["error"]
+
+
+def test_events_go_to_the_calendar_and_to_dos_are_phone_only(client):
+    import productivity
+    FakeLLM.plan = [{"id": "e", "type": "create_event"}, {"id": "t", "type": "create_task"}]
+    FakeLLM.items = [{"title": "Exam", "date": "2099-01-05", "start": "09:30", "minutes": 120}, {"title": "Holiday", "date": "2099-01-06", "start": None}]
+    w = make(client, "add my exams to the calendar", agent="productivity")
+    client.post(f"/workflows/{w['id']}/start")
+    w = wait(client, w["id"])
+    assert w["waiting_for"] == "e" and "- \"Exam\" on 2099-01-05 at 09:30 for 120 min\n- \"Holiday\" on 2099-01-06 (all day)" in w["steps"][0]["approval_text"]
+    client.post(f"/workflows/{w['id']}/approve/e", json={"approved": True})
+    w = wait(client, w["id"])
+    assert sorted(e["title"] for e in productivity.events()) == ["Exam", "Holiday"]
+    t = w["steps"][1]
+    assert t["status"] == "skipped" and "phone app" in t["error"] and t.get("items") is None           # no draft, no question
+
+
+def test_retry_drafts_the_list_again_and_asks_again(client):
+    w = _goal_flow(client, [{"title": "Learn RAG"}])
+    client.post(f"/workflows/{w['id']}/approve/g", json={"approved": False})
+    wait(client, w["id"])
+    FakeLLM.items = [{"title": "Learn MCP"}]
+    client.post(f"/workflows/{w['id']}/retry/g")
+    w = wait(client, w["id"])
+    assert w["status"] == "waiting_approval" and '"Learn MCP"' in w["steps"][1]["approval_text"] and "Learn RAG" not in w["steps"][1]["approval_text"]

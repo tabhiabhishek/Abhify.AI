@@ -28,10 +28,11 @@ const ok = (cond, what) => { if (cond) passed++; else failed.push(what); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function memStorage() { const m = new Map(); return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; }
 function fakeHost() {
-  const h = { plan: null, delay: 5, failOn: null, prompts: [], saved: [], aborted: 0 };
+  const h = { plan: null, delay: 5, failOn: null, prompts: [], saved: [], aborted: 0, items: null, created: [] };
   h.model = async (system, user) => {
     h.prompts.push([system, user]); await sleep(h.delay);
     if (system === wc.PLAN_SYSTEM) return h.plan === null ? 'Sorry, no plan.' : JSON.stringify({ steps: h.plan });
+    if (system === wc.PREPARE_SYSTEM) return h.items === null ? 'I cannot list anything.' : JSON.stringify({ items: h.items });
     const step = user.split('\n').find((l) => l.startsWith('THIS STEP: ')).slice(11);
     if (h.failOn && step.startsWith(h.failOn)) throw new Error('model crashed');
     return `result for: ${step}`;
@@ -39,6 +40,7 @@ function fakeHost() {
   h.read = async () => { throw new eng.Refused('not in the browser yet'); };
   h.saveReport = async (title, body) => { h.saved.push([title, body]); return 'Saved in this browser.'; };
   h.abort = () => { h.aborted += 1; };
+  h.create = async (kind, items) => { h.created.push([kind, items]); return `Done: ${items.length}`; };
   return h;
 }
 let n = 0;
@@ -153,6 +155,29 @@ const until = async (e, id, states = ['completed', 'failed', 'cancelled', 'waiti
   const e2 = eng.createEngine({ cat: CAT, store: eng.localStore(st, 'abhify.workflows.v1', () => 7), host: fakeHost() });
   ok(e2.all().length === 0 && st.getItem('abhify.workflows.v1') === null && st.getItem('abhify.workflows.v1.damaged-7') === '{broken', 'damaged kept');
 }
+// 9.7 dev.4: creating things: the exact list first, only that is created; to-dos are phone-only; retry drafts again
+{ const { e, host } = make();
+  host.plan = [{ id: 'p', type: 'plan_day' }, { id: 'g', type: 'create_goal', after: ['p'] }, { id: 't', type: 'create_task' }];
+  host.items = [{ title: 'Learn RAG', target_date: '2099-01-31' }, { title: 'Old', target_date: '2000-01-01' }];
+  const w = await e.create('set goals for my week', { agent: 'productivity' });
+  await e.start(w.id); let r = await until(e, w.id);
+  const g = r.steps[1];
+  ok(r.status === 'waiting_approval' && r.waiting_for === 'g' && host.created.length === 0, 'waits with the list');
+  ok(g.approval_text === 'Create 1 goal:\n- "Learn RAG" (target 2099-01-31)\nNothing else is created.\n(1 unusable items were left out.)', 'exact list');
+  await e.approve(w.id, 'g', true); r = await until(e, w.id);
+  ok(host.created.length === 1 && host.created[0][0] === 'goal' && host.created[0][1].length === 1 && r.steps[1].result === 'Done: 1', 'only the approved items');
+  ok(r.steps[2].status === 'skipped' && r.steps[2].error.includes('phone app') && !r.steps[2].items, 'to-dos are phone-only');
+  host.items = [{ title: 'Learn MCP' }];
+  await e.retry(w.id, 'g'); r = await until(e, w.id);
+  ok(r.status === 'waiting_approval' && r.steps[1].approval_text.includes('"Learn MCP"') && !r.steps[1].approval_text.includes('RAG'), 'retry drafts again');
+  await e.approve(w.id, 'g', false); r = await until(e, w.id);
+  ok(host.created.length === 1 && r.steps[1].status === 'skipped', 'no creates nothing');
+  host.items = null;
+  const n = await e.create('set goals', { agent: 'productivity', useAiPlan: false });
+  n.steps.splice(0, n.steps.length, { ...n.steps.find((s) => s.type === 'create_goal') || { id: 'g', type: 'create_goal', title: 'Create a goal', after: [] }, status: 'pending', approval: null, items: null, risk: 'reversible' });
+  await e.start(n.id); r = await until(e, n.id);
+  ok(r.steps[0].status === 'skipped' && r.steps[0].error.includes("couldn't be read") && !r.audit.some((a) => a.event === 'waiting_approval'), 'nothing drafted, never asked');
+}
 console.log(JSON.stringify({ passed, failed }));
 """
 
@@ -167,7 +192,7 @@ def test_web_engine_behaves_like_the_other_platforms():
     assert out.stdout.strip(), out.stderr
     r = json.loads(out.stdout.strip().splitlines()[-1])
     assert r["failed"] == [], r["failed"]
-    assert r["passed"] == 27
+    assert r["passed"] == 34
 
 
 def test_web_engine_has_no_network_or_storage_of_its_own_and_is_cached_offline():

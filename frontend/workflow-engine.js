@@ -68,7 +68,7 @@ export function createEngine({ cat, store, host, clock = () => Date.now(), onCha
     return `${(cat.step_types[s.type] || {}).label || s.type} (asks you first).`;
   };
   const record = (s, request) => ({ ...s, status: 'pending', result: null, error: null, risk: wc.risk(cat, s.type), approval: null,
-    approval_text: approvalText(s), query: s.type === 'web_search' ? query(s, request) : null, started_at: null, finished_at: null });
+    approval_text: approvalText(s), query: s.type === 'web_search' ? query(s, request) : null, started_at: null, finished_at: null, items: null });
 
   async function create(request, { agent = null, sourceText = '', sourceLabel = '', useAiPlan = true } = {}) {
     const req = String(request || '').replace(/[ \t]+/g, ' ').trim().slice(0, 2000);
@@ -127,6 +127,10 @@ export function createEngine({ cat, store, host, clock = () => Date.now(), onCha
       if (!rep) throw new Refused('There is no finished report to save yet.');
       return host.saveReport(w.title, `${rep}\n\n---\nWritten by the ${wc.agent(cat, w.agent).name} agent in Abhify.AI (Web app). Nothing was sent online.`);
     }
+    if (wc.createKind(s.type)) {
+      if (!s.items || !s.items.length) throw new Refused('There was no approved list to create.');
+      return host.create(wc.createKind(s.type), s.items);
+    }
     if (r === 'draft') {
       const p = wc.stepPrompt(cat, request, s, inputs(steps, s), INPUT_CHARS);
       return host.model(p.system, p.user);
@@ -183,6 +187,12 @@ export function createEngine({ cat, store, host, clock = () => Date.now(), onCha
       if (wc.risk(cat, s.type) === 'not_available' || !owner || !owner.steps.includes(s.type)) {
         s.status = 'skipped'; s.error = 'No agent may do this.'; audit(w, 'refused', sid, s.type); persist(w); continue;      // never offered for approval
       }
+      if (wc.needsApproval(cat, s.type) && s.approval === null && wc.createKind(s.type) && !s.items) {   // 9.7 dev.4: exact list first
+        const r = await prepare(w, s, ctl);
+        if (ctl.cancelled) return;
+        if (r === 'failed') break;
+        if (r === 'skipped') { persist(w); continue; }
+      }
       if (wc.needsApproval(cat, s.type) && s.approval === null) { w.status = 'waiting_approval'; w.waiting_for = sid; audit(w, 'waiting_approval', sid, s.approval_text || ''); persist(w); return; }
       if (s.approval === 'declined') { s.status = 'skipped'; s.error = 'You said no, so this step was skipped.'; persist(w); continue; }
       s.status = 'running'; s.started_at = clock(); s.error = null; w.steps_run += 1; runningSince = s.started_at;
@@ -204,6 +214,36 @@ export function createEngine({ cat, store, host, clock = () => Date.now(), onCha
       if (stop) break;
     }
     finish(w); persist(w);
+  }
+
+  const todayIso = () => { const d = new Date(clock()); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  /** Drafts a creating step's items (one model call, running time); null: the exact list is ready to approve. */
+  async function prepare(w, s, ctl) {
+    if (!wc.createAvailable(s.type, PLATFORM)) {
+      s.status = 'skipped'; s.error = `"${(cat.step_types[s.type] || {}).label || s.type}" isn't available in the Web app (it is in the phone app).`; audit(w, 'skipped', s.id, 'not on this platform'); return 'skipped';
+    }
+    s.status = 'running'; s.started_at = clock(); s.error = null; w.steps_run += 1; runningSince = s.started_at; persist(w);
+    let r;
+    try {
+      const p = wc.preparePrompt(cat, w.request, s, inputs(w.steps, s), INPUT_CHARS, todayIso());
+      r = wc.parseItems(s.type, await withLimit(host.model(p.system, p.user), cat.limits.step_timeout_s), todayIso());
+    } catch (e) {
+      if (ctl.cancelled) return 'failed';
+      s.status = 'failed'; s.error = e instanceof TimeLimit ? `This step took longer than ${Math.floor(cat.limits.step_timeout_s / 60)} minutes.` : String(e.message || e).slice(0, 400);
+      return 'failed';
+    } finally {
+      if (!ctl.cancelled) { s.finished_at = clock(); w.active_ms += s.finished_at - s.started_at; runningSince = null; }
+    }
+    if (!r.items.length) {
+      s.status = 'skipped';
+      s.error = r.unreadable ? "The agent's answer couldn't be read as a list, so nothing was created."
+        : `The agent found nothing it could create from this${r.dropped ? ` (${r.dropped} unusable items left out).` : '.'}`;
+      audit(w, 'skipped', s.id, 'nothing to create'); return 'skipped';
+    }
+    s.items = r.items; s.status = 'pending';
+    s.approval_text = wc.itemsText(s.type, r.items) + (r.dropped ? `\n(${r.dropped} unusable items were left out.)` : '');
+    audit(w, 'prepared', s.id, `${r.items.length} items`);
+    return null;
   }
 
   function launch(w) {
@@ -249,7 +289,10 @@ export function createEngine({ cat, store, host, clock = () => Date.now(), onCha
     if (!['failed', 'completed', 'paused'].includes(w.status)) throw new Error('Only a finished, failed or paused workflow can be retried.');
     const i = w.steps.findIndex((s) => s.id === stepId);
     if (i < 0) throw new Error('No such step.');
-    for (const s of w.steps.slice(i)) Object.assign(s, { status: 'pending', result: null, error: null, started_at: null, finished_at: null, approval: null });
+    for (const s of w.steps.slice(i)) {
+      Object.assign(s, { status: 'pending', result: null, error: null, started_at: null, finished_at: null, approval: null });
+      if (wc.createKind(s.type)) { s.items = null; s.approval_text = approvalText(s); }     // drafted again, and the new list asked again
+    }
     if (w.status === 'completed') w.status = 'failed';
     Object.assign(w, { report: null, outcome: null, finished_at: null, steps_run: 0, active_ms: 0, started_at: null });
     audit(w, 'retry', stepId);

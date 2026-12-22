@@ -160,7 +160,8 @@ def _approval_text(cat: dict[str, Any], step: dict[str, Any], request: str) -> s
 
 def _step_record(cat: dict[str, Any], s: dict[str, Any], request: str) -> dict[str, Any]:
     r = {**s, "status": "pending", "result": None, "error": None, "risk": wc.risk(cat, s["type"]),
-         "approval": None, "approval_text": _approval_text(cat, s, request), "started_at": None, "finished_at": None}
+         "approval": None, "approval_text": _approval_text(cat, s, request), "started_at": None, "finished_at": None,
+         "items": None}
     if s["type"] == "web_search":
         r["query"] = _query(s, request)
     return r
@@ -235,6 +236,75 @@ def _records(t: str) -> str:
     return wc.records_text(hub_core.sections(hub_mod.inputs()), t)
 
 
+async def _prepare(wf: dict[str, Any], step: dict[str, Any], cat: dict[str, Any]) -> str | None:
+    """Drafts the items of a creating step (one model call, counted as running time). None: the exact list is ready to
+    approve; "skipped" / "failed": the step was closed (the reason is on the step)."""
+    sid = step["id"]
+    if not wc.create_available(step["type"], PLATFORM):
+        step["status"], step["error"] = "skipped", f"\"{cat['step_types'][step['type']]['label']}\" isn't available on this computer (it is in the phone app)."
+        _audit(wf, "skipped", sid, "not on this platform")
+        return "skipped"
+    step["status"], step["started_at"], step["error"] = "running", int(time.time() * 1000), None
+    wf["steps_run"] += 1
+    _put(wf)
+    try:
+        p = wc.prepare_prompt(cat, wf["request"], step, _inputs(wf, step), INPUT_CHARS, time.strftime("%Y-%m-%d"))
+        r = wc.parse_items(step["type"], await asyncio.wait_for(_call(p["system"], p["user"], wf.get("model")), cat["limits"]["step_timeout_s"]),
+                           time.strftime("%Y-%m-%d"))
+    except asyncio.TimeoutError:
+        step["status"], step["error"] = "failed", f"This step took longer than {cat['limits']['step_timeout_s'] // 60} minutes."
+        return "failed"
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:                                                   # noqa: BLE001 - shown, never hidden
+        step["status"], step["error"] = "failed", (str(e)[:400] or type(e).__name__)
+        return "failed"
+    finally:
+        step["finished_at"] = int(time.time() * 1000)
+        wf["active_s"] = wf.get("active_s", 0.0) + (step["finished_at"] - step["started_at"]) / 1000
+    if not r["items"]:
+        step["status"] = "skipped"
+        step["error"] = ("The agent's answer couldn't be read as a list, so nothing was created." if r["unreadable"]
+                         else "The agent found nothing it could create from this" + (f" ({r['dropped']} unusable items left out)." if r["dropped"] else "."))
+        _audit(wf, "skipped", sid, "nothing to create")
+        return "skipped"
+    step["items"], step["status"] = r["items"], "pending"
+    step["approval_text"] = wc.items_text(step["type"], r["items"]) + (f"\n({r['dropped']} unusable items were left out.)" if r["dropped"] else "")
+    _audit(wf, "prepared", sid, f"{len(r['items'])} items")
+    return None
+
+
+def _create(wf: dict[str, Any], step: dict[str, Any]) -> str:
+    """Creates exactly the approved items: goals and events through Abhi actions (activity list, Undo), notes in Knowledge."""
+    import actions
+    k, items = wc.create_kind(step["type"]), step.get("items") or []
+    if not items:
+        raise StepRefused("There was no approved list to create.")
+    done, failed = [], []
+    for n, it in enumerate(items, 1):
+        try:
+            if k == "goal":
+                actions.run_for_agent("goal.create", {"title": it["title"], "target_date": it.get("target_date")})
+            elif k == "event":
+                hh, mm = (int(x) for x in it["start"].split(":")) if it.get("start") else (None, None)
+                actions.run_for_agent("calendar.add", {"title": it["title"], "date": it["date"],
+                                                       "start_min": None if hh is None else hh * 60 + mm, "minutes": it.get("minutes") or 0})
+            elif k == "note":
+                import knowledge
+                knowledge.add_upload(f"# {it['title']}\n\n{it['text']}\n\n---\n_Saved by an Abhify.AI agent after you approved it._\n".encode("utf-8"),
+                                     f"agent-note-{wf['id']}-{n}.md")
+            else:
+                raise ValueError("Not available on this computer.")
+            done.append(wc.item_line(k, it))
+        except Exception as e:                                               # noqa: BLE001 - each item says what happened
+            failed.append(f"{wc.item_line(k, it)}: {str(e)[:120] or type(e).__name__}")
+    if not done:
+        raise RuntimeError("Nothing was created: " + "; ".join(failed))
+    where = "saved in Knowledge" if k == "note" else "in Abhi actions → What Abhi did, each with Undo"
+    return (f"Done ({where}):\n" + "\n".join("- " + d for d in done)
+            + ("\nNot created:\n" + "\n".join("- " + f for f in failed) if failed else ""))
+
+
 async def _gate(wf: dict[str, Any], step: dict[str, Any], cat: dict[str, Any]) -> str:
     """AgentGate: the only way a step runs. Returns the step's text result or raises StepRefused."""
     t = step["type"]
@@ -259,6 +329,8 @@ async def _gate(wf: dict[str, Any], step: dict[str, Any], cat: dict[str, Any]) -
         return await asyncio.to_thread(_search, kinds, (step.get("args") or {}).get("query") or wf["request"])
     if t in wc.READ_SECTIONS or t == "read_career":
         return await asyncio.to_thread(_records, t)
+    if wc.create_kind(t):
+        return await asyncio.to_thread(_create, wf, step)
     if r == "online":
         return await _web(wf, step, a)
     if t == "delegate":
@@ -394,6 +466,14 @@ async def _run(wid: str) -> None:
                     _audit(wf, "refused", sid, step["type"])
                     _put(wf)
                     continue
+                if wc.needs_approval(cat, step["type"]) and step.get("approval") is None and wc.create_kind(step["type"]) and step.get("items") is None:
+                    # 9.7 dev.4 (owner: exact list first): the agent drafts the items, then you approve that exact list
+                    why = await _prepare(wf, step, cat)
+                    if why is not None:
+                        if why == "failed":
+                            break
+                        _put(wf)
+                        continue
                 if wc.needs_approval(cat, step["type"]) and step.get("approval") is None:
                     wf["status"], wf["waiting_for"] = "waiting_approval", sid
                     _audit(wf, "waiting_approval", sid, step.get("approval_text") or "")
@@ -524,6 +604,8 @@ def retry(wid: str, step_id: str) -> dict[str, Any]:
     for s in wf["steps"][ids.index(step_id):]:
         s.update(status="pending", result=None, error=None, started_at=None, finished_at=None)
         s["approval"] = None                                                  # asked again (D6: online steps ask every time)
+        if wc.create_kind(s["type"]):                                         # drafted again, and the new list asked again
+            s["items"], s["approval_text"] = None, _approval_text(wc.load_catalog(), s, wf["request"])
     wf.update(status="failed" if wf["status"] == "completed" else wf["status"], report=None, outcome=None, finished_at=None)
     wf["steps_run"], wf["active_s"], wf["started_at"] = 0, 0.0, None
     _audit(wf, "retry", step_id)

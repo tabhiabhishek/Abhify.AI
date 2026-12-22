@@ -56,6 +56,23 @@ class WorkspaceState(private val vm: AppViewModel) {
             return "Saved to Knowledge."
         }
 
+        /** 9.7 dev.4: exactly the approved items: to-dos, goals and events through Abhi actions (activity list, Undo); notes to Knowledge. */
+        override suspend fun create(kind: String, items: List<Map<String, Any?>>): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val done = ArrayList<String>(); val failed = ArrayList<String>()
+            for (it in items) {
+                runCatching {
+                    val a = WorkspaceView.actionFor(kind, it)
+                    if (a != null) vm.actions.runForAgent(a.first, a.second)
+                    else vm.life.save("agent", (it["title"] as String).take(200), "${it["text"]}\n\n---\nSaved by an Abhify.AI agent after you approved it.",
+                        "AI answers", listOf("agent"), "agent", null)
+                }.onSuccess { _ -> done += WorkflowCore.itemLine(kind, it) }
+                    .onFailure { e -> failed += "${WorkflowCore.itemLine(kind, it)}: ${(e.message ?: e.javaClass.simpleName).take(120)}" }
+            }
+            if (done.isEmpty()) throw IllegalStateException("Nothing was created: " + failed.joinToString("; "))
+            val where = if (kind == "note") "saved in Knowledge" else "in Abhi actions → What Abhi did, each with Undo"
+            "Done ($where):\n" + done.joinToString("\n") { "- $it" } + (if (failed.isNotEmpty()) "\nNot created:\n" + failed.joinToString("\n") { "- $it" } else "")
+        }
+
         /** The same rule as chat's live lookups: only words the firewall finds public may leave the phone. */
         override fun wordsArePrivate(query: String): Boolean = !ai.abhify.android.privacy.PrivacyFirewall.decide(
             listOf(ai.abhify.android.privacy.PrivacyFirewall.Item("public_live", query)), g.privateTerms()).allowed

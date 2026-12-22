@@ -212,6 +212,20 @@ def _run(p: dict[str, Any]) -> str:
     raise ValueError("Unknown action.")
 
 
+def run_for_agent(action: str, params: dict[str, Any], offset_min: int | None = None) -> dict[str, Any]:
+    """9.7: one item you approved, word for word, in an Agent workflow. Owner decision: your yes on the workflow step is
+    the permission, so Abhi actions' own switches aren't checked; the item is done through the same code and logged
+    in the activity list with Undo, like any action."""
+    if action not in ac.ACTIONS or PLATFORM not in ac.ACTIONS[action]["platforms"]:
+        raise ValueError("That isn't available on this computer.")
+    try:
+        ref = _run({"action": action, "params": params, "offset": offset_min})
+    except (ValueError, KeyError) as e:
+        _log(action, "failed")
+        raise ValueError(str(e).strip("'") or "It couldn't be done.") from e
+    return _log(action, "done", ref)
+
+
 def apply(pid: str, approved: bool) -> dict[str, Any]:
     if not approved:
         raise PermissionError("Press Do it to confirm.")

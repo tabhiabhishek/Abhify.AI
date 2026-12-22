@@ -51,6 +51,7 @@ private fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bod
 fun StudioOverlays(vm: AppViewModel) {
     val s = vm.studio
     ActionProposalDialog(vm)                                                   // 7.8: Abhi actions preview (only when allowed)
+    AgentOfferDialog(vm)                                                       // 9.7: offer to plan a workflow (never started by itself)
     ActionPlanDialog(vm); ActionCheckingDialog(vm)                             // 8.0: multi-step plans, AI suggestion check
     vm.consent.value?.let { c ->
         AlertDialog(onDismissRequest = { vm.decide(AppViewModel.Decision.CANCEL) }, title = { Text(c.title) }, text = { DialogText(c.detail, style = MaterialTheme.typography.bodyLarge) },

@@ -57,14 +57,17 @@ class WorkflowEngine(
         suspend fun web(query: String): Pair<String, Boolean>
         suspend fun saveReport(title: String, body: String): String
         fun wordsArePrivate(query: String): Boolean
+        /** 9.7 dev.4: creates exactly the approved items; returns what was done (each item said). */
+        suspend fun create(kind: String, items: List<Map<String, Any?>>): String = throw Refused("Creating things isn't available here.")
     }
 
     class Refused(message: String) : Exception(message)
 
     class Step(val id: String, var type: String, val title: String, val args: Map<String, String>, val after: List<String>,
                var status: String = "pending", var result: String? = null, var error: String? = null, val risk: String = "",
-               var approval: String? = null, val approvalText: String? = null, val query: String? = null,
-               var startedAt: Long? = null, var finishedAt: Long? = null)
+               var approval: String? = null, var approvalText: String? = null, val query: String? = null,
+               var startedAt: Long? = null, var finishedAt: Long? = null,
+               var items: List<Map<String, Any?>>? = null)     // 9.7 dev.4: the drafted list you approve (creating steps)
 
     data class Event(val at: Long, val event: String, val step: String?, val detail: String)
 
@@ -112,7 +115,8 @@ class WorkflowEngine(
                 .put("steps", JSONArray(w.steps.map { s -> JSONObject().put("id", s.id).put("type", s.type).put("title", s.title)
                     .put("args", JSONObject(s.args)).put("after", JSONArray(s.after)).put("status", s.status).put("result", n(s.result))
                     .put("error", n(s.error)).put("risk", s.risk).put("approval", n(s.approval)).put("approval_text", n(s.approvalText))
-                    .put("query", n(s.query)).put("started_at", n(s.startedAt)).put("finished_at", n(s.finishedAt)) }))
+                    .put("query", n(s.query)).put("started_at", n(s.startedAt)).put("finished_at", n(s.finishedAt))
+                    .put("items", s.items?.let { l -> JSONArray(l.map { m -> JSONObject().apply { m.forEach { (k, v) -> put(k, n(v)) } } }) } ?: JSONObject.NULL) }))
 
             fun fromJson(o: JSONObject): Workflow {
                 val sa = o.getJSONArray("steps")
@@ -121,7 +125,8 @@ class WorkflowEngine(
                     Step(s.getString("id"), s.getString("type"), s.getString("title"),
                         args?.keys()?.asSequence()?.associateWith { args.getString(it) }.orEmpty(), strs(s.optJSONArray("after")),
                         s.getString("status"), s.s("result"), s.s("error"), s.optString("risk"), s.s("approval"), s.s("approval_text"), s.s("query"),
-                        s.l("started_at"), s.l("finished_at"))
+                        s.l("started_at"), s.l("finished_at"),
+                        @Suppress("UNCHECKED_CAST") (s.optJSONArray("items")?.let { WorkflowCore.plain(it) as List<Map<String, Any?>> }))
                 }.toMutableList()
                 val au = o.optJSONArray("audit")
                 return Workflow(o.getString("id"), o.getString("agent"), o.getString("title"), o.getString("request"), o.optString("source_label"),
@@ -228,6 +233,7 @@ class WorkflowEngine(
                 out
             }
             s.type == "delegate" -> delegate(w, chain, steps, s)
+            WorkflowCore.createKind(s.type) != null -> host.create(WorkflowCore.createKind(s.type)!!, s.items?.takeIf { it.isNotEmpty() } ?: throw Refused("There was no approved list to create."))
             s.type == "save_report" -> {
                 val rep = report(steps) ?: throw Refused("There is no finished report to save yet.")
                 host.saveReport(w.title, rep + "\n\n---\nWritten by the ${WorkflowCore.agent(cat, w.agent)?.name} agent in Abhify.AI. " +
@@ -301,6 +307,9 @@ class WorkflowEngine(
                 if (WorkflowCore.risk(cat, s.type) == "not_available" || owner == null || s.type !in owner.steps) {
                     s.status = "skipped"; s.error = "No agent may do this."; audit(w, "refused", sid, s.type); persist(w); continue   // never offered for approval
                 }
+                if (WorkflowCore.needsApproval(cat, s.type) && s.approval == null && WorkflowCore.createKind(s.type) != null && s.items == null) {
+                    when (prepare(w, s)) { "failed" -> break; "skipped" -> { persist(w); continue } }    // 9.7 dev.4: exact list first
+                }
                 if (WorkflowCore.needsApproval(cat, s.type) && s.approval == null) {
                     w.status = "waiting_approval"; w.waitingFor = sid; audit(w, "waiting_approval", sid, s.approvalText.orEmpty()); persist(w); return@withLock
                 }
@@ -326,6 +335,35 @@ class WorkflowEngine(
             withContext(kotlinx.coroutines.NonCancellable) { persist(w) }
             throw e
         } finally { pauseAsked.remove(w.id); runningStepSince = null }
+    }
+
+    private fun today(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(clock()))
+
+    /** Drafts a creating step's items (one model call, running time); null: the exact list is ready to approve. */
+    private suspend fun prepare(w: Workflow, s: Step): String? {
+        if (!WorkflowCore.createAvailable(s.type, PLATFORM)) {
+            s.status = "skipped"; s.error = "\"${cat.stepTypes[s.type]?.label ?: s.type}\" isn't available on this phone."; audit(w, "skipped", s.id, "not on this platform"); return "skipped"
+        }
+        s.status = "running"; s.startedAt = clock(); s.error = null; w.stepsRun++; runningStepSince = s.startedAt
+        persist(w)
+        val r: WorkflowCore.Items
+        try {
+            val p = WorkflowCore.preparePrompt(cat, w.request, WorkflowCore.Step(s.id, s.type, s.title, s.args, s.after), inputs(w, w.steps, s), INPUT_CHARS, today())
+            r = WorkflowCore.parseItems(s.type, withTimeout(cat.limits.stepTimeoutS * 1000) { host.model(p.system, p.user) }, today())
+        } catch (e: TimeoutCancellationException) { s.status = "failed"; s.error = "This step took longer than ${cat.limits.stepTimeoutS / 60} minutes."; return "failed"
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) { s.status = "failed"; s.error = (e.message ?: e.javaClass.simpleName).take(400); return "failed"
+        } finally { s.finishedAt = clock(); w.activeMs += s.finishedAt!! - (s.startedAt ?: s.finishedAt!!); runningStepSince = null }
+        if (r.items.isEmpty()) {
+            s.status = "skipped"
+            s.error = if (r.unreadable) "The agent's answer couldn't be read as a list, so nothing was created."
+                else "The agent found nothing it could create from this" + (if (r.dropped > 0) " (${r.dropped} unusable items left out)." else ".")
+            audit(w, "skipped", s.id, "nothing to create"); return "skipped"
+        }
+        s.items = r.items; s.status = "pending"
+        s.approvalText = WorkflowCore.itemsText(s.type, r.items) + (if (r.dropped > 0) "\n(${r.dropped} unusable items were left out.)" else "")
+        audit(w, "prepared", s.id, "${r.items.size} items")
+        return null
     }
 
     private fun launch(w: Workflow): Workflow {
@@ -371,7 +409,10 @@ class WorkflowEngine(
         check(w.status in setOf("failed", "completed", "paused")) { "Only a finished, failed or paused workflow can be retried." }
         val i = w.steps.indexOfFirst { it.id == stepId }
         require(i >= 0) { "No such step." }
-        w.steps.drop(i).forEach { it.status = "pending"; it.result = null; it.error = null; it.startedAt = null; it.finishedAt = null; it.approval = null }
+        w.steps.drop(i).forEach {
+            it.status = "pending"; it.result = null; it.error = null; it.startedAt = null; it.finishedAt = null; it.approval = null
+            if (WorkflowCore.createKind(it.type) != null) { it.items = null; it.approvalText = approvalText(WorkflowCore.Step(it.id, it.type, it.title, it.args, it.after), w.request) }
+        }
         if (w.status == "completed") w.status = "failed"
         w.report = null; w.outcome = null; w.finishedAt = null; w.stepsRun = 0; w.activeMs = 0; w.startedAt = null
         audit(w, "retry", stepId)

@@ -166,6 +166,14 @@ class ActionsStore(private val dir: File, private val ops: ActionOps, private va
         return mapOf("done" to true, "entry" to append(action, "done", ref), "preview" to p["preview"])
     }
 
+    /** 9.7: one item you approved, word for word, in an Agent workflow. Owner decision: the workflow yes is the permission,
+     *  so the action switches aren't checked; done through the same code and logged with Undo, like any action. */
+    fun runForAgent(action: String, params: Map<String, Any?>): Map<String, Any?> {
+        require(ActionsCore.ACTIONS[action]?.platforms?.contains("android") == true) { "That isn't available on this phone." }
+        val ref = runCatching { run(mapOf("action" to action, "params" to params)) }.getOrElse { append(action, "failed"); throw it }
+        return append(action, "done", ref)
+    }
+
     fun decline(id: String): Map<String, Any?> {
         val p = synchronized(this) { pending.remove(id) } ?: throw IllegalStateException("This proposal expired.")
         return mapOf("entry" to append(p["action"] as String, "declined"))

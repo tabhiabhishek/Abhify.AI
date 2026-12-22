@@ -986,6 +986,7 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
   if (!reuse) addMsg('user', esc(text));
   if (!reuse && summary) [...$$('#chatLog .msg.user .bubble')].pop().innerHTML = `📎 ${esc(state.chatFiles.filter((f) => f.status === 'ready').map((f) => f.name).join(', '))}: summarise`;   // 8.11: short label
   if (!reuse && !regenerate && await abhiAction(text)) return;          // 7.8: Abhi actions (off unless you turned them on)
+  if (!reuse && !regenerate && await agentOffer(text, speakAnswer)) return;   // 9.7: "ask the research agent to …" offers a workflow
   if (state.engine === 'device') return deviceChat(text, { speakAnswer });
   $$('#chatLog .msg-regen').forEach((b) => b.remove());                 // 6.1: only the newest answer offers Regenerate
   if (!state.online) {
@@ -4242,6 +4243,28 @@ async function voiceFirstTurn(text) {
   voice.silences = 0;
   if (osCoreModule.isStop(text)) { endVoiceFirst(true); return; }
   sendChat(text, { speakAnswer: true });
+}
+
+/** 9.7 dev.4: the message asks for an agent in so many words: a card offers to plan it as a workflow (never started by
+ *  itself); "Just answer" lets the chat answer as usual. */
+async function agentOffer(text, speakAnswer) {
+  let o = null;
+  try { workspaceModule ??= await import('./workspace-ui.js'); o = await workspaceModule.chatOffer(text); } catch { return false; }
+  if (!o) return false;
+  const b = addMsg('bot', '').querySelector('.bubble');
+  b.innerHTML = `<div class="app-reply action-card" role="group" aria-label="Plan with an agent"><p><b>Plan this with an agent?</b></p>
+    <p>Abhi can plan “${esc(o.request.slice(0, 300))}” as a workflow with ${o.name ? `the ${esc(o.name)} agent` : 'the agent that fits'}.</p>
+    <p class="muted small">You see the plan first in Agents; nothing runs until you press Start.</p>
+    <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-offer-yes>Plan it</button><button type="button" class="btn btn-ghost btn-sm" data-offer-no>Just answer</button></div></div>`;
+  b.onclick = (ev) => {
+    const btn = ev.target.closest('button'); if (!btn) return;
+    b.onclick = null;
+    if (btn.dataset.offerYes !== undefined) { b.innerHTML = '<div class="app-reply" role="status"><p>Planning it in Agents…</p></div>'; workspaceModule.planFromChat(o); }
+    else if (state.engine === 'device') { b.closest('.msg')?.remove(); deviceChat(text, { speakAnswer }); }   // the chat answers as usual
+    else { b.innerHTML = ''; sendChat(text, { reuse: b.closest('.msg'), speakAnswer }); }
+  };
+  if (voice.first) speak('I can plan that with an agent. Check the card on screen.', 'action');
+  return true;
 }
 
 async function abhiAction(text) {

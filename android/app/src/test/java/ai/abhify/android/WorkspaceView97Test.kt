@@ -63,6 +63,30 @@ class WorkspaceView97Test {
         assertFalse(ws.contains("isn't available on this phone yet.\")\n\n        override suspend fun web"))   // reads are wired now
     }
 
+    @Test fun approvedItemsBecomeAbhiActions() {                    // 9.7 dev.4
+        assertEquals("calendar.add" to mapOf("title" to "Exam", "date" to "2099-01-05", "start_min" to 570, "minutes" to 120),
+            WorkspaceView.actionFor("event", mapOf("title" to "Exam", "date" to "2099-01-05", "start" to "09:30", "minutes" to 120)))
+        assertEquals(null, WorkspaceView.actionFor("event", mapOf("title" to "Holiday", "date" to "2099-01-06", "start" to null, "minutes" to null))!!.second["start_min"])
+        assertEquals("task.create", WorkspaceView.actionFor("task", mapOf("title" to "Buy milk", "due" to null))!!.first)
+        assertEquals("goal.create", WorkspaceView.actionFor("goal", mapOf("title" to "RAG", "target_date" to "2099-01-31"))!!.first)
+        assertNull(WorkspaceView.actionFor("note", mapOf("title" to "n", "text" to "t")))
+        val store = src("agent/ActionsStore.kt")
+        val run = store.substringAfter("fun runForAgent(").substringBefore("fun decline(")
+        assertFalse(run.contains("enabled()"))                                       // owner: the workflow yes is the permission
+        assertTrue(run.contains("append(action, \"done\", ref)"))                     // logged with Undo like any action
+    }
+
+    @Test fun chatOffersAWorkflowAndNeverStartsOne() {               // 9.7 dev.4
+        val vm = src("ui/AppViewModel.kt")
+        assertTrue(vm.indexOf("proposeAction(text)) return") < vm.indexOf("offerWorkflow(text)) return"))   // actions first, as before
+        val accept = vm.substringAfter("fun acceptAgentOffer()").substringBefore("\n")
+        assertTrue(accept.contains("workspace.plan(") && !accept.contains("start("))                            // planned, never started
+        assertTrue(vm.substringAfter("fun declineAgentOffer()").substringBefore("\n").contains("send(t, skipActions = true)"))
+        assertTrue(src("ui/V3Screens.kt").contains("AgentOfferDialog(vm)"))
+        assertEquals("research", WorkflowCore.workflowOffer(cat, "Ask the research agent to compare local LLMs", "android")!!.agent)
+        assertNull(WorkflowCore.workflowOffer(cat, "How do agents work?", "android"))
+    }
+
     @Test fun wiring() {
         assertTrue(AppViewModel.Route.entries.any { it.name == "AGENTS" })
         assertTrue(src("ui/MainActivity.kt").contains("AppViewModel.Route.AGENTS -> AgentsScreen(vm)"))

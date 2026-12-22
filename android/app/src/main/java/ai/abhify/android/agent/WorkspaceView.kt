@@ -57,5 +57,17 @@ object WorkspaceView {
         return (if (start > 0) "… " else "") + text.substring(start)
     }
 
+    /** 9.7 dev.4: the Abhi action that creates an approved item (null for a note, which is saved to Knowledge instead). */
+    fun actionFor(kind: String, it: Map<String, Any?>): Pair<String, Map<String, Any?>>? = when (kind) {
+        "task" -> "task.create" to mapOf("title" to it["title"], "due" to it["due"])
+        "goal" -> "goal.create" to mapOf("title" to it["title"], "target_date" to it["target_date"])
+        "event" -> {
+            val st = it["start"] as? String
+            val startMin = st?.split(":")?.let { p -> p[0].toInt() * 60 + p[1].toInt() }
+            "calendar.add" to mapOf("title" to it["title"], "date" to it["date"], "start_min" to startMin, "minutes" to ((it["minutes"] as? Number)?.toInt() ?: 0))
+        }
+        else -> null
+    }
+
     val KIND_WORDS = mapOf("workflow" to "Workflow", "task" to "AI task", "agent_run" to "Project agent", "action" to "Abhi action")
 }

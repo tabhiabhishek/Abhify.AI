@@ -122,6 +122,27 @@ export async function webRead(type, query, deps = null) {
   throw new eng.Refused(`"${type}" isn't available in the Web app yet.`);
 }
 
+/** 9.7 dev.4: creates exactly the items you approved: goals and events through Abhi actions (activity list, Undo),
+ *  notes beside the saved reports in this browser. */
+export async function webCreate(kind, items, deps = null) {
+  const d = deps || { act: async (a, p) => (await import('./actions-ui.js'))._local.runForAgent(a, p), note: (t, b) => host.saveReport(t, b) };
+  const done = [], failed = [];
+  for (const it of items) {
+    try {
+      if (kind === 'goal') await d.act('goal.create', { title: it.title, target_date: it.target_date || null });
+      else if (kind === 'event') {
+        const [h, m] = it.start ? it.start.split(':').map(Number) : [null, null];
+        await d.act('calendar.add', { title: it.title, date: it.date, start_min: h === null ? null : h * 60 + m, minutes: it.minutes || 0 });
+      } else if (kind === 'note') await d.note(it.title, `${it.text}\n\n---\nSaved by an Abhify.AI agent after you approved it.`);
+      else throw new Error("Not available in the Web app.");
+      done.push(wc.itemLine(kind, it));
+    } catch (e) { failed.push(`${wc.itemLine(kind, it)}: ${String(e.message || e).slice(0, 120)}`); }
+  }
+  if (!done.length) throw new Error(`Nothing was created: ${failed.join('; ')}`);
+  const where = kind === 'note' ? 'saved in this browser (Agents → Reports)' : 'in Abhi actions → What Abhi did, each with Undo';
+  return `Done (${where}):\n${done.map((x) => `- ${x}`).join('\n')}${failed.length ? `\nNot created:\n${failed.map((x) => `- ${x}`).join('\n')}` : ''}`;
+}
+
 export function savedReports() { const r = store.json(REPORTS_KEY, null); return Array.isArray(r) ? r : []; }
 const host = {
   async model(system, user) {
@@ -134,6 +155,7 @@ const host = {
     return text;
   },
   read: (type, query) => webRead(type, query),
+  create: (kind, items) => webCreate(kind, items),
   async saveReport(title, body) {
     const list = savedReports();
     list.push({ id: `r${Date.now().toString(36)}`, title: String(title).slice(0, 120), body: String(body).slice(0, 30000), at: Date.now() });
@@ -320,6 +342,22 @@ async function onClick(ev) {
     if (act === 'pause') toast('It will pause after the current step.');
     if (act === 'delete' && OPEN === id) OPEN = null;
   } catch (e) { toast(errText(e), 5000); }
+  await refresh();
+}
+
+/** 9.7 dev.4: the chat message asks for an agent in so many words: {agent, request, name}; else null (the chat goes on). */
+export async function chatOffer(text) {
+  const cat = await catalog();
+  const o = wc.workflowOffer(cat, text, web() ? 'web' : 'windows');
+  if (!o) return null;
+  return { ...o, name: o.agent ? wc.agent(cat, o.agent).name : null };
+}
+/** "Plan it" from the chat: the plan is made and shown under Active; nothing runs until Start. */
+export async function planFromChat(o) {
+  await openWorkspace('active');
+  $('#workspaceBody').innerHTML = stateHtml('loading', 'Making a plan…', 'Nothing runs until you press Start.');
+  try { const w = await W.create({ request: o.request, agent: o.agent, sourceText: '', sourceLabel: '', useAiPlan: true }); OPEN = w.id; TAB = 'active'; }
+  catch (e) { toast(errText(e), 6000); TAB = 'agents'; }
   await refresh();
 }
 

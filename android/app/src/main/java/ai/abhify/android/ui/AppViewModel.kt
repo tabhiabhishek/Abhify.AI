@@ -690,6 +690,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (text.isEmpty() || generating.value) return
         if (attachment.value == null && handleMusicText(text)) return                // 9.1: music control, on the phone only
         if (attachment.value == null && !skipActions && proposeAction(text)) return   // 7.8: Abhi actions (off unless you turned them on)
+        if (attachment.value == null && !skipActions && offerWorkflow(text)) return   // 9.7: "ask the research agent to …" offers a workflow
         if (attachment.value == null) ai.abhify.android.chat.Identity.answer(text, g.assistantName)?.let { answerByApp(text, it); return }   // 7.1.0-dev.2
         if (attachment.value == null) ai.abhify.android.chat.ModelSwitchIntent.parseRoute(text)?.let { if (routeCommand(text, it)) return }   // 8.11
         if (attachment.value == null) ai.abhify.android.chat.PhoneModelSwitch.parse(text)?.let { switchToNamedModel(text, it); return }   // 9.2 dev.8
@@ -732,6 +733,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         messages += UiMsg(null, "user", shownText)
         answer(shownText, regenerate = false, question = text)
     }
+
+    /** 9.7 dev.4: the message asks for an agent in so many words: offer to plan it as a workflow (never started by itself). */
+    val agentOffer = mutableStateOf<Pair<String, ai.abhify.android.agent.WorkflowCore.Offer>?>(null)
+    private fun offerWorkflow(text: String): Boolean {
+        val o = runCatching { ai.abhify.android.agent.WorkflowCore.workflowOffer(workspace.catalog, text, ai.abhify.android.agent.WorkflowEngine.PLATFORM) }.getOrNull() ?: return false
+        agentOffer.value = text to o; return true
+    }
+    /** "Plan it": the plan is made and shown in Agents; nothing runs until Start. */
+    fun acceptAgentOffer() { val (_, o) = agentOffer.value ?: return; agentOffer.value = null; workspace.plan(o.request, o.agent, "", "", true); go(Route.AGENTS) }
+    /** "Just answer": the chat answers as usual. */
+    fun declineAgentOffer() { val (t, _) = agentOffer.value ?: return; agentOffer.value = null; send(t, skipActions = true) }
 
     /** 7.8: a preview of one action from your own words, only when allowed (permission + that action's switch). Nothing is done yet. */
     private fun proposeAction(text: String): Boolean {

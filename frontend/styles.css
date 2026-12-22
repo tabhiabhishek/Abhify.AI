@@ -2061,3 +2061,4 @@ html.intro-short .launch-bar i { animation-duration: 2.6s; animation-delay: 0ms;
 .wf-approval code { overflow-wrap: anywhere; }
 .wf-agent, .wf-report { border-bottom: 1px solid var(--line); padding: var(--sp-2) 0; }
 .wf-agent summary, .wf-report summary { cursor: pointer; }
+.wf-approval p { white-space: pre-line; }   /* 9.7 dev.4: the exact list, one item per line */

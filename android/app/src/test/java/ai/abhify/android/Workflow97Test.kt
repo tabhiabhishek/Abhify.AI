@@ -78,6 +78,26 @@ class Workflow97Test {
         }
         for (c in cases.getValue("records")) assertEquals(c["type"].toString(), c["text"], WorkflowCore.recordsText(c["sections"] as List<Map<String, Any?>>, c["type"] as String))
         for (c in cases.getValue("career")) assertEquals(c["text"].toString(), c["text"], WorkflowCore.careerText(c["skills"] as Map<String, Any?>?))
+        for (c in cases.getValue("items")) {
+            val r = WorkflowCore.parseItems(c["type"] as String, c["text"] as String, c["today"] as String)
+            val want = c["result"] as Map<String, Any?>
+            val norm = { l: List<Map<String, Any?>> -> l.map { m -> m.mapValues { (_, v) -> if (v is Number) v.toInt() else v } } }
+            assertEquals(c["text"].toString(), norm(want["items"] as List<Map<String, Any?>>), norm(r.items))
+            assertEquals(c["text"].toString(), (want["dropped"] as Number).toInt(), r.dropped)
+            assertEquals(c["text"].toString(), want["unreadable"], r.unreadable)
+            assertEquals(c["text"].toString(), c["approval"], if (r.items.isEmpty()) null else WorkflowCore.itemsText(c["type"] as String, r.items))
+        }
+        for (c in cases.getValue("offers")) {
+            val o = WorkflowCore.workflowOffer(cat, c["text"] as String, c["platform"] as String)
+            assertEquals(c["text"].toString(), c["offer"], o?.let { mapOf("agent" to it.agent, "request" to it.request) })
+        }
+        for (c in cases.getValue("available")) assertEquals(c.toString(), c["ok"], WorkflowCore.createAvailable(c["type"] as String, c["platform"] as String))
+        for (c in cases.getValue("prepare_prompts")) {
+            val st = c["step"] as Map<String, Any?>
+            val step = WorkflowCore.Step(st["id"] as String, st["type"] as String, st["title"] as String, (st["args"] as Map<String, String>), emptyList())
+            val p = WorkflowCore.preparePrompt(cat, c["request"] as String, step, (c["inputs"] as List<List<String>>).map { it[0] to it[1] }, (c["max_chars"] as Number).toInt(), c["today"] as String)
+            assertEquals(c["request"].toString(), c["prompt"], mapOf("system" to p.system, "user" to p.user))
+        }
     }
 
     @Test fun noAgentCanDoWhatNoAgentMayDo() {

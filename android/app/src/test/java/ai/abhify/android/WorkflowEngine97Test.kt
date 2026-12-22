@@ -23,10 +23,12 @@ class WorkflowEngine97Test {
 
     private class FakeHost : WorkflowEngine.Host {
         var plan: String? = null; var delayMs = 5L; var failOn: String? = null; var privateWords = false
+        var items: String? = null; val created = mutableListOf<Pair<String, List<Map<String, Any?>>>>()
         val prompts = mutableListOf<Pair<String, String>>(); val searched = mutableListOf<String>(); val saved = mutableListOf<Pair<String, String>>()
         override suspend fun model(system: String, user: String): String {
             prompts += system to user; delay(delayMs)
             if (system == WorkflowCore.PLAN_SYSTEM) return plan ?: "Sorry, no plan."
+            if (system == WorkflowCore.PREPARE_SYSTEM) return items ?: "I can't list anything."
             val step = user.lines().first { it.startsWith("THIS STEP: ") }.removePrefix("THIS STEP: ")
             if (failOn != null && step.startsWith(failOn!!)) error("model crashed")
             return "result for: $step"
@@ -35,6 +37,7 @@ class WorkflowEngine97Test {
         override suspend fun web(query: String): Pair<String, Boolean> { searched += query; return "<<<NEWS\n[1] Small models on phones\n>>>" to true }
         override suspend fun saveReport(title: String, body: String): String { saved += title to body; return "Saved to Knowledge." }
         override fun wordsArePrivate(query: String) = privateWords
+        override suspend fun create(kind: String, items: List<Map<String, Any?>>): String { created += kind to items; return "Done: ${items.size}" }
     }
 
     private fun test(catalog: WorkflowCore.Catalog = cat, body: suspend (WorkflowEngine, FakeHost, File) -> Unit) {
@@ -202,5 +205,41 @@ class WorkflowEngine97Test {
         assertTrue(s.contains("setOf(ai.abhify.android.intel.Realtime.Category.NEWS)"))
         assertFalse(s.contains("GuardedHttp") || s.contains("HttpURLConnection"))                       // no network of its own
         assertTrue(File("src/main/java/ai/abhify/android/ui/AppViewModel.kt").readText().contains("val workspace by lazy { WorkspaceState(this) }"))
+    }
+
+    // ---------------------------------------------------------------- 9.7 dev.4: creating things (owner: exact list first)
+    @Test fun creatingShowsTheExactListFirstAndCreatesOnlyThat() = test { e, h, f ->
+        h.plan = """{"steps": [{"id": "p", "type": "plan_day"}, {"id": "t", "type": "create_task", "after": ["p"]}, {"id": "g", "type": "create_goal"}]}"""
+        h.items = """{"items": [{"title": "Buy milk", "due": "2099-01-02"}, {"title": "Old", "due": "2000-01-01"}]}"""
+        val w = e.create("plan my week with to-dos", "productivity")
+        e.start(w.id)
+        var r = e.waitFor(w.id)
+        val t = r.steps[1]
+        assertEquals("waiting_approval", r.status); assertEquals("t", r.waitingFor); assertTrue(h.created.isEmpty())
+        assertEquals("Add 1 to-do:\n- \"Buy milk\" (due 2099-01-02)\nNothing else is created.\n(1 unusable items were left out.)", t.approvalText)
+        assertTrue(f.readText().contains("Buy milk"))                                                    // the drafted list is saved (resumes after a restart)
+        val reloaded = WorkflowEngine.Store(f).load().first { it.id == w.id }.steps[1]
+        assertEquals(t.items, reloaded.items); assertEquals(t.approvalText, reloaded.approvalText)
+        e.approve(w.id, "t", true)
+        r = e.waitFor(w.id)
+        assertEquals("task", h.created[0].first); assertEquals(listOf("Buy milk"), h.created[0].second.map { it["title"] })
+        assertEquals("waiting_approval", r.status); assertEquals("g", r.waitingFor)                    // the next list is asked on its own
+        e.approve(w.id, "g", false)
+        r = e.waitFor(w.id)
+        assertEquals(1, h.created.size); assertEquals("skipped", r.steps[2].status)
+        h.items = """{"items": [{"title": "Buy bread"}]}"""
+        e.retry(w.id, "t")
+        r = e.waitFor(w.id)
+        assertTrue(r.steps[1].approvalText!!.contains("Buy bread") && !r.steps[1].approvalText!!.contains("milk"))
+    }
+
+    @Test fun nothingDraftedIsSkippedAndNeverAsked() = test { e, h, _ ->
+        h.plan = """{"steps": [{"id": "g", "type": "create_goal"}]}"""
+        h.items = null
+        val w = e.create("set goals", "productivity")
+        e.start(w.id)
+        val r = e.waitFor(w.id)
+        assertEquals("skipped", r.steps[0].status); assertTrue(r.steps[0].error!!.contains("couldn't be read"))
+        assertFalse(r.audit.any { it.event == "waiting_approval" }); assertTrue(h.created.isEmpty())
     }
 }

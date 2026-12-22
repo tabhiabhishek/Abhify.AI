@@ -261,3 +261,16 @@ private fun ReportsTab(ws: WorkspaceState) {
         }
     }
 }
+
+/** 9.7 dev.4: the chat asked for an agent: plan it as a workflow (shown in Agents, nothing runs until Start) or just answer. */
+@Composable
+fun AgentOfferDialog(vm: AppViewModel) {
+    val (_, o) = vm.agentOffer.value ?: return
+    val name = o.agent?.let { id -> vm.workspace.catalog.agents.firstOrNull { it.id == id }?.name }
+    AlertDialog({ vm.declineAgentOffer() },
+        title = { Text("Plan this with an agent?") },
+        text = { DialogText("Abhi can plan “${o.request.take(300)}” as a workflow with ${name?.let { "the $it agent" } ?: "the agent that fits"}. " +
+            "You'll see the plan first in Agents; nothing runs until you tap Start.") },
+        confirmButton = { TextButton({ vm.acceptAgentOffer() }) { Text("Plan it") } },
+        dismissButton = { TextButton({ vm.declineAgentOffer() }) { Text("Just answer") } })
+}

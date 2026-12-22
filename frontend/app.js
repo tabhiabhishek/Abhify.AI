@@ -1489,7 +1489,7 @@ async function clearDeviceChats() {
    is hidden, or when the microphone disappears. The transcript is put in the message box to check, edit, send or discard;
    only Hands-free conversation (off by default) sends it directly and listens again after the answer has been read. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const CACHE_HINT = 'v9.6.0';                                      // 7.1.0: one reload per update
+const CACHE_HINT = 'v9.7.0';                                      // 7.1.0: one reload per update
 const voice = { rec: null, mediaRec: null, chunks: [], listening: false, starting: false, mode: 'command', stream: null, ctx: null, meter: 0, maxTimer: 0,
   status: null, statusAt: 0, poll: 0, conversation: false, pendingSpeak: false, discard: false };
 const VOICE_LS = { engine: 'abhify_voice_engine', mic: 'abhify_mic', speak: 'abhify_speak', ttsVoice: 'abhify_tts_voice', handsFree: 'abhify_handsfree',
@@ -2484,7 +2484,7 @@ async function testPrivacyFirewall() {
 
 /* 8.13 "What's new": once after an update (a browser that already held Abhify.AI data), never on a new install.
    9.2 (owner): this version's features, shown once for every new build (rev = the build). */
-const WHATS_NEW = { version: '9.6', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };
+const WHATS_NEW = { version: '9.7', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };
 function whatsNewDue(seen, hadData, version = WHATS_NEW.version) { return seen !== version && (Boolean(seen) || hadData); }   // pure (tested)
 function initWhatsNew() {
   const card = $('#whatsNew'); if (!card) return;
@@ -2494,7 +2494,7 @@ function initWhatsNew() {
   $('#whatsNewVer').textContent = WHATS_NEW.version; card.classList.remove('hidden');
   const done = () => { store.set(WHATS_NEW.key, WHATS_NEW.rev); card.classList.add('hidden'); };
   $('#whatsNewOk').addEventListener('click', done);
-  $('#whatsNewVoice').addEventListener('click', () => { done(); openMemory(); });   // 9.6: earlier chats switch, memory checks
+  $('#whatsNewVoice').addEventListener('click', () => { done(); openWorkspace(); });   // 9.7: the Agent Workspace
 }
 
 /** 8.13: Settings → Voice → Speech model (Standard / More accurate / Most accurate). Choosing saves; Download fetches it. */

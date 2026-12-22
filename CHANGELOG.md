@@ -3,7 +3,15 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
-## [Unreleased: 9.7.0-dev.5]: search by meaning for agents, the phone Speed check, Windows speed comparison (source only, not built)
+## [9.7.0]: the Agent Workspace (2026-12-22)
+
+This is the release of the approved 9.7 plan (dev.1 to dev.5 below), built as a local release in `release/Abhify.AI-9.7.0`. It is not published, and **not yet validated on the phone or the computer**.
+- Android versionCode `9070099`.
+- No new permissions, no new dependencies and no database schema change (Android stays v17, Windows v7). Workflows are kept in a JSON file.
+- Same package and signing key, so it installs over 9.6.0 and keeps all data; 9.6.0 can be installed back over it.
+- Details: `docs/ABHIFY_9_7_0_RELEASE_NOTES.md`. Checks and open items: `docs/ABHIFY_9_7_RELEASE_READINESS.md`.
+
+## [Unreleased: 9.7.0-dev.5]: search by meaning for agents, the phone Speed check, Windows speed comparison (source only, built as 9.7.0)
 
 **Search by meaning for agents.** Every search now starts its result with a line saying how it was found.
 - **Windows:** agents already searched by meaning through the local embedding model, when Ollama is running. Otherwise they match words.
@@ -24,7 +32,7 @@ The comparison is made only for the same model, context and threads on a real ph
 
 **Windows speed comparison** (`packaging/perf`, throw-away data). See `docs/ABHIFY_9_7_RELEASE_READINESS.md`.
 
-## [Unreleased: 9.7.0-dev.4, part 2]: agents create things after you approve the exact list; chat offers a workflow (source only, not built)
+## [Unreleased: 9.7.0-dev.4, part 2]: agents create things after you approve the exact list; chat offers a workflow (source only, built as 9.7.0)
 
 **Creating things (owner decisions, 2026-12-22): exact list first; the workflow yes is the permission.**
 - When a step would create to-dos, goals, calendar events or notes, the agent first drafts them (one call to this device's model). The step then waits with the exact list, for example "Add 2 calendar events: "Exam" on 2027-01-05 at 09:30 for 120 min …". Nothing else is created. If you say no, nothing is created.
@@ -56,7 +64,7 @@ The comparison is made only for the same model, context and threads on a real ph
 
 Service worker `SHELL_REV` `ui970.4` (dev.5: `ui970.5`).
 
-## [Unreleased: 9.7.0-dev.4, part 1]: agents read your data, with permission (source only, not built)
+## [Unreleased: 9.7.0-dev.4, part 1]: agents read your data, with permission (source only, built as 9.7.0)
 
 Reading steps now read your own data on each platform (before, they said "not available yet"). They are read only and use word matching; search by meaning comes in dev.5. Each source is behind its existing Privacy Center switch, checked on every read. If a switch is off, the step is skipped, says which switch it is, and the next step is told there is nothing (it gets nothing).
 
@@ -78,7 +86,7 @@ The text a reading step gives the agent is the same on every platform (`query_wo
 
 Tests: Windows runner +3; Web +7 Node checks; Android `readingHelpers` + the shared cases.
 
-## [Unreleased: 9.7.0-dev.3]: the Agents screen on every platform (source only, not built)
+## [Unreleased: 9.7.0-dev.3]: the Agents screen on every platform (source only, built as 9.7.0)
 
 A new **Agents** page with five views:
 - **Agents:** the directory (what each agent does and never does, whether this device's model is big enough) and "Make a plan". A plan is shown first; nothing runs until Start.
@@ -95,7 +103,7 @@ Cancel and Delete ask first. No new permissions, dependencies, downloads or data
 
 Tests: `test_workspace_ui_97.py` (17 Node checks plus wiring) and `WorkspaceView97Test` (4); the route-list pins in three older Android tests gain `AGENTS`.
 
-## [Unreleased: 9.7.0-dev.2]: the workflow engine on every platform (source only, not built)
+## [Unreleased: 9.7.0-dev.2]: the workflow engine on every platform (source only, built as 9.7.0)
 
 The engine that runs an agent's plan step by step, on Windows (`backend/workflow_runner.py`, routes `/agents` and `/workflows/*`), Android (`agent/WorkflowEngine.kt`, `ui/WorkspaceState.kt`) and the Web app on its own (`frontend/workflow-engine.js`). Each platform runs its own workflows with its own model and data; nothing is shared. No screens yet (dev.3). No new permissions, dependencies or downloads; no database change (workflows are kept in `workflows.json` on Windows and Android and in browser storage on the Web, with atomic writes; a damaged file is kept aside).
 
@@ -118,7 +126,7 @@ The engine that runs an agent's plan step by step, on Windows (`backend/workflow
 ### Not yet
 - Reading documents, memories, study, career, agenda and goals inside workflows is connected in dev.4, with their existing consent. Until then those steps say they aren't available yet; on Windows, documents, memories and notes can already be searched.
 
-## [Unreleased: 9.7.0-dev.1]: task fixes and the shared workflow rules (source only, not built)
+## [Unreleased: 9.7.0-dev.1]: task fixes and the shared workflow rules (source only, built as 9.7.0)
 
 First step of the approved 9.7 plan (`docs/ABHIFY_9_7_IMPLEMENTATION_PLAN.md`, decisions D1–D9 as recommended), on the local branch `dev/9.7.0`. No new permissions, dependencies or downloads; no database change (Android v17, Windows v7). Nothing new is visible yet apart from the fixes.
 
@@ -169,7 +177,7 @@ Third step of the approved 9.6 plan, on `dev/9.6.0`. No new permissions, depende
 ### Fixed
 - **Web app: `app.js` failed to load** (a line break inside a string, added in dev.2's language rule). A new test now syntax-checks every Web module with Node.
 
-## [Unreleased: 9.6.0-dev.2]: unified personal context (source only, not built)
+## [Unreleased: 9.6.0-dev.2]: unified personal context (source only, built as 9.7.0)
 
 The second step of the approved 9.6 plan, on `dev/9.6.0`. No new permissions, dependencies, downloads or database changes. Everything added here goes into the **local** prompt only: online answers still get only the current message after the AI Privacy Firewall, and tests check it on all three platforms.
 
@@ -186,7 +194,7 @@ The second step of the approved 9.6 plan, on `dev/9.6.0`. No new permissions, de
 ### Fixed
 - **Hindi words are no longer dropped from document search** (Android). The search query left out every word with a vowel sign: an all-Hindi question fell back to slower matching, and a question mixing Hindi and English searched only the English words.
 
-## [Unreleased: 9.6.0-dev.1]: correctness and safety (source only, not built)
+## [Unreleased: 9.6.0-dev.1]: correctness and safety (source only, built as 9.7.0)
 
 The first step of the approved 9.6 plan (`docs/ABHIFY_9_6_IMPLEMENTATION_PLAN.md`), on the local branch `dev/9.6.0`. It will be built only after 9.3.0 passes the owner's phone test. No new permissions, dependencies or database changes.
 

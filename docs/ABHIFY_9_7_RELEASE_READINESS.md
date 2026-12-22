@@ -1,6 +1,6 @@
 # Abhify.AI 9.7.0: release readiness
 
-**Status: DRAFT. Source complete (dev.1 to dev.5); not built, not validated.** The release build (version 9.7.0, signed with the same keys as 9.6.0), its release checks and the owner's physical check on the phone and the laptop are still to come. Each needs the owner's OK. This page is completed after them.
+**Status: BUILT, waiting for the owner's check.** On 2026-12-22 the owner approved the build. 9.7.0 was built as a local release in `release/Abhify.AI-9.7.0` (not published), signed with the same development key as 9.6.0. Every automated check below passed. **It is not yet validated on the phone or the computer**; that is the owner's physical check, including Speed check on the phone.
 
 ## 1. What 9.7.0 contains
 - **dev.1, fixes:**
@@ -42,15 +42,21 @@
   - your yes on the workflow is the permission, so Abhi actions' own switches aren't needed;
   - every item is in Abhi actions with Undo.
 
-## 3. Checks (automated, on the source; release checks follow the build)
+## 3. Checks (automated; output in `build/release-checks/9.7.0/`)
 | Check | Result |
 |---|---|
-| Backend + Web tests (incl. Node runs of the Web modules and the shared workflow cases) | **1531 passed, 0 failed**, 3 skipped (two need a live Ollama by choice, one needs the dev.2 installer) |
-| Android unit tests | **907, 0 failures** (4 skipped as before). One outdated test pin was updated: Benchmark's code moved into a shared function, with the same behaviour. |
+| Backend + Web tests (incl. Node runs of the Web modules and the 202 shared workflow cases) | **1531 passed, 0 failed**, 3 skipped (two need a live Ollama by choice, one needs the dev.2 installer). In the release run the CHANGELOG still lacked its `[9.7.0]` heading (1 failure); after adding it, the packaging tests pass. |
+| Android unit tests | **907, 0 failures** (4 skipped as before) |
 | Android lint | **0 errors** |
-| Android screen render of the Agents page | passed (light and dark, 360 dp) |
-| Real data folder (`%LOCALAPPDATA%\AbhifyAI`) | unchanged |
-| APK check, Windows Sandbox install and upgrade, Web update and layout | **after the build** |
+| Android screen tests | passed, 102 screenshots (incl. the Agents page) |
+| Method sizes (ART safety) | largest method 16,230 code units (limit 30,000) |
+| APK check vs 9.6.0 | same package and certificate, versionCode 9070099, **no permission added or removed**, all native libraries and kept classes present |
+| Windows Sandbox fresh install | **34/34** |
+| Windows Sandbox upgrade from 9.6.0 | **42/42** (memories kept) |
+| Web update from 9.6.0 | passed: old cache dropped, new files served, opens offline, only its own host contacted, no errors |
+| Web layout (360–1920 px, every tab) | passed: no overflow, no console errors or warnings |
+| Web Agents page (new `web_agents_check.py`, 390 and 1366 px) | passed: every view renders without overflow or errors, 6 agents (Documents on the other apps), a plan made without the AI waits for Start (nothing ran), and the chat card "Plan this with an agent?" appears |
+| Real data folder (`%LOCALAPPDATA%\AbhifyAI`) | unchanged after every step |
 
 ## 4. Performance
 **Windows (this PC, llama3.2 via Ollama, throw-away data, 3 runs each alternating, medians; `build/perf/windows-9.6.0-final-r*` vs `windows-9.7.0-dev.5-r*`):**
@@ -84,10 +90,11 @@
 - Source: 9.6.0 is commit `38615c0`; a byte-identical source backup is in `D:\Abhify_Backups\source-9.6.0-validated-2026-12-22` (see item 4 below).
 
 ## 7. Open items for the owner
-1. OK to build 9.7.0 (version bump; release folder `release/Abhify.AI-9.7.0`; signed with the same keys as 9.6.0), then run the release checks.
+1. ~~OK to build 9.7.0~~: **built (owner's OK, 2026-12-22)**; all checks above passed.
 2. Physical check on the phone and the laptop, including **Speed check** on the phone.
 3. **Not yet built:**
    - search by meaning in chat's personal context (left as validated in 9.6.0, because of its 0.6-second limit);
    - creating flashcards, and changing a saved item.
-4. While measuring 9.6.0, the perf script was run once from inside the 9.6.0 source backup. Python wrote a new `backend/__pycache__` folder there: 51 `.pyc` files and nothing else. All later runs used a copy. Removing that folder makes the backup byte-identical again; it needs the owner's OK.
-5. Stop after 9.7.0, before 9.8, as the roadmap says.
+4. ~~A perf run left a `backend/__pycache__` folder in the 9.6.0 source backup~~: **removed with the owner's OK (2026-12-22)**. The backup matches commit `38615c0` again (916 files; the two `.bat` files have Windows line endings, as `.gitattributes` asks).
+5. Commit the release (version bump, What's new, docs) locally after validation, as with 9.6.0.
+6. Stop after 9.7.0, before 9.8, as the roadmap says.

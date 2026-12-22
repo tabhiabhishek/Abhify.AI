@@ -14,16 +14,16 @@ import androidx.compose.ui.unit.dp
  * build. 9.2 (owner): the card shows THIS version's features and comes back once for every new build (REV changes per build).
  */
 object WhatsNew {
-    const val VERSION = "9.6"
+    const val VERSION = "9.7"
     /** The card's revision, stored when "Got it" is pressed: the app version, so each new build shows its news once. */
     val REV: String = ai.abhify.android.BuildConfig.VERSION_NAME
     const val PREF = "whats_new_seen"
-    val ITEMS = listOf(
-        "Remembers your earlier chats" to "relevant parts of your other chats, your goals and today's agenda help answers, on this phone only (never sent online). Listed under each answer; switch it off in Personal memory.",
-        "Hindi and Hinglish" to "ask in Hindi or Hinglish and Abhi answers in the same language. Memory checks and corrections (\"nahi, mera matlab…\") understand them too.",
-        "Smarter memory" to "possible contradictions and near-duplicates are pointed out (you decide), each memory says why it's useful, and \"no, I meant…\" is used at once.",
-        "Your Home, your way" to "Settings → Appearance → Home: hide or move every card; new Next 7 days, Learning progress and Recently changed cards.",
-        "New course" to "Study → Generative & Agentic AI Engineer: LLMs, RAG, vector databases, AI agents, MCP and LLMOps. If a model can't start, the one that worked last time is one tap away.",
+    val ITEMS = listOf(            // 9.7.0
+        "Agents" to "More → Agents: describe a task and an agent plans it first; nothing runs until you tap Start, and it asks before searching the news or saving.",
+        "Your data, with your permission" to "agents read your goals, agenda, study, skills, memories and notes only when Privacy allows it, by meaning when the embedding model is installed.",
+        "You approve the exact list" to "to-dos, goals, events and notes are created only after you see and approve the exact list, each one with Undo in Abhi actions.",
+        "One place for everything" to "Agents shows what is running, what waits for your answer, and the history of workflows, AI tasks, project agent runs and Abhi actions.",
+        "Speed check" to "Model Hub → In use → Speed check times this phone and compares with 9.6.0 when the model and settings match.",
     )
 
     /** Pure: due when this revision wasn't seen yet and the app was already set up before (an update, not a new install). */
@@ -46,7 +46,7 @@ fun WhatsNewCard(vm: AppViewModel) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(vm::dismissWhatsNew) { Text("Got it") }
-            OutlinedButton({ vm.dismissWhatsNew(); vm.tab.value = AppViewModel.Tab.STUDY }) { Text("Open Study") }   // 9.6: the new course
+            OutlinedButton({ vm.dismissWhatsNew(); vm.go(AppViewModel.Route.AGENTS) }) { Text("Open Agents") }   // 9.7: the Agent Workspace
         }
     }
 }

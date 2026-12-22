@@ -3,6 +3,41 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [9.6.0]: personal context, memory intelligence, Home your way, reliability and storage (2026-12-21)
+
+Final release of the approved 9.6 plan (dev.1 to dev.5 below), built as a local release in `release/Abhify.AI-9.6.0` (not published). **Validated by the owner on the phone and the computer on 2026-12-22.** The owner validated 9.3.0 on the phone first (decision D7). Android versionCode `9060099`. No new permissions, no new dependencies, no database schema change (Android stays v17, Windows v7): the planned v18 task table (D5) wasn't needed because phone AI tasks already keep their state in their own file. Same package and signing key, so it installs over 9.3.0 and earlier builds and keeps all data; 9.3.0 can be installed back over it. Details: `docs/ABHIFY_9_6_0_RELEASE_NOTES.md`; checks and open items: `docs/ABHIFY_9_6_RELEASE_READINESS.md`.
+
+## [Unreleased: 9.6.0-dev.5]: performance baselines and storage (source only, built as 9.6.0)
+
+### Added
+- **Performance baselines:** `packaging/perf/perf_windows.py` measures start-up, the context step before the model (10/50/100 saved messages), prompt size, real first-token time from Ollama and memory, with throw-away data. `packaging/perf/compare.py` compares runs (median over several runs per side, because desktop first-token times vary a lot). 9.3.0 and 9.6.0 measured on this PC; results in `build/perf/`. No regression against the plan's limits (+150 ms).
+- **Windows Storage page** (System → Storage): sizes per category, the AI models folder (shown only), two safe cleanups with a preview and a confirmation (old rotated app logs; leftover temporary files: never the privacy activity log, a pending restore, chat files from the last 24 hours or anything in use), and every backup with its size, deleted one at a time after you confirm.
+- **Android Storage:** Projects on their own line (protected, never deleted from there).
+
+## [Unreleased: 9.6.0-dev.4]: reliability (source only, built as 9.6.0)
+
+### Added
+- **The last model that worked (D4):** Android and Windows remember the last model that loaded / answered. When a model can't start, the error names that model and offers it with one tap; nothing switches by itself. Windows also remembers models that failed to load (names and times only; "Ollama isn't running" doesn't count).
+- **Android:** a model load under memory pressure first frees the app's own spare memory; an optional "unload the model when it hasn't been used for 5/15/30 min" (Never by default); an AI task that was running when the app was closed now shows in Continue working as "interrupted, can be resumed".
+- **Windows:** a read-only integrity check at start (database quick check, readable settings/privacy/memory files, data folders), shown on the System page. It never repairs, moves or deletes anything.
+
+## [Unreleased: 9.6.0-dev.3]: memory intelligence, Home your way, new GenAI course (source only, built as 9.6.0)
+
+Third step of the approved 9.6 plan, on `dev/9.6.0`. No new permissions, dependencies, downloads or database changes (Windows keeps its extra details in the existing memory side file; Android uses its existing preferences and review columns). Everything only suggests: no memory is merged, replaced, deleted or saved without the user's choice.
+
+### Added
+- **Memory checks on Windows and the Web app**, the same rules as the phone's: possible contradictions, near-duplicates and sensitive details. "Remember that …" in a Windows or Web chat is no longer saved silently when it looks sensitive, is already saved or may contradict a saved memory; the reason is shown instead. New `backend/memory_checks.py` and `frontend/memory-checks.js`; shared cases in `backend/tests/data/memory_checks_cases.json` run on all three platforms.
+- **Hindi and Hinglish contradictions** on all three platforms ("main Mumbai mein rehta hoon" vs "Lives in Pune"). A Hindi spelling is never flagged against an English one ("पुणे" vs "Pune").
+- **"Memories that may need a look"** in the Windows/Web Memory page, with "Keep both" / "Keep it" remembered so the same suggestion isn't shown again.
+- **Optional "never used" review** (Off by default; 30–180 days) on all three platforms. A suggestion only.
+- **"Why it's useful"** line for each memory in the list.
+- **In-chat corrections** ("no, I meant …", "mera matlab … tha", "मेरा मतलब … था"): the answer uses the correction at once, and when a saved memory still says the old thing Abhi *offers* to update it (a note under the answer). The memory is never changed by itself; not in private chats, with memory off or not allowed.
+- **Android Home your way:** every Home card can be hidden or moved (Settings → Appearance → Home); new cards Next 7 days (the app's own calendar events; the phone's calendar is never read), Learning progress and Recently changed. The default order is the 9.3.0 order.
+- **New Study course: "Generative & Agentic AI Engineer"** (14 modules): Python for AI, LLM foundations, prompt engineering, RAG, vector databases (FAISS, ChromaDB, Pinecone, Weaviate, Milvus), agentic architectures, agent frameworks (LangChain, LangGraph, CrewAI, AutoGen, Semantic Kernel, LlamaIndex), MCP, LLMOps, cloud AI platforms, observability and evaluation, fine-tuning, an ML/NLP refresher and build projects. Same file on all three platforms; the skills taxonomy is unchanged.
+
+### Fixed
+- **Web app: `app.js` failed to load** (a line break inside a string, added in dev.2's language rule). A new test now syntax-checks every Web module with Node.
+
 ## [Unreleased: 9.6.0-dev.2]: unified personal context (source only, not built)
 
 The second step of the approved 9.6 plan, on `dev/9.6.0`. No new permissions, dependencies, downloads or database changes. Everything added here goes into the **local** prompt only: online answers still get only the current message after the AI Privacy Firewall, and tests check it on all three platforms.

@@ -77,6 +77,11 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
             // 9.6 dev.2 (owner decision D2)
             SwitchRow("Use my earlier chats as context", "Relevant parts of your other chats help answers on this phone. Listed under each answer; never sent online.",
                 vm.earlierChats.value) { vm.setEarlierChats(it) }
+            // 9.6 dev.3: optional "never used" review (a suggestion only; nothing is deleted)
+            Text("Suggest reviewing memories never used in an answer after", style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0, 30, 60, 90, 180).forEach { d -> FilterChip(vm.memoryUnusedDays.intValue == d, { vm.setMemoryUnusedDays(d) }, { Text(if (d == 0) "Off" else "$d days") }) }
+            }
             Text("${m.items.size} ${if (m.items.size == 1) "memory" else "memories"} · ${Storage.human(m.bytes.value)} · last backup: " + (m.lastBackup()?.let { when_(it.createdAt) + " (" + it.location + ")" } ?: "never"),
                 style = MaterialTheme.typography.labelLarge)
         }
@@ -104,6 +109,7 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
                     (it2.lastUsedAt?.let { " · last used " + when_(it) + " (${it2.useCount}×)" } ?: " · not used yet") +
                     (it2.expiresAt?.let { e -> if (it2.expired()) " · expired" else " · expires " + DateFormat.getDateInstance().format(Date(e)) } ?: ""),
                     style = MaterialTheme.typography.bodySmall, color = if (it2.expired()) LocalExtra.current.warn else LocalExtra.current.muted)
+                Text("💡 " + ai.abhify.android.memory.MemoryCorrections.whyUseful(it2), style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)   // 9.6 dev.3
                 MemoryProvenance(vm, it2)
                 Row { TextButton({ editing = it2 }) { Text("Edit") }; TextButton({ deleting = it2 }) { Text("Delete", color = LocalExtra.current.bad) } }
             }
@@ -334,7 +340,7 @@ fun StorageScreen(vm: AppViewModel) {
             val active = vm.g.store.activeId()
             val models = scan.items(StorageCat.MODELS).filter { (id, _) -> vm.g.catalog.byId(id) != null }
                 .map { (id, b) -> ai.abhify.android.storage.StorageTips.Model(id, vm.g.catalog.byId(id)!!.name, b, id == active) }
-            val personal = scan.bytes(StorageCat.DATABASE) + scan.bytes(StorageCat.SAVED) + scan.bytes(StorageCat.DRIVE)
+            val personal = scan.bytes(StorageCat.DATABASE) + scan.bytes(StorageCat.SAVED) + scan.bytes(StorageCat.PROJECTS) + scan.bytes(StorageCat.DRIVE)
             ai.abhify.android.storage.StorageTips.lines(s.system.value?.total ?: scan.total, models, personal).forEach {
                 Text(it, style = MaterialTheme.typography.bodyMedium) }
             NavRow("💾", "Back up to my Google Drive", "Encrypted, started by you") { vm.go(AppViewModel.Route.BACKUP) }

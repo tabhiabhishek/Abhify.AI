@@ -143,12 +143,13 @@
         <section class="card card--raised whats-new hidden" id="whatsNew" aria-labelledby="whatsNewTitle">
           <div class="card-head"><h3 class="card-title" id="whatsNewTitle"><span class="wn-badge">New</span> What's new in Abhify.AI <span id="whatsNewVer"></span></h3></div>
           <ul class="wn-list">
-            <li data-desktop><b>Search asks first</b> · Settings → Live information → Online search: Ask every time, Automatic or Local only. Private questions never leave this computer.</li>
-            <li data-desktop><b>Honest web search</b> · every search passes the AI Privacy Firewall, the services it uses are named, and answers show how long the lookup took.</li>
-            <li><b>Knowledge graph</b> · Abhi overview → Connections: how your notes, projects, goals and documents link up; confirm, hide or link items yourself.</li>
-            <li data-desktop><b>Smarter models</b> · AI models shows the speeds measured on this computer, and Abhi picks a model that suits the task.</li>
+            <li><b>Remembers your earlier chats</b> · relevant parts of your other chats, your goals and today's agenda help answers, on this device only (never sent online). Listed under each answer; switch it off in Memory.</li>
+            <li><b>Hindi and Hinglish</b> · ask in Hindi or Hinglish and Abhi answers in the same language.</li>
+            <li><b>Smarter memory</b> · "remember that…" checks for duplicates, contradictions and sensitive details first; "no, I meant…" is used at once, and Memory says why each memory is useful.</li>
+            <li><b>New course</b> · Study → Generative &amp; Agentic AI Engineer: LLMs, RAG, vector databases, AI agents, MCP and LLMOps.</li>
+            <li data-desktop><b>Storage and reliability</b> · System → Storage shows what uses space, with safe cleanups and backups you delete one at a time; a model that can't start offers the one that worked last time.</li>
           </ul>
-          <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="whatsNewOk">Got it</button><button type="button" class="btn btn-ghost btn-sm" id="whatsNewVoice" data-desktop>Search settings</button></div>
+          <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="whatsNewOk">Got it</button><button type="button" class="btn btn-ghost btn-sm" id="whatsNewVoice">Open Memory</button></div>
         </section>
         <div class="hero" id="homeHero">
           <div class="orb" id="homeOrb" data-state="idle" role="img" aria-label="Abhify.AI: ready"><svg class="core" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="core-glow" cx="60" cy="60" r="58"/><g class="core-r3"><circle class="core-dots" cx="60" cy="60" r="54"/></g><g class="core-r2"><circle class="core-dots" cx="60" cy="60" r="46"/></g><g class="core-r1"><circle class="core-dots" cx="60" cy="60" r="38.5"/></g><g class="core-face"><circle class="core-sphere" cx="60" cy="60" r="30"/><path class="core-a1" d="M50 76 L60 44"/><path class="core-a2" d="M60 44 L70 76"/><path class="core-swoosh" d="M43 71 Q60 82 79 62"/></g></svg></div>
@@ -778,6 +779,13 @@
       <p class="muted small">Stored only on this computer. Abhify.AI never saves memories by itself: add them here or say "remember that…" in chat.</p>
       <label class="field check"><input type="checkbox" id="prefMemory"><span>Use long-term memory in answers</span></label>
       <label class="field check"><input type="checkbox" id="prefEarlierChats"><span>Use my earlier chats as context <small class="muted">(relevant parts of your other chats, on this device only; listed under each answer)</small></span></label>
+      <label class="field">Suggest reviewing memories never used in an answer after
+        <select id="prefUnusedReview" class="select">
+          <option value="0">Off</option><option value="30">30 days</option><option value="60">60 days</option>
+          <option value="90">90 days</option><option value="180">180 days</option>
+        </select>
+        <small class="muted">Only a suggestion: nothing is deleted.</small>
+      </label>
       <label class="field check"><input type="checkbox" id="prefHistory"><span>Save chat history</span></label>
       <label class="field">Delete chat history older than
         <select id="prefRetention" class="select">
@@ -821,6 +829,8 @@
         <input type="file" id="restoreFile" accept=".zip" hidden>
       </div>
       <div id="backupList" class="list small"></div>
+      <h3 class="set-h">🗄 Storage</h3>
+      <div id="storageInfo" class="list small" aria-live="polite"></div>
       <div class="row">
         <button class="btn btn-ghost" id="moveData">📁 Move data folder…</button>
         <button class="btn btn-ghost" id="rerunSetup">🔧 Run setup again</button>

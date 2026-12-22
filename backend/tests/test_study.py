@@ -74,7 +74,7 @@ def test_jd_extraction_sanity():
 def test_tracks_file_is_valid_and_matches_android():
     t = json.loads((BACKEND / "study_tracks.json").read_text(encoding="utf-8"))
     assert t["format"] == "abhify-study-tracks-1"
-    assert {x["id"] for x in t["tracks"]} == {"aiml", "swe", "ds", "cloud", "behav"}
+    assert {x["id"] for x in t["tracks"]} == {"aiml", "swe", "ds", "cloud", "behav", "genai"}   # 9.6: Generative & Agentic AI Engineer added
     tax = {s["name"] for s in json.loads((BACKEND / "skills_taxonomy.json").read_text(encoding="utf-8"))["skills"]}
     ids = set()
     for tr in t["tracks"]:

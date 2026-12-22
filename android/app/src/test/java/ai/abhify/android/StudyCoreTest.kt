@@ -154,7 +154,7 @@ class StudyCoreTest {
         val o = JSONObject(File("src/main/assets/study_tracks.json").readText(Charsets.UTF_8))
         val names = TAX.map { it.name }.toSet()
         val tracks = o.getJSONArray("tracks")
-        assertEquals(5, tracks.length())
+        assertEquals(6, tracks.length())                    // 9.6: Generative & Agentic AI Engineer added
         val lessonIds = HashSet<String>()
         for (i in 0 until tracks.length()) {
             val t = tracks.getJSONObject(i)

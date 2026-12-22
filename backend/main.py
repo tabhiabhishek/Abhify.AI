@@ -163,6 +163,13 @@ async def lifespan(_: FastAPI):
         consent.ensure_initialized()                # 7.3 M1: first start migrates the 7.2.1 settings (existing vs new install)
     except Exception as e:                          # noqa: BLE001 - never blocks startup (requests then deny or mirror 7.2.1)
         log.warning("consent init skipped: %s", type(e).__name__)
+    try:
+        import integrity
+        rep = await asyncio.to_thread(integrity.check)          # 9.6 dev.4: read-only report (System page); never repairs
+        if not rep["ok"]:
+            log.warning("integrity check: %d problem(s): %s", rep["problems"], ", ".join(i["name"] for i in rep["items"] if not i["ok"]))
+    except Exception as e:                          # noqa: BLE001 - never blocks startup
+        log.warning("integrity check skipped: %s", type(e).__name__)
     log.info("%s %s ready: data=%s schema=v%s models=%s", APP_NAME, __version__, STARTUP["data_root"],
              STARTUP["schema"]["to"], system.active_models())
     if lfs.load_settings()["knowledge"].get("watcher_enabled"):
@@ -239,6 +246,22 @@ def _unavailable(e: Exception) -> HTTPException:
     Windows user name) because these errors also reach paired phones."""
     log.warning("Upstream unavailable: %s", type(e).__name__)
     return HTTPException(status_code=503, detail=friendly_upstream(e))
+
+
+def _model_failure(model: str | None, e: Exception) -> dict:
+    """9.6 dev.4 (D4): the error for the chat, plus the model that worked last time when this one failed to load
+    ({"message", "use_model"?}). Records the failure (model name and time) only when it was the model's own fault."""
+    msg = str(_unavailable(e).detail)
+    try:
+        import model_health
+        used = model or system.active_models()["llm"]
+        if model_health.record_failure(used, e):
+            good = model_health.offer(used)
+            if good:
+                return {"message": msg + model_health.offer_text(used), "use_model": good}
+    except Exception:                                            # noqa: BLE001 - the original error is what matters
+        log.info("model health not updated", exc_info=True)
+    return {"message": msg}
 
 
 def friendly_upstream(e: Exception) -> str:
@@ -324,6 +347,10 @@ class MemoryPatch(BaseModel):
     keep_days: int | None = Field(None, ge=0, le=36500)         # 7.3.3: None = unchanged, 0 = keep forever, N = N days
 
 
+class MemoryKeepIn(BaseModel):
+    key: str = Field(..., min_length=3, max_length=200)          # 9.6 dev.3: a review finding the user chose to keep
+
+
 class PrefsIn(BaseModel):
     user_name: str | None = Field(None, max_length=40)
     assistant_name: str | None = Field(None, max_length=64)        # 7.1.0-dev.2: validated by identity.validate
@@ -363,6 +390,7 @@ class PrefsIn(BaseModel):
     adaptive_context: bool | None = None                           # 8.8 (off by default)
     online_fallback: bool | None = None                            # 8.9 (off by default)
     earlier_chats_context: bool | None = None                      # 9.6 dev.2 (D2, on by default)
+    memory_unused_review_days: int | None = Field(None, ge=0, le=3650)   # 9.6 dev.3: 0 = off
 
 
 class ProfileIn(BaseModel):
@@ -531,6 +559,10 @@ async def chat(req: ChatRequest, request: Request):
     except Exception as e:
         import insights
         insights.note_provider_failure("chat", e)                 # 5.6: a count only (no content)
+        if not guest:                                             # 9.6 dev.4 (D4): name the model that worked last time
+            f = _model_failure(model, e)
+            if f.get("use_model"):
+                raise HTTPException(status_code=503, detail=f["message"])
         raise _unavailable(e)
     if file_ids:
         chat_files.bind(file_ids, result["conversation_id"])
@@ -601,7 +633,7 @@ async def chat_stream(req: ChatRequest, request: Request):
             log.warning("Streamed chat failed: %s", type(e).__name__)
             import insights
             insights.note_provider_failure("chat_stream", e)            # 5.6: a count only (no content)
-            yield _json.dumps({"type": "error", "message": str(_unavailable(e).detail)}) + "\n"
+            yield _json.dumps({"type": "error", **_model_failure(model, e)}) + "\n"     # 9.6 dev.4: + the model that worked last time
     return StreamingResponse(events(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
@@ -3066,8 +3098,10 @@ def record_progress(ev: ProgressEvent):
 # --------------------------------------------------------------------------- memory & preferences
 @app.get("/memory")
 def memories():
-    d = mem._load_meta()
-    return {"memories": [mem.with_details(m, d) for m in mem.list_memories()], "enabled": db.get_prefs()["memory_enabled"]}
+    import memory_checks
+    d, now = mem._load_meta(), mem._now_ms()
+    rows = [mem.with_details(m, d) for m in mem.list_memories()]
+    return {"memories": [{**m, "why": memory_checks.why_useful(m, now)} for m in rows], "enabled": db.get_prefs()["memory_enabled"]}
 
 
 # 7.3.3: weekly "What Abhi learned about me" review and per-memory history (no content in the history)
@@ -3080,6 +3114,13 @@ def memory_review_state():
 def memory_review_done():
     mem.close_review()
     return {"closed": True}
+
+
+@app.post("/memory/review/keep")
+def memory_review_keep(k: MemoryKeepIn):
+    """9.6 dev.3: "Keep both" / "Keep it": this finding is not suggested again. Nothing else changes."""
+    mem.dismiss_finding(k.key)
+    return mem.review_state()
 
 
 @app.get("/memory/{memory_id}/history")
@@ -3168,6 +3209,20 @@ def put_preferences(p: PrefsIn):
 
 
 # 8.8: speed by model (measured on this computer) and the adaptive switches.
+@app.get("/system/integrity", dependencies=[Depends(local_only)])
+def system_integrity(refresh: bool = False):
+    """9.6 dev.4: the start-up integrity report (read-only; [refresh] checks again now)."""
+    import integrity
+    return integrity.check() if refresh else integrity.last()
+
+
+@app.get("/models/health", dependencies=[Depends(local_only)])
+def models_health():
+    """9.6 dev.4: the last model that answered on this computer and models that failed to load (names and times only)."""
+    import model_health
+    return model_health.state()
+
+
 @app.get("/models/speed", dependencies=[Depends(local_only)])
 def models_speed():
     import adaptive_service
@@ -3427,6 +3482,35 @@ def complete_setup():
 @app.get("/backup", dependencies=[Depends(local_only)])
 def backups():
     return {"backups": lfs.list_backups(), "data_root": str(lfs.root())}
+
+
+@app.get("/storage", dependencies=[Depends(local_only)])
+async def storage_usage():
+    """9.6 dev.5: sizes per category, backups with sizes, and the previews of the only cleanups offered."""
+    import storage_service
+    return await asyncio.to_thread(storage_service.usage)
+
+
+@app.post("/storage/clean/{kind}", dependencies=[Depends(local_only)])
+def storage_clean(kind: str, c: ConfirmIn):
+    """9.6 dev.5: "logs" (rotated app logs) or "temp" (leftover temporary files), after the preview, with confirm=true."""
+    import storage_service
+    if kind not in ("logs", "temp"):
+        raise HTTPException(404, "Unknown cleanup.")
+    try:
+        return storage_service.clean(kind, c.confirm)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/backup/{name}", dependencies=[Depends(local_only)])
+def delete_backup(name: str, confirm: bool = False):
+    """9.6 dev.5: deletes ONE backup by its exact name (confirm=true); nothing else."""
+    import storage_service
+    try:
+        return storage_service.delete_backup(name, confirm)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.post("/backup", dependencies=[Depends(local_only)])

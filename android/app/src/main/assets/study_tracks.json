@@ -140,6 +140,83 @@
           {"id": "behav-close-1", "title": "Questions to ask the interviewer"},
           {"id": "behav-close-2", "title": "Salary expectations and negotiation"}]}
       ]
+    },
+    {
+      "id": "genai", "title": "Generative & Agentic AI Engineer", "summary": "LLMs, prompt engineering, RAG, vector databases, AI agents and frameworks, MCP, LLMOps and evaluation for GenAI engineering roles.", "icon": "🧠",
+      "modules": [
+        {"id": "genai-py", "title": "Python for AI engineering", "skills": ["Python", "FastAPI", "REST APIs"], "lessons": [
+          {"id": "genai-py-1", "title": "Modern Python for AI apps: type hints, async and Pydantic"},
+          {"id": "genai-py-2", "title": "Building REST APIs with FastAPI"},
+          {"id": "genai-py-3", "title": "Calling LLM APIs: streaming, retries, timeouts and rate limits"}]},
+        {"id": "genai-llm", "title": "LLM foundations", "skills": ["Large Language Models", "Generative AI", "Transformers"], "lessons": [
+          {"id": "genai-llm-1", "title": "Tokens, context windows, temperature and top-p"},
+          {"id": "genai-llm-2", "title": "Transformers and attention: what matters for LLM apps"},
+          {"id": "genai-llm-3", "title": "Choosing a model: OpenAI, Azure OpenAI, Claude, Gemini and open-source LLMs"},
+          {"id": "genai-llm-4", "title": "Running open-source LLMs locally (Ollama, Hugging Face)"}]},
+        {"id": "genai-prompt", "title": "Prompt engineering", "skills": ["Prompt Engineering", "Large Language Models"], "lessons": [
+          {"id": "genai-prompt-1", "title": "System prompts, few-shot examples and step-by-step reasoning"},
+          {"id": "genai-prompt-2", "title": "Structured output (JSON) and function / tool calling"},
+          {"id": "genai-prompt-3", "title": "Prompt injection, guardrails and safe outputs"}]},
+        {"id": "genai-rag", "title": "RAG pipelines", "skills": ["RAG", "LangChain", "Natural Language Processing"], "lessons": [
+          {"id": "genai-rag-1", "title": "Embeddings and semantic similarity"},
+          {"id": "genai-rag-2", "title": "Loading and chunking documents"},
+          {"id": "genai-rag-3", "title": "Building a RAG pipeline end to end"},
+          {"id": "genai-rag-4", "title": "Better retrieval: hybrid search, reranking and query rewriting"},
+          {"id": "genai-rag-5", "title": "LlamaIndex: indexes, retrievers and query engines"},
+          {"id": "genai-rag-6", "title": "Evaluating RAG: faithfulness, relevance and context recall"}]},
+        {"id": "genai-vec", "title": "Vector databases", "skills": ["RAG", "Machine Learning"], "lessons": [
+          {"id": "genai-vec-1", "title": "How vector indexes work: HNSW, IVF and quantisation"},
+          {"id": "genai-vec-2", "title": "FAISS: a local vector index library"},
+          {"id": "genai-vec-3", "title": "ChromaDB for prototypes and local apps"},
+          {"id": "genai-vec-4", "title": "Pinecone: a managed vector database"},
+          {"id": "genai-vec-5", "title": "Weaviate and Milvus: self-hosted vector search at scale"},
+          {"id": "genai-vec-6", "title": "Choosing a vector database: filtering, scale and cost"}]},
+        {"id": "genai-agent", "title": "Agentic AI architectures", "skills": ["Large Language Models", "Generative AI"], "lessons": [
+          {"id": "genai-agent-1", "title": "What makes an agent: the ReAct loop, tools, memory and planning"},
+          {"id": "genai-agent-2", "title": "Single-agent vs multi-agent architectures"},
+          {"id": "genai-agent-3", "title": "Autonomous agents: reliability, loops and human-in-the-loop"},
+          {"id": "genai-agent-4", "title": "Agent memory: short-term state and long-term knowledge"}]},
+        {"id": "genai-fw", "title": "AI agent frameworks", "skills": ["LangChain", "Python", "Large Language Models"], "lessons": [
+          {"id": "genai-fw-1", "title": "LangChain: models, prompts, tools and retrievers"},
+          {"id": "genai-fw-2", "title": "LangGraph: stateful agent graphs and checkpoints"},
+          {"id": "genai-fw-3", "title": "CrewAI: role-based agent crews"},
+          {"id": "genai-fw-4", "title": "AutoGen: conversational multi-agent systems"},
+          {"id": "genai-fw-5", "title": "Semantic Kernel: plugins, planners and enterprise integration"},
+          {"id": "genai-fw-6", "title": "Comparing agent frameworks: when to use which"}]},
+        {"id": "genai-mcp", "title": "MCP and AI tooling", "skills": ["Large Language Models", "REST APIs", "Python"], "lessons": [
+          {"id": "genai-mcp-1", "title": "Model Context Protocol: hosts, clients and servers"},
+          {"id": "genai-mcp-2", "title": "MCP tools, resources and prompts"},
+          {"id": "genai-mcp-3", "title": "Building an MCP server in Python"},
+          {"id": "genai-mcp-4", "title": "Connecting MCP servers to agents safely"}]},
+        {"id": "genai-ops", "title": "Deploying LLM apps (LLMOps)", "skills": ["MLOps", "Docker", "Kubernetes", "CI/CD", "Git", "Microservices", "Model Deployment"], "lessons": [
+          {"id": "genai-ops-1", "title": "Microservice design for AI applications"},
+          {"id": "genai-ops-2", "title": "Git workflows for AI projects"},
+          {"id": "genai-ops-3", "title": "Containerising an LLM app with Docker"},
+          {"id": "genai-ops-4", "title": "Deploying and scaling on Kubernetes"},
+          {"id": "genai-ops-5", "title": "CI/CD for AI: prompt and evaluation regression tests"}]},
+        {"id": "genai-cloud", "title": "Cloud AI platforms", "skills": ["Azure", "AWS", "Google Cloud"], "lessons": [
+          {"id": "genai-cloud-1", "title": "Azure OpenAI and Azure AI services"},
+          {"id": "genai-cloud-2", "title": "AWS Bedrock and SageMaker"},
+          {"id": "genai-cloud-3", "title": "Google Cloud Vertex AI and Gemini"}]},
+        {"id": "genai-obs", "title": "AI observability and evaluation", "skills": ["MLOps", "Large Language Models"], "lessons": [
+          {"id": "genai-obs-1", "title": "Tracing LLM apps (LangSmith, Langfuse, OpenTelemetry)"},
+          {"id": "genai-obs-2", "title": "Evaluating LLM output: test sets, metrics and LLM-as-judge"},
+          {"id": "genai-obs-3", "title": "Monitoring cost, latency and quality in production"}]},
+        {"id": "genai-ft", "title": "Fine-tuning and model optimisation", "skills": ["Hugging Face", "Deep Learning", "Transformers"], "lessons": [
+          {"id": "genai-ft-1", "title": "Prompting vs RAG vs fine-tuning: when to use which"},
+          {"id": "genai-ft-2", "title": "Parameter-efficient fine-tuning: LoRA and QLoRA"},
+          {"id": "genai-ft-3", "title": "Quantisation and distillation for faster, cheaper models"},
+          {"id": "genai-ft-4", "title": "Fast serving: vLLM, batching and caching"}]},
+        {"id": "genai-ml", "title": "ML, deep learning and NLP refresher", "skills": ["Machine Learning", "Deep Learning", "Natural Language Processing"], "lessons": [
+          {"id": "genai-ml-1", "title": "Core machine learning concepts for interviews"},
+          {"id": "genai-ml-2", "title": "Neural networks and how they are trained"},
+          {"id": "genai-ml-3", "title": "Classic NLP tasks: classification, NER and summarisation"}]},
+        {"id": "genai-apps", "title": "Build it: chatbots, assistants and enterprise search", "skills": ["Generative AI", "RAG", "Large Language Models"], "lessons": [
+          {"id": "genai-apps-1", "title": "An AI chatbot with conversation memory"},
+          {"id": "genai-apps-2", "title": "An AI assistant that uses tools"},
+          {"id": "genai-apps-3", "title": "Enterprise search over company documents, with permissions"},
+          {"id": "genai-apps-4", "title": "System design interview: an LLM application at scale"}]}
+      ]
     }
   ],
   "competencies": [

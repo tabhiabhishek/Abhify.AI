@@ -520,6 +520,9 @@ Total: 213 method+path entries in 35 groups.
 |---|---|---|---|
 | GET | `/backup` | this computer only |  |
 | POST | `/backup` | this computer only |  |
+| DELETE | `/backup/{name}` | this computer only | 9.6: deletes ONE backup by exact name, with `confirm=true` |
+| GET | `/storage` | this computer only | 9.6: sizes per category, backups with sizes, previews of the two safe cleanups |
+| POST | `/storage/clean/{kind}` | this computer only | 9.6: `logs` (rotated app logs) or `temp` (leftover temporary files), with `confirm=true`; never the privacy log, a pending restore or recent chat files |
 | GET | `/backup/export` | this computer only |  |
 | POST | `/backup/restore` | this computer only |  |
 
@@ -719,6 +722,7 @@ Total: 213 method+path entries in 35 groups.
 | GET | `/memory` | this computer; paired phones only if allow-listed |  |
 | GET | `/memory/review` | this computer; paired phones only if allow-listed | 7.3.3 weekly "What Abhi learned about me" (new, expiring, expired, unused, duplicates) |
 | POST | `/memory/review/done` | this computer; paired phones only if allow-listed | Close the weekly review (it reappears after 7 days only if there is something new) |
+| POST | `/memory/review/keep` | this computer; paired phones only if allow-listed | 9.6: "Keep both" / "Keep it" for a review finding (contradiction, near-duplicate, never used): not suggested again; no memory changes |
 | GET | `/memory/{memory_id}/history` | this computer; paired phones only if allow-listed | Created / edited / used / deleted events for one memory (no content) |
 | POST | `/memory` | this computer; paired phones only if allow-listed |  |
 | PATCH | `/memory/{memory_id}` | this computer; paired phones only if allow-listed |  |
@@ -888,6 +892,8 @@ Total: 213 method+path entries in 35 groups.
 |---|---|---|---|
 | GET | `/system/performance` | this computer only | One real sample: CPU, RAM, NVIDIA GPU/VRAM, models loaded in Ollama, speed of the last answer. |
 | GET | `/system/diagnostics` | this computer only |  |
+| GET | `/system/integrity` | this computer only | 9.6: start-up integrity report (database quick check, readable settings/consent/memory files, data folders). Read-only: never repairs; `?refresh=true` checks again |
+| GET | `/models/health` | this computer only | 9.6 (D4): the last model that answered here and models that failed to load (names and times only) |
 | POST | `/system/data-location` | this computer only |  |
 | GET | `/system/update-check` | this computer only |  |
 | POST | `/system/presence` | this computer only | 8.13: an Abhify.AI window is open, visible, hidden or closed. While one is visible the chat model is kept ready; when none is left the models this app loaded are released (Ollama keep_alive 0, Whisper unloaded) |

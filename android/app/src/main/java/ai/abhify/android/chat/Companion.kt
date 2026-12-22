@@ -74,6 +74,7 @@ object Companion {
     fun turn(q: String, history: List<PromptBuilder.Msg>, window: Int = PromptBuilder.HISTORY_MESSAGES): String = listOfNotNull(
         CHARTER,
         languageNote(q),
+        ai.abhify.android.memory.MemoryCorrections.correctionNote(q),     // 9.6 dev.3: "no, I meant …" is used at once
         earlier(history, window),
         if (isFollowUp(q, history)) activeTopic(history)?.let { "The user's message is a follow-up to: \"${it.take(160)}\". Answer it in that context." } else null,
         if (smallTalk(q)) "The user is just chatting: reply in one or two friendly sentences; don't list features or start a task." else null,

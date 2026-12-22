@@ -37,8 +37,10 @@ class CompanionState(private val vm: AppViewModel) {
         if (!enabled.value) items.clear()
         if (!continueEnabled.value) continueItems.clear()
         if (!enabled.value && !continueEnabled.value) return
-        val tasks = vm.tasks.tasks.filter { it.status == TaskStatus.DRAFT || it.status == TaskStatus.READY || (it.status == TaskStatus.RUNNING && !vm.tasks.running) }
-            .map { ai.abhify.android.intel.ContinueWorking.TaskSignal(it.id, it.title, it.createdAt, it.status == TaskStatus.RUNNING) }
+        // 9.6 dev.4: a task the app was closed during (saved as FAILED "Interrupted …" when loaded) is offered as "interrupted, run again"
+        val tasks = vm.tasks.tasks.filter { it.status == TaskStatus.DRAFT || it.status == TaskStatus.READY || (it.status == TaskStatus.RUNNING && !vm.tasks.running) ||
+                ai.abhify.android.task.TaskRunner.interrupted(it) }
+            .map { ai.abhify.android.intel.ContinueWorking.TaskSignal(it.id, it.title, it.createdAt, it.status == TaskStatus.RUNNING || ai.abhify.android.task.TaskRunner.interrupted(it)) }
         val corrections = vm.knowledge.updates.count { it.status == KnowledgeUpdates.Status.PENDING }
         val failed = vm.tasks.tasks.filter { it.status == TaskStatus.FAILED }.map { Suggestions.TaskSignal(it.title, it.completedAt ?: it.createdAt) }
         vm.viewModelScope.launch {

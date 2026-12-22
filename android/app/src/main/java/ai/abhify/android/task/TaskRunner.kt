@@ -81,6 +81,9 @@ data class Task(val id: String, val title: String, val type: String, val request
 class TaskError(message: String) : Exception(message)
 
 object TaskRunner {
+    /** 9.6 dev.4: the app was closed while this task ran (TaskStore marks it on load); it can be run again from its finished steps. */
+    const val INTERRUPTED = "Interrupted (the app was closed). Retry to continue."
+    fun interrupted(t: Task) = t.status == TaskStatus.FAILED && t.error == INTERRUPTED
     const val DEVICE_SOURCE_CHARS = 2_400          // the phone model's context is small (2k tokens)
     const val ONLINE_SOURCE_CHARS = 10_000
     /** Below these lengths the template can't work from the source without inventing content. */
@@ -265,7 +268,7 @@ class TaskStore(private val file: File) {
     fun load(): List<Task> = runCatching {
         val a = JSONArray(file.readText())
         (0 until a.length()).map { fromJson(a.getJSONObject(it)) }.map { t ->
-            if (t.status == TaskStatus.RUNNING) t.copy(status = TaskStatus.FAILED, error = "Interrupted (the app was closed). Retry to continue.",
+            if (t.status == TaskStatus.RUNNING) t.copy(status = TaskStatus.FAILED, error = TaskRunner.INTERRUPTED,
                 steps = t.steps.map { if (it.status == StepStatus.RUNNING) it.copy(status = StepStatus.FAILED, error = "Interrupted") else it }) else t
         }
     }.getOrDefault(emptyList())

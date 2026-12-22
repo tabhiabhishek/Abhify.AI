@@ -257,6 +257,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val homeShow = mutableStateOf(g.prefs.getStringSet("home_hidden_v1", emptySet()).orEmpty().toSet())
     fun setHomeCard(id: String, show: Boolean) { val h = if (show) homeShow.value - id else homeShow.value + id
         g.prefs.edit().putStringSet("home_hidden_v1", h).apply(); homeShow.value = h }
+    /** 9.6 dev.3: the order of the Home cards (Settings → Appearance → Home); new cards appear at their default place. */
+    val homeOrder = mutableStateOf(ai.abhify.android.hub.HomeLayout.order(g.prefs.getString(ai.abhify.android.hub.HomeLayout.PREF_ORDER, null)))
+    fun moveHomeCard(id: String, delta: Int) { val o = ai.abhify.android.hub.HomeLayout.move(homeOrder.value, id, delta)
+        g.prefs.edit().putString(ai.abhify.android.hub.HomeLayout.PREF_ORDER, ai.abhify.android.hub.HomeLayout.encode(o)).apply(); homeOrder.value = o }
     /** 8.12: the accent colour (Settings → Appearance); "blue" = the Abhify default. */
     val accent = mutableStateOf(g.prefs.getString("accent", "blue") ?: "blue")
     fun setAccent(a: String) { g.prefs.edit().putString("accent", a).apply(); accent.value = a; notify("Accent colour updated") }
@@ -528,7 +532,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         modelRev.intValue++
     }
 
+    /** 9.6 dev.4: optional idle unload while the app is open (0 = never, the default). Checked once a minute; never while
+     *  an answer, an AI task or a model switch is running. The next question loads the model again. */
+    val idleUnloadMin = mutableIntStateOf(g.prefs.getInt("idle_unload_min", 0))
+    fun setIdleUnload(m: Int) { g.prefs.edit().putInt("idle_unload_min", m).apply(); idleUnloadMin.intValue = m }
+    @Volatile private var lastModelUse = System.currentTimeMillis()
+    private fun startIdleWatch() = viewModelScope.launch {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            val m = idleUnloadMin.intValue
+            if (generating.value || taskBusy.value != null || tasks.running) lastModelUse = System.currentTimeMillis()   // busy = in use
+            if (m > 0 && g.engine.loaded != null && !generating.value && taskBusy.value == null && !tasks.running && modelSwitching.value == null &&
+                System.currentTimeMillis() - lastModelUse > m * 60_000L) {
+                g.engine.unload(); engine.value = Engine.NotLoaded
+                android.util.Log.i("AbhifyModel", "Unloaded after $m idle minutes")
+            }
+        }
+    }
+
     internal suspend fun readyDevice(): Boolean {
+        lastModelUse = System.currentTimeMillis()
         if (g.engine.loaded == null) engine.value = Engine.Loading
         val err = g.ensureModel()
         engine.value = if (err == null) Engine.Ready(g.backendLabel()) else Engine.Error(err)
@@ -556,6 +579,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var genJob: Job? = null
 
     init { conversationId.value?.let { loadConversation(it) } }
+    init { startIdleWatch() }                                           // 9.6 dev.4 (does nothing unless turned on)
 
     /** Private chat: nothing of it is written to the database (no history, no sync, no new memories). Ends with the chat. */
     val privateChat = mutableStateOf(false)
@@ -1170,6 +1194,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     notice = listOfNotNull(notice, "🧠 Your saved memories weren't used: choose in Settings → Privacy").joinToString(" · ")
                 }
                 if (!g.consent.ok()) notice = listOfNotNull(notice, "⚠️ Privacy settings couldn't be read: none of your personal data was used (Settings → Privacy)").joinToString(" · ")
+                correctionOffer(question, history, project?.useMemory == false)?.let { n -> notice = listOfNotNull(notice, "🧠 $n").joinToString(" · ") }   // 9.6 dev.3
                 // 5.6 companion layer: personality, earlier-turn summary, follow-up context (online: only with chat history allowed)
                 val win = brainPlan.profile.historyMessages
                 val stale = if (brainPlan.intent == ai.abhify.android.intel.Brain.Intent.FRESH_INFO && webItems.isEmpty() && liveExternal.isEmpty()) ai.abhify.android.intel.Brain.STALE_WARNING else ""
@@ -1492,6 +1517,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ 9.6 dev.2 unified personal context (local prompt only)
     val earlierChats = mutableStateOf(g.earlierChatsContext)
     fun setEarlierChats(on: Boolean) { g.earlierChatsContext = on; earlierChats.value = on }
+    /** 9.6 dev.3: the optional "never used" memory review (0 = off). */
+    val memoryUnusedDays = mutableIntStateOf(g.memoryUnusedReviewDays)
+    fun setMemoryUnusedDays(days: Int) { g.memoryUnusedReviewDays = days; memoryUnusedDays.intValue = days }
+    /**
+     * 9.6 dev.3: "no, I meant …" when a saved memory may still hold the old detail: a note under the answer that OFFERS to
+     * update it. The memory is never changed here. Not in a private chat, with memories off or not allowed, or in a project
+     * chat that doesn't use memories. A failure adds nothing.
+     */
+    private suspend fun correctionOffer(question: String, history: List<PromptBuilder.Msg>, projectWithoutMemory: Boolean): String? {
+        if (privateChat.value || projectWithoutMemory || !g.memoriesEnabled || !g.consent.allows("assistant.memories.local")) return null
+        if (ai.abhify.android.memory.MemoryCorrections.correction(question) == null) return null
+        return withContext(Dispatchers.IO) { runCatching {
+            val prev = history.lastOrNull { it.role == "user" }?.content.orEmpty()
+            val items = g.db.memoryItems().filter { it.confirmed && !it.expired() }
+            ai.abhify.android.memory.MemoryCorrections.offer(question, prev, items)?.let { ai.abhify.android.memory.MemoryCorrections.offerNote(it.content) }
+        }.getOrNull() }
+    }
+
     /**
      * This chat's saved summary, the asked-about Home sections and the best earlier-chat Q&As, in [budget] characters
      * ([ai.abhify.android.chat.PersonalContext]). Not in a private chat. Capped at TIME_CAP_MS: a slow read is abandoned

@@ -62,7 +62,7 @@ object MemoryKit {
 
     /** Near-duplicates: one contains the other, or ≥ 70% of words shared. */
     fun similar(a: String, b: String): Boolean {
-        val na = a.lowercase().trim().trimEnd('.'); val nb = b.lowercase().trim().trimEnd('.')
+        val na = a.lowercase().trim().trimEnd('.', '।'); val nb = b.lowercase().trim().trimEnd('.', '।')
         if (na == nb || (na.length > 12 && nb.contains(na)) || (nb.length > 12 && na.contains(nb))) return true
         val ta = terms(a); val tb = terms(b)
         if (ta.isEmpty() || tb.isEmpty()) return false

@@ -19,7 +19,8 @@ enum class Cat(val label: String, val what: String) {
     SPEECH("Speech engine", "Offline \"Hey Abhi\" wake-word engine (Vosk)"),
     LEFTOVER("Unfinished downloads", "Partial model downloads, a model download that failed its check, downloaded app updates"),
     DATABASE("Conversations, memory and documents", "The database: chats, memories, imported documents' text, notes, flashcards, tasks"),
-    SAVED("Saved files", "Projects, goals, habits, calendar, study and career progress, notebooks, routines, activity records"),
+    SAVED("Saved files", "Goals, habits, calendar, study and career progress, notebooks, routines, activity records"),
+    PROJECTS("Projects", "Project status, instructions and decisions (a project's documents and chats are counted with the database)"),   // 9.6 dev.5
     DRIVE("Google Drive files", "Files downloaded from your Google Drive, and uploads waiting to be sent"),
     INDEX("Search index", "Personal semantic search index (rebuilt from your chats, memories and notes)"),
     CACHE("Temporary cache", "News pages, OCR scratch files and other files Abhify can fetch or make again"),
@@ -31,7 +32,7 @@ enum class Cat(val label: String, val what: String) {
 
     companion object {
         /** Never deleted by [execute], whatever the plan says. */
-        val protectedCats = setOf(DATABASE, SAVED, DRIVE, SETTINGS, SYSTEM, OTHER, MODELS, SPEECH)
+        val protectedCats = setOf(DATABASE, SAVED, PROJECTS, DRIVE, SETTINGS, SYSTEM, OTHER, MODELS, SPEECH)
     }
 }
 
@@ -82,6 +83,7 @@ object StorageCore {
             p == "files/news_cache.json" -> Cat.CACHE to "news"
             under("files/drive") || under("files/drive_queue") -> Cat.DRIVE to null
             under("files/lib") -> Cat.SYSTEM to null
+            p == "files/projects.json" || under("files/projects") -> Cat.PROJECTS to "projects"      // 9.6 dev.5: its own line
             under("files") -> Cat.SAVED to p.removePrefix("files/").substringBefore('/')
             under("databases") -> Cat.DATABASE to null
             under("shared_prefs") || under("datastore") -> Cat.SETTINGS to null

@@ -61,7 +61,8 @@ class AuroraDesignTest {
     }
 
     @Test fun homeTilesUseRealData() {
-        val h = ui.getValue("V45Screens.kt").substringAfter("fun HomeTab(").substringBefore("\n}\n")
+        // 9.6 dev.3: the cards moved into their own functions after HomeTab (Home can now hide/reorder them)
+        val h = ui.getValue("V45Screens.kt").substringAfter("fun HomeTab(").substringBefore("/** The deep aurora")
         for (src in listOf("vm.studio.docs", "vm.life.apps", "vm.life.vault", "vm.memories", "data.dueCards", "vm.progress.value", "vm.activeModel()"))
             assertTrue(src, h.contains(src))
         assertFalse(Regex("\"\\d+ (cards|items|applications)").containsMatchIn(h))                      // no hard-coded counts

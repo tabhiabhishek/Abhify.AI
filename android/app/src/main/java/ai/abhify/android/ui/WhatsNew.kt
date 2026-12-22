@@ -14,16 +14,16 @@ import androidx.compose.ui.unit.dp
  * build. 9.2 (owner): the card shows THIS version's features and comes back once for every new build (REV changes per build).
  */
 object WhatsNew {
-    const val VERSION = "9.3"
+    const val VERSION = "9.6"
     /** The card's revision, stored when "Got it" is pressed: the app version, so each new build shows its news once. */
     val REV: String = ai.abhify.android.BuildConfig.VERSION_NAME
     const val PREF = "whats_new_seen"
     val ITEMS = listOf(
-        "Hey Abhi in other apps" to "optional (off by default): Settings → Assistant & voice → \"Also listen in other apps\". A notification shows while it listens; speech stays on this phone.",
-        "Music by voice" to "\"play Kesariya on YouTube\", \"pause\", \"next\", \"volume up\", \"what's playing\": your own music apps (YouTube, ReVanced, InterTune, JioSaavn, Music…), each one only after you Allow it.",
-        "Knowledge graph" to "Abhi overview → Connections: how your notes, projects, goals and documents link up; confirm, hide or link items yourself.",
-        "Models by name" to "Say or type \"switch to qwen 1.5b\"; optional cloud help (Settings → AI providers) asks before sending one question that needs current information.",
-        "Storage & data" to "Settings → App → Storage & data: what uses space (mostly the AI models), safe cleanups, and an encrypted backup to your own Drive that you start.",
+        "Remembers your earlier chats" to "relevant parts of your other chats, your goals and today's agenda help answers, on this phone only (never sent online). Listed under each answer; switch it off in Personal memory.",
+        "Hindi and Hinglish" to "ask in Hindi or Hinglish and Abhi answers in the same language. Memory checks and corrections (\"nahi, mera matlab…\") understand them too.",
+        "Smarter memory" to "possible contradictions and near-duplicates are pointed out (you decide), each memory says why it's useful, and \"no, I meant…\" is used at once.",
+        "Your Home, your way" to "Settings → Appearance → Home: hide or move every card; new Next 7 days, Learning progress and Recently changed cards.",
+        "New course" to "Study → Generative & Agentic AI Engineer: LLMs, RAG, vector databases, AI agents, MCP and LLMOps. If a model can't start, the one that worked last time is one tap away.",
     )
 
     /** Pure: due when this revision wasn't seen yet and the app was already set up before (an update, not a new install). */
@@ -46,7 +46,7 @@ fun WhatsNewCard(vm: AppViewModel) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(vm::dismissWhatsNew) { Text("Got it") }
-            OutlinedButton({ vm.dismissWhatsNew(); vm.openSettingsAt("music") }) { Text("Music settings") }   // 9.2
+            OutlinedButton({ vm.dismissWhatsNew(); vm.tab.value = AppViewModel.Tab.STUDY }) { Text("Open Study") }   // 9.6: the new course
         }
     }
 }

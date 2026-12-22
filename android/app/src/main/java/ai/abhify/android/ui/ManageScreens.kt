@@ -245,6 +245,11 @@ fun ModelsScreen(vm: AppViewModel, askNotifications: () -> Unit) = Page("Model H
                 style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
             GradientButton("Free memory now", vm::freeModelMemory, Modifier.fillMaxWidth(), enabled = !vm.generating.value)
             vm.freeResult.value?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.ok) }
+            // 9.6 dev.4: optional; the model starts again (a few seconds) with the next question
+            Text("Unload the model when it hasn't been used for", style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0, 5, 15, 30).forEach { m -> FilterChip(vm.idleUnloadMin.intValue == m, { vm.setIdleUnload(m) }, { Text(if (m == 0) "Never" else "$m min") }) }
+            }
         }
     }
 
@@ -665,8 +670,21 @@ fun SettingsScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }) {
         ChoiceRow(sizes.map { it.label }, sizes.indexOf(vm.textSize.value)) { vm.setTextSize(sizes[it]) }
         Text("On top of your phone's own font size.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
         Text("Home", style = MaterialTheme.typography.labelLarge)                          // 8.12: choose what Home shows
-        SwitchRow("Today with Abhi", "Top 3, agenda, focus, goals and habits as tiles.", "today_abhi" !in vm.homeShow.value) { vm.setHomeCard("today_abhi", it) }
-        SwitchRow("Today's plan", "Your plan for today from open to-dos, with the briefing.", "today_plan" !in vm.homeShow.value) { vm.setHomeCard("today_plan", it) }
+        // 9.6 dev.3: every card can be shown or hidden and moved (Continue working and Suggestions keep their own switches below)
+        val order = vm.homeOrder.value
+        order.forEachIndexed { i, id ->
+            val c = ai.abhify.android.hub.HomeLayout.card(id)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    if (id == "continue" || id == "suggestions") {
+                        Text(c.title, style = MaterialTheme.typography.bodyLarge)
+                        Text("Shown when switched on below.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+                    } else SwitchRow(c.title, c.about, id !in vm.homeShow.value) { vm.setHomeCard(id, it) }
+                }
+                TextButton({ vm.moveHomeCard(id, -1) }, enabled = i > 0) { Text("↑", modifier = Modifier.semantics { contentDescription = "Move ${c.title} up" }) }
+                TextButton({ vm.moveHomeCard(id, 1) }, enabled = i < order.size - 1) { Text("↓", modifier = Modifier.semantics { contentDescription = "Move ${c.title} down" }) }
+            }
+        }
         // 9.2 UI audit: the one place for these two (AI & answers links here); the fuller explanations from there
         SwitchRow("Suggestions", "From your projects, to-dos, study and corrections on this phone. No notifications, no AI runs in the background.",
             vm.companion.enabled.value) { vm.companion.setEnabled(it) }

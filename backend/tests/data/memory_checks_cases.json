@@ -1,0 +1,74 @@
+{
+  "_about": "9.6 dev.3 memory checks: run by backend/tests/test_memory_checks_96.py (Python and the Web module in Node) and by Android's MemoryChecks96Test.",
+  "similar": [
+    {"a": "Prefers short answers", "b": "prefers short answers.", "want": true},
+    {"a": "Preparing for the ML interview at Acme", "b": "preparing for the ML interview at Acme next week", "want": true},
+    {"a": "Learning Kotlin coroutines", "b": "Likes tea in the morning", "want": false},
+    {"a": "परीक्षा मई में है", "b": "परीक्षा मई में है।", "want": true}
+  ],
+  "contradicts": [
+    {"a": "Lives in Pune", "b": "I live in Bengaluru", "want": true},
+    {"a": "Lives in Pune", "b": "lives in Pune.", "want": false},
+    {"a": "Preferred framework: Flask", "b": "Preferred framework is Django", "want": true},
+    {"a": "Prefers dark mode", "b": "Prefers PyTorch", "want": false},
+    {"a": "Prefers tea over coffee", "b": "Prefers coffee over tea", "want": true},
+    {"a": "I live in Pune", "b": "main Mumbai mein rehta hoon", "want": true},
+    {"a": "मैं पुणे में रहता हूँ", "b": "मैं मुंबई में रहता हूँ", "want": true},
+    {"a": "Lives in Pune", "b": "मैं पुणे में रहता हूँ", "want": false},
+    {"a": "Name is Ravi", "b": "mera naam Amit hai", "want": true},
+    {"a": "main Infosys mein kaam karta hoon", "b": "Works at TCS", "want": true},
+    {"a": "mera naam Ravi hai", "b": "mera naam Ravi hai.", "want": false}
+  ],
+  "sensitive": [
+    {"q": "my email is someone@example.com", "want": ["email address"]},
+    {"q": "call me on 9876543210", "want": ["phone number"]},
+    {"q": "my wifi password is hunter2", "want": ["password or PIN"]},
+    {"q": "I like long walks", "want": []}
+  ],
+  "remember": [
+    {"q": "my wifi password is hunter2", "items": [], "want": "sensitive"},
+    {"q": "Exam on Monday.", "items": ["Exam on Monday"], "want": "duplicate"},
+    {"q": "I live in Delhi", "items": ["Lives in Pune"], "want": "conflict"},
+    {"q": "I prefer short answers", "items": ["Lives in Pune"], "want": null}
+  ],
+  "correction": [
+    {"q": "no, I meant Tuesday", "want": "Tuesday"},
+    {"q": "I meant the second exam", "want": "the second exam"},
+    {"q": "sorry I mean the blue one", "want": "the blue one"},
+    {"q": "what I meant was Python 3.12", "want": "Python 3.12"},
+    {"q": "nahi, mera matlab Tuesday tha", "want": "Tuesday"},
+    {"q": "मेरा मतलब मंगलवार था", "want": "मंगलवार"},
+    {"q": "iska matlab kya hai", "want": null},
+    {"q": "I mean how does it work", "want": null},
+    {"q": "Actually, what is a tensor?", "want": null},
+    {"q": "What did I mean by that?", "want": null}
+  ],
+  "offer": [
+    {"q": "no, I meant Tuesday", "prev": "My exam is on Monday", "items": ["Exam on Monday", "Exam prep with Ravi"], "want": "Exam on Monday"},
+    {"q": "I meant Mumbai", "prev": "Where do I live?", "items": ["Lives in Pune"], "want": null},
+    {"q": "no, I meant lives in Mumbai", "prev": "where do I live", "items": ["Lives in Pune"], "want": "Lives in Pune"},
+    {"q": "no, I meant Tuesday", "prev": "My exam is on Monday", "items": ["Exam on Tuesday"], "want": null},
+    {"q": "What is my exam date?", "prev": "My exam is on Monday", "items": ["Exam on Monday"], "want": null}
+  ],
+  "findings": {
+    "now_days": 100,
+    "unused_days": 30,
+    "items": [
+      {"id": 1, "content": "Lives in Pune", "created_days": 50, "use_count": 2},
+      {"id": 2, "content": "I live in Bengaluru", "created_days": 10, "use_count": 1},
+      {"id": 3, "content": "Prefers short answers", "created_days": 60, "use_count": 0},
+      {"id": 4, "content": "prefers short answers.", "created_days": 5, "use_count": 4},
+      {"id": 5, "content": "Studies on weekends", "created_days": 1, "use_count": 0}
+    ],
+    "want": ["conflict:1|2", "duplicate:3|4", "unused:3"],
+    "dismissed": ["duplicate:3|4"],
+    "want_after_dismiss": ["conflict:1|2", "unused:3"]
+  },
+  "why": [
+    {"m": {"purpose": "for interviews", "use_count": 3, "category": "goal"}, "want": "Why: for interviews"},
+    {"m": {"purpose": "", "use_count": 1, "category": "goal"}, "want": "Helped 1 answer."},
+    {"m": {"purpose": "", "use_count": 0, "category": "preference"}, "want": "Shapes how Abhi answers you."},
+    {"m": {"purpose": "", "use_count": 0, "category": "Learning goals"}, "want": "Keeps answers aimed at your goals."},
+    {"m": {"purpose": "", "use_count": 0, "category": "general"}, "want": "Not used in an answer yet."}
+  ]
+}

@@ -13,8 +13,10 @@ object MemoryReview {
     /** "Preferred framework: Flask" → key "preferred framework", value "flask". [against] = the "over X" part of "prefers A over B". */
     data class Slot(val key: String, val value: String, val against: String? = null)
 
-    private fun norm(v: String) = v.lowercase().trim().trim('.', ',', ';', '!', '"', '\'').removePrefix("a ").removePrefix("an ").removePrefix("the ").trim()
+    private fun norm(v: String) = v.lowercase().trim().trim('.', ',', ';', '!', '"', '\'', '।').removePrefix("a ").removePrefix("an ").removePrefix("the ").trim()
     private val LEAD = Regex("^(?:the user(?:'s)?|user(?:'s)?|i am|i'm|i|my|he|she|they)\\s+", RegexOption.IGNORE_CASE)
+    private const val HI_TAIL = "(?:\\s+(?:hoon|hun|hu|hoo|hai|h|हूँ|हूं|हैं|है))?"
+    private fun deva(v: String) = v.any { it in 'ऀ'..'ॿ' }
     private val PATTERNS: List<Pair<Regex, (MatchResult) -> Slot>> = listOf(
         Regex("^(preferred|favou?rite|main|primary|current|target|dream|native) ([a-z][a-z ]{1,30}?)\\s*(?:is|:|=|-)\\s*(.+)$", RegexOption.IGNORE_CASE) to
             { m -> Slot("${m.groupValues[1].lowercase().replace("favourite", "favorite")} ${m.groupValues[2].lowercase().trim()}", norm(m.groupValues[3])) },
@@ -23,12 +25,20 @@ object MemoryReview {
         Regex("^(?:is |am )?(?:works|work|working) as (.+)$", RegexOption.IGNORE_CASE) to { m -> Slot("works as", norm(m.groupValues[1])) },
         Regex("^name is (.+)$", RegexOption.IGNORE_CASE) to { m -> Slot("name", norm(m.groupValues[1])) },
         Regex("^uses (.+?) for (.+)$", RegexOption.IGNORE_CASE) to { m -> Slot("uses for ${norm(m.groupValues[2])}", norm(m.groupValues[1])) },
+        // 9.6 dev.3: Hinglish and Hindi ("main Pune mein rehta hoon", "मैं पुणे में रहता हूँ", "mera naam Ravi hai", …); same as Windows/Web
+        Regex("^(?:main|mai|mein|मैं)\\s+(.+?)\\s+(?:mein|me|mai|में)\\s+(?:rehta|rehti|rahta|rahti|रहता|रहती)$HI_TAIL$", RegexOption.IGNORE_CASE) to
+            { m -> Slot("lives in", norm(m.groupValues[1])) },
+        Regex("^(?:main|mai|mein|मैं)\\s+(.+?)\\s+(?:mein|me|mai|par|pe|में|पर)\\s+(?:kaam|kam|naukri|काम|नौकरी)\\s+(?:karta|karti|करता|करती)$HI_TAIL$", RegexOption.IGNORE_CASE) to
+            { m -> Slot("works at", norm(m.groupValues[1])) },
+        Regex("^(?:mera|meri|मेरा)\\s+(?:naam|नाम)\\s+(.+?)\\s+(?:hai|h|है)$", RegexOption.IGNORE_CASE) to { m -> Slot("name", norm(m.groupValues[1])) },
+        Regex("^(?:mera|meri|मेरा|मेरी)\\s+(?:favourite|favorite|pasandida|pasandeeda|पसंदीदा)\\s+(\\S+)\\s+(.+?)\\s+(?:hai|h|है)$", RegexOption.IGNORE_CASE) to
+            { m -> Slot("favorite ${m.groupValues[1].lowercase()}", norm(m.groupValues[2])) },
         Regex("^(?:prefers|prefer|likes|like) (.+?)(?: (?:over|to|rather than|instead of) (.+))?$", RegexOption.IGNORE_CASE) to
             { m -> Slot("prefers", norm(m.groupValues[1]), m.groupValues[2].takeIf { it.isNotBlank() }?.let(::norm)) },
     )
 
     fun slot(content: String): Slot? {
-        val c = content.trim().trimEnd('.').replace(LEAD, "").trim()
+        val c = content.trim().trimEnd('.', '।').replace(LEAD, "").trim()
         for ((re, f) in PATTERNS) re.matchEntire(c)?.let { return f(it) }
         return null
     }
@@ -41,6 +51,7 @@ object MemoryReview {
     fun contradicts(a: String, b: String, related: (String, String) -> Boolean = { _, _ -> false }): Boolean {
         val x = slot(a) ?: return false; val y = slot(b) ?: return false
         if (x.key != y.key || x.value == y.value || MemoryKit.similar(x.value, y.value)) return false
+        if (deva(x.value) != deva(y.value)) return false              // "Pune" vs "पुणे": can't tell without transliteration, never flagged
         if (x.key != "prefers") return true
         return x.value == y.against || y.value == x.against || related(x.value, y.value)
     }
@@ -80,7 +91,8 @@ object MemoryReview {
 
     // ------------------------------------------------------------------ review queue
     enum class Kind(val label: String) {
-        CONFLICT("Possible contradiction"), DUPLICATE("Duplicates"), COMBINE("Could be combined"), EXPIRED("Expired"), EXPIRING("Expires soon"), STALE("Not used for a long time")
+        CONFLICT("Possible contradiction"), DUPLICATE("Duplicates"), COMBINE("Could be combined"), EXPIRED("Expired"), EXPIRING("Expires soon"), STALE("Not used for a long time"),
+        UNUSED("Never used")                                            // 9.6 dev.3: only when the user turned the review on
     }
     data class Item(val kind: Kind, val memories: List<MemoryItem>, val reason: String) { val key get() = pairKey(kind, memories) }
 
@@ -92,7 +104,7 @@ object MemoryReview {
      * Expiring = within [soonDays]. Combine = same category and 40–70% shared words (below the duplicate threshold).
      */
     fun review(items: List<MemoryItem>, now: Long = System.currentTimeMillis(), dismissed: Set<String> = emptySet(),
-               related: (String, String) -> Boolean = { _, _ -> false }, staleDays: Int = 180, soonDays: Int = 14): List<Item> {
+               related: (String, String) -> Boolean = { _, _ -> false }, staleDays: Int = 180, soonDays: Int = 14, unusedDays: Int = 0): List<Item> {
         val out = mutableListOf<Item>()
         val sorted = items.sortedByDescending { it.updatedAt }
         for (i in sorted.indices) for (j in i + 1 until sorted.size) {
@@ -109,6 +121,9 @@ object MemoryReview {
                 m.expired(now) -> out += Item(Kind.EXPIRED, listOf(m), "Expired; it is no longer used in answers.")
                 m.expiresAt != null && m.expiresAt - now < soonDays * DAY -> out += Item(Kind.EXPIRING, listOf(m), "Expires within $soonDays days.")
                 m.importance <= 1 && now - touched > staleDays * DAY -> out += Item(Kind.STALE, listOf(m), "Low importance and not used for $staleDays+ days.")
+                // 9.6 dev.3: a suggestion only ("Keep" marks it reviewed and it isn't suggested again)
+                unusedDays > 0 && m.useCount == 0 && m.lastUsedAt == null && m.reviewedAt == null && m.createdAt < now - unusedDays * DAY ->
+                    out += Item(Kind.UNUSED, listOf(m), "Never used in an answer in $unusedDays+ days. Keep it, or delete it if it no longer helps.")
             }
         }
         return out.filter { it.key !in dismissed }.sortedBy { it.kind.ordinal }

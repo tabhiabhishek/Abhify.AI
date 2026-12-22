@@ -66,7 +66,8 @@ class StorageManager92Test {
         assertEquals(660L, s.bytes(Cat.EXPORTS)); assertEquals(425L, s.bytes(Cat.LOGS)); assertEquals(900L, s.bytes(Cat.INDEX))
         assertEquals(800L, s.bytes(Cat.SPEECH)); assertEquals(710L, s.bytes(Cat.DRIVE)); assertEquals(33L, s.bytes(Cat.SETTINGS))
         assertEquals(88L, s.bytes(Cat.SYSTEM)); assertEquals("unknown files are shown, not hidden", 66L, s.bytes(Cat.OTHER))
-        assertEquals(120L + 80 + 60 + 70 + 500 + 90 + 50 + 40 + 30 + 20, s.bytes(Cat.SAVED))
+        assertEquals(80L + 60 + 70 + 500 + 90 + 50 + 40 + 30 + 20, s.bytes(Cat.SAVED))
+        assertEquals("9.6 dev.5: projects on their own line", 120L, s.bytes(Cat.PROJECTS))
     }
 
     @Test fun symbolicLinksAreNotFollowed() {

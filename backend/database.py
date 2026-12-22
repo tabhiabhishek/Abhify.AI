@@ -229,6 +229,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "adaptive_model": False,         # 8.8: pick the best installed model for each question (off by default)
     "adaptive_context": False,
     "earlier_chats_context": True,   # 9.6 dev.2 (owner decision D2): relevant parts of other chats as local context (never online)
+    "memory_unused_review_days": 0,  # 9.6 dev.3: suggest reviewing memories never used for N days (0 = off; suggests only)
     "online_fallback": False,        # 8.9: when the local model fails, a connected online provider answers (off by default)       # 8.8: size the context window to the model and free memory (off by default)
 }
 

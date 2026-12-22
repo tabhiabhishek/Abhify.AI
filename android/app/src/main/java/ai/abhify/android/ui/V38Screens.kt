@@ -74,8 +74,8 @@ internal fun MemoryReviewCard(vm: AppViewModel, onMerge: (List<MemoryItem>) -> U
                         TextButton({ m.keepBoth(r) }) { Text("Keep both") }; TextButton({ onMerge(r.memories) }) { Text("Merge…") }
                     }
                     MemoryReview.Kind.DUPLICATE, MemoryReview.Kind.COMBINE -> { TextButton({ onMerge(r.memories) }) { Text("Merge…") }; TextButton({ m.keepBoth(r) }) { Text("Keep both") } }
-                    MemoryReview.Kind.EXPIRED, MemoryReview.Kind.EXPIRING, MemoryReview.Kind.STALE -> {
-                        TextButton({ m.keepMemory(r) }) { Text(if (r.kind == MemoryReview.Kind.STALE) "Keep" else "Keep (no expiry)") }
+                    MemoryReview.Kind.EXPIRED, MemoryReview.Kind.EXPIRING, MemoryReview.Kind.STALE, MemoryReview.Kind.UNUSED -> {
+                        TextButton({ m.keepMemory(r) }) { Text(if (r.kind == MemoryReview.Kind.STALE || r.kind == MemoryReview.Kind.UNUSED) "Keep" else "Keep (no expiry)") }
                         TextButton({ m.delete(r.memories.single()) }) { Text("Delete", color = LocalExtra.current.bad) }
                     }
                 }

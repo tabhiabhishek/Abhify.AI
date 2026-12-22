@@ -162,8 +162,23 @@ def review_state() -> dict[str, Any]:
     r = memory_review.review(rows, int(d.get("_review_closed_at", 0)), _now_ms())
     by_id = {m["id"]: m for m in mems}
     pick = lambda ids: [by_id[i] for i in ids if i in by_id]                    # noqa: E731
+    # 9.6 dev.3: possible contradictions, near-duplicates and (when the user turned it on) never-used memories; suggestions only
+    import memory_checks
+    found = memory_checks.findings([{"id": m["id"], "content": m["content"], "created_at": m["created_ms"], "updated_at": m["updated_ms"],
+                                     "expires_at": m["expires_at"], "last_used_at": m["last_used_at"], "use_count": m["use_count"]} for m in mems],
+                                   _now_ms(), set(d.get("_dismissed") or []), int(db.get_prefs().get("memory_unused_review_days") or 0))
     return {**r, "learned_items": pick(r["learned"]), "expiring_items": pick(r["expiring"]), "expired_items": pick(r["expired"]),
-            "stale_items": pick(r["stale"]), "duplicate_items": [pick(g) for g in r["duplicates"]]}
+            "stale_items": pick(r["stale"]), "duplicate_items": [pick(g) for g in r["duplicates"]],
+            "findings": [{**f, "items": pick(f["ids"])} for f in found]}
+
+
+def dismiss_finding(key: str) -> None:
+    """9.6 dev.3: remembered so the same suggestion isn't shown again (the memories themselves are unchanged)."""
+    with _meta_lock:
+        d = _load_meta()
+        keys = [k for k in (d.get("_dismissed") or []) if k != key] + [key]
+        d["_dismissed"] = keys[-500:]
+        _save_meta(d)
 
 
 def close_review() -> None:

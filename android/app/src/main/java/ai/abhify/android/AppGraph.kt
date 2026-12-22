@@ -70,6 +70,7 @@ val Context.graph: AppGraph get() = (applicationContext as AbhifyApp).graph
 
 /** App-wide singletons. All data lives in app-private storage of this installation. */
 class AppGraph(val context: Context) {
+    companion object { const val LAST_GOOD_MODEL = "last_good_model" }
     val catalog: ModelCatalog = ModelCatalog.parse(context.assets.open("model_catalog.json").bufferedReader().readText())
     val store = ModelStore(File(context.noBackupFilesDir, "models"))     // large files: never in cloud backups
     val db = ChatDb(context)
@@ -250,6 +251,10 @@ class AppGraph(val context: Context) {
     var earlierChatsContext: Boolean
         get() = prefs.getBoolean(ai.abhify.android.chat.PersonalContext.PREF_EARLIER_CHATS, true)
         set(v) { prefs.edit().putBoolean(ai.abhify.android.chat.PersonalContext.PREF_EARLIER_CHATS, v).apply() }
+    /** 9.6 dev.3: suggest reviewing memories never used in an answer after N days (0 = off; a suggestion only). */
+    var memoryUnusedReviewDays: Int
+        get() = prefs.getInt("memory_unused_review_days", 0)
+        set(v) { prefs.edit().putInt("memory_unused_review_days", v.coerceIn(0, 3650)).apply() }
     var customSystemPrompt: String
         get() = prefs.getString("system_prompt", "") ?: ""
         set(v) { prefs.edit().putString("system_prompt", v.take(1500)).apply() }
@@ -397,7 +402,10 @@ class AppGraph(val context: Context) {
         // 9.0 make room: the previous model is already unloaded above; a large model (or a tight phone) also gets the app's
         // own spare memory back before the check, and one more try after freeing again if the first load fails
         val tight = ModelSelector.loadBlocker(model, DeviceProbe.read(context).availRamMb) != null
-        if (lite || tight) freeForLargeModel()
+        // 9.6 dev.4: Android reported memory pressure in the last minute: give back the app's own spare memory first too
+        val pressure = heavy.underPressure()
+        if (lite || tight || pressure) freeForLargeModel()
+        if (pressure) kotlinx.coroutines.delay(1000)
         ModelSelector.loadBlocker(model, DeviceProbe.read(context).availRamMb)?.let { return@withLock withOthers(it, inst.id) }
         if (ai.abhify.android.model.LoadGuard.blocked(prefs, inst.id))                 // 9.1: it stopped the app while starting, twice
             return@withLock withOthers("${model.name} stopped the app while it was starting, ${ai.abhify.android.model.LoadGuard.count(prefs, inst.id)} times in a row " +
@@ -412,11 +420,17 @@ class AppGraph(val context: Context) {
             kotlinx.coroutines.delay(1500)                                 // lets Android finish giving memory back
             err = guardedLoad(inst.id, file, inst.context, gpuLayers = 0, lite = lite)?.let { withOthers(it, inst.id) }
         }
+        if (err == null) prefs.edit().putString(LAST_GOOD_MODEL, inst.id).apply()     // 9.6 dev.4 (D4): the last model that loaded
         err
     }
 
     /** 9.0: adds which other installed model can be used instead, so a failed start never leaves the user stuck. */
+    /** 9.6 dev.4 (D4): the installed model that last loaded on this phone, when it isn't [activeId]; null when there is none. */
+    fun lastGoodModel(activeId: String?): ai.abhify.android.model.CatalogModel? =
+        prefs.getString(LAST_GOOD_MODEL, null)?.takeIf { it != activeId && store.modelFile(it).exists() }?.let { catalog.byId(it) }
+
     private fun withOthers(reason: String, activeId: String): String {
+        lastGoodModel(activeId)?.let { return "$reason ${it.name} worked last time on this phone: switch to it with one tap below, or from the model chip." }
         val other = store.installed().filter { it.id != activeId && store.modelFile(it.id).exists() }
             .mapNotNull { catalog.byId(it.id) }.minByOrNull { it.estimatedRuntimeMb } ?: return reason
         return "$reason You can switch to ${other.name} (installed) from the model chip above the chat box or in Model Hub."

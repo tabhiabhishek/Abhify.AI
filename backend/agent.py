@@ -193,6 +193,10 @@ def save_memory(content: str, category: str = "general") -> str:
     if not memory_review.is_remember_request(USER_TURN.get()):           # 7.3.3: only when the user asked in this turn
         return ("Not saved: memories are saved only when the user explicitly asks (\"remember that ...\"). "
                 "Offer to remember it instead of saving it.")
+    import memory_checks                         # 9.6 dev.3: the Memory page's checks (sensitive, near-duplicate, contradiction)
+    block = memory_checks.remember_block(content, mem.list_memories())
+    if block:
+        return block + " Tell the user exactly this; do not say it was saved."
     m = mem.add_memory(content, category=category, source="assistant")
     mem.set_meta(m["id"], source_detail="saved from chat when you asked")
     return f"Saved memory #{m['id']}: {m['content']}"
@@ -516,13 +520,32 @@ async def _prepare(message: str, conversation_id: str | None, model: str | None,
     else:
         system += "\n\n" + companion_ai.turn(message, saved, companion_ai.HISTORY_WINDOW)
     inputs = {"messages": [SystemMessage(system), *history, HumanMessage(message)]}
+    memory_note = _correction_offer(message, saved, prefs, allow_mem, project)          # 9.6 dev.3: offers only
     prefs["_ctx"] = {"memories": _memory_lines(memory_block or ""), "documents": len(doc_sources),
                      "project": project["name"] if project else None, "history": len(history),
                      "mode": detection["focus"] if prof else None, "replace": replace,
                      "sampling": ((prof or {}).get("temperature"), (prof or {}).get("num_predict")),   # internal (not returned)
                      "live": live, "consent": consent.status(), "undecided": consent.undecided(),
-                     "used": _used_labels(memory_block or "", doc_sources, project, live) + [f"📎 {n}" for n in file_names] + pc["labels"]}
+                     "used": _used_labels(memory_block or "", doc_sources, project, live) + [f"📎 {n}" for n in file_names] + pc["labels"],
+                     **({"memory_note": memory_note} if memory_note else {})}
     return prefs, cid, inputs, agent_, doc_sources, project
+
+
+def _correction_offer(message: str, saved: list[dict], prefs: dict, allow_mem: bool, project: dict | None) -> str | None:
+    """9.6 dev.3: "no, I meant ..." when a saved memory may still hold the old detail: a note under the answer that OFFERS to
+    update it (Memory page, or "remember that ..."). The memory is never changed here. Never raises."""
+    try:
+        import memory_checks
+        if not allow_mem or not prefs.get("memory_enabled", True) or (project and not project.get("use_memory", True)):
+            return None
+        if not memory_checks.correction(message):
+            return None
+        prev = next((m["content"] for m in reversed(saved) if m["role"] == "user"), "")
+        hit = memory_checks.correction_offer(message, prev, mem.usable(mem.list_memories()))
+        return memory_checks.offer_note(hit) if hit else None
+    except Exception:                                                     # noqa: BLE001 - a hint never blocks an answer
+        log.info("correction offer skipped", exc_info=True)
+        return None
 
 
 def _has_answer(msgs: list) -> bool:
@@ -574,6 +597,11 @@ def _finish(message: str, new_msgs: list, prefs: dict, cid: str, doc_sources: li
     answer, _claimed = os_core.honest_answer(answer, tools_used)
     stats = record_inference(getattr(final, "response_metadata", None), model or active_models()["llm"])   # Ollama's own numbers
     served_by = (getattr(final, "response_metadata", None) or {}).get("model")    # 7.0: the model Ollama says wrote it
+    try:                                                       # 9.6 dev.4 (D4): the last model that answered on this computer
+        import model_health
+        model_health.record_ok(served_by or model or active_models()["llm"])
+    except Exception:                                          # noqa: BLE001 - never breaks an answer
+        log.info("model health not recorded", exc_info=True)
 
     ctx = prefs.get("_ctx") or {}
     if prefs.get("save_history", True):
@@ -587,7 +615,7 @@ def _finish(message: str, new_msgs: list, prefs: dict, cid: str, doc_sources: li
     return {"answer": answer, "conversation_id": cid, "tools_used": tools_used, "sources": sources,
             "model": model or active_models()["llm"], "served_by": served_by, "stats": stats, "project_id": project["id"] if project else None, "focus": focus_label,
             # 6.1 context indicator: what personal context this answer could use (counts only, no content)
-            "context": {**{k: ctx[k] for k in ("memories", "documents", "project", "history", "mode", "used", "consent", "undecided") if k in ctx},
+            "context": {**{k: ctx[k] for k in ("memories", "documents", "project", "history", "mode", "used", "consent", "undecided", "memory_note") if k in ctx},
                         **({"web_queries": list(WEB_QUERIES.get())} if WEB_QUERIES.get() else {})},
             # real-time: what was retrieved for this answer ({needed, state, sources, notes}); state "none" when nothing was needed
             "live": realtime.public(live)}

@@ -32,7 +32,7 @@ CHARTER = ("How you talk: friendly, calm, clear and honest — like a knowledgea
 _FOLLOW_START = re.compile(r"^(and|but|so|also|then|why|how come|what about|how about|and what|ok(ay)?|really|more|explain (it|that|this)|in (hindi|english)|"
                            r"give (me )?(an )?example|which one|the (first|second|third|last) one)\b", re.I)
 _ANAPHORA = re.compile(r"\b(it|its|that|this|those|these|they|them|he|she|the same|above|previous|earlier|last one)\b", re.I)
-# 9.6 dev.1: Hindi / Hinglish follow-ups ("aur?", "kyon?", "iska example do"). Devanagari has marks, so no  here.
+# 9.6 dev.1: Hindi / Hinglish follow-ups ("aur?", "kyon?", "iska example do"). Devanagari has marks, so no \b here.
 _HI_FOLLOW_START = re.compile(r"^(aur|aur batao|lekin|par|toh|phir|fir|kyun|kyu|kyon|kaise|matlab|example do|udaharan do|pehla wala|doosra wala|aakhri wala|और|लेकिन|पर|तो|फिर|क्यों|कैसे|मतलब|उदाहरण)(?=[\s?!.,]|$)", re.I)
 _HI_ANAPHORA = re.compile(r"(?<![^\W\d_])(ye|yeh|ise|isko|iska|iske|isme|woh|wo|vo|usko|uska|uske|usme|inka|unka|यह|ये|इसे|इसको|इसका|इसके|इसमें|वह|वो|उसे|उसको|उसका|उसके|उसमें)(?![^\W\d_]|[ऀ-ःऺ-ॏ॑-ॗॢॣ])", re.I)
 _SMALL_TALK = re.compile(r"(hi|hello|hey|namaste|good (morning|afternoon|evening|night)|thanks?( you)?|thank you( so much)?|ok(ay)?|cool|great|nice|bye|see you)[.!? ]*",
@@ -110,7 +110,8 @@ def language_note(q: str) -> str | None:
 
 def turn(q: str, history: list[Msg], window: int = HISTORY_WINDOW) -> str:
     """The per-turn guidance appended to the system prompt: charter, earlier questions, follow-up and small-talk hints."""
-    parts: list[str | None] = [CHARTER, language_note(q), earlier(history, window)]
+    import memory_checks                                             # 9.6 dev.3: "no, I meant ..." is used at once
+    parts: list[str | None] = [CHARTER, language_note(q), memory_checks.correction_note(q), earlier(history, window)]
     if is_follow_up(q, history):
         topic = active_topic(history)
         parts.append(f'The user\'s message is a follow-up to: "{topic[:160]}". Answer it in that context.' if topic else None)

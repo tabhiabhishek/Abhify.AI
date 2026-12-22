@@ -56,7 +56,7 @@ class MemoryState(private val vm: AppViewModel) {
         dismissed.value = withContext(Dispatchers.IO) { runCatching { g.db.dismissedMemoryPairs() }.getOrDefault(emptySet()) }
         items.clear(); items.addAll(l); bytes.value = b
     }
-    fun reviews() = ai.abhify.android.memory.MemoryReview.review(items, dismissed = dismissed.value, related = related)
+    fun reviews() = ai.abhify.android.memory.MemoryReview.review(items, dismissed = dismissed.value, related = related, unusedDays = vm.memoryUnusedDays.intValue)
     /** 7.3.3 weekly "What Abhi learned about me" (at most once in 7 days; closing it records the time, nothing else). */
     fun weekly() = ai.abhify.android.memory.MemoryReview.weekly(items, g.prefs.getLong("memory_weekly_closed_at", 0L), reviews().size)
     val weeklyVersion = androidx.compose.runtime.mutableIntStateOf(0)
@@ -71,7 +71,8 @@ class MemoryState(private val vm: AppViewModel) {
     /** Expired / expiring / stale: "Keep" clears the expiry (expired/expiring) or just marks it reviewed (stale). */
     fun keepMemory(r: ai.abhify.android.memory.MemoryReview.Item) = scope.launch {
         val m = r.memories.single()
-        withContext(Dispatchers.IO) { g.db.setMemoryReviewed(m.id, clearExpiry = r.kind != ai.abhify.android.memory.MemoryReview.Kind.STALE) }; load() }
+        withContext(Dispatchers.IO) { g.db.setMemoryReviewed(m.id, clearExpiry = r.kind != ai.abhify.android.memory.MemoryReview.Kind.STALE &&
+            r.kind != ai.abhify.android.memory.MemoryReview.Kind.UNUSED) }; load() }
     fun provenance(m: MemoryItem): String = ai.abhify.android.memory.MemoryReview.provenance(m.source,
         { id -> vm.conversations.firstOrNull { it.id == id }?.title ?: runCatching { g.db.conversationTitle(id) }.getOrNull() },
         { id -> runCatching { g.db.doc(id)?.name }.getOrNull() })

@@ -5,6 +5,8 @@ import ai.abhify.android.ai.ModelChoices
 import ai.abhify.android.chat.ChatDb
 import ai.abhify.android.chat.conversationPage
 import ai.abhify.android.chat.allDocs
+import ai.abhify.android.chat.memoryItems
+import ai.abhify.android.hub.HomeLayout
 import ai.abhify.android.chat.chunkCounts
 import ai.abhify.android.chat.planStats
 import ai.abhify.android.chat.vectorCounts
@@ -136,6 +138,12 @@ fun ModelSheet(vm: AppViewModel, onClose: () -> Unit) {
             vm.modelPickError.value?.let { ErrorBanner(it, onRetry = if (inputs.mode == ai.abhify.android.ai.AiMode.DEVICE) ({ vm.retryModel(); Unit }) else null) }
             (vm.engine.value as? AppViewModel.Engine.Error)?.takeIf { inputs.mode == ai.abhify.android.ai.AiMode.DEVICE && vm.modelPickError.value == null }
                 ?.let { ErrorBanner("The phone model could not start: ${it.message}", onRetry = { vm.retryModel(); Unit }) }
+            // 9.6 dev.4 (D4): one tap back to the model that last worked on this phone
+            if (inputs.mode == ai.abhify.android.ai.AiMode.DEVICE && (vm.engine.value is AppViewModel.Engine.Error || vm.modelPickError.value != null))
+                remember(vm.engine.value, vm.modelPickError.value) { runCatching { vm.g.lastGoodModel(vm.g.store.active()?.id) }.getOrNull() }?.let { good ->
+                    androidx.compose.material3.OutlinedButton({ vm.pickModel(ModelChoices.deviceKey(good.id)) }, enabled = vm.modelSwitching.value == null && !vm.generating.value) {
+                        Text("Use ${good.name} (worked last time)") }
+                }
             val busy = vm.modelSwitching.value != null || vm.generating.value
             // 9.2 dev.8: the rows are disabled while an answer is written; say why, with a way out (before: they just didn't respond)
             if (vm.generating.value && vm.modelSwitching.value == null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -207,7 +215,10 @@ private data class HomeData(val recent: List<ChatDb.Conversation> = emptyList(),
                             val projects: List<Pair<ai.abhify.android.chat.Workspace, String>> = emptyList(),
                             val plans: List<ai.abhify.android.learn.StudyInsights.PlanStat> = emptyList(),
                             val docs: Int = 0, val passages: Int = 0, val vectors: Int = 0,
-                            val news: List<ai.abhify.android.news.NewsArticle> = emptyList(), val newsAt: Long = 0)
+                            val news: List<ai.abhify.android.news.NewsArticle> = emptyList(), val newsAt: Long = 0,
+                            // 9.6 dev.3: the three new Home cards (records on this phone only)
+                            val week: List<ai.abhify.android.hub.HomeLayout.Day> = emptyList(), val learning: String? = null,
+                            val changes: List<ai.abhify.android.hub.HomeLayout.Change> = emptyList())
 
 /**
  * 4.6 Home ("Aurora"): a hero with the living AI orb, greeting and the Ask box; "Your spaces", a colourful grid of the
@@ -235,6 +246,7 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
             // recent news = the last saved copy (never fetched here, never shown as breaking): its own retrieval time is shown
             val n = runCatching { vm.g.newsCenter.cached(ai.abhify.android.news.NewsQuery.cacheKey(vm.newsCenter.category.value, vm.newsCenter.prefs.value)) }.getOrNull()
             HomeData(recent, decks.sumOf { it.due }, decks.size, true, projects, plans, docs, passages, vectors, n?.articles.orEmpty().take(3), n?.retrievedAt ?: 0)
+                .let { h -> homeExtras(vm, h, plans) }
         }
         lastHomeData = data
     }
@@ -243,10 +255,27 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
         WhatsNewCard(vm)                                                  // 8.13: once after an update
         HeroCard(vm, onModels)
         ModelUpgradeCard(vm)                                              // 8.0: a better model for this phone (only when verified)
-        if ("today_abhi" !in vm.homeShow.value) TodayWithAbhiCard(vm)     // 7.5: agenda, focus, goals, today's habits (8.12: can be hidden)
-        if ("today_plan" !in vm.homeShow.value) TodayCard(vm)             // next build: today's plan from real to-dos + briefing
         WeeklyMemoryCard(vm) { vm.go(AppViewModel.Route.MEMORIES) }      // 7.3.3: at most once a week, only with something to show
-        // 5.2 Continue working: where you left off (last chat, project, unfinished AI task, study plan), from records on this phone
+        // 9.6 dev.3: every card below can be hidden or moved (Settings → Appearance → Home); the default is the 9.3.0 order
+        for (id in ai.abhify.android.hub.HomeLayout.visible(vm.homeOrder.value, vm.homeShow.value)) when (id) {
+            "today_abhi" -> TodayWithAbhiCard(vm)                         // 7.5: agenda, focus, goals, today's habits
+            "today_plan" -> TodayCard(vm)                                 // today's plan from real to-dos + briefing
+            "week_agenda" -> WeekAgendaCard(vm, data.week)
+            "learning" -> data.learning?.let { LearningLineCard(vm, it) }
+            "recent" -> RecentChangesCard(vm, data.changes)
+            "continue" -> ContinueCard(vm)
+            "suggestions" -> SuggestionsCard(vm)
+            "spaces" -> SpacesGrid(vm, data)
+            "news" -> NewsHomeCard(vm, data)
+            "phone_ai" -> PhoneAiCard(vm, onModels)
+            "shortcuts" -> HomeShortcuts(vm)                              // 8.2 shortcuts: pin any page to Home (Edit)
+        }
+    }
+}
+
+/** 5.2 Continue working: where you left off (last chat, project, unfinished AI task, study plan), from records on this phone. */
+@Composable
+private fun ContinueCard(vm: AppViewModel) {
         if (vm.companion.continueEnabled.value && vm.companion.continueItems.isNotEmpty()) BentoCard("🕘", "Continue working", accent = Accent.STUDY) {
             vm.companion.continueItems.toList().forEach { c ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Dimens.fieldRadius)).clickable(onClickLabel = "Continue ${c.title}") { vm.companion.openContinue(c) }
@@ -260,7 +289,11 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
                 }
             }
         }
-        // 5.1 Proactive Companion: from your own records only; dismiss each, or turn off in Settings
+}
+
+/** 5.1 Proactive Companion: from your own records only; dismiss each, or turn off in Settings. */
+@Composable
+private fun SuggestionsCard(vm: AppViewModel) {
         if (vm.companion.enabled.value && vm.companion.items.isNotEmpty()) BentoCard("💡", "Suggestions", accent = Accent.CHAT) {
             vm.companion.items.toList().forEach { s ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -273,6 +306,10 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
                 }
             }
         }
+}
+
+@Composable
+private fun SpacesGrid(vm: AppViewModel, data: HomeData) {
         // 8.2 (owner-approved audit): one grid of spaces replaces the cards that repeated each other (Active projects, Learning,
         // Knowledge, AI Task Runner, Recent chats, Quiz score, Saved prompts, Drive). Each page is still one tap away here,
         // in More and in the launcher; Continue working keeps "where you left off".
@@ -297,6 +334,10 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
                     FeatureTile(accent, glyph, title, if (data.loaded) sub else "Loading…", Modifier.weight(1f).fillMaxHeight(), onClick = go) }   // 6.1: no fake "empty" on first load
             }
         }
+}
+
+@Composable
+private fun NewsHomeCard(vm: AppViewModel, data: HomeData) {
         // 5.3 command center: the last saved news (a real record with its own time; Home never fetches)
         if (data.news.isNotEmpty()) BentoCard("📰", "News · saved ${ago(data.newsAt)}", action = "Open", accent = Accent.DOCS, onClick = { vm.tab.value = AppViewModel.Tab.NEWS }) {
             data.news.forEach { a ->
@@ -304,6 +345,10 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
                 Text(a.publisher + (if (a.publishedAt > 0) " · published ${ago(a.publishedAt)}" else ""), style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
             }
         }
+}
+
+@Composable
+private fun PhoneAiCard(vm: AppViewModel, onModels: () -> Unit) {
         // AI Task Runner entry (8.2: the "AI tasks" tile above)
         // the phone's AI (the hero's model chip opens the same sheet; this card adds its state)
         val m = vm.activeModel()
@@ -318,8 +363,59 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
                 }
             }
         }
-        // 8.2 shortcuts: pin any page to Home (Edit)
-        HomeShortcuts(vm)
+}
+
+/** 9.6 dev.3: data for the new Home cards (on the IO thread; each part fails on its own to "nothing to show"). */
+private suspend fun homeExtras(vm: AppViewModel, h: HomeData, plans: List<ai.abhify.android.learn.StudyInsights.PlanStat>): HomeData {
+    val now = System.currentTimeMillis()
+    val week = runCatching { val inp = hubInputs(vm)
+        @Suppress("UNCHECKED_CAST") HomeLayout.weekAgenda(inp["events"] as List<Map<String, Any?>>, inp["now"] as Long, inp["offset_min"] as Int) }.getOrDefault(emptyList())
+    val p = vm.progress.value
+    val learning = runCatching { HomeLayout.learningLine(h.dueCards, h.decks, plans.map { HomeLayout.Plan(it.topic, it.done, it.total, it.lastActivity) }, p.correct, p.answered) }.getOrNull()
+    val changes = runCatching {
+        val c = mutableListOf<HomeLayout.Change>()
+        vm.g.db.memoryItems().forEach { m -> c += HomeLayout.Change(HomeLayout.Kind.MEMORY, (if (m.updatedAt - m.createdAt > 60_000) "Updated: " else "Remembered: ") + m.content.take(60), m.updatedAt) }
+        vm.g.db.allDocs().forEach { d -> c += HomeLayout.Change(HomeLayout.Kind.DOCUMENT, (if (d.updatedAt - d.createdAt > 60_000) "Updated: " else "Added: ") + d.name, d.updatedAt) }
+        h.projects.forEach { (w, line) -> val at = vm.projects.meta(w.id).status.updatedAt; if (at > 0) c += HomeLayout.Change(HomeLayout.Kind.PROJECT, "${w.name}: $line", at) }
+        plans.forEach { pl -> if (pl.lastActivity > 0) c += HomeLayout.Change(HomeLayout.Kind.STUDY, "Studied ${pl.topic} (${pl.done}/${pl.total})", pl.lastActivity) }
+        HomeLayout.recent(c, now)
+    }.getOrDefault(emptyList())
+    return h.copy(week = week, learning = learning, changes = changes)
+}
+
+/** 9.6 dev.3: the coming week from the app's own events (never the phone's calendar). Hidden when the week is empty. */
+@Composable
+private fun WeekAgendaCard(vm: AppViewModel, week: List<ai.abhify.android.hub.HomeLayout.Day>) {
+    if (week.isEmpty()) return
+    BentoCard("🗓", "Next 7 days", action = "Calendar", accent = Accent.DOCS, onClick = { vm.go(AppViewModel.Route.CALENDAR) }) {
+        week.take(5).forEach { d ->
+            Text(d.label, style = MaterialTheme.typography.labelLarge)
+            d.items.take(3).forEach { it2 ->
+                Text("• " + (if (it2.allDay) "All day" else it2.start.orEmpty()) + " · " + it2.title, style = MaterialTheme.typography.bodySmall,
+                    color = LocalExtra.current.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (d.items.size > 3) Text("  +${d.items.size - 3} more", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        }
+    }
+}
+
+/** 9.6 dev.3: one line of learning progress from Study (plans, cards, quiz). */
+@Composable
+private fun LearningLineCard(vm: AppViewModel, line: String) {
+    BentoCard("📈", "Learning progress", action = "Study", accent = Accent.STUDY, onClick = { vm.tab.value = AppViewModel.Tab.STUDY }) {
+        Text(line, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** 9.6 dev.3: what changed on this phone in the last 7 days. Hidden when nothing did. */
+@Composable
+private fun RecentChangesCard(vm: AppViewModel, changes: List<ai.abhify.android.hub.HomeLayout.Change>) {
+    if (changes.isEmpty()) return
+    BentoCard("🕘", "Recently changed", accent = Accent.MEMORY) {
+        changes.forEach { c ->
+            Text(c.kind.glyph + " " + c.text, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(ago(c.at), style = MaterialTheme.typography.labelSmall, color = LocalExtra.current.muted)
+        }
     }
 }
 

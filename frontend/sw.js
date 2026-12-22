@@ -10,10 +10,10 @@
 
    Bump CACHE_VERSION whenever shell files change, so users get the update.
    ===================================================================== */
-const CACHE_VERSION = 'abhify-v9.3.0';
+const CACHE_VERSION = 'abhify-v9.6.0';
 // 5.6 Neural UI (7.0: Synapse, fonts bundled): the shell changed within the same app version, so the cache name carries a shell revision too
 // (installed browsers drop the old cache and fetch the new shell). Bump SHELL_REV whenever shell files change.
-const SHELL_REV = 'ui960.2';
+const SHELL_REV = 'ui960.3';
 const CACHE_NAME = `${CACHE_VERSION}+${SHELL_REV}`;
 const SHELL = [
   './',
@@ -33,6 +33,7 @@ const SHELL = [
   './focus-core.js',        // 7.4: Focus Mode rules (Web app)
   './hub-ui.js',            // 7.5: Today with Abhi, Goals & habits, the Web briefing
   './personal-context.js',  // 9.6 dev.2: unified personal context and the reply-language rule (in-browser AI)
+  './memory-checks.js',     // 9.6 dev.3: memory checks (contradictions, duplicates, corrections)
   './hub-core.js',          // 7.5: goal, habit, agenda and briefing rules (Web app)
   './career-ui.js',         // 7.6: Skills & jobs (My skills, weekly report, saved jobs)
   './skills-core.js',       // 7.6: skill mastery, weekly report and job match rules
@@ -67,7 +68,7 @@ const SHELL = [
 const OPTIONAL_SHELL = new Set(['./mock-data.js']);   // 8.0: not in the standalone Web package (see install)
 const API_PATHS = ['/health', '/ping', '/router', '/chat', '/news', '/generate-question', '/generate-mcq', '/transcribe', '/voice',
                    '/knowledge', '/progress', '/memory', '/privacy', '/preferences', '/calendar', '/focus', '/goals', '/habits', '/hub', '/research', '/actions', '/os', '/vision', '/conversations', '/system', '/setup',
-                   '/backup', '/companion', '/updates', '/models', '/tasks', '/projects', '/suggestions', '/discover', '/briefing', '/search', '/plan', '/skills', '/agent', '/eval', '/career', '/realtime', '/providers', '/identity', '/datasync', '/learn', '/graph', '/routines', '/media', '/docs', '/redoc', '/openapi.json'];   // 8.5-8.7: /graph, /routines, /media
+                   '/backup', '/storage', '/companion', '/updates', '/models', '/tasks', '/projects', '/suggestions', '/discover', '/briefing', '/search', '/plan', '/skills', '/agent', '/eval', '/career', '/realtime', '/providers', '/identity', '/datasync', '/learn', '/graph', '/routines', '/media', '/docs', '/redoc', '/openapi.json'];   // 8.5-8.7: /graph, /routines, /media
 
 self.addEventListener('install', (event) => {
   // cache: 'reload' bypasses the browser's HTTP cache, so a new service worker always stores the current app files

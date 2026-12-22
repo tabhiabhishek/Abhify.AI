@@ -75,7 +75,7 @@ class ModelMemory90Test {
         val graph = File("src/main/java/ai/abhify/android/AppGraph.kt").readText()
         val ensure = graph.substringAfter("suspend fun ensureModel()").substringBefore("fun withOthers(")
         assertTrue(ensure.indexOf("if (l != null) engine.unload()") < ensure.indexOf("freeForLargeModel()"))   // previous model out first
-        assertTrue(ensure.contains("if (lite || tight) freeForLargeModel()"))
+        assertTrue(ensure.contains("if (lite || tight || pressure) freeForLargeModel()"))      // 9.6 dev.4: also under memory pressure
         assertTrue(ensure.contains("engine.unload(); freeForLargeModel()") && ensure.contains("delay(1500)"))   // one retry
         assertTrue(graph.contains("You can switch to \${other.name} (installed)"))
         assertTrue(graph.contains("releaseHelpers?.invoke()"))

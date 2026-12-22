@@ -35,7 +35,9 @@ const LS = {                                   // localStorage keys
   progress: 'abhify_progress', queue: 'abhify_queue', thread: 'abhify_thread',
   migrated: 'abhify_migrated_v1',
   engine: 'abhify_engine', deviceThread: 'abhify_device_thread',
-  earlierChats: 'abhify_earlier_chats',                               // 9.6 dev.2 (D2): '0' = off (Web app, in-browser AI)   // on-device mode (Abhify Lite)
+  unusedReview: 'abhify_memory_unused_days',                          // 9.6 dev.3: 0 = off (Web app, in-browser AI)
+  memDismissed: 'abhify_memory_dismissed',                            // 9.6 dev.3: review findings the user chose to keep
+  earlierChats: 'abhify_earlier_chats',                             // 9.6 dev.2 (D2): '0' = off (Web app, in-browser AI)   // on-device mode (Abhify Lite)
   threadModels: 'abhify_thread_models',        // dev.8: chat model chosen per conversation (this browser only)
 };
 
@@ -1050,7 +1052,7 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
           });
         } else if (ev.type === 'model_command') applyModelCommand(ev);   // 8.11: "switch to Groq and …": switched first, then answered
         else if (ev.type === 'done') data = ev;
-        else if (ev.type === 'error') throw new Error(ev.message);
+        else if (ev.type === 'error') throw Object.assign(new Error(ev.message), { useModel: ev.use_model || null });   // 9.6 dev.4 (D4)
       }, ctrl.signal);
     } catch (e) {
       if ([403, 404, 405].includes(e.status)) data = await api('/chat', { method: 'POST', timeout: 240000, body });
@@ -1076,7 +1078,9 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
     bubble.innerHTML = (ctrl.interrupted ? '<p>↪ Interrupted: you asked something new. Nothing from this answer was saved.</p>'
       : e.name === 'AbortError'
       ? `<p>■ Stopped. Nothing from this answer was saved${regenerate ? '; the previous answer is still in your history' : ''}.</p>`
-      : `<p>⚠️ ${esc(e.message === 'offline' ? 'Lost connection to the backend.' : e.message)}</p>`) + chatRetryHtml(text, regenerate);
+      : `<p>⚠️ ${esc(e.message === 'offline' ? 'Lost connection to the backend.' : e.message)}</p>`
+        + (e.useModel ? `<p><button type="button" class="btn btn-sm btn-primary" data-use-model="${esc(e.useModel)}">Use ${esc(e.useModel)} (worked last time)</button></p>` : ''))
+      + chatRetryHtml(text, regenerate);
   } finally {
     state.busy.chat = false; updateOrb(); if (state.chatCtrl === ctrl) state.chatCtrl = null;
     $('#chatLog').scrollTop = $('#chatLog').scrollHeight;
@@ -1385,8 +1389,12 @@ async function deviceChat(text, { speakAnswer = false } = {}) {
     const od = await onDevice();
     let cid = store.get(LS.deviceThread);
     if (!cid) { cid = newId(); store.set(LS.deviceThread, cid); }
-    const fact = od.memoryCommand(text);
-    if (fact) { const nid = await od.local.addMemory(fact); localMemEvent('created', nid, 'assistant'); }
+    let fact = od.memoryCommand(text), memNote = null;
+    const mk = await import('./memory-checks.js').catch(() => null);        // 9.6 dev.3: the Memory page's checks, also in chat
+    if (fact) {
+      const block = mk ? mk.rememberBlock(fact, (await od.local.memories()) || []) : null;
+      if (block) { memNote = block; fact = null; } else { const nid = await od.local.addMemory(fact); localMemEvent('created', nid, 'assistant'); }
+    }
     const cm = await consentMod();                                          // 7.3 M1: read for this answer (a revoke applies now)
     const useMem = cm.allows('assistant.memories.local'), useName = cm.allows('assistant.preferences.local');
     const [history, allMemories] = await Promise.all([od.local.history(cid), useMem ? od.local.memories() : Promise.resolve([])]);
@@ -1399,16 +1407,20 @@ async function deviceChat(text, { speakAnswer = false } = {}) {
     const pcx = pcm ? await pcm.gather(text, cid, { messages: () => od.local.allMessages(),
       sections: async () => (await (await import('./hub-ui.js')).webBriefing()).sections, earlierChats: store.get(LS.earlierChats) !== '0', homeTopics: useMem })
       : { text: '', labels: [] };
-    msgs[0].content += pcx.text + (pcm?.languageNote(text) ? '
-
-' + pcm.languageNote(text) : '');
+    msgs[0].content += pcx.text + (pcm?.languageNote(text) ? '\n\n' + pcm.languageNote(text) : '');
+    if (mk?.correctionNote(text)) {                                         // 9.6 dev.3: "no, I meant …" is used at once; memory only offered
+      msgs[0].content += '\n\n' + mk.correctionNote(text);
+      const prev = [...(history || [])].reverse().find((m) => m.role === 'user')?.content || '';
+      const hit = useMem ? mk.correctionOffer(text, prev, memories) : null;
+      if (hit && !memNote) memNote = mk.offerNote(hit);
+    }
     let answer = identityAnswer(text, state.assistantName)                  // 7.1.0-dev.2: "what is your name?"
       || await od.chat(msgs);
     try { osCoreModule ??= await import('./os-core.js'); answer = osCoreModule.honestAnswer(answer, [])[0]; } catch { /* the answer as written */ }   // 8.0
     await od.local.addMessage(cid, 'user', text);
     await od.local.addMessage(cid, 'assistant', answer);
     const ctx = { used: memories.map((m) => 'Memory: ' + String(m.content || '').slice(0, 48)).concat(pcx.labels), consent: cm.load() ? 'ok' : 'unavailable',
-      undecided: cm.view().undecided, history: history.length };
+      undecided: cm.view().undecided, history: history.length, ...(memNote ? { memory_note: memNote } : {}) };
     typing.querySelector('.bubble').innerHTML = botHtml(answer, [], [], null, null, null, ctx)
       + (fact ? '<div class="sources">🧠 Saved to memory on this device</div>' : '');
     if (shouldSpeak(speakAnswer)) speak(answer);
@@ -1476,7 +1488,7 @@ async function clearDeviceChats() {
    is hidden, or when the microphone disappears. The transcript is put in the message box to check, edit, send or discard;
    only Hands-free conversation (off by default) sends it directly and listens again after the answer has been read. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const CACHE_HINT = 'v9.3.0';                                      // 7.1.0: one reload per update
+const CACHE_HINT = 'v9.6.0';                                      // 7.1.0: one reload per update
 const voice = { rec: null, mediaRec: null, chunks: [], listening: false, starting: false, mode: 'command', stream: null, ctx: null, meter: 0, maxTimer: 0,
   status: null, statusAt: 0, poll: 0, conversation: false, pendingSpeak: false, discard: false };
 const VOICE_LS = { engine: 'abhify_voice_engine', mic: 'abhify_mic', speak: 'abhify_speak', ttsVoice: 'abhify_tts_voice', handsFree: 'abhify_handsfree',
@@ -2471,7 +2483,7 @@ async function testPrivacyFirewall() {
 
 /* 8.13 "What's new": once after an update (a browser that already held Abhify.AI data), never on a new install.
    9.2 (owner): this version's features, shown once for every new build (rev = the build). */
-const WHATS_NEW = { version: '9.3', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };
+const WHATS_NEW = { version: '9.6', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };
 function whatsNewDue(seen, hadData, version = WHATS_NEW.version) { return seen !== version && (Boolean(seen) || hadData); }   // pure (tested)
 function initWhatsNew() {
   const card = $('#whatsNew'); if (!card) return;
@@ -2481,7 +2493,7 @@ function initWhatsNew() {
   $('#whatsNewVer').textContent = WHATS_NEW.version; card.classList.remove('hidden');
   const done = () => { store.set(WHATS_NEW.key, WHATS_NEW.rev); card.classList.add('hidden'); };
   $('#whatsNewOk').addEventListener('click', done);
-  $('#whatsNewVoice').addEventListener('click', () => { done(); openSettings(); showSettingsCat('live'); setTimeout(() => $('#liveSettings')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); });   // 9.2
+  $('#whatsNewVoice').addEventListener('click', () => { done(); openMemory(); });   // 9.6: earlier chats switch, memory checks
 }
 
 /** 8.13: Settings → Voice → Speech model (Standard / More accurate / Most accurate). Choosing saves; Download fetches it. */
@@ -3709,7 +3721,9 @@ function contextHtml(c) {
     + ((c.undecided || []).includes('assistant.memories.local')
       ? '<div class="ctx-line ctx-ask" role="status">🧠 Should the Assistant use your saved memories in answers? Nothing is used until you choose. <button type="button" class="btn btn-sm btn-primary" data-open-privacy="1">Choose</button></div>' : '')
     + ((c.web_queries || []).length                                // 7.3.1: every web query the model sent is shown
-      ? `<div class="ctx-line" title="Sent to DuckDuckGo by the AI for this answer">🔎 Searched the web for: ${c.web_queries.map((q) => `“${esc(q)}”`).join(', ')}</div>` : '');
+      ? `<div class="ctx-line" title="Sent to DuckDuckGo by the AI for this answer">🔎 Searched the web for: ${c.web_queries.map((q) => `“${esc(q)}”`).join(', ')}</div>` : '')
+    + (c.memory_note                                               // 9.6 dev.3: not saved / "update memory?" (an offer only)
+      ? `<div class="ctx-line ctx-ask" role="status">🧠 ${esc(c.memory_note)} <button type="button" class="btn btn-sm btn-ghost" data-open-memory="1">Open Memory</button></div>` : '');
   if (Array.isArray(c.used)) {                                    // 7.3 M1 (BR-015): the exact items, not just counts
     const parts = [...c.used, c.history ? `↺ ${plural(c.history, 'earlier message', 'earlier messages')}` : ''].filter(Boolean);
     return `<div class="ctx-line" title="Personal context given to the model for this answer (never sent online)">${parts.length ? `Used: ${parts.map(esc).join(' · ')}` : 'Used: none of your data'}</div>` + extra;
@@ -5841,11 +5855,13 @@ async function openMemory() {
   const local = consentIsLocal();
   ['#prefMemory', '#prefHistory', '#prefRetention'].forEach((s) => { const l = $(s)?.closest('label'); if (l) l.hidden = local; });
   if (local && $('#prefEarlierChats')) $('#prefEarlierChats').checked = store.get(LS.earlierChats) !== '0';     // 9.6 dev.2: this browser's
+  if (local && $('#prefUnusedReview')) $('#prefUnusedReview').value = String(Number(store.get(LS.unusedReview) || 0));   // 9.6 dev.3
   try {
     if (!local) {
       const prefs = await api('/preferences');
       $('#prefMemory').checked = prefs.memory_enabled;
       $('#prefEarlierChats').checked = prefs.earlier_chats_context !== false;
+      if ($('#prefUnusedReview')) $('#prefUnusedReview').value = String(prefs.memory_unused_review_days || 0);
       $('#prefHistory').checked = prefs.save_history;
       $('#prefRetention').value = String(prefs.history_retention_days);
     }
@@ -5875,10 +5891,11 @@ async function memStore() {
     remove: (id) => api(`/memory/${id}`, { method: 'DELETE' }),
     review: () => api('/memory/review'),
     closeReview: () => api('/memory/review/done', { method: 'POST' }),
+    keep: (key) => api('/memory/review/keep', { method: 'POST', body: { key } }),
     history: async (id) => (await api(`/memory/${id}/history`)).events,
   };
-  const od = await onDevice(), mc = await memCore();
-  const list = async () => ((await od.local.memories()) || []).map(localMemDetails);
+  const od = await onDevice(), mc = await memCore(), mk = await import('./memory-checks.js');
+  const list = async () => ((await od.local.memories()) || []).map(localMemDetails).map((m) => ({ ...m, why: mk.whyUseful(m) }));
   return {
     local: true, list,
     add: async (content, category) => { const id = await od.local.addMemory(content, { category, source_detail: 'added by you' }); localMemEvent('created', id); },
@@ -5897,9 +5914,14 @@ async function memStore() {
         Number(store.get(MEM_REVIEW) || 0), Date.now());
       const by = new Map(ms.map((m) => [m.id, m]));
       const pick = (ids) => ids.map((i) => by.get(i)).filter(Boolean);
-      return { ...r, learned_items: pick(r.learned), expiring_items: pick(r.expiring), expired_items: pick(r.expired), stale_items: pick(r.stale), duplicate_items: r.duplicates.map(pick) };
+      // 9.6 dev.3: possible contradictions, near-duplicates and (when turned on) never-used memories; suggestions only
+      const found = mk.findings(ms.map((m) => ({ id: m.id, content: m.content, created_at: m.created_ms, updated_at: m.updated_ms, expires_at: m.expires_at,
+        last_used_at: m.last_used_at, use_count: m.use_count })), Date.now(), new Set(store.json(LS.memDismissed, [])), Number(store.get(LS.unusedReview) || 0));
+      return { ...r, learned_items: pick(r.learned), expiring_items: pick(r.expiring), expired_items: pick(r.expired), stale_items: pick(r.stale), duplicate_items: r.duplicates.map(pick),
+        findings: found.map((f) => ({ ...f, items: pick(f.ids) })) };
     },
     closeReview: async () => store.set(MEM_REVIEW, String(Date.now())),
+    keep: async (key) => store.setJson(LS.memDismissed, [...store.json(LS.memDismissed, []).filter((k) => k !== key), key].slice(-500)),
     history: async (id) => store.json(MEM_EVENTS, []).filter((e) => e.id === id),
   };
 }
@@ -5912,7 +5934,8 @@ function memWhen(ms) { return ms ? new Date(ms).toLocaleDateString([], { dateSty
 /** 7.3.3 weekly card: "What Abhi learned about you this week" (at most once in 7 days, only with something to show). */
 function renderMemoryReview(r) {
   const box = $('#memoryReview'); if (!box) return;
-  if (!r || !r.due) { box.innerHTML = ''; return; }
+  const found = memFindingsHtml(r?.findings || []);
+  if (!r || !r.due) { box.innerHTML = found; return; }
   const li = (m) => `<li>${esc(m.content)}</li>`;
   const sec = (title, items) => items.length ? `<p class="muted small">${esc(title)}</p><ul class="consent-never">${items.map(li).join('')}</ul>` : '';
   box.innerHTML = `<div class="consent-review" role="region" aria-label="What Abhi learned about you this week"><h3 class="set-h">🧠 What Abhi learned about you this week</h3>
@@ -5920,7 +5943,18 @@ function renderMemoryReview(r) {
     ${sec('Expiring within 14 days', r.expiring_items)}${sec('Expired (kept, but no longer used)', r.expired_items)}
     ${sec('Not used for 90 days', r.stale_items.slice(0, 5))}${r.duplicate_items.length ? `<p class="muted small">${r.duplicate_items.length} possible duplicate(s): edit or delete one below.</p>` : ''}
     <p class="muted small">Only what you asked Abhi to remember is here. Edit, change how long it is kept, or delete anything below.</p>
-    <button type="button" class="btn btn-sm btn-ghost" data-mem-review-done="1">Done for this week</button></div>`;
+    <button type="button" class="btn btn-sm btn-ghost" data-mem-review-done="1">Done for this week</button></div>` + found;
+}
+/** 9.6 dev.3: what may need a look (contradictions, near-duplicates, never used). Suggestions only: edit or delete below, or keep. */
+function memFindingsHtml(list) {
+  if (!list.length) return '';
+  const title = { conflict: '⚠️ Possible contradiction', duplicate: '♊ Almost the same', unused: '💤 Never used' };
+  const keep = { conflict: 'Keep both', duplicate: 'Keep both', unused: 'Keep it' };
+  return `<div class="consent-review" role="region" aria-label="Memories that may need a look"><h3 class="set-h">🔍 Memories that may need a look</h3>
+    ${list.slice(0, 8).map((f) => `<div class="list-item"><div class="text"><b>${esc(title[f.kind] || f.kind)}</b>
+      <ul class="consent-never">${(f.items || []).map((m) => `<li>${esc(m.content)}</li>`).join('')}</ul><div class="meta">${esc(f.reason)}</div></div>
+      <div class="actions"><button type="button" class="btn btn-sm btn-ghost" data-mem-finding-keep="${esc(f.key)}">${keep[f.kind] || 'Keep'}</button></div></div>`).join('')}
+    <p class="muted small">Nothing is changed for you: edit or delete a memory in the list below, or keep it as it is.</p></div>`;
 }
 
 function renderMemories(list, local = false) {
@@ -5934,6 +5968,7 @@ function renderMemories(list, local = false) {
         <div class="meta">${esc(String(m.category || 'general').replace('_', ' '))} · ${local ? esc(m.source_detail || '') : (m.source === 'assistant' ? 'saved from chat' : 'added by you')} · ${esc(m.updated_at || memWhen(m.updated_ms))}</div>
         <div class="meta">Added ${esc(memWhen(m.created_ms))} · ${esc(used)} · ${esc(kept)}</div>
         ${m.purpose ? `<div class="meta">Purpose: ${esc(m.purpose)}</div>` : ''}
+        ${m.why && !m.purpose ? `<div class="meta">💡 ${esc(m.why)}</div>` : ''}
         <div class="meta mem-history" hidden></div></div>
       <div class="actions">
         ${local ? '' : `<button class="mini-btn ${m.pinned ? 'on' : ''}" data-mem="pin" title="${m.pinned ? 'Unpin' : 'Pin: always use'}" aria-label="${m.pinned ? 'Unpin' : 'Pin'}">📌</button>`}
@@ -5994,7 +6029,7 @@ async function openSystem() {
     return;
   }
   try {
-    const [d, b] = await Promise.all([api('/system/diagnostics'), api('/backup')]);
+    const [d, b, integ] = await Promise.all([api('/system/diagnostics'), api('/backup'), api('/system/integrity').catch(() => null)]);
     const gpu = d.gpus.length ? d.gpus.map((g) => `${g.name} · ${g.vram_gb} GB`).join(', ') : 'none (CPU mode)';
     $('#systemInfo').innerHTML = [
       stat('Abhify.AI', `v${d.app.version} · schema v${d.app.schema_version}`),
@@ -6005,6 +6040,8 @@ async function openSystem() {
       stat('GPU', gpu, d.gpus.length ? 'ok' : 'warn'),
       stat('RAM', d.ram.total_gb ? `${d.ram.total_gb} GB` : '?'),
       stat('Data size', `${d.disk.data_used_mb} MB · ${d.disk.data_free_gb} GB free`),
+      // 9.6 dev.4: the start-up integrity check (read-only report; nothing is repaired or deleted)
+      ...(integ ? [stat('Integrity', integ.ok ? 'all checks passed' : integ.items.filter((i) => !i.ok).map((i) => `${i.name}: ${i.detail}`).join(' · '), integ.ok ? 'ok' : 'bad')] : []),
     ].join('');
     $('#dataRoot').textContent = `📁 ${b.data_root}`;
     $('#exportBackup').href = `${state.apiBase}/backup/export`;
@@ -6019,7 +6056,45 @@ function renderBackups(list) {
   $('#backupList').innerHTML = list.slice(0, 5).map((b) =>
     `<div class="list-item"><div class="text">${esc(b.name)}<div class="meta">${(b.size / 1048576).toFixed(1)} MB · ${esc(b.created)}</div></div></div>`).join('')
     || '<p class="muted small">No backups yet.</p>';
+  loadStorage();                                                            // 9.6 dev.5
 }
+
+/* 9.6 dev.5 Storage: sizes per category, every backup with its size (deleted one at a time, after you confirm), and the only two
+   cleanups offered, each previewed first. The database, documents, memories, settings, index, privacy log and models are shown only. */
+const mb = (n) => `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`;
+async function loadStorage() {
+  const box = $('#storageInfo'); if (!box || state.remote) return;
+  try {
+    const s = await api('/storage');
+    const rows = s.categories.filter((c) => c.bytes > 0 || c.id === 'database').map((c) =>
+      `<div class="list-item"><div class="text">${c.protected ? '🔒 ' : ''}${esc(c.label)} · <b>${mb(c.bytes)}</b><div class="meta">${esc(c.what)}</div></div></div>`).join('');
+    const models = s.models ? `<div class="list-item"><div class="text">🔒 ${esc(s.models.label)} · <b>${mb(s.models.bytes)}</b><div class="meta">${esc(s.models.what)}</div></div></div>` : '';
+    const clean = s.cleanups.map((p) => `<div class="list-item"><div class="text">${esc(p.title)}: ${p.files} file${p.files === 1 ? '' : 's'}, ${mb(p.bytes)}<div class="meta">${esc(p.keeps)}</div></div>
+      <div class="actions"><button type="button" class="btn btn-sm btn-ghost" data-storage-clean="${esc(p.kind)}" ${p.files ? '' : 'disabled'}>Clean…</button></div></div>`).join('');
+    const backups = s.backups.map((b) => `<div class="list-item"><div class="text">${esc(b.name)}<div class="meta">${mb(b.size)} · ${esc(b.created)}</div></div>
+      <div class="actions"><button type="button" class="mini-btn" data-backup-delete="${esc(b.name)}" aria-label="Delete backup ${esc(b.name)}">🗑️</button></div></div>`).join('');
+    box.innerHTML = `<p class="muted small">Total ${mb(s.total)} in the data folder. 🔒 = shown only, never deleted from here.</p>${rows}${models}`
+      + `<h4 class="set-h">Safe cleanups</h4>${clean}<h4 class="set-h">Backups (${s.backups.length})</h4>${backups || '<p class="muted small">No backups yet.</p>'}`;
+  } catch (e) { box.innerHTML = `<p class="muted small">Storage couldn't be read (${esc(e.message)}).</p>`; }
+}
+async function storageAction(el) {
+  try {
+    if (el.dataset.storageClean) {
+      const p = (await api('/storage')).cleanups.find((x) => x.kind === el.dataset.storageClean);
+      if (!p || !p.files) { toast('Nothing to clean.'); return loadStorage(); }
+      if (!confirm(`${p.title}: delete ${p.files} file(s), ${mb(p.bytes)}?\n\n${p.keeps}${p.sample.length ? `\n\nFor example:\n${p.sample.join('\n')}` : ''}`)) return;
+      const r = await api(`/storage/clean/${p.kind}`, { method: 'POST', body: { confirm: true } });
+      toast(`Cleaned ${r.deleted} file(s), ${mb(r.bytes)} freed.`);
+    } else if (el.dataset.backupDelete) {
+      if (!confirm(`Delete the backup "${el.dataset.backupDelete}"?\n\nThis can't be undone. Your current data isn't affected.`)) return;
+      await api(`/backup/${encodeURIComponent(el.dataset.backupDelete)}?confirm=true`, { method: 'DELETE' });
+      toast('Backup deleted.');
+      renderBackups((await api('/backup')).backups); return;
+    }
+    loadStorage();
+  } catch (e) { toast(e.message); }
+}
+document.addEventListener('click', (e) => { const el = e.target.closest('[data-storage-clean],[data-backup-delete]'); if (el) storageAction(el); });
 
 async function systemAction(id) {
   try {
@@ -6050,6 +6125,10 @@ function bindV2Events() {
   $('#openMemory').addEventListener('click', openMemory);
   $('#openPrivacy').addEventListener('click', openPrivacy);
   document.addEventListener('click', (e) => { if (e.target.closest('[data-open-privacy]')) openPrivacy(); });
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-open-memory]')) openMemory(); });   // 9.6 dev.3
+  document.addEventListener('click', (e) => {                                                                // 9.6 dev.4 (D4): one tap
+    const b = e.target.closest('[data-use-model]'); if (b) pickChatModel(b.dataset.useModel).then(() => toast(`Using ${b.dataset.useModel} for your next message.`));
+  });
   $('#privacyBody').addEventListener('change', (e) => { const el = e.target.closest('[data-consent]'); if (el) changeConsent(el.dataset.consent, el.checked); });
   $('#privacyBody').addEventListener('click', (e) => {
     const el = e.target.closest('[data-consent-choose]'); if (el) changeConsent(el.dataset.consentChoose, el.dataset.value === '1');
@@ -6080,13 +6159,21 @@ function bindV2Events() {
   });
   $('#memoryList').addEventListener('change', (e) => { const sel = e.target.closest('[data-mem-keep]'); if (sel) memoryKeep(sel); });
   $('#memorySheet').addEventListener('click', async (e) => {
+    const keep = e.target.closest('[data-mem-finding-keep]');               // 9.6 dev.3: "Keep both" / "Keep it": not suggested again
+    if (keep) { try { await (await memStore()).keep(keep.dataset.memFindingKeep); await refreshMemories(); } catch (err) { toast(err.message); } return; }
     if (!e.target.closest('[data-mem-review-done]')) return;
-    try { await (await memStore()).closeReview(); renderMemoryReview(null); toast('See you next week.'); } catch (err) { toast(err.message); }
+    try { await (await memStore()).closeReview(); await refreshMemories(); toast('See you next week.'); } catch (err) { toast(err.message); }
   });
   $('#prefMemory').addEventListener('change', (e) => savePref({ memory_enabled: e.target.checked }));
   // 9.6 dev.2 (D2): the computer's setting, or this browser's when the in-browser AI is used
   $('#prefEarlierChats')?.addEventListener('change', (e) => (consentIsLocal() ? store.set(LS.earlierChats, e.target.checked ? '1' : '0')
     : savePref({ earlier_chats_context: e.target.checked })));
+  // 9.6 dev.3: the "never used" review (a suggestion only)
+  $('#prefUnusedReview')?.addEventListener('change', async (e) => {
+    const days = Number(e.target.value) || 0;
+    if (consentIsLocal()) store.set(LS.unusedReview, String(days)); else await savePref({ memory_unused_review_days: days });
+    refreshMemories().catch(() => {});
+  });
   [['#setDetail', 'answer_detail'], ['#setDepth', 'answer_depth'], ['#setStyle', 'answer_style'], ['#setPersona', 'persona']].forEach(([sel, key]) =>
     $(sel)?.addEventListener('change', (e) => savePref({ [key]: e.target.value })));
   $('#setLanguage')?.addEventListener('change', (e) => {

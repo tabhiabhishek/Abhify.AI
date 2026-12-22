@@ -323,3 +323,49 @@ def test_deleting_needs_confirmation_and_never_while_running(client):
     client.post(f"/workflows/{w['id']}/cancel")
     assert client.delete(f"/workflows/{w['id']}?confirm=true").json() == {"deleted": True}
     assert client.get(f"/workflows/{w['id']}").status_code == 404
+
+
+# ---------------------------------------------------------------- 9.7 dev.4: agents read your records, with permission
+SECTIONS = [{"id": "agenda", "title": "Today's agenda", "items": [{"text": "09:00 · Standup"}]},
+            {"id": "goals", "title": "Goals", "items": [{"text": "Learn RAG — 40%"}]},
+            {"id": "habits", "title": "Habits", "items": [{"text": "Read 20 minutes"}]}]
+
+
+def test_productivity_reads_goals_and_agenda_and_plans_from_them(client, monkeypatch):
+    import hub_core
+    monkeypatch.setattr(hub_core, "sections", lambda inp: SECTIONS)
+    FakeLLM.plan = [{"id": "g", "type": "read_goals"}, {"id": "a", "type": "read_agenda"}, {"id": "p", "type": "plan_day", "after": ["g", "a"]}]
+    w = make(client, "plan my day around my goals", agent="productivity")
+    client.post(f"/workflows/{w['id']}/start")
+    w = wait(client, w["id"])
+    by = {s["id"]: s for s in w["steps"]}
+    assert w["status"] == "completed"
+    assert by["g"]["result"] == "Goals:\n- Learn RAG — 40%\n\nHabits:\n- Read 20 minutes"
+    assert by["a"]["result"] == "Today's agenda:\n- 09:00 · Standup"
+    plan = next(u for _, u in FakeLLM.calls if "THIS STEP: Plan the day" in u)
+    assert "<<<Read goals and habits\nGoals:\n- Learn RAG" in plan and "09:00 · Standup" in plan
+
+
+def test_records_stay_unread_when_the_permission_is_off(client, monkeypatch):
+    import consent
+    real = consent.allows
+    monkeypatch.setattr(consent, "allows", lambda cell: False if cell == "assistant.records.local" else real(cell))
+    FakeLLM.plan = [{"id": "g", "type": "read_goals"}, {"id": "p", "type": "plan_day", "after": ["g"]}]
+    w = make(client, "plan my day around my goals", agent="productivity")
+    client.post(f"/workflows/{w['id']}/start")
+    w = wait(client, w["id"])
+    g = w["steps"][0]
+    assert g["status"] == "skipped" and "Privacy Center" in g["error"]
+    plan = next(u for _, u in FakeLLM.calls if "THIS STEP: Plan the day" in u)
+    assert plan.endswith("INPUTS: none.")                                     # the model is told there is nothing, not given it
+
+
+def test_career_reads_my_skills(client, monkeypatch):
+    import career_intel
+    monkeypatch.setattr(career_intel, "my_skills", lambda: {"skills": [{"skill": "Python", "score": 72, "level": "Strong", "confidence": "high"}],
+                                                             "focus": [], "strongest": ["Python"]})
+    FakeLLM.plan = [{"id": "c", "type": "read_career"}, {"id": "g", "type": "skill_gap", "after": ["c"]}]
+    w = make(client, "what skills should I learn next for my career", agent="career")
+    client.post(f"/workflows/{w['id']}/start")
+    w = wait(client, w["id"])
+    assert w["status"] == "completed" and "- Python: 72 (Strong, high confidence)" in w["steps"][0]["result"]

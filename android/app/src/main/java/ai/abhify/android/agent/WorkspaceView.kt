@@ -46,5 +46,16 @@ object WorkspaceView {
         return (rows + tasks + agentRuns + actions).sortedByDescending { it.at }
     }
 
+    /** The refusal when a reading step's permission is off: which switch, and that nothing leaves the phone. */
+    fun readOff(switch: String) = "Reading this is off. Turn on \"$switch\" in Privacy (Privacy Center) to let agents use it (it stays on this phone)."
+
+    /** A document's text from a little before the first query word, so the excerpt shows why it matched. */
+    fun around(text: String, query: String, before: Int = 120): String {
+        val low = text.lowercase()
+        val at = WorkflowCore.queryWords(query).map { low.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: return text
+        val start = (at - before).coerceIn(0, text.length)
+        return (if (start > 0) "… " else "") + text.substring(start)
+    }
+
     val KIND_WORDS = mapOf("workflow" to "Workflow", "task" to "AI task", "agent_run" to "Project agent", "action" to "Abhi action")
 }

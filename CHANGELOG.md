@@ -3,6 +3,28 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.7.0-dev.4, part 1]: agents read your data, with permission (source only, not built)
+
+Reading steps now read your own data on each platform (before, they said "not available yet"). They are read only and use word matching; search by meaning comes in dev.5. Each source is behind its existing Privacy Center switch, checked on every read. If a switch is off, the step is skipped, says which switch it is, and the next step is told there is nothing (it gets nothing).
+
+- **Agenda and focus, goals and habits, study** (Home's sections):
+  - Windows and Android: "Your projects and to-dos", as chat's personal context.
+  - Web: "Your saved memories", as chat in the Web app.
+- **My skills** (Career): the same switches.
+- **Memories:** "Your saved memories". Expired memories are left out.
+- **Chats and notes:**
+  - Windows: "Local semantic search" (as before).
+  - Android: chats under "Local semantic search"; project notes also need "Your projects, to-dos and notes".
+  - Web: chats, lessons and stories under "Search my chats, memories and Study".
+- **Documents:**
+  - Windows: as before.
+  - Android: "Your documents", with an excerpt around the match.
+  - Web: refused (documents live on the computer and phone apps).
+
+The text a reading step gives the agent is the same on every platform (`query_words`, `rank_items`, `found_text`, `records_text` and `career_text` in the three workflow cores), pinned by 20 new shared cases (162 in all).
+
+Tests: Windows runner +3; Web +7 Node checks; Android `readingHelpers` + the shared cases.
+
 ## [Unreleased: 9.7.0-dev.3]: the Agents screen on every platform (source only, not built)
 
 A new **Agents** page with five views:

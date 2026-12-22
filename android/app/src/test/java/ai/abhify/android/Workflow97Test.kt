@@ -70,6 +70,14 @@ class Workflow97Test {
             val p = WorkflowCore.stepPrompt(cat, c["request"] as String, step, (c["inputs"] as List<List<String>>).map { it[0] to it[1] }, (c["max_chars"] as Number).toInt())
             assertEquals(c["request"].toString(), c["prompt"], mapOf("system" to p.system, "user" to p.user))
         }
+        // 9.7 dev.4: reading steps
+        for (c in cases.getValue("words")) assertEquals(c.toString(), c["words"], WorkflowCore.queryWords(c["text"] as String))
+        for (c in cases.getValue("rank")) {
+            val items = (c["items"] as List<Map<String, Any?>>).map { WorkflowCore.Item(it["title"] as String, it["text"] as String) }
+            assertEquals(c["query"].toString(), c["found"], WorkflowCore.foundText(WorkflowCore.rankItems(c["query"] as String, items, (c["k"] as Number).toInt())))
+        }
+        for (c in cases.getValue("records")) assertEquals(c["type"].toString(), c["text"], WorkflowCore.recordsText(c["sections"] as List<Map<String, Any?>>, c["type"] as String))
+        for (c in cases.getValue("career")) assertEquals(c["text"].toString(), c["text"], WorkflowCore.careerText(c["skills"] as Map<String, Any?>?))
     }
 
     @Test fun noAgentCanDoWhatNoAgentMayDo() {

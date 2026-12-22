@@ -45,6 +45,14 @@ def test_python_matches_the_shared_cases():
         assert wc.plan_prompt(CAT, c["agent"], c["request"], c["platform"]) == c["prompt"]
     for c in CASES["step_prompts"]:
         assert wc.step_prompt(CAT, c["request"], c["step"], c["inputs"], c["max_chars"]) == c["prompt"]
+    for c in CASES["words"]:
+        assert wc.query_words(c["text"]) == c["words"]
+    for c in CASES["rank"]:
+        assert wc.found_text(wc.rank_items(c["query"], c["items"], c["k"])) == c["found"]
+    for c in CASES["records"]:
+        assert wc.records_text(c["sections"], c["type"]) == c["text"]
+    for c in CASES["career"]:
+        assert wc.career_text(c["skills"]) == c["text"]
 
 
 def test_a_trailing_newline_is_not_a_valid_id():
@@ -114,6 +122,10 @@ for (const c of C.outcome) ok(m.resumePoint(c.steps) === c.resume && m.outcome(c
 for (const c of C.model) ok(m.modelOk(CAT, c.agent, c.params_b) === c.ok, ['model', c.agent, c.params_b]);
 for (const c of C.plan_prompts) ok(same(m.planPrompt(CAT, c.agent, c.request, c.platform), c.prompt), ['plan prompt', c.agent, c.platform]);
 for (const c of C.step_prompts) ok(same(m.stepPrompt(CAT, c.request, c.step, c.inputs, c.max_chars), c.prompt), ['step prompt', c.request]);
+for (const c of C.words) ok(same(m.queryWords(c.text), c.words), ['words', c.text, m.queryWords(c.text)]);
+for (const c of C.rank) ok(m.foundText(m.rankItems(c.query, c.items, c.k)) === c.found, ['rank', c.query]);
+for (const c of C.records) ok(m.recordsText(c.sections, c.type) === c.text, ['records', c.type]);
+for (const c of C.career) ok(m.careerText(c.skills) === c.text, ['career', c.text]);
 console.log(JSON.stringify({{ passed, failed }}));
 """
     out = subprocess.run([node, "--input-type=commonjs", "-e", f"(async () => {{ {script} }})().catch((e) => {{ console.error(e); process.exit(1); }})"],

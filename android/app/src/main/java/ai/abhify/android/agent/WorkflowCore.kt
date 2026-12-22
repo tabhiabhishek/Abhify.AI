@@ -236,4 +236,60 @@ object WorkflowCore {
         val a = agent(cat, agentId) ?: return false
         return paramsB?.let { it + 1e-9 >= a.minModelB }
     }
+
+    // ---------------------------------------------------------------- 9.7 dev.4: what a reading step gives the agent
+    // The same text on every platform; each platform reads its own data behind its own permission.
+    val READ_SECTIONS = mapOf("read_agenda" to listOf("agenda", "focus"), "read_goals" to listOf("goals", "habits"), "read_study" to listOf("study"))
+    val EMPTY_READ = mapOf(
+        "read_agenda" to "Nothing is on today's agenda, and no focus time is recorded.",
+        "read_goals" to "No active goals or habits are recorded yet.",
+        "read_study" to "No study progress is recorded yet.",
+        "read_career" to "No skills are recorded yet: they come from practice in Study and Career.")
+    const val FOUND_NONE = "Nothing matching was found."
+    const val ITEM_CHARS = 500
+    private val QUERY_WORD = Regex("[a-z0-9ऀ-ॣ०-ॿ]+")
+
+    data class Item(val title: String, val text: String)
+
+    /** Distinct words of 3+ characters (Latin letters, digits, Devanagari), lower case, in order of first use. */
+    fun queryWords(text: String?): List<String> {
+        val out = ArrayList<String>()
+        for (m in QUERY_WORD.findAll((text ?: "").lowercase())) { val w = m.value; if (w.codePointCount(0, w.length) >= 3 && w !in out) out += w }
+        return out
+    }
+
+    /** Items sharing words with the query, best first; ties keep their order. */
+    fun rankItems(query: String?, items: List<Item>, k: Int = 6): List<Item> {
+        val q = queryWords(query)
+        if (q.isEmpty()) return emptyList()
+        return items.mapIndexedNotNull { i, it -> val hay = "${it.title} ${it.text}".lowercase(); val n = q.count { w -> w in hay }
+            if (n > 0) Triple(n, i, it) else null }
+            .sortedWith(compareBy({ -it.first }, { it.second })).take(k).map { it.third }
+    }
+
+    fun foundText(items: List<Item>): String {
+        if (items.isEmpty()) return FOUND_NONE
+        return items.joinToString("\n") { "- ${cut(it.title.ifEmpty { "Item" }.trim(), 120)}: ${cut(it.text.trim().split(Regex("\\s+")).filter { s -> s.isNotEmpty() }.joinToString(" "), ITEM_CHARS)}" }
+    }
+
+    /** Home's sections (HubCore.sections: id, title, items with text) for a reading step. */
+    @Suppress("UNCHECKED_CAST")
+    fun recordsText(sections: List<Map<String, Any?>>, stepType: String): String {
+        val want = READ_SECTIONS[stepType].orEmpty()
+        val parts = sections.filter { it["id"] in want && !(it["items"] as? List<*>).isNullOrEmpty() }.map { s ->
+            "${s["title"]}:\n" + (s["items"] as List<Map<String, Any?>>).joinToString("\n") { "- ${it["text"]}" } }
+        return if (parts.isNotEmpty()) parts.joinToString("\n\n") else EMPTY_READ[stepType] ?: FOUND_NONE
+    }
+
+    /** My skills (SkillsCore.skills): each skill's score from practice, then the focus and the strongest. */
+    @Suppress("UNCHECKED_CAST")
+    fun careerText(skills: Map<String, Any?>?): String {
+        val rows = (skills?.get("skills") as? List<Map<String, Any?>>).orEmpty()
+        if (rows.isEmpty()) return EMPTY_READ.getValue("read_career")
+        val lines = mutableListOf("Your skills from practice on this device (scores out of 100):")
+        rows.take(15).forEach { r -> lines += "- ${r["skill"]}: ${(r["score"] as Number).toInt()} (${r["level"]}, ${r["confidence"]} confidence)" }
+        (skills?.get("focus") as? List<*>)?.takeIf { it.isNotEmpty() }?.let { lines += "Focus next: " + it.joinToString(", ") }
+        (skills?.get("strongest") as? List<*>)?.takeIf { it.isNotEmpty() }?.let { lines += "Strongest: " + it.joinToString(", ") }
+        return lines.joinToString("\n")
+    }
 }

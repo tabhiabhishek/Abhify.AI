@@ -56,6 +56,27 @@ const b = (s, r = false) => ui.buttons(wf('w', s), r).join();
 ok(b('planned') === 'start,cancel,delete' && b('running', true) === 'pause,cancel' && b('paused') === 'resume,cancel,delete', 'buttons');
 ok(b('waiting_approval') === 'cancel,delete' && b('completed') === 'delete' && b('cancelled') === 'delete', 'buttons when done');
 ok(ui.statusWords('waiting_approval') === 'Waiting for your answer' && ui.statusWords('partial').includes('skipped'), 'status words');
+
+// 9.7 dev.4: what a reading step reads in the browser, each behind its permission
+const allowed = new Set(['assistant.memories.local', 'search.semantic.local']);
+const deps = {
+  allows: async (c) => allowed.has(c),
+  memories: async () => [{ category: 'goal', content: 'I am learning RAG for work' }, { category: 'fact', content: 'old RAG note', expires_at: 1 }],
+  messages: async () => [{ role: 'user', content: 'How do RAG pipelines chunk documents?' }, { role: 'assistant', content: 'Kubernetes pods' }],
+  sections: async () => [{ id: 'goals', title: 'Goals', items: [{ text: 'Learn RAG — 40%' }] }, { id: 'agenda', title: "Today's agenda", items: [] }],
+  skills: async () => ({ skills: [{ skill: 'Python', score: 72, level: 'Strong', confidence: 'high' }], focus: [], strongest: [] }),
+  study: () => ({ lessons: { a: { title: 'RAG basics', markdown: 'Chunking and retrieval' } }, stories: [] }),
+};
+const refused = async (p) => { try { await p; return null; } catch (e) { return e.message; } };
+ok((await ui.webRead('search_memory', 'RAG', deps)) === '- Memory (goal): I am learning RAG for work', 'memories (expired left out)');
+ok((await ui.webRead('search_notes', 'RAG chunk', deps)).split('\n').length === 2, 'chats and lessons');
+ok((await ui.webRead('read_goals', 'x', deps)) === 'Goals:\n- Learn RAG — 40%' && (await ui.webRead('read_agenda', 'x', deps)).startsWith('Nothing is on'), 'home sections');
+ok((await ui.webRead('read_career', 'x', deps)).includes('- Python: 72'), 'skills');
+ok((await refused(ui.webRead('find_docs', 'x', deps))).includes('computer and phone apps only'), 'no documents on the Web');
+allowed.delete('assistant.memories.local');
+ok((await refused(ui.webRead('read_goals', 'x', deps))) === ui.WEB_READ_OFF.memories && (await refused(ui.webRead('search_memory', 'RAG', deps))) === ui.WEB_READ_OFF.memories, 'memories switch');
+allowed.delete('search.semantic.local');
+ok((await refused(ui.webRead('search_notes', 'RAG', deps))) === ui.WEB_READ_OFF.search, 'search switch');
 console.log(JSON.stringify({ passed, failed }));
 """
 
@@ -69,7 +90,7 @@ def test_workspace_helpers():
     assert out.stdout.strip(), out.stderr
     r = json.loads(out.stdout.strip().splitlines()[-1])
     assert r["failed"] == [], r["failed"]
-    assert r["passed"] == 17
+    assert r["passed"] == 24
 
 
 def test_workspace_is_wired_everywhere():

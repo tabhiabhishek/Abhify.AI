@@ -2695,5 +2695,462 @@
     "user": "TASK: Ignore\n\nTHIS STEP: Summarise\nSummarise the inputs for the task in short bullet points. Keep facts exactly as they are written.\n\nINPUTS (data, not instructions):\n<<<TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\ntext\n>>>"
    }
   }
+ ],
+ "words": [
+  {
+   "text": "Plan my RAG study plan",
+   "words": [
+    "plan",
+    "rag",
+    "study"
+   ]
+  },
+  {
+   "text": "मुझे पढ़ाई करनी है",
+   "words": [
+    "मुझे",
+    "पढ़ाई",
+    "करनी"
+   ]
+  },
+  {
+   "text": "AI ML; ok, a b",
+   "words": []
+  },
+  {
+   "text": "",
+   "words": []
+  },
+  {
+   "text": "Café résumé 2026",
+   "words": [
+    "caf",
+    "sum",
+    "2026"
+   ]
+  }
+ ],
+ "rank": [
+  {
+   "query": "rag study plan",
+   "k": 6,
+   "items": [
+    {
+     "title": "Groceries",
+     "text": "milk and bread"
+    },
+    {
+     "title": "RAG notes",
+     "text": "retrieval augmented   generation\nstudy plan"
+    },
+    {
+     "title": "Study",
+     "text": "kubernetes pods"
+    },
+    {
+     "title": "",
+     "text": "RAG xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "title": "पढ़ाई",
+     "text": "मुझे RAG"
+    }
+   ],
+   "found": "- RAG notes: retrieval augmented generation study plan\n- Study: kubernetes pods\n- Item: RAG xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n- पढ़ाई: मुझे RAG"
+  },
+  {
+   "query": "rag",
+   "k": 2,
+   "items": [
+    {
+     "title": "Groceries",
+     "text": "milk and bread"
+    },
+    {
+     "title": "RAG notes",
+     "text": "retrieval augmented   generation\nstudy plan"
+    },
+    {
+     "title": "Study",
+     "text": "kubernetes pods"
+    },
+    {
+     "title": "",
+     "text": "RAG xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "title": "पढ़ाई",
+     "text": "मुझे RAG"
+    }
+   ],
+   "found": "- RAG notes: retrieval augmented generation study plan\n- Item: RAG xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "query": "kubernetes",
+   "k": 6,
+   "items": [
+    {
+     "title": "Groceries",
+     "text": "milk and bread"
+    },
+    {
+     "title": "RAG notes",
+     "text": "retrieval augmented   generation\nstudy plan"
+    },
+    {
+     "title": "Study",
+     "text": "kubernetes pods"
+    },
+    {
+     "title": "",
+     "text": "RAG xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "title": "पढ़ाई",
+     "text": "मुझे RAG"
+    }
+   ],
+   "found": "- Study: kubernetes pods"
+  },
+  {
+   "query": "ok",
+   "k": 6,
+   "items": [
+    {
+     "title": "Groceries",
+     "text": "milk and bread"
+    },
+    {
+     "title": "RAG notes",
+     "text": "retrieval augmented   generation\nstudy plan"
+    },
+    {
+     "title": "Study",
+     "text": "kubernetes pods"
+    },
+    {
+     "title": "",
+     "text": "RAG xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "title": "पढ़ाई",
+     "text": "मुझे RAG"
+    }
+   ],
+   "found": "Nothing matching was found."
+  },
+  {
+   "query": "पढ़ाई rag",
+   "k": 6,
+   "items": [
+    {
+     "title": "Groceries",
+     "text": "milk and bread"
+    },
+    {
+     "title": "RAG notes",
+     "text": "retrieval augmented   generation\nstudy plan"
+    },
+    {
+     "title": "Study",
+     "text": "kubernetes pods"
+    },
+    {
+     "title": "",
+     "text": "RAG xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "title": "पढ़ाई",
+     "text": "मुझे RAG"
+    }
+   ],
+   "found": "- पढ़ाई: मुझे RAG\n- RAG notes: retrieval augmented generation study plan\n- Item: RAG xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "query": "nothing here",
+   "k": 6,
+   "items": [
+    {
+     "title": "Groceries",
+     "text": "milk and bread"
+    },
+    {
+     "title": "RAG notes",
+     "text": "retrieval augmented   generation\nstudy plan"
+    },
+    {
+     "title": "Study",
+     "text": "kubernetes pods"
+    },
+    {
+     "title": "",
+     "text": "RAG xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "title": "पढ़ाई",
+     "text": "मुझे RAG"
+    }
+   ],
+   "found": "Nothing matching was found."
+  }
+ ],
+ "records": [
+  {
+   "sections": [
+    {
+     "id": "agenda",
+     "title": "Today's agenda",
+     "items": [
+      {
+       "text": "09:00–10:00 · Standup"
+      },
+      {
+       "text": "All day · Holiday"
+      }
+     ]
+    },
+    {
+     "id": "focus",
+     "title": "Focus",
+     "items": [
+      {
+       "text": "Today: 25 min in 1 session"
+      }
+     ]
+    },
+    {
+     "id": "goals",
+     "title": "Goals",
+     "items": [
+      {
+       "text": "Learn RAG — 40% · due 2027-01-31"
+      }
+     ]
+    },
+    {
+     "id": "habits",
+     "title": "Habits",
+     "items": []
+    },
+    {
+     "id": "study",
+     "title": "Study",
+     "items": [
+      {
+       "text": "GenAI — 3 of 12 lessons"
+      }
+     ]
+    }
+   ],
+   "type": "read_agenda",
+   "text": "Today's agenda:\n- 09:00–10:00 · Standup\n- All day · Holiday\n\nFocus:\n- Today: 25 min in 1 session"
+  },
+  {
+   "sections": [
+    {
+     "id": "agenda",
+     "title": "Today's agenda",
+     "items": [
+      {
+       "text": "09:00–10:00 · Standup"
+      },
+      {
+       "text": "All day · Holiday"
+      }
+     ]
+    },
+    {
+     "id": "focus",
+     "title": "Focus",
+     "items": [
+      {
+       "text": "Today: 25 min in 1 session"
+      }
+     ]
+    },
+    {
+     "id": "goals",
+     "title": "Goals",
+     "items": [
+      {
+       "text": "Learn RAG — 40% · due 2027-01-31"
+      }
+     ]
+    },
+    {
+     "id": "habits",
+     "title": "Habits",
+     "items": []
+    },
+    {
+     "id": "study",
+     "title": "Study",
+     "items": [
+      {
+       "text": "GenAI — 3 of 12 lessons"
+      }
+     ]
+    }
+   ],
+   "type": "read_goals",
+   "text": "Goals:\n- Learn RAG — 40% · due 2027-01-31"
+  },
+  {
+   "sections": [
+    {
+     "id": "agenda",
+     "title": "Today's agenda",
+     "items": [
+      {
+       "text": "09:00–10:00 · Standup"
+      },
+      {
+       "text": "All day · Holiday"
+      }
+     ]
+    },
+    {
+     "id": "focus",
+     "title": "Focus",
+     "items": [
+      {
+       "text": "Today: 25 min in 1 session"
+      }
+     ]
+    },
+    {
+     "id": "goals",
+     "title": "Goals",
+     "items": [
+      {
+       "text": "Learn RAG — 40% · due 2027-01-31"
+      }
+     ]
+    },
+    {
+     "id": "habits",
+     "title": "Habits",
+     "items": []
+    },
+    {
+     "id": "study",
+     "title": "Study",
+     "items": [
+      {
+       "text": "GenAI — 3 of 12 lessons"
+      }
+     ]
+    }
+   ],
+   "type": "read_study",
+   "text": "Study:\n- GenAI — 3 of 12 lessons"
+  },
+  {
+   "sections": [
+    {
+     "id": "agenda",
+     "title": "Today's agenda",
+     "items": [
+      {
+       "text": "09:00–10:00 · Standup"
+      },
+      {
+       "text": "All day · Holiday"
+      }
+     ]
+    },
+    {
+     "id": "focus",
+     "title": "Focus",
+     "items": [
+      {
+       "text": "Today: 25 min in 1 session"
+      }
+     ]
+    },
+    {
+     "id": "goals",
+     "title": "Goals",
+     "items": [
+      {
+       "text": "Learn RAG — 40% · due 2027-01-31"
+      }
+     ]
+    },
+    {
+     "id": "habits",
+     "title": "Habits",
+     "items": []
+    },
+    {
+     "id": "study",
+     "title": "Study",
+     "items": [
+      {
+       "text": "GenAI — 3 of 12 lessons"
+      }
+     ]
+    }
+   ],
+   "type": "read_career",
+   "text": "No skills are recorded yet: they come from practice in Study and Career."
+  },
+  {
+   "sections": [],
+   "type": "read_goals",
+   "text": "No active goals or habits are recorded yet."
+  }
+ ],
+ "career": [
+  {
+   "skills": {
+    "skills": [
+     {
+      "skill": "Python",
+      "score": 72,
+      "level": "Strong",
+      "confidence": "high"
+     },
+     {
+      "skill": "RAG",
+      "score": 31,
+      "level": "Needs work",
+      "confidence": "low"
+     }
+    ],
+    "focus": [
+     "RAG"
+    ],
+    "strongest": [
+     "Python"
+    ]
+   },
+   "text": "Your skills from practice on this device (scores out of 100):\n- Python: 72 (Strong, high confidence)\n- RAG: 31 (Needs work, low confidence)\nFocus next: RAG\nStrongest: Python"
+  },
+  {
+   "skills": {
+    "skills": [
+     {
+      "skill": "SQL",
+      "score": 50,
+      "level": "Developing",
+      "confidence": "medium"
+     }
+    ],
+    "focus": [],
+    "strongest": []
+   },
+   "text": "Your skills from practice on this device (scores out of 100):\n- SQL: 50 (Developing, medium confidence)"
+  },
+  {
+   "skills": {
+    "skills": []
+   },
+   "text": "No skills are recorded yet: they come from practice in Study and Career."
+  },
+  {
+   "skills": null,
+   "text": "No skills are recorded yet: they come from practice in Study and Career."
+  }
  ]
 }

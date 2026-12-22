@@ -3,6 +3,11 @@ package ai.abhify.android.ui
 import ai.abhify.android.agent.WorkflowCore
 import ai.abhify.android.agent.WorkflowEngine
 import ai.abhify.android.agent.WorkspaceView
+import ai.abhify.android.chat.allDocs
+import ai.abhify.android.chat.docText
+import ai.abhify.android.chat.memoryItems
+import ai.abhify.android.chat.notes
+import ai.abhify.android.chat.workspaces
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.viewModelScope
@@ -35,8 +40,7 @@ class WorkspaceState(private val vm: AppViewModel) {
             cont.invokeOnCancellation { vm.cancelTask() }
         }
 
-        override suspend fun read(type: String, query: String): String =
-            throw WorkflowEngine.Refused("\"${catalog.stepTypes[type]?.label ?: type}\" isn't available on this phone yet.")
+        override suspend fun read(type: String, query: String): String = readMine(type, query)
 
         override suspend fun web(query: String): Pair<String, Boolean> {
             if (!vm.online.value) throw WorkflowEngine.Refused("This phone is offline, so nothing was searched.")
@@ -61,6 +65,44 @@ class WorkspaceState(private val vm: AppViewModel) {
         WorkflowEngine(catalog, WorkflowEngine.Store(File(g.context.filesDir, "workflows.json")), host, vm.viewModelScope,
             onChange = { list -> vm.viewModelScope.launch { workflows.clear(); workflows.addAll(list.reversed()) } })
             .also { workflows.clear(); workflows.addAll(it.all().reversed()) }
+    }
+
+    /**
+     * 9.7 dev.4: what a reading step reads on this phone, each behind its existing Privacy Center permission (checked on
+     * every read, so turning one off applies at once): documents ("Your documents"), memories ("Your saved memories"),
+     * chats ("Local semantic search") and project notes (also "Your projects, to-dos and notes"), and Home's agenda,
+     * goals, study and My skills ("Your projects, to-dos and notes", as chat's personal context). Read only; word
+     * matching (search by meaning: dev.5).
+     */
+    suspend fun readMine(type: String, query: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        fun need(cell: String, what: String) { if (!g.consent.allows(cell)) throw WorkflowEngine.Refused(WorkspaceView.readOff(what)) }
+        when (type) {
+            "find_docs" -> {
+                need("assistant.documents.local", "Your documents")
+                val docs = g.db.allDocs().take(60).map { d -> WorkflowCore.Item(d.name, WorkspaceView.around(g.db.docText(d.id).orEmpty(), query)) }
+                WorkflowCore.foundText(WorkflowCore.rankItems(query, docs))
+            }
+            "search_memory" -> {
+                need("assistant.memories.local", "Your saved memories")
+                WorkflowCore.foundText(WorkflowCore.rankItems(query, g.db.memoryItems().filter { it.confirmed && !it.expired() }
+                    .map { WorkflowCore.Item("Memory (${it.category})", it.content) }))
+            }
+            "search_notes" -> {
+                need("search.semantic.local", "Local semantic search")
+                val items = ArrayList<WorkflowCore.Item>()
+                g.db.conversations().take(40).forEach { c -> g.db.messages(c.id).takeLast(30).forEach { m ->
+                    items += WorkflowCore.Item(if (m.role == "user") "You said (${c.title.ifBlank { "Chat" }})" else "Abhi said (${c.title.ifBlank { "Chat" }})", m.content) } }
+                if (g.consent.allows("assistant.records.local")) g.db.workspaces().forEach { w -> g.db.notes(w.id).forEach { n ->
+                    items += WorkflowCore.Item(n.title.ifBlank { "Note" }, n.body) } }
+                WorkflowCore.foundText(WorkflowCore.rankItems(query, items))
+            }
+            "read_career" -> { need("assistant.records.local", "Your projects, to-dos and notes"); WorkflowCore.careerText(skillsSummary(vm).first) }
+            in WorkflowCore.READ_SECTIONS -> {
+                need("assistant.records.local", "Your projects, to-dos and notes")
+                WorkflowCore.recordsText(ai.abhify.android.hub.HubCore.sections(hubInputs(vm)).map { it.toMap() }, type)
+            }
+            else -> throw WorkflowEngine.Refused("\"${catalog.stepTypes[type]?.label ?: type}\" isn't available on this phone yet.")
+        }
     }
 
     /** 9.7 dev.3: the screen's state: the open tab, the expanded workflow and whether a plan is being made. */

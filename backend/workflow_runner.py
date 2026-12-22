@@ -217,6 +217,24 @@ def _search(kinds: list[str], query: str) -> str:
     return "\n".join(rows) if rows else "Nothing matching was found."
 
 
+RECORDS_OFF = ('Reading your agenda, goals, study and skills is off. Turn on "Your projects and to-dos" in '
+               "Settings → Privacy Center to let agents use them (they stay on this computer).")
+
+
+def _records(t: str) -> str:
+    """9.7 dev.4: today's agenda and focus, goals and habits, study progress or My skills, read only, behind the same
+    permission chat's personal context uses (assistant.records.local)."""
+    import consent
+    if not consent.allows("assistant.records.local"):
+        raise StepRefused(RECORDS_OFF)
+    if t == "read_career":
+        import career_intel
+        return wc.career_text(career_intel.my_skills())
+    import hub as hub_mod
+    import hub_core
+    return wc.records_text(hub_core.sections(hub_mod.inputs()), t)
+
+
 async def _gate(wf: dict[str, Any], step: dict[str, Any], cat: dict[str, Any]) -> str:
     """AgentGate: the only way a step runs. Returns the step's text result or raises StepRefused."""
     t = step["type"]
@@ -239,6 +257,8 @@ async def _gate(wf: dict[str, Any], step: dict[str, Any], cat: dict[str, Any]) -
         import semantic_search
         kinds = [k for k in semantic_search.KINDS if k not in ("memory", "document")]
         return await asyncio.to_thread(_search, kinds, (step.get("args") or {}).get("query") or wf["request"])
+    if t in wc.READ_SECTIONS or t == "read_career":
+        return await asyncio.to_thread(_records, t)
     if r == "online":
         return await _web(wf, step, a)
     if t == "delegate":

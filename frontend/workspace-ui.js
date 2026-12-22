@@ -88,6 +88,40 @@ function browserStorage() {
     removeItem: (k) => { try { localStorage.removeItem(k); } catch { /* blocked */ } },
   };
 }
+/** 9.7 dev.4: what a reading step may read in this browser, each behind the same permission as elsewhere in the Web app:
+ *  memories, and Home's goals/agenda/study and My skills (as chat's personal context): "Your saved memories";
+ *  chats, lessons and stories: "Search my chats, memories and Study". Documents are on the computer and phone apps only. */
+export const WEB_READ_OFF = {
+  memories: 'Reading your memories is off. Turn on "Your saved memories" in Settings → Privacy Center to let agents use them (they stay in this browser).',
+  search: 'Searching your chats and Study is off. Turn on "Search my chats, memories and Study" in Settings → Privacy Center.',
+};
+export async function webRead(type, query, deps = null) {
+  const d = deps || {
+    allows: async (cell) => { try { return (await consentMod()).allows(cell); } catch { return false; } },
+    memories: async () => (await (await onDevice()).local.memories()) || [],
+    messages: async () => (await (await onDevice()).local.allMessages()) || [],
+    sections: async () => (await (await import('./hub-ui.js')).webBriefing()).sections || [],
+    skills: async () => (await import('./career-ui.js'))._local.skills(),
+    study: () => { try { return JSON.parse(localStorage.getItem('abhify.study.v1') || '{}'); } catch { return {}; } },
+  };
+  if (type === 'find_docs') throw new eng.Refused('Documents are on the computer and phone apps only; paste the text into the workflow instead.');
+  if (type === 'search_notes') {
+    if (!(await d.allows('search.semantic.local'))) throw new eng.Refused(WEB_READ_OFF.search);
+    const sd = d.study(), items = (await d.messages()).map((m) => ({ title: m.role === 'user' ? 'You said' : 'Abhi said', text: m.content }));
+    for (const e of Object.values(sd.lessons || {})) items.push({ title: e.title || 'Lesson', text: e.markdown || '' });
+    for (const s of sd.stories || []) items.push({ title: s.title || 'Story', text: `${s.situation || ''} ${s.task || ''} ${s.action || ''} ${s.result || ''}` });
+    return wc.foundText(wc.rankItems(query, items));
+  }
+  if (!(await d.allows('assistant.memories.local'))) throw new eng.Refused(WEB_READ_OFF.memories);
+  if (type === 'search_memory') {
+    const now = Date.now();
+    return wc.foundText(wc.rankItems(query, (await d.memories()).filter((m) => !(m.expires_at && m.expires_at < now)).map((m) => ({ title: `Memory (${m.category || 'general'})`, text: m.content }))));
+  }
+  if (type === 'read_career') return wc.careerText(await d.skills());
+  if (wc.READ_SECTIONS[type]) return wc.recordsText(await d.sections(), type);
+  throw new eng.Refused(`"${type}" isn't available in the Web app yet.`);
+}
+
 export function savedReports() { const r = store.json(REPORTS_KEY, null); return Array.isArray(r) ? r : []; }
 const host = {
   async model(system, user) {
@@ -99,7 +133,7 @@ const host = {
     if (!text) throw new Error('The on-device model returned nothing.');
     return text;
   },
-  async read() { throw new eng.Refused("Reading your data in a workflow isn't available in the Web app yet. Paste the text into the workflow instead."); },
+  read: (type, query) => webRead(type, query),
   async saveReport(title, body) {
     const list = savedReports();
     list.push({ id: `r${Date.now().toString(36)}`, title: String(title).slice(0, 120), body: String(body).slice(0, 30000), at: Date.now() });

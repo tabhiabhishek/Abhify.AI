@@ -51,6 +51,18 @@ class WorkspaceView97Test {
         assertTrue(cat.never.all { WorkspaceView.NEVER_WORDS.containsKey(it) })
     }
 
+    @Test fun readingHelpers() {                                   // 9.7 dev.4
+        val doc = "Intro. " + "x".repeat(300) + " The RAG pipeline chunks documents."
+        val ex = WorkspaceView.around(doc, "how does rag chunk")
+        assertTrue(ex.startsWith("… ") && ex.contains("The RAG pipeline") && ex.length < doc.length)
+        assertEquals("short text", WorkspaceView.around("short text", "nothing matches"))
+        assertTrue(WorkspaceView.readOff("Your documents").contains("\"Your documents\"") && WorkspaceView.readOff("x").contains("stays on this phone"))
+        val ws = src("ui/WorkspaceState.kt")
+        for (cell in listOf("assistant.documents.local", "assistant.memories.local", "search.semantic.local", "assistant.records.local"))
+            assertTrue(cell, ws.contains("\"$cell\""))                                                   // every read behind its permission
+        assertFalse(ws.contains("isn't available on this phone yet.\")\n\n        override suspend fun web"))   // reads are wired now
+    }
+
     @Test fun wiring() {
         assertTrue(AppViewModel.Route.entries.any { it.name == "AGENTS" })
         assertTrue(src("ui/MainActivity.kt").contains("AppViewModel.Route.AGENTS -> AgentsScreen(vm)"))

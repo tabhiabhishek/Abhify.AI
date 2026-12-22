@@ -2430,12 +2430,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun askAbout(item: NewsItem) = send("Explain this AI news for a learner, and why it matters: \"${item.title}\". ${item.summary}")
 
     // ------------------------------------------------------------------ model tools
-    fun runBenchmark() = tool {
+    fun runBenchmark() = tool { benchmark().first }
+
+    /** 9.7 dev.5: Benchmark's body, shared with the Speed check (the text and the saved record are unchanged). */
+    private suspend fun benchmark(): Pair<String, ai.abhify.android.ai.SpeedCheck.Bench?> {
         // 9.1: load time is measured from a cold start (the model is unloaded first; nothing else is running: tool() is exclusive)
-        if (generating.value) return@tool "Wait for the current answer to finish, then run the benchmark."
+        if (generating.value) return "Wait for the current answer to finish, then run the benchmark." to null
         g.engine.unload(); engine.value = Engine.NotLoaded
         val loadStart = System.currentTimeMillis()
-        if (!readyDevice()) return@tool "Benchmark not possible: ${(engine.value as? Engine.Error)?.message}"
+        if (!readyDevice()) return "Benchmark not possible: ${(engine.value as? Engine.Error)?.message}" to null
         val loadMs = System.currentTimeMillis() - loadStart
         val inst = g.store.active()!!
         val battery = getApplication<Application>().registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -2471,7 +2474,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             runs.map { it.firstTokenMs }.average(), runs.map { it.tokensPerSecond }.average(), peak, released, long, hindi, stable, System.currentTimeMillis(),
             t(tempBefore), t(tempAfter), d.thermalStatus, emulator))
         modelRev.intValue++
-        buildString {
+        val bench = if (runs.isEmpty()) null else ai.abhify.android.ai.SpeedCheck.Bench(inst.id, inst.context, g.threads(), loadMs,
+            runs.map { it.firstTokenMs }.average(), runs.map { it.tokensPerSecond }.average(), peak, inUse, emulator)
+        return buildString {
             if (emulator) appendLine("⚠ Emulator: these numbers measure the computer running the emulator, not a phone.")
             appendLine("Abhify benchmark · ${d.manufacturer} ${d.model} · ${d.socModel} · Android ${d.release} (API ${d.sdkInt})")
             appendLine("Model ${inst.id} · context ${inst.context} · ${g.threads()} threads · ${g.backendLabel()} · ${g.runtimeLabel}")
@@ -2483,7 +2488,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             appendLine("The model was unloaded after the test; it loads again with your next question.")
             appendLine("Battery temperature ${t(tempBefore) ?: "?"} → ${t(tempAfter) ?: "?"} °C · thermal status ${ai.abhify.android.ai.BenchStats.thermalLabel(d.thermalStatus)}")
             append("CPU: ${DeviceProbe.cpuSummary(d)}")
+        } to bench
+    }
+
+    /**
+     * 9.7 dev.5 Speed check: Benchmark (unchanged), then a 5-step agent run on the same model (timed, not saved as a workflow),
+     * compared with the owner's 9.6.0 Benchmark when the setup is the same. The report is kept in the app folder
+     * (speed_check.txt) to share by hand; nothing is sent anywhere.
+     */
+    fun runSpeedCheck() = tool {
+        val (benchText, bench) = benchmark()
+        val steps = ArrayList<Long>()
+        if (bench != null && readyDevice()) {
+            var previous: String? = null
+            for (i in ai.abhify.android.ai.SpeedCheck.WORKFLOW_STEPS.indices) {
+                val p = ai.abhify.android.ai.SpeedCheck.stepPrompt(workspace.catalog, i, previous)
+                val sb = StringBuilder(); val t0 = System.currentTimeMillis()
+                g.engine.generate(listOf(PromptBuilder.Msg("system", p.system), PromptBuilder.Msg("user", p.user)), maxTokens = ai.abhify.android.ai.SpeedCheck.STEP_TOKENS, temperature = 0f)
+                    .collect { if (it is LlmEngine.Event.Token) sb.append(it.text) }
+                steps += System.currentTimeMillis() - t0; previous = sb.toString()
+            }
+            g.engine.unload(); engine.value = Engine.NotLoaded
         }
+        val at = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
+        val text = ai.abhify.android.ai.SpeedCheck.report(benchText, bench, steps, at)
+        runCatching { java.io.File(getApplication<Application>().filesDir, "speed_check.txt").writeText(text) }
+        text + "\n\nSaved on this phone as speed_check.txt (nothing was sent). Copy this text to share it."
     }
 
     fun checkGpu() = tool {

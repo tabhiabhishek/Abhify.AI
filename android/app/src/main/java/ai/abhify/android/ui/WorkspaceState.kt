@@ -8,6 +8,7 @@ import ai.abhify.android.chat.docText
 import ai.abhify.android.chat.memoryItems
 import ai.abhify.android.chat.notes
 import ai.abhify.android.chat.workspaces
+import ai.abhify.android.workspace.PersonalSemantic as PS
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.viewModelScope
@@ -101,17 +102,17 @@ class WorkspaceState(private val vm: AppViewModel) {
             }
             "search_memory" -> {
                 need("assistant.memories.local", "Your saved memories")
-                WorkflowCore.foundText(WorkflowCore.rankItems(query, g.db.memoryItems().filter { it.confirmed && !it.expired() }
-                    .map { WorkflowCore.Item("Memory (${it.category})", it.content) }))
+                rank("memory", query, g.db.memoryItems().filter { it.confirmed && !it.expired() }
+                    .map { PS.Item("memory:${it.id}", "memory", it.id, "Memory (${it.category})", it.content) })
             }
             "search_notes" -> {
                 need("search.semantic.local", "Local semantic search")
-                val items = ArrayList<WorkflowCore.Item>()
+                val items = ArrayList<PS.Item>()
                 g.db.conversations().take(40).forEach { c -> g.db.messages(c.id).takeLast(30).forEach { m ->
-                    items += WorkflowCore.Item(if (m.role == "user") "You said (${c.title.ifBlank { "Chat" }})" else "Abhi said (${c.title.ifBlank { "Chat" }})", m.content) } }
+                    items += PS.Item("chat:${m.id}", "chat", c.id, if (m.role == "user") "You said (${c.title.ifBlank { "Chat" }})" else "Abhi said (${c.title.ifBlank { "Chat" }})", m.content) } }
                 if (g.consent.allows("assistant.records.local")) g.db.workspaces().forEach { w -> g.db.notes(w.id).forEach { n ->
-                    items += WorkflowCore.Item(n.title.ifBlank { "Note" }, n.body) } }
-                WorkflowCore.foundText(WorkflowCore.rankItems(query, items))
+                    items += PS.Item("note:${n.id}", "note", w.id, n.title.ifBlank { "Note" }, n.body) } }
+                rank("notes", query, items)
             }
             "read_career" -> { need("assistant.records.local", "Your projects, to-dos and notes"); WorkflowCore.careerText(skillsSummary(vm).first) }
             in WorkflowCore.READ_SECTIONS -> {
@@ -120,6 +121,23 @@ class WorkspaceState(private val vm: AppViewModel) {
             }
             else -> throw WorkflowEngine.Refused("\"${catalog.stepTypes[type]?.label ?: type}\" isn't available on this phone yet.")
         }
+    }
+
+    /**
+     * 9.7 dev.5: search by meaning when this phone's embedding model is installed and "Local semantic search" is on (its own
+     * small index per kind, beside the Knowledge Center's; only changed items are embedded again). Otherwise, or if it
+     * fails, word matching. Nothing is downloaded and nothing leaves the phone. The result says which was used.
+     */
+    private fun rank(kind: String, query: String, items: List<PS.Item>): String {
+        val words = { WorkspaceView.byWords(WorkflowCore.foundText(WorkflowCore.rankItems(query, items.map { WorkflowCore.Item(it.title, it.text) }))) }
+        if (!g.consent.allows("search.semantic.local")) return words()
+        val emb = g.embedder() ?: return words()
+        return runCatching {
+            val idx = PS(File(g.context.filesDir, "agent_semantic_$kind.json"))
+            idx.sync(items, emb)
+            val byId = items.associateBy { it.id }
+            WorkspaceView.byMeaning(WorkflowCore.foundText(idx.search(query, items, emb, k = 6).map { h -> WorkflowCore.Item(h.title, byId.getValue(h.id).text) }))
+        }.getOrElse { android.util.Log.w("AbhifyAgents", "search by meaning skipped: ${it.javaClass.simpleName}"); words() }
     }
 
     /** 9.7 dev.3: the screen's state: the open tab, the expanded workflow and whether a plan is being made. */

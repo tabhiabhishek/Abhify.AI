@@ -68,8 +68,8 @@ const deps = {
   study: () => ({ lessons: { a: { title: 'RAG basics', markdown: 'Chunking and retrieval' } }, stories: [] }),
 };
 const refused = async (p) => { try { await p; return null; } catch (e) { return e.message; } };
-ok((await ui.webRead('search_memory', 'RAG', deps)) === '- Memory (goal): I am learning RAG for work', 'memories (expired left out)');
-ok((await ui.webRead('search_notes', 'RAG chunk', deps)).split('\n').length === 2, 'chats and lessons');
+ok((await ui.webRead('search_memory', 'RAG', deps)) === ui.BY_WORDS + '- Memory (goal): I am learning RAG for work', 'memories (expired left out)');
+ok((await ui.webRead('search_notes', 'RAG chunk', deps)).split('\n').length === 3, 'chats and lessons');
 ok((await ui.webRead('read_goals', 'x', deps)) === 'Goals:\n- Learn RAG — 40%' && (await ui.webRead('read_agenda', 'x', deps)).startsWith('Nothing is on'), 'home sections');
 ok((await ui.webRead('read_career', 'x', deps)).includes('- Python: 72'), 'skills');
 ok((await refused(ui.webRead('find_docs', 'x', deps))).includes('computer and phone apps only'), 'no documents on the Web');

@@ -441,3 +441,17 @@ def test_retry_drafts_the_list_again_and_asks_again(client):
     client.post(f"/workflows/{w['id']}/retry/g")
     w = wait(client, w["id"])
     assert w["status"] == "waiting_approval" and '"Learn MCP"' in w["steps"][1]["approval_text"] and "Learn RAG" not in w["steps"][1]["approval_text"]
+
+
+# ---------------------------------------------------------------- 9.7 dev.5: search by meaning, said which way
+def test_agent_search_says_whether_it_ranked_by_meaning(client, monkeypatch):
+    import semantic_search
+    import workflow_runner as wr
+    hits = [{"kind": "memory", "title": "Memory (goal)", "preview": "I am learning   RAG"}]
+    monkeypatch.setattr(semantic_search, "search", lambda q, kinds=None, k=10: {"allowed": True, "method": "semantic", "results": hits})
+    assert wr._search(["memory"], "rag") == "(Found by meaning, on this computer.)\n- Memory (goal): I am learning RAG"
+    monkeypatch.setattr(semantic_search, "search", lambda q, kinds=None, k=10: {"allowed": True, "method": "keyword", "results": []})
+    assert wr._search(["memory"], "rag").endswith("isn't running.)\nNothing matching was found.")
+    monkeypatch.setattr(semantic_search, "search", lambda q, kinds=None, k=10: {"allowed": False, "results": [], "message": "Search is off."})
+    with pytest.raises(wr.StepRefused):
+        wr._search(["memory"], "rag")

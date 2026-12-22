@@ -87,6 +87,15 @@ class WorkspaceView97Test {
         assertNull(WorkflowCore.workflowOffer(cat, "How do agents work?", "android"))
     }
 
+    @Test fun searchByMeaningWhenInstalledElseWords() {              // 9.7 dev.5
+        assertEquals("(Found by meaning, on this phone.)\n- a: b", WorkspaceView.byMeaning("- a: b"))
+        assertTrue(WorkspaceView.byWords("x").startsWith("(Found by matching words.)"))
+        val rank = src("ui/WorkspaceState.kt").substringAfter("private fun rank(").substringBefore("/** 9.7 dev.3")
+        assertTrue(rank.contains("if (!g.consent.allows(\"search.semantic.local\")) return words()"))   // permission first
+        assertTrue(rank.contains("g.embedder() ?: return words()"))                                    // never downloads: installed model only
+        assertTrue(rank.contains(".getOrElse") && rank.contains("words()"))                            // any failure: word matching
+    }
+
     @Test fun wiring() {
         assertTrue(AppViewModel.Route.entries.any { it.name == "AGENTS" })
         assertTrue(src("ui/MainActivity.kt").contains("AppViewModel.Route.AGENTS -> AgentsScreen(vm)"))

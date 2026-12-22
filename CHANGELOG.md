@@ -3,6 +3,27 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.7.0-dev.5]: search by meaning for agents, the phone Speed check, Windows speed comparison (source only, not built)
+
+**Search by meaning for agents.** Every search now starts its result with a line saying how it was found.
+- **Windows:** agents already searched by meaning through the local embedding model, when Ollama is running. Otherwise they match words.
+- **Phone (new):** memories, chats and notes are searched by meaning when:
+  - the embedding model is already installed (Model Hub → Semantic search), and
+  - "Local semantic search" is on.
+
+  Each kind has its own small index beside the Knowledge Center's, and only changed items are embedded again. Otherwise, or on any failure, the phone matches words.
+- **Web:** matches words, and says so. There is no embedding model in the browser, and adding one would be a large download.
+- Nothing is downloaded and nothing leaves the device.
+- **Not changed:** chat's personal context (earlier chats) still matches words on every platform. Ranking it by meaning would have to fit chat's 0.6-second limit for personal context, and that was validated in 9.6.0. It is left for a later step with the owner's OK.
+
+**Phone Speed check** (Model Hub → In use → Speed check). It runs Benchmark's fixed test, which is unchanged: Benchmark's code now sits in one shared function with the same text and the same saved record. It then times a 5-step agent run on the same model: Learning's writing steps, each one given the one before, up to 96 tokens each. That run isn't saved as a workflow. Then it compares with the owner's 9.6.0 Benchmark, with this limit:
+- model load, first token and tokens/s within 10 %;
+- no rise in memory while the model is loaded (2 % noise allowed).
+
+The comparison is made only for the same model, context and threads on a real phone, never on an emulator. The report is kept as `speed_check.txt` in the app folder, with Copy result; nothing is sent. Tests: `SpeedCheck97Test` (5).
+
+**Windows speed comparison** (`packaging/perf`, throw-away data). See `docs/ABHIFY_9_7_RELEASE_READINESS.md`.
+
 ## [Unreleased: 9.7.0-dev.4, part 2]: agents create things after you approve the exact list; chat offers a workflow (source only, not built)
 
 **Creating things (owner decisions, 2026-12-22): exact list first; the workflow yes is the permission.**
@@ -33,7 +54,7 @@ The database schema version is listed separately, because not every release chan
 - Web engine +7 and Web screen +4 Node checks, plus the offer wiring.
 - Android engine +2 and view +2.
 
-Service worker `SHELL_REV` `ui970.4`.
+Service worker `SHELL_REV` `ui970.4` (dev.5: `ui970.5`).
 
 ## [Unreleased: 9.7.0-dev.4, part 1]: agents read your data, with permission (source only, not built)
 

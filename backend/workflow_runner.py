@@ -214,8 +214,9 @@ def _search(kinds: list[str], query: str) -> str:
     r = semantic_search.search(str(query or "")[:300], kinds=kinds, k=6)
     if not r.get("allowed", True):
         raise StepRefused(r.get("message") or "Reading this is turned off in the Privacy Center.")
-    rows = [f"{x.get('title') or x.get('kind')}: {x.get('preview') or ''}".strip() for x in r.get("results", [])]
-    return "\n".join(rows) if rows else "Nothing matching was found."
+    found = wc.found_text([{"title": x.get("title") or x.get("kind"), "text": x.get("preview") or ""} for x in r.get("results", [])[:6]])
+    how = "(Found by meaning, on this computer.)" if r.get("method") == "semantic" else "(Found by matching words: the local embedding model isn't running.)"
+    return f"{how}\n{found}"                                                 # 9.7 dev.5: says which way it was ranked
 
 
 RECORDS_OFF = ('Reading your agenda, goals, study and skills is off. Turn on "Your projects and to-dos" in '

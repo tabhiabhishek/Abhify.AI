@@ -95,6 +95,8 @@ export const WEB_READ_OFF = {
   memories: 'Reading your memories is off. Turn on "Your saved memories" in Settings → Privacy Center to let agents use them (they stay in this browser).',
   search: 'Searching your chats and Study is off. Turn on "Search my chats, memories and Study" in Settings → Privacy Center.',
 };
+/** 9.7 dev.5: the Web app has no embedding model (adding one would be a large download), so it says it matched words. */
+export const BY_WORDS = '(Found by matching words: the Web app has no search by meaning.)\n';
 export async function webRead(type, query, deps = null) {
   const d = deps || {
     allows: async (cell) => { try { return (await consentMod()).allows(cell); } catch { return false; } },
@@ -110,12 +112,12 @@ export async function webRead(type, query, deps = null) {
     const sd = d.study(), items = (await d.messages()).map((m) => ({ title: m.role === 'user' ? 'You said' : 'Abhi said', text: m.content }));
     for (const e of Object.values(sd.lessons || {})) items.push({ title: e.title || 'Lesson', text: e.markdown || '' });
     for (const s of sd.stories || []) items.push({ title: s.title || 'Story', text: `${s.situation || ''} ${s.task || ''} ${s.action || ''} ${s.result || ''}` });
-    return wc.foundText(wc.rankItems(query, items));
+    return BY_WORDS + wc.foundText(wc.rankItems(query, items));
   }
   if (!(await d.allows('assistant.memories.local'))) throw new eng.Refused(WEB_READ_OFF.memories);
   if (type === 'search_memory') {
     const now = Date.now();
-    return wc.foundText(wc.rankItems(query, (await d.memories()).filter((m) => !(m.expires_at && m.expires_at < now)).map((m) => ({ title: `Memory (${m.category || 'general'})`, text: m.content }))));
+    return BY_WORDS + wc.foundText(wc.rankItems(query, (await d.memories()).filter((m) => !(m.expires_at && m.expires_at < now)).map((m) => ({ title: `Memory (${m.category || 'general'})`, text: m.content }))));
   }
   if (type === 'read_career') return wc.careerText(await d.skills());
   if (wc.READ_SECTIONS[type]) return wc.recordsText(await d.sections(), type);

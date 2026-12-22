@@ -69,5 +69,9 @@ object WorkspaceView {
         else -> null
     }
 
+    /** 9.7 dev.5: which way a search ranked its results, said to the agent (and shown under the step). */
+    fun byMeaning(found: String) = "(Found by meaning, on this phone.)\n$found"
+    fun byWords(found: String) = "(Found by matching words.)\n$found"
+
     val KIND_WORDS = mapOf("workflow" to "Workflow", "task" to "AI task", "agent_run" to "Project agent", "action" to "Abhi action")
 }

@@ -82,7 +82,7 @@ class Adaptive91Test {
         assertTrue(vm.contains("// 9.1: a failed switch keeps the previous working model") && vm.contains("Kept \$backName."))
         assertTrue(File("src/main/java/ai/abhify/android/ui/HomeScreens.kt").readText().contains("ModelSuggestionBar(vm)"))
         val bench = vm.substringAfter("fun runBenchmark()").substringBefore("fun checkGpu()")
-        assertTrue(bench.contains("if (generating.value) return@tool"))                     // never during an answer
+        assertTrue(bench.contains("if (generating.value) return \"Wait for the current answer to finish"))   // never during an answer (9.7: body shared with the Speed check)
         assertTrue(bench.contains("BenchStats.save("))
     }
 }

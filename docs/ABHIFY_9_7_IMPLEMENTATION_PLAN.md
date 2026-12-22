@@ -1,7 +1,7 @@
 # Abhify.AI 9.7: Advanced AI Agent Workspace, implementation plan
 
 **Status:** **APPROVED by the owner on 2026-12-22 ("approve as recommended")**: every decision D1–D9 as recommended in section 11. Work is on the local branch `dev/9.7.0` (from `38615c0`); each dev step is committed locally only with the owner's OK.
-**Progress:** dev.1 `79b5a72`, dev.2 `8be4fbc`, dev.3 `7913d3a`, dev.4 part 1 `3f4e792` committed (2026-12-22). dev.4 part 2 done in source (not committed, not built): agents create to-dos, goals, events and notes after you approve the exact list (owner decisions: exact list first; the workflow yes is the permission), and chat offers a workflow. Not yet: flashcards and changing a saved item. Tests: backend 1530 / 0; Android 901 / 0, lint 0. Next: dev.5.
+**Progress:** dev.1 `79b5a72`, dev.2 `8be4fbc`, dev.3 `7913d3a`, dev.4 `3f4e792` + `a485bc6` committed (2026-12-22). dev.5 done in source (not committed, not built): search by meaning for agents, the phone Speed check, the Windows speed comparison (no regressions). Readiness draft: `docs/ABHIFY_9_7_RELEASE_READINESS.md`. Tests: backend 1531 / 0; Android 907 / 0, lint 0. Next: the owner's OK to build 9.7.0.
 **Date:** 2026-12-22
 **Roadmap:** "Master Development Roadmap, 9.5.0 → 10.0.0" (owner, 2026-12-16), Part 4 (Phase 9.7.x), Parts 9–10 (tests and releases).
 **Also asked for by the owner (2026-12-22):** phone speed numbers and search by meaning, folded into this plan because agents depend on both.

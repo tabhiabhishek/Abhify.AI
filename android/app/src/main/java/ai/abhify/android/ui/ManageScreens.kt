@@ -319,6 +319,10 @@ fun ModelsScreen(vm: AppViewModel, askNotifications: () -> Unit) = Page("Model H
                 OutlinedButton(vm::verifyModel, enabled = !vm.toolBusy.value) { Text("Check file") }
                 OutlinedButton(vm::checkGpu, enabled = !vm.toolBusy.value) { Text("Test GPU") }
             }
+            // 9.7: Benchmark + a timed 5-step agent run, compared with the 9.6.0 numbers (same model and settings only)
+            OutlinedButton(vm::runSpeedCheck, enabled = !vm.toolBusy.value) { Text("Speed check") }
+            Text("Speed check runs Benchmark, then times a 5-step agent task, and compares with this app's 9.6.0 numbers when the model and settings match. It takes a few minutes; nothing is sent.",
+                style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
             vm.interruptedNotice.value?.let { n ->                                    // 9.1: a start that never finished
                 Text(n, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.warn)
                 TextButton({ vm.interruptedNotice.value = null }) { Text("OK") }

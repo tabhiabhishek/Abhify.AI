@@ -6,15 +6,13 @@
 
 There's nothing to install. The AI runs inside your browser on your own device, and your data never leaves it. Use a recent Chrome or Edge with WebGPU. The first chat asks before a one-time model download (about 869 MB).
 
-**Current state (2026-12-23):** `9.7.0` is the latest validated release (`release/Abhify.AI-9.7.0`, checked by the owner on the phone and the computer, not published). It adds the **Agent Workspace** on all three platforms:
-- agents plan a task first, run only after Start, and ask before going online or saving;
-- they read your agenda, goals, study, skills, memories and notes only behind the existing Privacy Center switches;
-- they create to-dos, goals, events and notes only after you approve the exact list, each one with Undo;
-- one Agents page shows what is active, what waits for your answer, the history and the reports;
-- the chat offers a workflow when you ask for an agent;
-- the phone gets a Speed check.
+**Current state (2026-12-23):** `9.8.0` is the current final release, built as a local release in `release/Abhify.AI-9.8.0` (not published) and **validated by the owner on the phone and the computer (2026-12-23)**. It adds **Learning & Career** on all three platforms:
+- spaced-repetition review with four buttons (Again / Hard / Good / Easy) and one Due today list of at most 50 a day;
+- a practice interview on any course or module, with 61 written GenAI questions and a model answer outline for each;
+- "What do I still need for this job?": every gap links to the lesson that teaches it, a practice interview or your interview plan;
+- a Learning progress page with charts, from your own records only.
 
-See the [CHANGELOG](CHANGELOG.md) and `docs/ABHIFY_9_7_0_RELEASE_NOTES.md`. `9.6.0` is the previous validated release.
+See the [CHANGELOG](CHANGELOG.md) and `docs/ABHIFY_9_8_0_RELEASE_NOTES.md`. `9.7.0` (the Agent Workspace) is the latest validated release.
 
 **Release `8.2.0`** is the stable baseline: validated by the owner on a real Android phone and Windows laptop (2026-12-02), tagged `v8.2.0` (see [Release status](#release-status) and the [8.2.0 stable baseline](ABHIFY_UPDATE_HISTORY.md)). It brings the Abhify logo look (logo blue and green, a particle-halo orb with the A-mark), a calmer Home with pinnable shortcuts, one name per thing, every page one tap away, "change the model" that opens the model picker, and a short first-run tour, on top of 8.0 (Abhi overview, voice-first mode, multi-step plans, AI-suggested actions, habit reminders, image questions). Next build: `9.0.0` stable (an instant model picker; voice that starts speaking while it writes and stops when you talk; a choice of a more accurate speech model on Windows; a compact layout on Android; a "What's new" card), built on `8.12.0` (a premium look and feel on every platform: Today as tiles, Settings in categories, accent colours, text size and layout, starred voices, a Jarvis-like voice, clear success/error notices), built on `8.11.1` (8.11.0 with the laptop fixes from physical validation: silent-microphone recovery and natural-voice downloads through the system proxy with an Import fallback; 8.11.0 = 8.10.0 plus files in Chat with automatic summaries, switching models by voice or text, interrupting Abhi by speaking, an offline Vosk wake word on Windows and weather answered from live data), Android passed the owner's phone validation; Windows awaits re-validation, together with `8.10.0` (tablet layout, calmer Home, microphone inside Chat, premium polish). It is one cumulative build of 8.2.1 (foundation) and 8.3–8.8: weekly progress and today's top 3, a learning path, Connections between your items, Routines (repeat an AI task on a schedule), transcripts of audio and video files (Windows), and speed by model with optional adaptive model choice. The previous public release was `7.2.1`; the 8.2.0 packages are development-signed (Android) and unsigned (Windows) and are not yet published on GitHub Releases.
 

@@ -14,16 +14,15 @@ import androidx.compose.ui.unit.dp
  * build. 9.2 (owner): the card shows THIS version's features and comes back once for every new build (REV changes per build).
  */
 object WhatsNew {
-    const val VERSION = "9.7"
+    const val VERSION = "9.8"
     /** The card's revision, stored when "Got it" is pressed: the app version, so each new build shows its news once. */
     val REV: String = ai.abhify.android.BuildConfig.VERSION_NAME
     const val PREF = "whats_new_seen"
-    val ITEMS = listOf(            // 9.7.0
-        "Agents" to "More → Agents: describe a task and an agent plans it first; nothing runs until you tap Start, and it asks before searching the news or saving.",
-        "Your data, with your permission" to "agents read your goals, agenda, study, skills, memories and notes only when Privacy allows it, by meaning when the embedding model is installed.",
-        "You approve the exact list" to "to-dos, goals, events and notes are created only after you see and approve the exact list, each one with Undo in Abhi actions.",
-        "One place for everything" to "Agents shows what is running, what waits for your answer, and the history of workflows, AI tasks, project agent runs and Abhi actions.",
-        "Speed check" to "Model Hub → In use → Speed check times this phone and compares with 9.6.0 when the model and settings match.",
+    val ITEMS = listOf(            // 9.8.0
+        "Review with four buttons" to "Study → Today: Again, Hard, Good or Easy, each showing when the card comes back. One Due today list (at most 50 a day) with your Studio deck cards next to it.",
+        "Practice interviews per course" to "open a course → Interview: questions on the whole course or one module; the GenAI course has 61 written questions, each with a model answer outline.",
+        "What do I still need for this job?" to "Career → Match checks a saved job against My skills; every gap opens the lesson that teaches it, a practice interview, or your interview plan.",
+        "Learning progress" to "Study → Progress: courses, reviews, interview scores and the last 12 weeks, from your own records on this phone.",
     )
 
     /** Pure: due when this revision wasn't seen yet and the app was already set up before (an update, not a new install). */
@@ -46,7 +45,7 @@ fun WhatsNewCard(vm: AppViewModel) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(vm::dismissWhatsNew) { Text("Got it") }
-            OutlinedButton({ vm.dismissWhatsNew(); vm.go(AppViewModel.Route.AGENTS) }) { Text("Open Agents") }   // 9.7: the Agent Workspace
+            OutlinedButton({ vm.dismissWhatsNew(); vm.home(); vm.tab.value = AppViewModel.Tab.STUDY; vm.learnMode.value = 8; vm.study.open(StudyState.Section.PROGRESS) }) { Text("Open Progress") }   // 9.8: Learning & Career
         }
     }
 }

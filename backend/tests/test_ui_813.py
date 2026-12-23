@@ -140,7 +140,7 @@ def test_8_13_two_way_voice_wiring():
 
 def test_8_13_whats_new_once_after_an_update():
     assert 'id="whatsNew"' in HTML and 'id="whatsNewOk"' in HTML
-    assert "const WHATS_NEW = { version: '9.7', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };" in APP and "initWhatsNew();" in APP   # 9.2: once per build; 9.6.0
+    assert "const WHATS_NEW = { version: '9.8', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };" in APP and "initWhatsNew();" in APP   # 9.2: once per build; 9.6.0
     css = (ROOT / "frontend" / "styles.css").read_text(encoding="utf-8")
     assert ".whats-new {" in css
 
@@ -148,7 +148,7 @@ def test_8_13_whats_new_once_after_an_update():
 def test_8_13_android_compact_layout_and_whats_new():
     ui = ROOT / "android" / "app" / "src" / "main" / "java" / "ai" / "abhify" / "android" / "ui"
     wn = (ui / "WhatsNew.kt").read_text(encoding="utf-8")
-    assert 'const val VERSION = "9.7"' in wn and "BuildConfig.VERSION_NAME" in wn and "const val COMPACT = 0.9f" in wn
+    assert 'const val VERSION = "9.8"' in wn and "BuildConfig.VERSION_NAME" in wn and "const val COMPACT = 0.9f" in wn
     main = (ui / "MainActivity.kt").read_text(encoding="utf-8")
     assert "Layout.density(dens.density, vm.compact.value)" in main and "Layout.fontScale(" in main
     assert 'SegmentedTabs(listOf("Comfortable", "Compact")' in (ui / "ManageScreens.kt").read_text(encoding="utf-8")

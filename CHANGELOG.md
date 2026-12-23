@@ -3,7 +3,16 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
-## [Unreleased: 9.8.0-dev.5]: the Learning progress page (source only, not built)
+## [9.8.0]: Learning & Career (2026-12-23)
+
+This is the release of the approved 9.8 plan (dev.1 to dev.5 below), built as a local release in `release/Abhify.AI-9.8.0`. It is not published. **Validated by the owner on the phone and the computer on 2026-12-23.**
+- Four-button review with one Due today list, course practice interviews with 61 written GenAI questions, "What do I still need for this job?", and the Learning progress page, on all three platforms.
+- Android versionCode `9080099`.
+- No new permissions, no new dependencies and no database schema change (Android stays v17, Windows v7). New fields are added to the existing Study files.
+- Same package and signing key, so it installs over 9.7.0 and keeps all data.
+- Details: `docs/ABHIFY_9_8_0_RELEASE_NOTES.md`. Checks and open items: `docs/ABHIFY_9_8_RELEASE_READINESS.md`.
+
+## [Unreleased: 9.8.0-dev.5]: the Learning progress page (source only, built as 9.8.0)
 
 - **Study → Progress** (new, on all three platforms): one page across your courses, built only from your own records (nothing estimated, nothing sent):
   - **Last 12 weeks:** an activity calendar (reviews, lessons finished, practice interviews, active days).
@@ -15,7 +24,7 @@ The database schema version is listed separately, because not every release chan
 - The same shared rule (`learning_core.dashboard`, 82 shared cases) on all three platforms. New route (Windows): `GET /learn/progress` (read-only).
 - **Fixes found while checking the screens in a browser:** in the job check, gap rows now wrap on a phone (the Learn and Practise buttons were pushed off screen) and the skill chips wrap; the interview header no longer repeats the module name.
 
-## [Unreleased: 9.8.0-dev.4]: "What do I still need for this job?" (source only, not built)
+## [Unreleased: 9.8.0-dev.4]: "What do I still need for this job?" (source only, built as 9.8.0)
 
 - **One job check** on all three platforms. Each skill a job asks for is marked have / developing / not practised from **My skills** (and the skills you list). Your résumé is optional and counts for that check only; it is never stored.
 - **Every gap links to the module that teaches it**, using the shared rule from dev.1: GenAI skills go to the GenAI course, and a course you've started comes first. Each gap offers:
@@ -27,7 +36,7 @@ The database schema version is listed separately, because not every release chan
 - **New route (Windows):** `POST /career/check`; `GET /career/jobs/{id}/match` also returns `gaps`.
 - **No data change:** nothing new is stored.
 
-## [Unreleased: 9.8.0-dev.3]: practice interview on a course or one module (source only, not built)
+## [Unreleased: 9.8.0-dev.3]: practice interview on a course or one module (source only, built as 9.8.0)
 
 - **New "Interview" tab on every course** (Windows, Web, phone): a practice interview on the whole course or on one module, with 4–10 questions.
 - **Written GenAI question set:** 61 interview questions over all 14 modules of the Generative & Agentic AI Engineer course (concepts, practical and system-design questions), each with a 3–4 point model answer outline. After you answer, "A good answer covers" shows the outline; it is also in the transcript.
@@ -38,7 +47,7 @@ The database schema version is listed separately, because not every release chan
 - **Unchanged:** the general mock interview (from your interview plan or weakest skills).
 - **Data:** additive fields on interview sessions (`course_id`, `course`, `module_id`, `module`; per question `qid`, `module`, `outline`). No database change.
 
-## [Unreleased: 9.8.0-dev.2]: four-button review on all three platforms (source only, not built)
+## [Unreleased: 9.8.0-dev.2]: four-button review on all three platforms (source only, built as 9.8.0)
 
 - **Four buttons (Again / Hard / Good / Easy)** on flashcards, each showing when the card comes back. Windows, the Web and the phone use the same shared rule.
   - Your existing cards keep their due day; on their next review they continue from their old step.
@@ -53,7 +62,7 @@ The database schema version is listed separately, because not every release chan
 - **Data:** additive fields only (`ease`, `interval`, `reviews` on cards and missed questions; `review_log`, at most 5,000 entries; `settings.review_reminder`). No database change.
 - **New routes (Windows):** `GET /learn/review/today`, `PUT /learn/review/reminder`; `POST /learn/cards/{id}` also takes `grade`.
 
-## [Unreleased: 9.8.0-dev.1]: the shared Learning & Career rules, and the Home learning card fix (source only, not built)
+## [Unreleased: 9.8.0-dev.1]: the shared Learning & Career rules, and the Home learning card fix (source only, built as 9.8.0)
 
 The first step of the approved 9.8 plan (`docs/ABHIFY_9_8_IMPLEMENTATION_PLAN.md`). The owner chose to begin before 9.7.0 is validated (D1 changed).
 
@@ -78,7 +87,7 @@ Tests: `backend/tests/test_learning_98.py` (Python, the JS port in Node, the thr
 
 ## [9.7.0]: the Agent Workspace (2026-12-22)
 
-This is the release of the approved 9.7 plan (dev.1 to dev.5 below), built as a local release in `release/Abhify.AI-9.7.0`. It is not published, and **not yet validated on the phone or the computer**.
+This is the release of the approved 9.7 plan (dev.1 to dev.5 below), built as a local release in `release/Abhify.AI-9.7.0`. It is not published. **Validated by the owner on the phone and the computer on 2026-12-23.**
 - Android versionCode `9070099`.
 - No new permissions, no new dependencies and no database schema change (Android stays v17, Windows v7). Workflows are kept in a JSON file.
 - Same package and signing key, so it installs over 9.6.0 and keeps all data; 9.6.0 can be installed back over it.

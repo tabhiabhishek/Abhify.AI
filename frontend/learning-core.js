@@ -104,6 +104,25 @@ export function moduleForSkill(skill, tracks, jobSkills = [], started = []) {
   });
   return best;
 }
+/** dev.4: the skills a job asks for that you don't have yet (required first, missing before weak), each with the module
+ *  that teaches it best and your course for that track (null: not started). */
+export function jobGaps(match, tracks, courses = []) {
+  const req = match.required || [], pref = match.preferred || [];
+  const job = [...req, ...pref].map((r) => r.skill);
+  const started = [], byTrack = {};
+  for (const c of courses) if (c.track && !(c.track in byTrack)) { byTrack[c.track] = c.id; started.push(c.track); }
+  const rows = [], seen = new Set();
+  for (const [isReq, part] of [[true, req], [false, pref]]) {
+    for (const r of part) { if (r.status === 'have' || seen.has(r.skill)) continue; seen.add(r.skill); rows.push([isReq, r]); }
+  }
+  const key = ([isReq, r]) => (isReq ? 0 : 2) + (r.status !== 'missing' ? 1 : 0);
+  rows.sort((a, b) => key(a) - key(b));                         // stable, as Python's sort
+  return rows.map(([isReq, r]) => {
+    const link = moduleForSkill(r.skill, tracks, job, started);
+    return { skill: r.skill, status: r.status ?? null, score: r.score ?? null, required: isReq, link, course_id: link ? (byTrack[link.track] ?? null) : null };
+  });
+}
+
 /* ---------- course practice interview (dev.3) ---------- */
 function roundRobin(groups) {
   const out = [];

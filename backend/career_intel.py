@@ -15,9 +15,11 @@ from typing import Any
 
 import career_mcq
 import hub_core
+import learning_core
 import productivity
 import skills_core
 import study
+import study_core
 
 _lock = threading.RLock()
 JOBS_EMPTY = {"schema": 1, "jobs": [], "declared": []}
@@ -153,9 +155,25 @@ def path() -> dict[str, Any]:
     return skills_core.learning_path(rows, matches)
 
 
+def check(text: str, resume_text: str = "") -> dict[str, Any]:
+    """9.8 "what do I still need for this job?": the job match (My skills and the skills you listed; skills found in
+    [resume_text] also count as yours for this check only, the résumé is not stored) plus each gap linked to the course
+    module that teaches it (learning_core.job_gaps)."""
+    if len((text or "").strip()) < 30:
+        raise ValueError("Paste the job description (at least a few lines).")
+    d = _jobs()
+    tax = study.taxonomy()
+    from_resume = study_core.find_skills(resume_text or "", tax) if (resume_text or "").strip() else []
+    m = skills_core.job_match(text, tax, my_skills()["skills"], d["declared"] + from_resume)
+    courses = [{"id": k, "track": c.get("track")} for k, c in study.load()["courses"].items()]
+    return {**m, "gaps": learning_core.job_gaps(m, study.tracks()["tracks"], courses), "resume_skills": from_resume}
+
+
 def match(job_id: str) -> dict[str, Any]:
     d = _jobs()
     j = next((x for x in d["jobs"] if x["id"] == job_id), None)
     if not j:
         raise KeyError(job_id)
-    return skills_core.job_match(j.get("text") or "", study.taxonomy(), my_skills()["skills"], d["declared"])
+    m = skills_core.job_match(j.get("text") or "", study.taxonomy(), my_skills()["skills"], d["declared"])
+    courses = [{"id": k, "track": c.get("track")} for k, c in study.load()["courses"].items()]
+    return {**m, "gaps": learning_core.job_gaps(m, study.tracks()["tracks"], courses)}     # 9.8: each gap linked to a module

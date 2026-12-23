@@ -35,7 +35,7 @@ globalThis.fetch = async (f) => { const n = String(f); if (n.endsWith('skills-ta
   try {
     fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
     for (const n of ['career-ui.js', 'skills-core.js', 'research-ui.js', 'research-core.js', 'actions-ui.js', 'actions-core.js', 'hub-ui.js', 'hub-core.js',
-      'ics-core.js', 'focus-core.js', 'productivity-ui.js', 'study-core.js', 'os-core.js']) fs.copyFileSync(path.join(FRONT, n), path.join(tmp, n));
+      'ics-core.js', 'focus-core.js', 'productivity-ui.js', 'study-core.js', 'os-core.js', 'learning-core.js']) fs.copyFileSync(path.join(FRONT, n), path.join(tmp, n));
     K = (await import(pathToFileURL(path.join(tmp, 'career-ui.js')).href))._local;
     R = (await import(pathToFileURL(path.join(tmp, 'research-ui.js')).href))._local;
     A = (await import(pathToFileURL(path.join(tmp, 'actions-ui.js')).href))._local;
@@ -60,6 +60,17 @@ globalThis.fetch = async (f) => { const n = String(f); if (n.endsWith('skills-ta
   check('declared', K.setDeclared(['sql', ' SQL ', 'Go']).declared, ['sql', 'Go']);
   const m = await K.match(j.id);
   check('match', [m.required.map((r) => r.status), m.preferred.map((r) => r.status)], [[py.score >= 70 ? 'have' : 'weak', 'have'], ['have']]);
+  check('match gaps (9.8)', m.gaps.map((g) => [g.skill, g.link?.track ?? null]), py.score >= 70 ? [] : [['Python', m.gaps[0]?.link?.track ?? null]]);
+  // 9.8 dev.4: what do I still need for this job? (a résumé counts for this check only)
+  const JD = 'Senior GenAI Engineer. Required: Python, RAG, Large Language Models and Docker. Nice to have: Kubernetes and LangChain.';
+  const ck = await K.check({ text: JD });
+  const rag = ck.gaps.find((g) => g.skill === 'RAG');
+  check('check: RAG goes to the GenAI course', [rag?.link?.track, rag?.link?.module, rag?.course_id], ['genai', 'genai-rag', null]);
+  check('check: required first', ck.gaps.map((g) => g.required).join() === [...ck.gaps.map((g) => g.required)].sort((a, b) => b - a).join(), true);
+  const ck2 = await K.check({ text: JD, resume_text: 'Ten years of Docker.' });
+  check('check: résumé skills count, not stored', [ck2.resume_skills.includes('Docker'), ck2.gaps.some((g) => g.skill === 'Docker'), (await K.check({ text: JD })).gaps.some((g) => g.skill === 'Docker'),
+    JSON.stringify([...mem.values()]).includes('Ten years')], [true, false, true, false]);
+  check('check: too short refused', await throws(() => K.check({ text: 'short' })), true);
   check('pipeline', K.saveJob({ stage: 'applied', next_date: hc.isoOf(T - 1) }, j.id) && K.jobs().pipeline.overdue, [j.id]);
   check('job deleted', [K.deleteJob(j.id), K.deleteJob(j.id)], [true, false]);
 

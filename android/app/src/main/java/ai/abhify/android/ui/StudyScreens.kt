@@ -851,7 +851,7 @@ private fun PlanView(vm: AppViewModel) {
 @Composable
 private fun PlanForm(vm: AppViewModel, canCancel: Boolean) {
     val s = vm.study
-    var jd by rememberSaveable { mutableStateOf("") }
+    var jd by rememberSaveable { mutableStateOf(s.planPrefill.value.orEmpty().also { s.planPrefill.value = null }) }   // 9.8: from the job check
     var resume by rememberSaveable { mutableStateOf("") }
     var date by rememberSaveable { mutableStateOf("") }
     var minutes by rememberSaveable { mutableStateOf(60) }

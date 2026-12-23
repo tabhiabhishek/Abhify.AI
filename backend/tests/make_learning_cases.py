@@ -73,6 +73,22 @@ assert lc.module_for_skill("RAG", TRACKS, GENAI_JOB, ["aiml"])["track"] == "aiml
 assert lc.module_for_skill("Docker", TRACKS, CLOUD_JOB)["track"] == "cloud"
 assert lc.module_for_skill("Quantum knitting", TRACKS, GENAI_JOB) is None
 
+# ---------------------------------------------------------------- job check (dev.4)
+def _row(s, st, sc=None):
+    return {"skill": s, "status": st, "score": sc}
+M1 = {"required": [_row("Python", "have", 80), _row("RAG", "weak", 55), _row("Docker", "missing"), _row("Large Language Models", "missing")],
+      "preferred": [_row("Kubernetes", "missing"), _row("LangChain", "weak", 45), _row("RAG", "weak", 55), _row("Quantum knitting", "missing")]}
+M2 = {"required": [_row("SQL", "have", 90)], "preferred": []}
+GAPS = [(M1, []), (M1, [{"id": "c-1", "track": "genai"}, {"id": "c-2", "track": "cloud"}, {"id": "c-3", "track": "genai"}]),
+        (M1, [{"id": "c-9", "track": None}]), (M2, []), ({}, [])]
+g1 = lc.job_gaps(M1, TRACKS, [])
+assert [g["skill"] for g in g1] == ["Docker", "Large Language Models", "RAG", "Kubernetes", "Quantum knitting", "LangChain"]   # required, missing first
+assert next(g for g in g1 if g["skill"] == "RAG")["link"]["module"] == "genai-rag" and all(g["course_id"] is None for g in g1)
+assert next(g for g in g1 if g["skill"] == "Quantum knitting")["link"] is None
+g2 = lc.job_gaps(M1, TRACKS, GAPS[1][1])
+assert next(g for g in g2 if g["skill"] == "RAG")["course_id"] == "c-1" and next(g for g in g2 if g["skill"] == "Docker")["course_id"] in ("c-1", "c-2")
+assert lc.job_gaps(M2, TRACKS) == [] and lc.job_gaps({}, TRACKS) == []
+
 # ---------------------------------------------------------------- course practice interview (dev.3)
 BANK = json.loads((ROOT / "backend" / "interview_bank.json").read_text(encoding="utf-8"))
 COMPS = json.loads((ROOT / "backend" / "study_tracks.json").read_text(encoding="utf-8"))["competencies"]
@@ -110,6 +126,7 @@ cases = {
     "forecast": [{"items": ITEMS, "today": T, "days": d, "forecast": lc.forecast(ITEMS, T, d)} for d in (3, 30)],
     "stats": [{"log": lg, "today": d, "stats": lc.review_stats(lg, d)} for lg, d in STATS],
     "links": [{"skill": s, "job": j, "started": st, "link": lc.module_for_skill(s, TRACKS, j, st)} for s, j, st in LINKS],
+    "gaps": [{"match": m, "courses": c, "gaps": lc.job_gaps(m, TRACKS, c)} for m, c in GAPS],
     "interviews": [{"track": t, "module": m, "count": n, "asked": a, "competencies": c, "session_no": s,
                     "questions": lc.interview_questions(BANK, t, MODS.get(t, []), m, n, a, c, s)} for t, m, n, a, c, s in INTERVIEWS],
     "days": [{"events": EVENTS, "today": T, "days": d, "series": lc.day_series(EVENTS, T, d)} for d in (3, 14)],

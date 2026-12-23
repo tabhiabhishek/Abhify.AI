@@ -9,6 +9,7 @@
 import * as kc from './skills-core.js';
 import * as hc from './hub-core.js';
 import * as sc from './study-core.js';
+import * as lc from './learning-core.js';
 
 const JOBS_KEY = 'abhify.jobs.v1', STUDY_KEY = 'abhify.study.v1';
 const offsetMin = () => -new Date().getTimezoneOffset();
@@ -91,7 +92,20 @@ const local = {
   },
   async match(id) {
     const d = this.data(), j = d.jobs.find((x) => x.id === id); if (!j) throw new Error('Job not found');
-    return kc.jobMatch(j.text || '', await taxonomy(), (await this.skills()).skills, d.declared);
+    const m = kc.jobMatch(j.text || '', await taxonomy(), (await this.skills()).skills, d.declared);
+    return { ...m, gaps: await this.gaps(m) };                                       // 9.8: each gap linked to a module
+  },
+  async gaps(m) {
+    const courses = Object.entries(this.study().courses || {}).map(([id, c]) => ({ id, track: c.track || null }));
+    return lc.jobGaps(m, (await tracks()).tracks, courses);
+  },
+  /** 9.8 "what do I still need for this job?" (skills found in [resume] count for this check only; it is not stored). */
+  async check({ text, resume_text: resume = '' }) {
+    if (String(text || '').trim().length < 30) throw new Error('Paste the job description (at least a few lines).');
+    const d = this.data(), tax = await taxonomy();
+    const fromResume = String(resume || '').trim() ? sc.findSkills(resume, tax) : [];
+    const m = kc.jobMatch(text, tax, (await this.skills()).skills, [...d.declared, ...fromResume]);
+    return { ...m, gaps: await this.gaps(m), resume_skills: fromResume };
   },
 };
 
@@ -105,6 +119,7 @@ const K = {
   setDeclared: (skills) => (web() ? local.setDeclared(skills) : api('/career/declared', { method: 'PUT', body: { skills } })),
   match: (id) => (web() ? local.match(id) : api(`/career/jobs/${encodeURIComponent(id)}/match`)),
   path: () => (web() ? local.path() : api('/career/path')),                                                    // 8.4
+  check: (body) => (web() ? local.check(body) : api('/career/check', { method: 'POST', body, timeout: 30000 })),  // 9.8
 };
 
 /* ---------- views ---------- */
@@ -169,8 +184,28 @@ function matchView(m) {
   return `<p class="small">${m.match != null ? `You have <b>${m.match}%</b> of the required skills.` : 'No required skills found.'}</p>
     ${m.required.length ? `<p class="muted small">Required</p><div class="chips">${m.required.map(chip).join('')}</div>` : ''}
     ${m.preferred.length ? `<p class="muted small">Nice to have</p><div class="chips">${m.preferred.map(chip).join('')}</div>` : ''}
-    ${m.study_next.length ? `<p class="small">Study next: ${m.study_next.map(esc).join(', ')}</p>` : ''}
-    <p class="muted small">✓ you listed it or My skills shows it strong · ◐ practised but still developing · ○ no practice recorded</p>`;
+    ${m.gaps ? gapsView(m.gaps) : m.study_next.length ? `<p class="small">Study next: ${m.study_next.map(esc).join(', ')}</p>` : ''}
+    <p class="muted small">✓ you listed it${m.resume_skills ? ', your résumé shows it' : ''} or My skills shows it strong · ◐ practised but still developing · ○ no practice recorded</p>`;
+}
+
+/* 9.8: what you still need, each with the module that teaches it: Learn (open it), Practise (an interview on it), Plan */
+function gapsView(gaps) {
+  if (!gaps.length) return '<p class="small">You have every skill this job asks for. 🎉</p>';
+  return `<p class="muted small">What you still need</p><ul class="gap-list">${gaps.map((g) => `<li class="gap-row">
+      <div><b>${esc(g.skill)}</b> <span class="muted small">${g.required ? 'required' : 'nice to have'} · ${g.status === 'weak' ? `developing${g.score != null ? ` (${g.score})` : ''}` : 'not practised yet'}</span>
+        ${g.link ? `<br><span class="small">${esc(g.link.module_title)} <span class="muted">· ${esc(g.link.track_title)}${g.course_id ? '' : ' (not started)'}</span></span>` : '<br><span class="muted small">No course module teaches this yet.</span>'}</div>
+      ${g.link ? `<div class="row-tight"><button type="button" class="btn btn-sm" data-gap="learn" data-track="${esc(g.link.track)}" data-module="${esc(g.link.module)}" data-cid="${esc(g.course_id || '')}" aria-label="Learn ${esc(g.skill)}: open ${esc(g.link.module_title)}">Learn</button>
+        <button type="button" class="btn btn-sm" data-gap="practise" data-track="${esc(g.link.track)}" data-module="${esc(g.link.module)}" data-cid="${esc(g.course_id || '')}" aria-label="Practise ${esc(g.skill)}: an interview on ${esc(g.link.module_title)}">Practise</button></div>` : ''}</li>`).join('')}</ul>
+    <button type="button" class="btn btn-ghost btn-sm" data-gap="plan">Plan: a day-by-day interview plan</button>`;
+}
+
+function checkView() {
+  return `<form class="card" id="jobCheckForm"><h3>What do I still need for this job?</h3>
+    <p class="muted small">Paste a job description. Each skill it asks for is checked against My skills and the skills you list below, and every gap links to the lesson that teaches it. ${web() ? 'Everything stays in this browser.' : 'Everything stays on this computer.'}</p>
+    <label class="field">Job description<textarea class="input" id="jobCheckText" rows="6" maxlength="20000" required></textarea></label>
+    <details><summary class="small">Also use my résumé (optional)</summary><label class="field">Résumé text, used for this check only and not saved<textarea class="input" id="jobCheckResume" rows="4" maxlength="20000"></textarea></label></details>
+    <div class="row-tight"><button class="btn btn-primary btn-sm" type="submit">Check</button></div>
+    <div id="jobCheckOut" aria-live="polite"></div></form>`;
 }
 
 function jobsView(r) {
@@ -178,6 +213,7 @@ function jobsView(r) {
   return `<div class="card-head"><p class="small">${p.active} active · ${kc.STAGES.filter((s) => p.counts[s]).map((s) => `${STAGE_TEXT[s]} ${p.counts[s]}`).join(' · ') || 'no jobs yet'}${p.overdue.length ? ` · <b>${p.overdue.length} next step${p.overdue.length === 1 ? '' : 's'} overdue</b>` : ''}</p>
       <button class="btn btn-ghost btn-sm" id="jobAdd">Save a job</button></div>
     <div id="jobFormBox"></div>
+    ${checkView()}
     <label class="field">Skills you have (comma separated, used in every match)<input class="input" id="jobDeclared" maxlength="2000" value="${esc(r.declared.join(', '))}"></label>
     <button class="btn btn-ghost btn-sm" id="jobDeclaredSave">Save skills</button>
     ${r.jobs.length ? `<div class="list">${r.jobs.map((j) => jobCard(j, p)).join('')}</div>` : stateHtml('empty', 'No saved jobs', 'Save a job description to track your application and see which of its skills you have.', true)}`;
@@ -204,6 +240,15 @@ function click(ev) {
   const run = (p) => Promise.resolve().then(p).then(render).catch((e) => toast(errText(e)));
   if (b.dataset.tab) { TAB = b.dataset.tab; render(); return; }
   if (b.dataset.pathStudy !== undefined) { closeSheet('skillsSheet'); window.switchTab?.('study'); return; }   // 8.4
+  if (b.dataset.gap) {                                                                                         // 9.8: Learn / Practise / Plan
+    const jc0 = b.closest('[data-job]'), job = jc0 && J?.jobs.find((x) => x.id === jc0.dataset.job);
+    const jd = job ? job.text : ($('#jobCheckText')?.value || '');
+    closeSheet('skillsSheet'); window.switchTab?.('study');
+    Promise.resolve(window.studyFromJob?.({ action: b.dataset.gap, track: b.dataset.track, module: b.dataset.module, courseId: b.dataset.cid || null, jd }))
+      .catch((e) => toast(errText(e), 7000));
+    return;
+  }
+  if (b.dataset.checkSave !== undefined) { $('#jobFormBox').innerHTML = jobForm({ text: $('#jobCheckText').value }); $('#jobFormBox [data-f="title"]').focus(); return; }
   if (b.dataset.cancel !== undefined) { b.closest('.card').remove(); return; }
   if (b.id === 'jobAdd') { $('#jobFormBox').innerHTML = jobForm(); $('#jobFormBox [data-f="title"]').focus(); return; }
   if (b.id === 'jobDeclaredSave') { run(() => K.setDeclared($('#jobDeclared').value.split(','))); return; }
@@ -220,6 +265,14 @@ function click(ev) {
     Promise.resolve(K.match(j.id)).then((m) => { out.innerHTML = matchView(m); }).catch((e) => { out.innerHTML = ''; toast(errText(e)); });
   }
 }
+function submit(ev) {                                                     // 9.8: the job check
+  if (ev.target.id !== 'jobCheckForm') return;
+  ev.preventDefault();
+  const out = $('#jobCheckOut'); out.innerHTML = '<p class="muted small">Checking…</p>';
+  Promise.resolve(K.check({ text: $('#jobCheckText').value, resume_text: $('#jobCheckResume').value }))
+    .then((m) => { out.innerHTML = matchView(m) + '<button type="button" class="btn btn-ghost btn-sm" data-check-save>Save this job</button>'; })
+    .catch((e) => { out.innerHTML = ''; toast(errText(e)); });
+}
 function change(ev) {
   const t = ev.target; if (!t.matches('[data-job-stage]')) return;
   const jc = t.closest('[data-job]');
@@ -233,6 +286,7 @@ export async function openSkills(tab = null) {
     wired = true;
     $('#skillsSheet').addEventListener('click', click);
     $('#skillsBody').addEventListener('change', change);
+    $('#skillsBody').addEventListener('submit', submit);
     $('#skillsClose').addEventListener('click', () => closeSheet('skillsSheet'));
   }
   $('#skillsWhere').textContent = web() ? 'Everything here stays in this browser on this device; nothing is synced.' : 'Everything here stays on this computer; nothing is synced or sent.';

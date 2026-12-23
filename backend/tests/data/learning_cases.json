@@ -1116,6 +1116,417 @@
    }
   }
  ],
+ "gaps": [
+  {
+   "match": {
+    "required": [
+     {
+      "skill": "Python",
+      "status": "have",
+      "score": 80
+     },
+     {
+      "skill": "RAG",
+      "status": "weak",
+      "score": 55
+     },
+     {
+      "skill": "Docker",
+      "status": "missing",
+      "score": null
+     },
+     {
+      "skill": "Large Language Models",
+      "status": "missing",
+      "score": null
+     }
+    ],
+    "preferred": [
+     {
+      "skill": "Kubernetes",
+      "status": "missing",
+      "score": null
+     },
+     {
+      "skill": "LangChain",
+      "status": "weak",
+      "score": 45
+     },
+     {
+      "skill": "RAG",
+      "status": "weak",
+      "score": 55
+     },
+     {
+      "skill": "Quantum knitting",
+      "status": "missing",
+      "score": null
+     }
+    ]
+   },
+   "courses": [],
+   "gaps": [
+    {
+     "skill": "Docker",
+     "status": "missing",
+     "score": null,
+     "required": true,
+     "link": {
+      "track": "genai",
+      "module": "genai-ops",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "Deploying LLM apps (LLMOps)"
+     },
+     "course_id": null
+    },
+    {
+     "skill": "Large Language Models",
+     "status": "missing",
+     "score": null,
+     "required": true,
+     "link": {
+      "track": "genai",
+      "module": "genai-prompt",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "Prompt engineering"
+     },
+     "course_id": null
+    },
+    {
+     "skill": "RAG",
+     "status": "weak",
+     "score": 55,
+     "required": true,
+     "link": {
+      "track": "genai",
+      "module": "genai-rag",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "RAG pipelines"
+     },
+     "course_id": null
+    },
+    {
+     "skill": "Kubernetes",
+     "status": "missing",
+     "score": null,
+     "required": false,
+     "link": {
+      "track": "genai",
+      "module": "genai-ops",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "Deploying LLM apps (LLMOps)"
+     },
+     "course_id": null
+    },
+    {
+     "skill": "Quantum knitting",
+     "status": "missing",
+     "score": null,
+     "required": false,
+     "link": null,
+     "course_id": null
+    },
+    {
+     "skill": "LangChain",
+     "status": "weak",
+     "score": 45,
+     "required": false,
+     "link": {
+      "track": "genai",
+      "module": "genai-rag",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "RAG pipelines"
+     },
+     "course_id": null
+    }
+   ]
+  },
+  {
+   "match": {
+    "required": [
+     {
+      "skill": "Python",
+      "status": "have",
+      "score": 80
+     },
+     {
+      "skill": "RAG",
+      "status": "weak",
+      "score": 55
+     },
+     {
+      "skill": "Docker",
+      "status": "missing",
+      "score": null
+     },
+     {
+      "skill": "Large Language Models",
+      "status": "missing",
+      "score": null
+     }
+    ],
+    "preferred": [
+     {
+      "skill": "Kubernetes",
+      "status": "missing",
+      "score": null
+     },
+     {
+      "skill": "LangChain",
+      "status": "weak",
+      "score": 45
+     },
+     {
+      "skill": "RAG",
+      "status": "weak",
+      "score": 55
+     },
+     {
+      "skill": "Quantum knitting",
+      "status": "missing",
+      "score": null
+     }
+    ]
+   },
+   "courses": [
+    {
+     "id": "c-1",
+     "track": "genai"
+    },
+    {
+     "id": "c-2",
+     "track": "cloud"
+    },
+    {
+     "id": "c-3",
+     "track": "genai"
+    }
+   ],
+   "gaps": [
+    {
+     "skill": "Docker",
+     "status": "missing",
+     "score": null,
+     "required": true,
+     "link": {
+      "track": "genai",
+      "module": "genai-ops",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "Deploying LLM apps (LLMOps)"
+     },
+     "course_id": "c-1"
+    },
+    {
+     "skill": "Large Language Models",
+     "status": "missing",
+     "score": null,
+     "required": true,
+     "link": {
+      "track": "genai",
+      "module": "genai-prompt",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "Prompt engineering"
+     },
+     "course_id": "c-1"
+    },
+    {
+     "skill": "RAG",
+     "status": "weak",
+     "score": 55,
+     "required": true,
+     "link": {
+      "track": "genai",
+      "module": "genai-rag",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "RAG pipelines"
+     },
+     "course_id": "c-1"
+    },
+    {
+     "skill": "Kubernetes",
+     "status": "missing",
+     "score": null,
+     "required": false,
+     "link": {
+      "track": "genai",
+      "module": "genai-ops",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "Deploying LLM apps (LLMOps)"
+     },
+     "course_id": "c-1"
+    },
+    {
+     "skill": "Quantum knitting",
+     "status": "missing",
+     "score": null,
+     "required": false,
+     "link": null,
+     "course_id": null
+    },
+    {
+     "skill": "LangChain",
+     "status": "weak",
+     "score": 45,
+     "required": false,
+     "link": {
+      "track": "genai",
+      "module": "genai-rag",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "RAG pipelines"
+     },
+     "course_id": "c-1"
+    }
+   ]
+  },
+  {
+   "match": {
+    "required": [
+     {
+      "skill": "Python",
+      "status": "have",
+      "score": 80
+     },
+     {
+      "skill": "RAG",
+      "status": "weak",
+      "score": 55
+     },
+     {
+      "skill": "Docker",
+      "status": "missing",
+      "score": null
+     },
+     {
+      "skill": "Large Language Models",
+      "status": "missing",
+      "score": null
+     }
+    ],
+    "preferred": [
+     {
+      "skill": "Kubernetes",
+      "status": "missing",
+      "score": null
+     },
+     {
+      "skill": "LangChain",
+      "status": "weak",
+      "score": 45
+     },
+     {
+      "skill": "RAG",
+      "status": "weak",
+      "score": 55
+     },
+     {
+      "skill": "Quantum knitting",
+      "status": "missing",
+      "score": null
+     }
+    ]
+   },
+   "courses": [
+    {
+     "id": "c-9",
+     "track": null
+    }
+   ],
+   "gaps": [
+    {
+     "skill": "Docker",
+     "status": "missing",
+     "score": null,
+     "required": true,
+     "link": {
+      "track": "genai",
+      "module": "genai-ops",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "Deploying LLM apps (LLMOps)"
+     },
+     "course_id": null
+    },
+    {
+     "skill": "Large Language Models",
+     "status": "missing",
+     "score": null,
+     "required": true,
+     "link": {
+      "track": "genai",
+      "module": "genai-prompt",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "Prompt engineering"
+     },
+     "course_id": null
+    },
+    {
+     "skill": "RAG",
+     "status": "weak",
+     "score": 55,
+     "required": true,
+     "link": {
+      "track": "genai",
+      "module": "genai-rag",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "RAG pipelines"
+     },
+     "course_id": null
+    },
+    {
+     "skill": "Kubernetes",
+     "status": "missing",
+     "score": null,
+     "required": false,
+     "link": {
+      "track": "genai",
+      "module": "genai-ops",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "Deploying LLM apps (LLMOps)"
+     },
+     "course_id": null
+    },
+    {
+     "skill": "Quantum knitting",
+     "status": "missing",
+     "score": null,
+     "required": false,
+     "link": null,
+     "course_id": null
+    },
+    {
+     "skill": "LangChain",
+     "status": "weak",
+     "score": 45,
+     "required": false,
+     "link": {
+      "track": "genai",
+      "module": "genai-rag",
+      "track_title": "Generative & Agentic AI Engineer",
+      "module_title": "RAG pipelines"
+     },
+     "course_id": null
+    }
+   ]
+  },
+  {
+   "match": {
+    "required": [
+     {
+      "skill": "SQL",
+      "status": "have",
+      "score": 90
+     }
+    ],
+    "preferred": []
+   },
+   "courses": [],
+   "gaps": []
+  },
+  {
+   "match": {},
+   "courses": [],
+   "gaps": []
+  }
+ ],
  "interviews": [
   {
    "track": "genai",

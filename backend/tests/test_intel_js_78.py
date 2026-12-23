@@ -35,7 +35,7 @@ def test_web_rules_match_the_shared_cases(tz):
 def test_web_local_stores(tz):
     r = _node("intel_local_harness.js", str(ROOT / "frontend"), tz=tz)
     assert r["failed"] == [], r["failed"]
-    assert r["passed"] == 36
+    assert r["passed"] == 41          # + 5 job check (9.8)
 
 
 def test_desktop_and_web_wiring_is_additive():

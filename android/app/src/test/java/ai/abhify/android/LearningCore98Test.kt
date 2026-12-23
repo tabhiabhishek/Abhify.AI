@@ -63,6 +63,17 @@ class LearningCore98Test {
         }
     }
 
+    @Test fun jobGapCasesDev4() {
+        for (c in list("gaps")) {
+            val courses = (c["courses"] as List<Map<String, Any?>>).map { LearningCore.Course(it["id"] as String, it["track"] as String?) }
+            val got = LearningCore.jobGaps(c["match"] as Map<String, Any?>, tracks, courses).map { g ->
+                mapOf("skill" to g.skill, "status" to g.status, "score" to g.score, "required" to g.required,
+                    "link" to g.link?.let { mapOf("track" to it.track, "module" to it.module, "track_title" to it.trackTitle, "module_title" to it.moduleTitle) }, "course_id" to g.courseId) }
+            val want = (c["gaps"] as List<Map<String, Any?>>).map { g -> g + ("score" to (g["score"] as Number?)?.toInt()) }
+            assertEquals(c.toString().take(200), want, got)
+        }
+    }
+
     @Test fun interviewCases() {                                       // dev.3: the course practice interview
         val bank = LearningCore.bank(File("src/main/assets/interview_bank.json").readText())
         val raw = WorkflowCore.plain(JSONObject(File("src/main/assets/study_tracks.json").readText())) as Map<String, Any?>

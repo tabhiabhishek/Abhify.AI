@@ -326,6 +326,7 @@ private fun MatchView(vm: AppViewModel) {
             GradientButton("Compare", c::runMatch, Modifier.fillMaxWidth(), enabled = c.selectedJd.value != null && vm.resume.selected.value != null)
             Note("Matching runs on this phone with a skills list and fixed rules; nothing is sent anywhere.")
         }
+        SkillCheckCard(vm)                                               // 9.8: what do I still need? (My skills)
         val m = c.match.value ?: return@CPage
         Glass {
             Text(m.overall?.let { "Overall match: about $it%" } ?: "Not enough information to score", style = MaterialTheme.typography.titleLarge)
@@ -376,6 +377,39 @@ private fun MatchView(vm: AppViewModel) {
             r.source?.let { Pill(it.label) }
             TextButton({ l.save("career", "Project ideas: ${c.selectedJd.value?.title}", r.text, "Career") }) { Text("⭳ Save to Knowledge") }
         } }
+    }
+}
+
+/** 9.8 dev.4: what do I still need for this job? My skills first, the resume only when chosen; each gap with its module. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SkillCheckCard(vm: AppViewModel) {
+    val c = vm.career
+    var useResume by rememberSaveable { mutableStateOf(false) }
+    SettingsGroup("What do I still need? (My skills)") {
+        Note("Checks the chosen job description against My skills (your practice on this phone). Each gap links to the course module that teaches it.")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(useResume, { useResume = it }, enabled = vm.resume.selected.value != null)
+            Text("Also count the skills in my resume (for this check only)", style = MaterialTheme.typography.bodyMedium)
+        }
+        GradientButton("Check against My skills", { c.runSkillCheck(useResume) }, Modifier.fillMaxWidth(), enabled = c.selectedJd.value != null)
+    }
+    val r = c.skillCheck.value?.takeIf { it.jdId == c.selectedJd.value?.id } ?: return
+    Glass {
+        Text(JobCheckView.summary(r.match), style = MaterialTheme.typography.titleSmall)
+        if (r.gaps.isEmpty()) Note("You have every skill this job asks for.")
+        r.gaps.forEach { g ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text(g.skill, fontWeight = FontWeight.SemiBold)
+                Text(JobCheckView.gapLine(g), style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+                if (g.link != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ c.fromGap("learn", g) }, Modifier.semantics { contentDescription = "Learn ${g.skill}: open ${g.link.moduleTitle}" }) { Text("Learn") }
+                    OutlinedButton({ c.fromGap("practise", g) }, Modifier.semantics { contentDescription = "Practise ${g.skill}: an interview on ${g.link.moduleTitle}" }) { Text("Practise") }
+                }
+            }
+        }
+        if (r.gaps.isNotEmpty()) TextButton({ c.fromGap("plan", null) }) { Text("Plan: a day-by-day interview plan") }
+        Note("✓ My skills shows it strong" + (if (r.resumeUsed) " or your resume lists it" else "") + " · developing: practised, not yet strong · not practised: no practice recorded.")
     }
 }
 

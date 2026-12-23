@@ -114,6 +114,36 @@ class CareerState(private val vm: AppViewModel) {
         }
     }
 
+    // ------------------------------------------------------------------ 9.8 dev.4: what do I still need for this job? (My skills)
+    /** have / weak / missing from My skills (and, when chosen, the skills in the active resume, for this check only),
+     *  and each gap linked to the course module that teaches it (LearningCore.jobGaps, the same rule as Windows and the Web). */
+    class SkillCheck(val jdId: Long, val match: Map<String, Any?>, val gaps: List<ai.abhify.android.learn.LearningCore.Gap>, val resumeUsed: Boolean)
+    val skillCheck = mutableStateOf<SkillCheck?>(null)
+    fun runSkillCheck(useResume: Boolean) {
+        val j = selectedJd.value ?: run { msg.value = "Choose a job description first."; return }
+        val resumeText = if (useResume) effectiveText() else ""
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val app = vm.getApplication<android.app.Application>()
+                    val studyTax = ai.abhify.android.learn.StudyCore.parseTaxonomy(app.assets.open("skills_taxonomy.json").use { it.readBytes().toString(Charsets.UTF_8) })
+                    @Suppress("UNCHECKED_CAST") val rows = skillsSummary(vm).first["skills"] as List<Map<String, Any?>>
+                    val fromResume = if (resumeText.isBlank()) emptyList() else ai.abhify.android.learn.StudyCore.findSkills(resumeText, studyTax)
+                    val m = ai.abhify.android.learn.SkillsCore.jobMatch(j.body, studyTax, rows, fromResume)
+                    val tracks = ai.abhify.android.learn.LearningCore.tracks(app.assets.open("study_tracks.json").use { it.readBytes().toString(Charsets.UTF_8) })
+                    val courses = ai.abhify.android.learn.StudyAndroid.service(app, ai.abhify.android.learn.StudyAndroid.NO_AI).state().courses
+                        .map { ai.abhify.android.learn.LearningCore.Course(it.id, it.track) }
+                    SkillCheck(j.id, m, ai.abhify.android.learn.LearningCore.jobGaps(m, tracks, courses), resumeText.isNotBlank())
+                }
+            }.onSuccess { skillCheck.value = it }.onFailure { if (it is CancellationException) throw it; msg.value = "Couldn't check this job: ${it.message}" }
+        }
+    }
+    /** Learn / Practise / Plan from a gap: opens Study (the course is added first when you haven't started it). */
+    fun fromGap(action: String, g: ai.abhify.android.learn.LearningCore.Gap?) {
+        vm.home(); vm.tab.value = AppViewModel.Tab.STUDY; vm.learnMode.value = 8
+        vm.study.fromJob(action, g?.link?.track, g?.link?.module, g?.link?.moduleTitle, g?.courseId, selectedJd.value?.body.orEmpty())
+    }
+
     // ------------------------------------------------------------------ matching and advice
     val match = mutableStateOf<MatchEngine.Result?>(null)
     val advice = mutableStateOf<List<CareerAdvice.Rec>>(emptyList())

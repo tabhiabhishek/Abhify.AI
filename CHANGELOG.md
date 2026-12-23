@@ -3,6 +3,18 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.8.0-dev.4]: "What do I still need for this job?" (source only, not built)
+
+- **One job check** on all three platforms. Each skill a job asks for is marked have / developing / not practised from **My skills** (and the skills you list). Your résumé is optional and counts for that check only; it is never stored.
+- **Every gap links to the module that teaches it**, using the shared rule from dev.1: GenAI skills go to the GenAI course, and a course you've started comes first. Each gap offers:
+  - **Learn:** opens that course at its roadmap (the course is added to My courses first if you haven't started it).
+  - **Practise:** a 4-question practice interview on that module (dev.3).
+  - **Plan:** the existing day-by-day interview plan, with the job description filled in.
+- **Windows and Web:** Skills & jobs → Jobs has a new "What do I still need for this job?" card (with "Save this job"), and a saved job's "Skill match" now shows the same linked gaps. Study's interview-plan form links to it.
+- **Phone:** Career → Match has a new "What do I still need? (My skills)" panel for your saved job descriptions (Career's existing list, not a second one), with an option to also count your active resume.
+- **New route (Windows):** `POST /career/check`; `GET /career/jobs/{id}/match` also returns `gaps`.
+- **No data change:** nothing new is stored.
+
 ## [Unreleased: 9.8.0-dev.3]: practice interview on a course or one module (source only, not built)
 
 - **New "Interview" tab on every course** (Windows, Web, phone): a practice interview on the whole course or on one module, with 4–10 questions.

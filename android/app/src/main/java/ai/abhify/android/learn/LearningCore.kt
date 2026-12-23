@@ -136,6 +136,31 @@ object LearningCore {
         return best
     }
 
+    // ---------------------------------------------------------------- job check (dev.4)
+    /** One skill a job asks for that you don't have yet, with the module that teaches it best and your course for it. */
+    data class Gap(val skill: String, val status: String?, val score: Int?, val required: Boolean, val link: Link?, val courseId: String?)
+    data class Course(val id: String, val track: String?)
+
+    /** [match] is a SkillsCore.jobMatch result (required / preferred rows of skill, status, score). Required first, missing
+     *  before weak, then the job's order. */
+    @Suppress("UNCHECKED_CAST")
+    fun jobGaps(match: Map<String, Any?>, tracks: List<Track>, courses: List<Course> = emptyList()): List<Gap> {
+        val req = (match["required"] as? List<Map<String, Any?>>).orEmpty(); val pref = (match["preferred"] as? List<Map<String, Any?>>).orEmpty()
+        val job = (req + pref).map { it["skill"] as String }
+        val started = ArrayList<String>(); val byTrack = LinkedHashMap<String, String>()
+        courses.forEach { c -> val t = c.track; if (t != null && t !in byTrack) { byTrack[t] = c.id; started += t } }
+        val rows = ArrayList<Pair<Boolean, Map<String, Any?>>>(); val seen = HashSet<String>()
+        for ((isReq, part) in listOf(true to req, false to pref)) for (r in part) {
+            val s = r["skill"] as String
+            if (r["status"] == "have" || s in seen) continue
+            seen += s; rows += isReq to r
+        }
+        return rows.sortedBy { (isReq, r) -> (if (isReq) 0 else 2) + (if (r["status"] != "missing") 1 else 0) }.map { (isReq, r) ->
+            val link = moduleForSkill(r["skill"] as String, tracks, job, started)
+            Gap(r["skill"] as String, r["status"] as String?, (r["score"] as Number?)?.toInt(), isReq, link, link?.let { byTrack[it.track] })
+        }
+    }
+
     // ---------------------------------------------------------------- course practice interview (dev.3)
     /** One practice-interview question: technical (from the written bank, or a lesson when a course has none) or behavioural. */
     data class IQ(val kind: String, val id: String? = null, val module: String? = null, val skill: String? = null, val question: String,

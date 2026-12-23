@@ -111,6 +111,7 @@ class StudyState(private val vm: AppViewModel) {
     val editing = mutableStateOf<StudyData.Story?>(null)        // null + Screen.STORY = a new story
     val coach = mutableStateOf<StudyData.Coach?>(null)
     val planForm = mutableStateOf(false)
+    val planPrefill = mutableStateOf<String?>(null)                 // 9.8: a job description handed over by the job check
     val offerCustom = mutableStateOf<String?>(null)            // a skill no ready-made course covers: offer a custom course
 
     private var job: Job? = null
@@ -493,6 +494,23 @@ class StudyState(private val vm: AppViewModel) {
         task(null) { val m = io { service.courseMockStart(id, moduleId, count) }; mockNote.value = null; mockIndex.intValue = 0; mock.value = m; screen.value = Screen.MOCK }
     }
     fun openCourseMock(sid: String) { screen.value = Screen.MOCK; openMockSession(sid) }
+
+    /** 9.8 dev.4: a job-check gap. learn: open the module's course (added first when not started); practise: a practice
+     *  interview on that module; plan: the interview-plan form with the job description filled in. */
+    fun fromJob(action: String, track: String?, module: String?, moduleTitle: String?, courseId: String?, jd: String) {
+        cancel()
+        if (action == "plan" || track == null) { planPrefill.value = jd; planForm.value = true; section.value = Section.PLAN; screen.value = Screen.HOME; refresh(); return }
+        task(null) {
+            val id = courseId ?: io { service.createCourse(track) }.id.also { message.value = "Course added to My courses." }
+            cid.value = id
+            if (action == "practise") {
+                val m = io { service.courseMockStart(id, module, 4) }; mockNote.value = null; mockIndex.intValue = 0; mock.value = m; screen.value = Screen.MOCK
+            } else {
+                openCourse(id, CourseTab.ROADMAP)
+                moduleTitle?.let { message.value = "Start with the module \"$it\"." }
+            }
+        }
+    }
     fun finishMock() { val m = mock.value ?: return; task(null) { mock.value = io { service.mockFinish(m.id) } } }
     fun deleteMock(id: String) = task(null) {
         io { service.mockDelete(id) }; if (mock.value?.id == id) mock.value = null

@@ -1890,6 +1890,11 @@ class JobIn(BaseModel):
     notes: str | None = Field(None, max_length=3000)
 
 
+class JobCheckIn(BaseModel):
+    text: str = Field(..., max_length=20000)
+    resume_text: str = Field("", max_length=20000)       # optional; used for this check only, never stored
+
+
 class DeclaredIn(BaseModel):
     skills: list[str] = Field(default_factory=list, max_length=100)
 
@@ -1941,6 +1946,16 @@ def career_jobs_delete(job_id: str):
     if not career_intel.delete_job(job_id):
         raise HTTPException(404, "Job not found")
     return {"deleted": job_id}
+
+
+@app.post("/career/check", dependencies=[Depends(local_only)])
+def career_check(body: JobCheckIn):
+    """9.8: what do I still need for this job? Have / weak / missing, each gap linked to the module that teaches it."""
+    import career_intel
+    try:
+        return career_intel.check(body.text, body.resume_text)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.get("/career/jobs/{job_id}/match", dependencies=[Depends(local_only)])

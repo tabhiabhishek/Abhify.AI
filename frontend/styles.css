@@ -2076,3 +2076,8 @@ html.intro-short .launch-bar i { animation-duration: 2.6s; animation-delay: 0ms;
 /* 9.8 practice interview: the points a good answer covers */
 .s-outline { margin-top: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); background: var(--violet-soft); }
 .s-outline ul { margin: 4px 0 0; }
+/* 9.8 job check: each gap with its module and Learn / Practise */
+.gap-list { list-style: none; padding: 0; margin: var(--sp-2) 0; display: grid; gap: var(--sp-2); }
+.gap-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: space-between; align-items: center; padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-soft); border-radius: var(--r-md); }
+.s-mod-focus { box-shadow: 0 0 0 2px var(--violet-2); }

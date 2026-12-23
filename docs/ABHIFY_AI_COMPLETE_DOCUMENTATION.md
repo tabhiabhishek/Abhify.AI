@@ -1309,7 +1309,8 @@ Everything below is additive. No database schema changed (Windows SQLite v7, And
 - **API (Windows).**
   - `GET /career/jobs`, `POST /career/jobs`;
   - `PATCH /career/jobs/{job_id}`, `DELETE /career/jobs/{job_id}`;
-  - `GET /career/jobs/{job_id}/match`;
+  - `GET /career/jobs/{job_id}/match` (9.8: also `gaps`, each linked to the course module that teaches it);
+  - `POST /career/check` (9.8: "what do I still need for this job?", a pasted job description, optional résumé text used for this check only);
   - `PUT /career/declared` (the skills you list).
 - **Android.** The existing Career screens (resumes, jobs, match, tracker) are unchanged.
 

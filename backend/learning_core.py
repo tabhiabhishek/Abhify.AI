@@ -195,6 +195,33 @@ def interview_questions(bank: dict[str, Any], track: str | None, modules: list[d
     return out + beh[b:]
 
 
+def job_gaps(match: dict[str, Any], tracks: list[dict[str, Any]], courses: list[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+    """dev.4 "what do I still need for this job?": each skill the job asks for that you don't have yet (from a job match:
+    required before nice-to-have, missing before weak, then the job's order), with the module that teaches it best
+    (module_for_skill, preferring a course you've started) and your course for that track (course_id None: not started)."""
+    job = [r["skill"] for r in (match.get("required") or []) + (match.get("preferred") or [])]
+    started, by_track = [], {}
+    for c in courses:
+        t = c.get("track")
+        if t and t not in by_track:
+            by_track[t] = c["id"]
+            started.append(t)
+    rows, seen = [], set()
+    for req, part in ((True, match.get("required") or []), (False, match.get("preferred") or [])):
+        for r in part:
+            if r.get("status") == "have" or r["skill"] in seen:
+                continue
+            seen.add(r["skill"])
+            rows.append((req, r))
+    rows.sort(key=lambda x: (not x[0], x[1].get("status") != "missing"))
+    out = []
+    for req, r in rows:
+        link = module_for_skill(r["skill"], tracks, job, started)
+        out.append({"skill": r["skill"], "status": r.get("status"), "score": r.get("score"), "required": req, "link": link,
+                    "course_id": by_track.get(link["track"]) if link else None})
+    return out
+
+
 def gap_links(gaps: list[str], tracks: list[dict[str, Any]], job_skills: list[str] = (), started: list[str] = ()) -> list[dict[str, Any]]:
     return [{"skill": g, "link": module_for_skill(g, tracks, job_skills, started)} for g in gaps]
 

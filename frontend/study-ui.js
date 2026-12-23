@@ -76,6 +76,20 @@
   }
   window.studyShow = () => go(S.view === 'lesson' || S.view === 'course' ? S.view : S.view || 'today');
 
+  /** 9.8 dev.4: a job-check gap opens Study. learn: the module in its course (the course is added first when you haven't
+   *  started it); practise: a practice interview on that module; plan: the interview-plan form with the job description. */
+  window.studyFromJob = async ({ action, track, module, courseId, jd }) => {
+    if (action === 'plan') { show('plan'); await renderPlan(true); if ($('#s-jd')) $('#s-jd').value = jd || ''; $('#s-jd')?.focus(); return; }
+    let cid = courseId;
+    if (!cid) { const c = await sApi('/learn/courses', { method: 'POST', body: { track } }); cid = c.id; toast('Course added to My courses.'); }
+    if (action === 'practise') {
+      MOCK.s = await sApi('/learn/mock', { method: 'POST', body: { course_id: cid, module_id: module, count: 4 } });
+      MOCK.i = 0; show('mock'); mockQuestion(); return;
+    }
+    S.focusModule = module;
+    await openCourse(cid, 'roadmap');
+  };
+
   /* ---------- Today: readiness, streak, revision, today's plan ---------- */
   async function renderToday() {
     const el = $('#sv-today');
@@ -305,7 +319,10 @@
     stopPractice();
     if (S.tab !== 'practice') stopTimer();
     const body = $('#s-course-body');
-    if (S.tab === 'roadmap') body.innerHTML = roadmapHtml();
+    if (S.tab === 'roadmap') {
+      body.innerHTML = roadmapHtml();
+      if (S.focusModule) { const m = body.querySelector(`[data-mod="${CSS.escape(S.focusModule)}"]`); S.focusModule = null; m?.scrollIntoView({ block: 'center' }); m?.querySelector('button')?.focus({ preventScroll: true }); }
+    }
     if (S.tab === 'practice') startPractice({});
     if (S.tab === 'cards') openRevision('daily', S.cid);
     if (S.tab === 'capstone') renderCapstone();
@@ -339,7 +356,7 @@
     const d = S.dash, m = Object.fromEntries(d.mastery.map((x) => [x.module, x])), focus = d.overview?.focus || {};
     return `<ol class="s-road">${S.detail.modules.map((mod, i) => {
       const r = m[mod.id];
-      return `<li class="card s-mod ${r.optional ? 's-optional' : ''}"><div class="s-mod-head"><span class="s-mod-n">${i + 1}</span><div><b>${esc(mod.title)}</b>
+      return `<li class="card s-mod ${r.optional ? 's-optional' : ''}${S.focusModule === mod.id ? ' s-mod-focus' : ''}" data-mod="${esc(mod.id)}"><div class="s-mod-head"><span class="s-mod-n">${i + 1}</span><div><b>${esc(mod.title)}</b>
         ${r.optional ? '<span class="s-tag">optional review</span>' : ''}${r.weak ? '<span class="s-tag s-tag-bad">needs revision</span>' : ''}
         ${focus[mod.id] ? `<p class="muted small">${esc(focus[mod.id])}</p>` : ''}</div>
         <span class="muted small">${r.lessons_done}/${r.lessons_total} · ${esc(r.level)}</span></div>${bar(r.score, `${mod.title} mastery`)}
@@ -616,7 +633,8 @@
         <label class="field"><span>Your resume or skills (optional)</span><textarea class="input" id="s-resume" rows="4" maxlength="20000" placeholder="Paste your resume text, or just a list of your skills"></textarea></label>
         <div class="s-form-row"><label class="field"><span>Interview date (optional)</span><input class="input" type="date" id="s-date" min="${iso()}"></label>
           <label class="field"><span>Time per day</span><select class="select" id="s-pmin">${[30, 45, 60, 90, 120].map((m) => `<option value="${m}" ${m === 60 ? 'selected' : ''}>${m} minutes</option>`).join('')}</select></label></div>
-        <div class="row-tight"><button class="btn btn-primary btn-sm" type="submit">Make my plan</button>${p ? '<button type="button" class="btn btn-sm" data-s="plan">Cancel</button>' : ''}</div></form>`;
+        <div class="row-tight"><button class="btn btn-primary btn-sm" type="submit">Make my plan</button>${p ? '<button type="button" class="btn btn-sm" data-s="plan">Cancel</button>' : ''}</div>
+        <p class="muted small">To see which skills you still need for a job and the lesson for each, use <button type="button" class="link-btn" data-s="job-check">Check a job against My skills</button>.</p></form>`;
       return;
     }
     const today = iso(), left = p.interview ? Math.round((Date.parse(`${p.interview}T00:00:00`) - Date.parse(`${today}T00:00:00`)) / 86400000) : null;
@@ -892,6 +910,7 @@
         case 'mock': renderMock(); break;
         case 'mock-open': show('mock'); renderMock(b.dataset.id); break;
         case 'mock-del': if (confirm('Delete this interview and its transcript?')) { await sApi(`/learn/mock/${encodeURIComponent(b.dataset.id)}`, { method: 'DELETE' }); if (S.view === 'course') renderCourseInterview(); else renderMock(); } break;
+        case 'job-check': (await import('./career-ui.js')).openSkills('jobs'); break;   // 9.8: the job check
         case 'cmock-back': stopMockTimer(); openCourse(b.dataset.cid, 'interview'); break;
         case 'mock-speak': speak(MOCK.s.questions[MOCK.i].question, 'study'); break;
         case 'mock-mic': mockMic(b); break;

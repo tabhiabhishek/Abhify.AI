@@ -371,7 +371,11 @@ private suspend fun homeExtras(vm: AppViewModel, h: HomeData, plans: List<ai.abh
     val week = runCatching { val inp = hubInputs(vm)
         @Suppress("UNCHECKED_CAST") HomeLayout.weekAgenda(inp["events"] as List<Map<String, Any?>>, inp["now"] as Long, inp["offset_min"] as Int) }.getOrDefault(emptyList())
     val p = vm.progress.value
-    val learning = runCatching { HomeLayout.learningLine(h.dueCards, h.decks, plans.map { HomeLayout.Plan(it.topic, it.done, it.total, it.lastActivity) }, p.correct, p.answered) }.getOrNull()
+    // 9.8 dev.1 fix: Study courses were missing from this card (courses and lessons were never passed); their reviews due
+    // are now counted with the decks' (one Due today count, D3)
+    val study = runCatching { ai.abhify.android.learn.StudyAndroid.service(vm.getApplication<android.app.Application>(), ai.abhify.android.learn.StudyAndroid.NO_AI).snapshot() }.getOrNull()
+    val learning = runCatching { HomeLayout.learningLine(h.dueCards + (study?.let { it.cardsDue + it.questionsDue } ?: 0), h.decks,
+        plans.map { HomeLayout.Plan(it.topic, it.done, it.total, it.lastActivity) }, p.correct, p.answered, study?.courses ?: 0, study?.lessonsDone ?: 0) }.getOrNull()
     val changes = runCatching {
         val c = mutableListOf<HomeLayout.Change>()
         vm.g.db.memoryItems().forEach { m -> c += HomeLayout.Change(HomeLayout.Kind.MEMORY, (if (m.updatedAt - m.createdAt > 60_000) "Updated: " else "Remembered: ") + m.content.take(60), m.updatedAt) }

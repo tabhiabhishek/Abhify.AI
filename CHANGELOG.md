@@ -3,6 +3,29 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.8.0-dev.1]: the shared Learning & Career rules, and the Home learning card fix (source only, not built)
+
+The first step of the approved 9.8 plan (`docs/ABHIFY_9_8_IMPLEMENTATION_PLAN.md`). The owner chose to begin before 9.7.0 is validated (D1 changed).
+
+**New shared rules** (`backend/learning_core.py`, `frontend/learning-core.js`, Android `learn/LearningCore.kt`), pinned by 62 cases in `backend/tests/data/learning_cases.json`. No screens use them yet.
+- **Review:** one four-button scheduler (Again / Hard / Good / Easy, D2), with the same steps as Android's deck scheduler but in whole days.
+  - **Migration:** existing Study cards keep their due day. On their next review they start from the interval of their old step (for example step 1 → 3 days) with ease 2.5. The two-button answer maps to Good / Again.
+  - **Due today:** one queue, oldest first, at most 50 a day; the rest wait for the next days (D4).
+  - **Also:** a 30-day forecast, a review log capped at 5,000 entries, and statistics (today, 7 and 30 days, how much was remembered, streak).
+- **Job gaps:** each skill a job asks for is linked to the module that teaches it best (D6), checked in this order:
+  1. a course you've started;
+  2. the course covering most of the job's skills;
+  3. a module whose title names the skill;
+  4. the more focused module.
+
+  So "RAG" for a GenAI job opens the GenAI course's RAG module, not the general AI/ML course.
+- **Dashboard series:** per day and per 7-day week, the 12-week activity calendar with 5 levels, and a score trend (up / down / flat).
+- Rounding is half up in every language.
+
+**Fixed (Android):** Home's "Learning progress" card never showed Study courses, because the course and lesson counts were never passed. It now shows them, and counts Study's due cards and missed questions with the decks' (one Due today count, D3). `StudyService.Snapshot` gains `lessonsDone` (additive).
+
+Tests: `backend/tests/test_learning_98.py` (Python, the JS port in Node, the three course-file copies) and Android `LearningCore98Test` (the shared cases and the Home card).
+
 ## [9.7.0]: the Agent Workspace (2026-12-22)
 
 This is the release of the approved 9.7 plan (dev.1 to dev.5 below), built as a local release in `release/Abhify.AI-9.7.0`. It is not published, and **not yet validated on the phone or the computer**.

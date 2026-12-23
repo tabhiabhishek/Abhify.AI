@@ -1,0 +1,93 @@
+"""Generates backend/tests/data/learning_cases.json from learning_core (the reference); the JS and Kotlin ports must
+reproduce it. Hand-checked expectations are asserted first. Run: python backend/tests/make_learning_cases.py"""
+import json
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import learning_core as lc  # noqa: E402
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+OUT = pathlib.Path(__file__).parent / "data" / "learning_cases.json"
+TRACKS = json.loads((ROOT / "backend" / "study_tracks.json").read_text(encoding="utf-8"))["tracks"]
+T = "2026-12-22"
+
+# ---------------------------------------------------------------- review: migration from the 7.2 ladder
+LEGACY = [{}, {"times_right": 0, "lapses": 2}, {"times_right": 1}, {"times_right": 3, "lapses": 1}, {"times_right": 5, "done": True},
+          {"times_right": 9}, {"ease": 2.1, "interval": 12.5, "lapses": 1, "reviews": 7}, {"ease": 1.3, "interval": None}]
+assert lc.srs_state({"times_right": 1}) == {"interval": 3.0, "ease": 2.5, "lapses": 0, "reviews": 1}       # step 1 was "3 days"
+assert lc.srs_state({"times_right": 5, "done": True})["interval"] == 30.0
+assert lc.srs_state({})["interval"] == 0.0
+
+# ---------------------------------------------------------------- review: the four buttons
+NEXT = []
+for st in [{"interval": 0.0, "ease": 2.5, "lapses": 0, "reviews": 0}, {"interval": 1.0, "ease": 2.5, "lapses": 0, "reviews": 1},
+           {"interval": 3.0, "ease": 2.5, "lapses": 0, "reviews": 2}, {"interval": 10.0, "ease": 1.35, "lapses": 2, "reviews": 9},
+           {"interval": 150.0, "ease": 2.9, "lapses": 0, "reviews": 20}, {"interval": 0.4, "ease": 1.3, "lapses": 5, "reviews": 12}]:
+    for g in lc.GRADES:
+        NEXT.append((st, g))
+n = lc.srs_next({"interval": 3.0, "ease": 2.5, "lapses": 0, "reviews": 2}, "good", T)
+assert n["interval"] == 7.5 and n["due"] == "2026-12-30"                         # 3 x 2.5 = 7.5 -> 8 days (half up)
+assert lc.srs_next({"interval": 10.0, "ease": 2.5, "lapses": 0, "reviews": 3}, "again", T) == {"interval": 0.0, "ease": 2.3, "lapses": 1, "reviews": 4, "due": T}
+assert lc.srs_next({"interval": 150.0, "ease": 2.9, "lapses": 0, "reviews": 1}, "easy", T)["interval"] == 180.0
+assert lc.srs_next({"interval": 0.0, "ease": 2.5, "lapses": 0, "reviews": 0}, "easy", T)["due"] == "2026-12-25"
+assert lc.legacy_grade(True) == "good" and lc.legacy_grade(False) == "again"
+try:
+    lc.srs_next(NEXT[0][0], "perfect", T)
+    raise AssertionError("an unknown grade must be refused")
+except ValueError:
+    pass
+
+# ---------------------------------------------------------------- the queue, the forecast, the log and statistics
+ITEMS = [{"id": "c3", "due": "2026-12-20"}, {"id": "c1", "due": "2026-12-22"}, {"id": "c2", "due": None}, {"id": "c4", "due": "2026-12-23"},
+         {"id": "c5", "due": "2027-01-30"}, {"id": "c6", "due": "2026-12-10", "retired": True}, {"id": "c0", "due": "2026-12-20"}]
+QUEUES = [(ITEMS, 50), (ITEMS, 2), ([], 50)]
+assert lc.due_queue(ITEMS, T) == {"today": ["c2", "c0", "c3", "c1"], "waiting": 0}
+assert lc.due_queue(ITEMS, T, 2) == {"today": ["c2", "c0"], "waiting": 2}
+assert lc.forecast(ITEMS, T, 3) == [4, 1, 0]
+LOG = [{"day": "2026-12-19", "grade": "good"}, {"day": "2026-12-20", "grade": "again"}, {"day": "2026-12-21", "grade": "good"},
+       {"day": "2026-12-21", "grade": "hard"}, {"day": "2026-11-01", "grade": "again"}, {"day": "2026-12-22", "grade": "easy"}]
+HALF = [{"day": T, "grade": "again"}] + [{"day": T, "grade": "good"}] * 7            # 7 of 8 = 87.5 % -> 88 (half up everywhere)
+STATS = [(LOG, T), (LOG, "2026-12-23"), (LOG[:4], T), ([], T), (HALF, T)]
+assert lc.review_stats(HALF, T)["retention_30"] == 88
+assert lc.review_stats(LOG, T) == {"today": 1, "last_7": 5, "last_30": 5, "retention_30": 80, "streak": 4}
+assert lc.review_stats(LOG[:4], T)["streak"] == 3                                    # nothing yet today: counted to yesterday
+assert lc.review_stats(LOG, "2026-12-24")["streak"] == 0
+assert lc.log_append([{"day": "a"}, {"day": "b"}], {"day": "c"}, 2) == [{"day": "b"}, {"day": "c"}]
+
+# ---------------------------------------------------------------- job gaps -> the module that teaches them
+GENAI_JOB = ["rag", "large language models", "langchain", "prompt engineering", "python"]
+CLOUD_JOB = ["docker", "kubernetes", "aws", "ci/cd", "terraform"]
+LINKS = [("RAG", GENAI_JOB, []), ("RAG", [], []), ("RAG", GENAI_JOB, ["aiml"]), ("Docker", CLOUD_JOB, []), ("Docker", GENAI_JOB, []),
+         ("Python", GENAI_JOB, []), ("Python", [], []), ("Quantum knitting", GENAI_JOB, []), ("", [], []), ("system design", [], [])]
+r = lc.module_for_skill("RAG", TRACKS, GENAI_JOB)
+assert r["track"] == "genai" and r["module"] == "genai-rag", r                      # GenAI skills go to the GenAI course
+assert lc.module_for_skill("RAG", TRACKS, GENAI_JOB, ["aiml"])["track"] == "aiml"     # a course you've started comes first
+assert lc.module_for_skill("Docker", TRACKS, CLOUD_JOB)["track"] == "cloud"
+assert lc.module_for_skill("Quantum knitting", TRACKS, GENAI_JOB) is None
+
+# ---------------------------------------------------------------- dashboard series
+EVENTS = [{"day": "2026-12-22", "n": 3}, {"day": "2026-12-22", "n": 2}, {"day": "2026-12-20", "n": 1}, {"day": "2026-12-08", "n": 12},
+          {"day": "2026-09-01", "n": 4}, {"day": "2026-12-21"}]
+assert lc.day_series(EVENTS, T, 3) == [{"day": "2026-12-20", "n": 1}, {"day": "2026-12-21", "n": 1}, {"day": "2026-12-22", "n": 5}]
+assert lc.week_series(EVENTS, T, 3)[-1] == {"start": "2026-12-16", "n": 7} and lc.week_series(EVENTS, T, 3)[0]["n"] == 12
+assert [lc.heat_level(x) for x in (0, 1, 2, 3, 5, 6, 9, 10, 99)] == [0, 1, 1, 2, 2, 3, 3, 4, 4]
+assert len(lc.calendar(EVENTS, T)) == 84 and lc.calendar(EVENTS, T)[-1]["level"] == 2
+TRENDS = [([3.0, 3.0, 4.0, 4.5], 0.25), ([4.0, 3.0], 0.25), ([3.0, 3.1, 3.0, 3.2], 0.25), ([3.0], 0.25), ([50, 60, 70], 5.0)]
+assert [lc.trend(v, t) for v, t in TRENDS] == ["up", "down", "flat", None, "up"]
+
+cases = {
+    "about": "9.8 Learning & Career rules. Generated by tests/make_learning_cases.py from learning_core.py; the JS and Kotlin ports must match.",
+    "state": [{"card": c, "state": lc.srs_state(c)} for c in LEGACY],
+    "next": [{"state": s, "grade": g, "today": T, "next": lc.srs_next(s, g, T)} for s, g in NEXT],
+    "queue": [{"items": it, "today": T, "cap": cap, "queue": lc.due_queue(it, T, cap)} for it, cap in QUEUES],
+    "forecast": [{"items": ITEMS, "today": T, "days": d, "forecast": lc.forecast(ITEMS, T, d)} for d in (3, 30)],
+    "stats": [{"log": lg, "today": d, "stats": lc.review_stats(lg, d)} for lg, d in STATS],
+    "links": [{"skill": s, "job": j, "started": st, "link": lc.module_for_skill(s, TRACKS, j, st)} for s, j, st in LINKS],
+    "days": [{"events": EVENTS, "today": T, "days": d, "series": lc.day_series(EVENTS, T, d)} for d in (3, 14)],
+    "weeks": [{"events": EVENTS, "today": T, "weeks": w, "series": lc.week_series(EVENTS, T, w)} for w in (3, 8)],
+    "calendar": [{"events": EVENTS, "today": T, "calendar": lc.calendar(EVENTS, T)}],
+    "trend": [{"values": v, "tolerance": t, "trend": lc.trend(v, t)} for v, t in TRENDS],
+}
+OUT.write_text(json.dumps(cases, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+print(f"wrote {OUT} ({sum(len(v) for v in cases.values() if isinstance(v, list))} cases)")

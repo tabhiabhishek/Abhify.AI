@@ -734,7 +734,8 @@ class StudyService(
 
     // ------------------------------------------------------------------ 7.2.0-dev.2: reminder, widget and lesson packs (recorded data only)
     /** What is due today and the next lesson of the most recently active course with one left. */
-    class Snapshot(val streak: Int, val cardsDue: Int, val questionsDue: Int, val courses: Int, val nextLesson: String?, val nextCourse: String?)
+    class Snapshot(val streak: Int, val cardsDue: Int, val questionsDue: Int, val courses: Int, val nextLesson: String?, val nextCourse: String?,
+                   val lessonsDone: Int = 0)   // 9.8: for Home's Learning progress card
 
     suspend fun snapshot(): Snapshot = read { d ->
         val t = todayIso()
@@ -743,7 +744,7 @@ class StudyService(
         val next = d.courses.values.sortedByDescending { c -> maxOf(c.created, c.history.lastOrNull()?.at ?: 0L) }.firstNotNullOfOrNull { c ->
             runCatching { val mods = modulesOf(c); StudyCore.nextLesson(mods, c.done, prefsOf(c).optional)?.let { id -> c to findLesson(c, id).second.title } }.getOrNull()
         }
-        Snapshot(StudyCore.streak(d.activity, today()), cards, questions, d.courses.size, next?.second, next?.first?.title)
+        Snapshot(StudyCore.streak(d.activity, today()), cards, questions, d.courses.size, next?.second, next?.first?.title, d.courses.values.sumOf { it.done.size })
     }
 
     /** The courses an offline lesson pack may write for: preferences chosen, with their syllabus, done and already-written lessons. */

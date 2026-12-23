@@ -1,0 +1,123 @@
+/* 9.8 Learning & Career: the shared rules (port of backend/learning_core.py; backend/tests/data/learning_cases.json pins
+   both). Pure functions, no I/O: the four-button review scheduler with migration from the 7.2 ladder, the Due today
+   queue with a daily cap, the forecast, review statistics, job gaps linked to the module that teaches them, and the
+   dashboard series. Days are ISO strings ("2026-12-22"), counted in UTC so time zones can't shift them. */
+
+export const GRADES = ['again', 'hard', 'good', 'easy'];
+export const LEGACY_STEPS = [1, 3, 7, 14, 30];
+export const EASE_START = 2.5, EASE_MIN = 1.3, EASE_MAX = 3.0;
+export const MAX_DAYS = 180.0;
+export const DAILY_CAP = 50;
+export const LOG_MAX = 5000;
+export const MATURE_DAYS = 21.0;
+
+const DAY_MS = 86400000;
+const toMs = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+const plus = (today, days) => iso(toMs(today) + days * DAY_MS);
+const diffDays = (a, b) => Math.round((toMs(a) - toMs(b)) / DAY_MS);
+const roundDays = (x) => Math.trunc(x + 0.5);
+
+/* ---------------- review ---------------- */
+export function srsState(card) {
+  if (card.ease !== undefined && card.ease !== null) {
+    return { interval: Number(card.interval || 0), ease: Number(card.ease), lapses: Number(card.lapses || 0), reviews: Number(card.reviews || 0) };
+  }
+  const t = Number(card.times_right || 0);
+  let interval;
+  if (card.done || t >= LEGACY_STEPS.length) interval = LEGACY_STEPS[LEGACY_STEPS.length - 1];
+  else if (t > 0) interval = LEGACY_STEPS[t];
+  else interval = 0;
+  const lapses = Number(card.lapses || 0);
+  return { interval, ease: EASE_START, lapses, reviews: t + lapses };
+}
+
+export function srsNext(state, grade, today) {
+  if (!GRADES.includes(grade)) throw new Error('grade must be again, hard, good or easy');
+  let i = Number(state.interval), e = Number(state.ease), lapses = Number(state.lapses);
+  if (grade === 'again') { i = 0; e = Math.max(EASE_MIN, e - 0.20); lapses += 1; }
+  else if (grade === 'hard') { i = Math.max(1, i * 1.2); e = Math.max(EASE_MIN, e - 0.15); }
+  else if (grade === 'good') { i = i < 1 ? 1 : i < 3 ? 3 : i * e; }
+  else { i = i < 1 ? 3 : i * e * 1.3; e = Math.min(EASE_MAX, e + 0.15); }
+  i = Math.min(i, MAX_DAYS);
+  const due = grade === 'again' ? today : plus(today, Math.max(1, roundDays(i)));
+  return { interval: i, ease: e, lapses, reviews: Number(state.reviews) + 1, due };
+}
+
+export const legacyGrade = (correct) => (correct ? 'good' : 'again');
+export const mature = (interval) => Number(interval) >= MATURE_DAYS;
+
+export function dueQueue(items, today, cap = DAILY_CAP) {
+  const due = items.filter((it) => !it.retired && (it.due === null || it.due === undefined || it.due <= today))
+    .sort((a, b) => ((a.due || '') < (b.due || '') ? -1 : (a.due || '') > (b.due || '') ? 1 : String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
+  return { today: due.slice(0, cap).map((it) => String(it.id)), waiting: Math.max(0, due.length - cap) };
+}
+
+export function forecast(items, today, days = 30) {
+  const out = new Array(days).fill(0);
+  for (const it of items) {
+    if (it.retired) continue;
+    const k = it.due === null || it.due === undefined ? 0 : diffDays(it.due, today);
+    if (k < days) out[Math.max(0, k)] += 1;
+  }
+  return out;
+}
+
+export const logAppend = (log, entry, cap = LOG_MAX) => [...log, entry].slice(-cap);
+
+export function reviewStats(log, today) {
+  const age = log.map((e) => diffDays(today, e.day));
+  const last30 = log.filter((_, k) => age[k] >= 0 && age[k] < 30);
+  const days = new Set(log.map((e) => e.day));
+  let streak = 0, d = days.has(today) ? today : plus(today, -1);
+  while (days.has(d)) { streak += 1; d = plus(d, -1); }
+  const kept = last30.filter((e) => e.grade !== 'again').length;
+  return { today: age.filter((a) => a === 0).length, last_7: age.filter((a) => a >= 0 && a < 7).length, last_30: last30.length,
+    retention_30: last30.length ? Math.round(100 * kept / last30.length) : null, streak };
+}
+
+/* ---------------- "what do I still need for this job?" ---------------- */
+const lt = (a, b) => { for (let k = 0; k < a.length; k++) { if (a[k] < b[k]) return true; if (a[k] > b[k]) return false; } return false; };
+
+export function moduleForSkill(skill, tracks, jobSkills = [], started = []) {
+  const s = String(skill ?? '').trim().toLowerCase();
+  if (!s) return null;
+  const job = new Set(jobSkills.map((x) => String(x).trim().toLowerCase()));
+  let best = null, key = null;
+  tracks.forEach((tr, ti) => {
+    const covers = new Set(tr.modules.flatMap((m) => (m.skills || []).map((k) => k.toLowerCase())));
+    let affinity = 0; for (const j of job) if (covers.has(j)) affinity += 1;
+    tr.modules.forEach((m, mi) => {
+      const ms = (m.skills || []).map((k) => k.toLowerCase());
+      if (!ms.includes(s)) return;
+      const k = [started.includes(tr.id) ? 0 : 1, -affinity, String(m.title || '').toLowerCase().includes(s) ? 0 : 1, ms.length, ti, mi];
+      if (key === null || lt(k, key)) { best = { track: tr.id, module: m.id, track_title: tr.title || tr.id, module_title: m.title || m.id }; key = k; }
+    });
+  });
+  return best;
+}
+export const gapLinks = (gaps, tracks, jobSkills = [], started = []) => gaps.map((g) => ({ skill: g, link: moduleForSkill(g, tracks, jobSkills, started) }));
+
+/* ---------------- dashboard series ---------------- */
+export function daySeries(events, today, days) {
+  const counts = new Map();
+  for (const e of events) counts.set(e.day, (counts.get(e.day) || 0) + Number(e.n ?? 1));
+  const out = [];
+  for (let k = days - 1; k >= 0; k--) { const d = plus(today, -k); out.push({ day: d, n: counts.get(d) || 0 }); }
+  return out;
+}
+export function weekSeries(events, today, weeks) {
+  const days = daySeries(events, today, weeks * 7), out = [];
+  for (let w = 0; w < weeks; w++) out.push({ start: days[w * 7].day, n: days.slice(w * 7, (w + 1) * 7).reduce((a, d) => a + d.n, 0) });
+  return out;
+}
+export const heatLevel = (n) => (n <= 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4);
+export const calendar = (events, today, weeks = 12) => daySeries(events, today, weeks * 7).map((d) => ({ ...d, level: heatLevel(d.n) }));
+
+export function trend(values, tolerance) {
+  if (values.length < 2) return null;
+  const h = Math.floor(values.length / 2);
+  const a = values.slice(0, h).reduce((x, y) => x + y, 0) / h;
+  const b = values.slice(h).reduce((x, y) => x + y, 0) / (values.length - h);
+  return b - a > tolerance ? 'up' : a - b > tolerance ? 'down' : 'flat';
+}

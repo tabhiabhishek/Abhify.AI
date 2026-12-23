@@ -2073,3 +2073,6 @@ html.intro-short .launch-bar i { animation-duration: 2.6s; animation-delay: 0ms;
 .wf-agent, .wf-report { border-bottom: 1px solid var(--line); padding: var(--sp-2) 0; }
 .wf-agent summary, .wf-report summary { cursor: pointer; }
 .wf-approval p { white-space: pre-line; }   /* 9.7 dev.4: the exact list, one item per line */
+/* 9.8 practice interview: the points a good answer covers */
+.s-outline { margin-top: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); background: var(--violet-soft); }
+.s-outline ul { margin: 4px 0 0; }

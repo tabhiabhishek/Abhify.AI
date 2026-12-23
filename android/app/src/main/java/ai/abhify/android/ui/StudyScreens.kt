@@ -501,6 +501,7 @@ private fun CourseView(vm: AppViewModel) {
         when (tab) {
             CourseTab.ROADMAP -> roadmap(vm, d, det, w)
             CourseTab.PRACTICE -> practice(vm, det, w)
+            CourseTab.INTERVIEW -> item { Column(w, verticalArrangement = Arrangement.spacedBy(Dimens.gap)) { CourseInterview(vm, det) } }
             CourseTab.CARDS -> item { Column(w, verticalArrangement = Arrangement.spacedBy(Dimens.gap)) { RevisionContent(vm) } }
             CourseTab.CAPSTONE -> item { Column(w) { CapstoneCard(vm, det.course.capstone) } }
             CourseTab.PROGRESS -> item { Column(w, verticalArrangement = Arrangement.spacedBy(Dimens.gap)) { ProgressCards(vm, d, det) } }
@@ -1139,6 +1140,58 @@ private fun MockHome(vm: AppViewModel) {
 
 private fun clock(sec: Int) = "%d:%02d".format(sec / 60, sec % 60)
 
+/** 9.8 practice interview on this course or one module, with the course's earlier interviews and their score trend. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CourseInterview(vm: AppViewModel, det: StudyService.CourseDetail) {
+    val s = vm.study
+    var scope by rememberSaveable(det.course.id) { mutableStateOf<String?>(null) }
+    var count by rememberSaveable { mutableStateOf(6) }
+    var open by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<String?>(null) }
+    Glass {
+        Title("Practice interview")
+        Muted("Interview questions on this course" + (if (det.course.track == "genai") ", from a written set with a model answer outline for each" else ", one per lesson") +
+            ", with a behavioural (STAR) question now and then. Questions you haven't had yet come first. The AI on this phone scores relevance, depth and structure, quoting only your own words.")
+        SectionTitle("On")
+        Box {
+            OutlinedButton({ open = true }, Modifier.fillMaxWidth().heightIn(min = Dimens.touch)) {
+                Text(det.modules.firstOrNull { it.module.id == scope }?.module?.title ?: "The whole course", maxLines = 1)
+            }
+            androidx.compose.material3.DropdownMenu(open, { open = false }) {
+                androidx.compose.material3.DropdownMenuItem({ Text("The whole course") }, { scope = null; open = false })
+                det.modules.forEach { m -> androidx.compose.material3.DropdownMenuItem({ Text(m.module.title) }, { scope = m.module.id; open = false }) }
+            }
+        }
+        SectionTitle("Questions")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(4, 6, 8, 10).forEach { n -> FilterChip(count == n, { count = n }, { Text("$n") }) } }
+        GradientButton("Start interview", { s.startCourseMock(scope, count) }, Modifier.fillMaxWidth(), busy = s.busy.value != null)
+    }
+    if (s.courseMocks.isNotEmpty()) {
+        SectionTitle("Earlier interviews on this course")
+        InterviewView.trendLine(s.courseMocks.mapNotNull { it.summary?.percent }.reversed())?.let { Muted(it) }
+        val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+        s.courseMocks.forEach { it ->
+            Glass(onClick = { s.openCourseMock(it.id) }) {
+                Text(fmt.format(java.util.Date(it.created)) + " · " + (it.module ?: "Whole course"), style = MaterialTheme.typography.titleSmall)
+                Muted("${it.answered}/${it.questions} answered" + (it.summary?.percent?.let { p -> " · score $p%" } ?: if (it.summary == null) " · not finished" else ""))
+                TextButton({ confirm = it.id }, contentPadding = PaddingValues(0.dp)) { Text("Delete", color = LocalExtra.current.bad) }
+            }
+        }
+    }
+    confirm?.let { id -> StudyConfirm("Delete this interview?", "Its questions, answers and feedback are deleted from this phone.", "Delete",
+        { s.deleteMock(id); s.loadCourseMocks() }) { confirm = null } }
+}
+
+/** 9.8: the points a good answer covers (written questions), shown once you have answered. */
+@Composable
+private fun OutlineCard(outline: List<String>) {
+    Glass(modifier = Modifier.semantics(mergeDescendants = true) { }) {
+        Title("A good answer covers")
+        Bullets(outline)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MockQuestionView(vm: AppViewModel, m: StudyData.MockSession, onSpoke: () -> Unit) {
@@ -1160,7 +1213,8 @@ private fun MockQuestionView(vm: AppViewModel, m: StudyData.MockSession, onSpoke
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Glass {
-        Muted("Question ${i + 1} of ${m.questions.size} · " + if (q.kind == "technical") "Technical: ${q.skill}" else "Behavioural (STAR)")
+        Muted((m.course?.let { "$it${m.module?.let { mm -> " · $mm" } ?: ""} · " } ?: "") + "Question ${i + 1} of ${m.questions.size} · " +
+            if (q.kind == "technical") "Technical: ${q.skill}" else "Behavioural (STAR)")
         Text(q.question, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         Row(verticalAlignment = Alignment.CenterVertically) {
             val over = seconds >= 120
@@ -1190,6 +1244,7 @@ private fun MockQuestionView(vm: AppViewModel, m: StudyData.MockSession, onSpoke
     }
     s.mockNote.value?.let { Text(it, color = LocalExtra.current.bad, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     q.feedback?.let { MockFeedbackCard(it) }
+    if (q.answer != null && q.outline.isNotEmpty()) OutlineCard(q.outline)
     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
         if (q.answer != null && i < m.questions.lastIndex) GradientButton("Next question", { if (vm.listening.value) vm.cancelVoice(); s.nextMockQuestion() }, Modifier.weight(1f))
         OutlinedButton({ if (vm.listening.value) vm.cancelVoice(); s.finishMock() }, Modifier.weight(1f).heightIn(min = Dimens.touch), enabled = s.busy.value == null) { Text("Finish interview") }
@@ -1231,7 +1286,7 @@ private fun MockSummaryView(vm: AppViewModel, m: StudyData.MockSession) {
             sm.means.forEach { (k, v) -> Text("${k.replaceFirstChar { it.uppercase() }}: $v / 5", style = MaterialTheme.typography.bodyMedium) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
-            GradientButton("New interview", { s.mock.value = null; s.loadMocks() }, Modifier.weight(1f))
+            GradientButton("New interview", { if (m.courseId != null) s.back() else { s.mock.value = null; s.loadMocks() } }, Modifier.weight(1f))
             TextButton({ confirm = true }) { Text("Delete", color = LocalExtra.current.bad) }
         }
     }
@@ -1245,6 +1300,7 @@ private fun MockSummaryView(vm: AppViewModel, m: StudyData.MockSession) {
                 Text(q.answer!!, style = MaterialTheme.typography.bodyMedium)
                 Muted((q.seconds?.let { "Answered in ${clock(it)}" } ?: "") + (q.feedback?.let { " · ${it.total}/15" } ?: " · not scored"))
             }
+            if (q.outline.isNotEmpty()) { SectionTitle("A good answer covers"); Bullets(q.outline) }
         }
     }
     if (confirm) StudyConfirm("Delete this interview?", "Its questions, answers and feedback are deleted from this phone.", "Delete", { s.deleteMock(m.id) }) { confirm = false }

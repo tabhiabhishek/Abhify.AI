@@ -268,7 +268,7 @@
 
   function renderCourse() {
     const d = S.dash, el = $('#sv-course'), p = d.prefs, ov = d.overview;
-    const tabs = [['roadmap', 'Roadmap'], ['practice', 'Practice'], ['cards', 'Flashcards'], ['capstone', 'Capstone'], ['progress', 'Progress']];
+    const tabs = [['roadmap', 'Roadmap'], ['practice', 'Practice'], ['interview', 'Interview'], ['cards', 'Flashcards'], ['capstone', 'Capstone'], ['progress', 'Progress']];
     el.innerHTML = `<button type="button" class="chip" data-s="courses">← Courses</button>
       <div class="card s-course-head">
         <div><h3>${esc(d.title)}</h3><p class="muted small">Goal: ${esc(p.target)} · ${esc(p.level)} · ${p.minutes} min a day
@@ -310,6 +310,29 @@
     if (S.tab === 'cards') openRevision('daily', S.cid);
     if (S.tab === 'capstone') renderCapstone();
     if (S.tab === 'progress') body.innerHTML = progressHtml();
+    if (S.tab === 'interview') renderCourseInterview();
+  }
+
+  /* ---------- 9.8 practice interview on this course or one module, with its history ---------- */
+  async function renderCourseInterview() {
+    const body = $('#s-course-body');
+    body.innerHTML = skeleton(2);
+    let lst;
+    try { lst = await sApi(`/learn/mock?course_id=${encodeURIComponent(S.cid)}`); } catch (e) { body.innerHTML = errHtml("Couldn't load interviews", e); return; }
+    if (S.tab !== 'interview') return;
+    const scores = lst.sessions.filter((m) => m.summary?.percent != null);
+    body.innerHTML = `<form class="card" id="s-cmock-form"><h3>Practice interview</h3>
+        <p class="muted small">Interview questions on this course${S.detail.track === 'genai' ? ', from a written set with a model answer outline for each' : ', one per lesson'},
+          with a behavioural (STAR) question now and then. Questions you haven't had yet come first. Each answer is scored for relevance, depth and structure, quoting only what you said.</p>
+        <div class="row-tight"><label class="field"><span>On</span><select class="select" id="s-cmock-scope"><option value="">The whole course</option>
+          ${S.detail.modules.map((m) => `<option value="${esc(m.id)}">${esc(m.title)}</option>`).join('')}</select></label>
+        <label class="field"><span>Questions</span><select class="select" id="s-cmock-n">${[4, 6, 8, 10].map((n) => `<option value="${n}" ${n === 6 ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+        <button class="btn btn-primary btn-sm" type="submit">Start interview</button></form>
+      ${lst.sessions.length ? `<h3 class="set-h">Earlier interviews on this course</h3>
+        ${scores.length >= 2 ? `<p class="small">Scores so far, oldest first: ${scores.slice().reverse().map((m) => `${m.summary.percent}%`).join(' → ')}</p>` : ''}
+        ${lst.sessions.map((m) => `<div class="card s-row-flex"><button type="button" class="s-row" data-s="mock-open" data-id="${esc(m.id)}">
+          <b>${esc(new Date(m.created).toLocaleString())} · ${esc(m.module || 'Whole course')}</b><span class="muted small">${m.answered}/${m.questions} answered${m.summary?.percent != null ? ` · ${m.summary.percent}%` : ''}</span></button>
+          <button type="button" class="link-btn" data-s="mock-del" data-id="${esc(m.id)}" aria-label="Delete this interview">Delete</button></div>`).join('')}` : ''}`;
   }
 
   function roadmapHtml() {
@@ -682,18 +705,21 @@
         <b>${esc(new Date(m.created).toLocaleString())}${m.job ? ` · ${esc(m.job)}` : ''}</b><span class="muted small">${m.answered}/${m.questions} answered${m.summary?.percent != null ? ` · ${m.summary.percent}%` : ''}</span></button>
         <button type="button" class="link-btn" data-s="mock-del" data-id="${esc(m.id)}" aria-label="Delete this interview">Delete</button></div>`).join('')}` : ''}`;
   }
+  /** A course interview goes back to its course's Interview tab; others to the interview list. */
+  const mockBack = () => (MOCK.s?.course_id ? `<button type="button" class="chip" data-s="cmock-back" data-cid="${esc(MOCK.s.course_id)}">← Course</button>`
+    : '<button type="button" class="chip" data-s="mock">← Interviews</button>');
   function stopMockTimer() { clearInterval(MOCK.tick); MOCK.tick = 0; try { MOCK.rec?.stop(); } catch { /* stopped */ } }
   function mockQuestion() {
     const s = MOCK.s, q = s.questions[MOCK.i], el = $('#sv-mock');
-    el.innerHTML = `<button type="button" class="chip" data-s="mock">← Interviews</button>
-      <div class="card"><p class="muted small">Question ${MOCK.i + 1} of ${s.questions.length} · ${q.kind === 'technical' ? esc(q.skill) : 'Behavioural'}</p>
+    el.innerHTML = `${mockBack()}
+      <div class="card"><p class="muted small">${s.course ? `${esc(s.course)}${s.module ? ` · ${esc(s.module)}` : ''} · ` : ''}Question ${MOCK.i + 1} of ${s.questions.length} · ${q.kind === 'technical' ? esc(q.skill) : 'Behavioural'}</p>
         <h3 class="s-mock-q">${esc(q.question)}</h3>
         <div class="row-tight"><button type="button" class="btn btn-sm" data-s="mock-speak">▶ Read it to me</button><span class="s-pill" id="s-mock-timer" aria-live="off">0:00 / 2:00</span></div>
         <label class="field"><span>Your answer</span><textarea class="input" id="s-mock-a" rows="6" maxlength="4000" placeholder="Type, or use the microphone">${esc(q.answer || '')}</textarea></label>
         <div class="row-tight"><button type="button" class="btn btn-sm" data-s="mock-mic" aria-pressed="false">🎤 Answer by voice</button>
           <button type="button" class="btn btn-primary btn-sm" data-s="mock-submit">Submit answer</button>
           <button type="button" class="link-btn" data-s="mock-skip">${MOCK.i + 1 < s.questions.length ? 'Skip' : 'Finish'}</button></div>
-        <div id="s-mock-fb">${q.feedback ? feedbackHtml(q.feedback) : ''}</div></div>`;
+        <div id="s-mock-fb">${q.feedback ? feedbackHtml(q.feedback) + outlineHtml(q.outline) : ''}</div></div>`;
     MOCK.t0 = Date.now();
     MOCK.tick = setInterval(() => {
       const sec = Math.round((Date.now() - MOCK.t0) / 1000), t = $('#s-mock-timer');
@@ -705,16 +731,18 @@
       ${f.evidence.length ? `<b class="small">From your answer</b><ul class="list small">${f.evidence.map((x) => `<li>“${esc(x)}”</li>`).join('')}</ul>` : ''}
       ${f.tips.length ? `<b class="small">Tips</b><ul class="list small">${f.tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
   }
+  /** 9.8: the points a good answer covers (written questions only), shown after you answer. */
+  const outlineHtml = (o) => (o?.length ? `<div class="s-outline"><b class="small">A good answer covers</b><ul class="list small">${o.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
   async function mockSummary() {
     stopMockTimer();
     const s = await sApi(`/learn/mock/${encodeURIComponent(MOCK.s.id)}/finish`, { method: 'POST' });
     MOCK.s = s;
     const m = s.summary;
-    $('#sv-mock').innerHTML = `<button type="button" class="chip" data-s="mock">← Interviews</button>
-      <div class="card"><h3>Interview result</h3>${m.percent == null ? '<p>No answers were scored.</p>' : `${ring(m.percent, 'Interview score')}
+    $('#sv-mock').innerHTML = `${mockBack()}
+      <div class="card"><h3>Interview result${s.course ? `: ${esc(s.module || s.course)}` : ''}</h3>${m.percent == null ? '<p>No answers were scored.</p>' : `${ring(m.percent, 'Interview score')}
         <p class="small">${m.answered} answer${m.answered === 1 ? '' : 's'} scored · relevance ${m.means.relevance} · depth ${m.means.depth} · structure ${m.means.structure} (out of 5). Work most on <b>${esc(m.weakest)}</b>.</p>`}</div>
       ${s.questions.map((q, i) => `<details class="card"><summary><b>${i + 1}. ${esc(q.question)}</b>${q.feedback ? ` <span class="muted small">${q.feedback.total}/15</span>` : q.answer ? ' <span class="muted small">not scored</span>' : ' <span class="muted small">skipped</span>'}</summary>
-        ${q.answer ? `<p class="small"><b>You said:</b> ${esc(q.answer)}${q.seconds != null ? ` <span class="muted">(${q.seconds}s)</span>` : ''}</p>` : ''}${q.feedback ? feedbackHtml(q.feedback) : ''}</details>`).join('')}
+        ${q.answer ? `<p class="small"><b>You said:</b> ${esc(q.answer)}${q.seconds != null ? ` <span class="muted">(${q.seconds}s)</span>` : ''}</p>` : ''}${q.feedback ? feedbackHtml(q.feedback) : ''}${outlineHtml(q.outline)}</details>`).join('')}
       <p class="muted small">AI feedback from a local model; it can be wrong. The transcript is saved ${remote() ? 'on this computer' : 'in this browser'}.</p>`;
   }
   async function mockMic(btn) {
@@ -862,8 +890,9 @@
         case 'report': openReport(); break;
         case 'print-report': document.body.classList.add('s-printing'); window.print(); setTimeout(() => document.body.classList.remove('s-printing'), 500); break;
         case 'mock': renderMock(); break;
-        case 'mock-open': renderMock(b.dataset.id); break;
-        case 'mock-del': if (confirm('Delete this interview and its transcript?')) { await sApi(`/learn/mock/${encodeURIComponent(b.dataset.id)}`, { method: 'DELETE' }); renderMock(); } break;
+        case 'mock-open': show('mock'); renderMock(b.dataset.id); break;
+        case 'mock-del': if (confirm('Delete this interview and its transcript?')) { await sApi(`/learn/mock/${encodeURIComponent(b.dataset.id)}`, { method: 'DELETE' }); if (S.view === 'course') renderCourseInterview(); else renderMock(); } break;
+        case 'cmock-back': stopMockTimer(); openCourse(b.dataset.cid, 'interview'); break;
         case 'mock-speak': speak(MOCK.s.questions[MOCK.i].question, 'study'); break;
         case 'mock-mic': mockMic(b); break;
         case 'mock-submit': {
@@ -874,7 +903,7 @@
           try {
             const r = await sApi(`/learn/mock/${encodeURIComponent(MOCK.s.id)}/answer`, { method: 'POST', body: { i: MOCK.i, answer: a, seconds: sec, ...model() } });
             MOCK.s.questions[MOCK.i] = { ...MOCK.s.questions[MOCK.i], answer: a, seconds: sec, feedback: r.feedback };
-            $('#s-mock-fb').innerHTML = (r.feedback ? feedbackHtml(r.feedback) : `<p class="small s-warn">${esc(r.note)}</p>`)
+            $('#s-mock-fb').innerHTML = (r.feedback ? feedbackHtml(r.feedback) : `<p class="small s-warn">${esc(r.note)}</p>`) + outlineHtml(r.outline)
               + `<button type="button" class="btn btn-primary btn-sm" data-s="mock-next">${MOCK.i + 1 < MOCK.s.questions.length ? 'Next question' : 'See result'}</button>`;
           } catch (err) { $('#s-mock-fb').innerHTML = errHtml("Couldn't score the answer", err); b.disabled = false; }
           break;
@@ -934,6 +963,13 @@
       const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = 'Preparing questions…';
       try { MOCK.s = await sApi('/learn/mock', { method: 'POST', body: { count: +$('#s-mock-n').value, ...model() } }); MOCK.i = 0; mockQuestion(); }
       catch (err) { toast(err.message, 7000); btn.disabled = false; btn.textContent = 'Start interview'; }
+    }
+    if (f.id === 's-cmock-form') {                                // 9.8: written questions, ready at once
+      const btn = f.querySelector('button[type="submit"]'); btn.disabled = true;
+      try {
+        MOCK.s = await sApi('/learn/mock', { method: 'POST', body: { course_id: S.cid, module_id: $('#s-cmock-scope').value || null, count: +$('#s-cmock-n').value } });
+        MOCK.i = 0; show('mock'); mockQuestion();
+      } catch (err) { toast(err.message, 7000); btn.disabled = false; }
     }
     if (f.id === 's-resume-form') {
       const out = $('#s-tl-out'); out.innerHTML = busyHtml('Rewriting your most relevant bullets…');

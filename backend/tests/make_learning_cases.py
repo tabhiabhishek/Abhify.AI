@@ -73,6 +73,24 @@ assert lc.module_for_skill("RAG", TRACKS, GENAI_JOB, ["aiml"])["track"] == "aiml
 assert lc.module_for_skill("Docker", TRACKS, CLOUD_JOB)["track"] == "cloud"
 assert lc.module_for_skill("Quantum knitting", TRACKS, GENAI_JOB) is None
 
+# ---------------------------------------------------------------- course practice interview (dev.3)
+BANK = json.loads((ROOT / "backend" / "interview_bank.json").read_text(encoding="utf-8"))
+COMPS = json.loads((ROOT / "backend" / "study_tracks.json").read_text(encoding="utf-8"))["competencies"]
+MODS = {t["id"]: t["modules"] for t in TRACKS}
+INTERVIEWS = [("genai", None, 6, [], COMPS, 0), ("genai", "genai-rag", 4, ["g-rag-1", "g-rag-2"], COMPS, 1), ("genai", "genai-cloud", 8, [], COMPS, 2),
+              ("aiml", None, 5, [], COMPS, 0), ("genai", None, 12, ["g-py-1", "g-llm-1"], COMPS, 3), ("genai", "genai-mcp", 3, [], [], 0),
+              ("genai", "nope", 6, [], COMPS, 0)]
+iv = lc.interview_questions(BANK, "genai", MODS["genai"], None, 6, [], COMPS, 0)
+assert [q["kind"] for q in iv] == ["technical"] * 3 + ["behavioural"] + ["technical"] * 2               # 1 STAR in 4, after the 3rd
+assert [q["id"] for q in iv if q["kind"] == "technical"] == ["g-py-1", "g-llm-1", "g-pr-1", "g-rag-1", "g-vec-1"]   # across modules
+assert iv[0]["outline"] and iv[3]["competency"] == COMPS[0]["id"]
+rag = lc.interview_questions(BANK, "genai", MODS["genai"], "genai-rag", 4, ["g-rag-1", "g-rag-2"], COMPS, 1)
+assert [q.get("id") for q in rag] == ["g-rag-3", "g-rag-4", "g-rag-5", None] and rag[3]["competency"] == COMPS[1]["id"]   # not asked before first
+assert len([q for q in lc.interview_questions(BANK, "genai", MODS["genai"], "genai-cloud", 8, [], COMPS, 2) if q["kind"] == "technical"]) == 3
+ai = lc.interview_questions(BANK, "aiml", MODS["aiml"], None, 5, [], COMPS, 0)
+assert ai[0]["id"].startswith("lesson:") and ai[0]["question"].startswith("Explain ") and ai[0]["outline"] == []   # no written set: lessons
+assert lc.interview_questions(BANK, "genai", MODS["genai"], "nope", 6, [], COMPS, 0) == [{"kind": "behavioural", "competency": COMPS[0]["id"], "question": COMPS[0]["question"]}]   # unknown module: only the STAR question
+
 # ---------------------------------------------------------------- dashboard series
 EVENTS = [{"day": "2026-12-22", "n": 3}, {"day": "2026-12-22", "n": 2}, {"day": "2026-12-20", "n": 1}, {"day": "2026-12-08", "n": 12},
           {"day": "2026-09-01", "n": 4}, {"day": "2026-12-21"}]
@@ -92,6 +110,8 @@ cases = {
     "forecast": [{"items": ITEMS, "today": T, "days": d, "forecast": lc.forecast(ITEMS, T, d)} for d in (3, 30)],
     "stats": [{"log": lg, "today": d, "stats": lc.review_stats(lg, d)} for lg, d in STATS],
     "links": [{"skill": s, "job": j, "started": st, "link": lc.module_for_skill(s, TRACKS, j, st)} for s, j, st in LINKS],
+    "interviews": [{"track": t, "module": m, "count": n, "asked": a, "competencies": c, "session_no": s,
+                    "questions": lc.interview_questions(BANK, t, MODS.get(t, []), m, n, a, c, s)} for t, m, n, a, c, s in INTERVIEWS],
     "days": [{"events": EVENTS, "today": T, "days": d, "series": lc.day_series(EVENTS, T, d)} for d in (3, 14)],
     "weeks": [{"events": EVENTS, "today": T, "weeks": w, "series": lc.week_series(EVENTS, T, w)} for w in (3, 8)],
     "calendar": [{"events": EVENTS, "today": T, "calendar": lc.calendar(EVENTS, T)}],

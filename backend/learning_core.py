@@ -152,6 +152,49 @@ def module_for_skill(skill: str, tracks: list[dict[str, Any]], job_skills: list[
     return best
 
 
+# ---------------------------------------------------------------- course practice interview (dev.3)
+def _round_robin(groups: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    out, k = [], 0
+    while any(k < len(g) for g in groups):
+        out += [g[k] for g in groups if k < len(g)]
+        k += 1
+    return out
+
+
+def interview_questions(bank: dict[str, Any], track: str | None, modules: list[dict[str, Any]], module_id: str | None = None, count: int = 6,
+                        asked: list[str] = (), competencies: list[dict[str, Any]] = (), session_no: int = 0) -> list[dict[str, Any]]:
+    """The questions of a practice interview for a course (or one module of it), no model needed:
+    - written questions from the bank for this course; a course without any gets one per lesson ("Explain <lesson>…");
+    - questions not asked in earlier sessions first, spread across the modules in course order (round robin);
+    - about one behavioural (STAR) question in four, after every third technical one, rotating through the competencies.
+    count is clamped to 3-12."""
+    count = max(3, min(12, int(count or 6)))
+    mods = [m for m in modules if module_id is None or m["id"] == module_id]
+    titles = {m["id"]: m.get("title", m["id"]) for m in modules}
+    written = [q for q in (bank.get("courses") or {}).get(track or "", []) if q["module"] in titles]
+    pool = [{"kind": "technical", "id": q["id"], "module": q["module"], "skill": titles[q["module"]], "question": q["q"], "outline": list(q.get("outline", []))}
+            for q in written if module_id is None or q["module"] == module_id]
+    if not pool:
+        pool = [{"kind": "technical", "id": f"lesson:{l['id']}", "module": m["id"], "skill": titles[m["id"]],
+                 "question": f"Explain {l['title']}, and give an example of where you would use it.", "outline": []}
+                for m in mods for l in m.get("lessons", [])]
+    seen = set(asked)
+    order = [m["id"] for m in mods]
+    groups = lambda qs: [[q for q in qs if q["module"] == mid] for mid in order]   # noqa: E731
+    ranked = _round_robin(groups([q for q in pool if q["id"] not in seen])) + _round_robin(groups([q for q in pool if q["id"] in seen]))
+    comps = list(competencies)
+    n_beh = min(len(comps), max(1, count // 4)) if comps else 0
+    tech = ranked[:count - n_beh]
+    beh = [{"kind": "behavioural", "competency": comps[(session_no + k) % len(comps)]["id"], "question": comps[(session_no + k) % len(comps)]["question"]}
+           for k in range(n_beh)] if comps else []
+    out, b = [], 0
+    for k, q in enumerate(tech):
+        out.append(q)
+        if (k + 1) % 3 == 0 and b < len(beh):
+            out.append(beh[b]); b += 1
+    return out + beh[b:]
+
+
 def gap_links(gaps: list[str], tracks: list[dict[str, Any]], job_skills: list[str] = (), started: list[str] = ()) -> list[dict[str, Any]]:
     return [{"skill": g, "link": module_for_skill(g, tracks, job_skills, started)} for g in gaps]
 

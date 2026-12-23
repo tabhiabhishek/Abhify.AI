@@ -13,7 +13,7 @@
 const CACHE_VERSION = 'abhify-v9.7.0';
 // 5.6 Neural UI (7.0: Synapse, fonts bundled): the shell changed within the same app version, so the cache name carries a shell revision too
 // (installed browsers drop the old cache and fetch the new shell). Bump SHELL_REV whenever shell files change.
-const SHELL_REV = 'ui980.2';
+const SHELL_REV = 'ui980.3';
 const CACHE_NAME = `${CACHE_VERSION}+${SHELL_REV}`;
 const SHELL = [
   './',
@@ -27,6 +27,7 @@ const SHELL = [
   './study-ui.js',          // 7.2 Study tab: courses, practice, interview plan, STAR stories
   './study-core.js',
   './learning-core.js',     // 9.8: review scheduler, job gaps, dashboard series (shared with Windows and Android)
+  './interview-bank.json',  // 9.8: written practice-interview questions with answer outlines
   './consent.js',          // 7.3 M1: Privacy Center rules (Web app / on-device)
   './memory-core.js',       // 7.3.3: memory review rules (Web app)
   './productivity-ui.js',   // 7.4: Calendar and Focus pages

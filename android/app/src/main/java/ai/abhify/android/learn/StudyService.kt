@@ -73,6 +73,8 @@ class StudyService(
     private val brain: BrainSource = BrainSource.NONE,
     /** 7.2.0-dev.2: called after every successful save (the home-screen widget refreshes). Must not block or call back in. */
     private val onSaved: () -> Unit = {},
+    /** 9.8: assets/interview_bank.json, the written practice-interview questions (none: every course uses its lessons). */
+    private val bankJson: () -> String = { "{\"courses\": {}}" },
 ) {
     class Track(val id: String, val title: String, val summary: String, val icon: String, val modules: List<Module>)
     class Competency(val id: String, val title: String, val question: String)
@@ -698,8 +700,35 @@ class StudyService(
     }
 
     // ------------------------------------------------------------------ 7.2.0-dev.2: mock interview
-    class MockListItem(val id: String, val created: Long, val job: String?, val questions: Int, val answered: Int, val summary: StudyCore.MockSummary?)
-    class MockAnswer(val feedback: StudyCore.Feedback?, val note: String?)
+    class MockListItem(val id: String, val created: Long, val job: String?, val questions: Int, val answered: Int, val summary: StudyCore.MockSummary?,
+                       val courseId: String? = null, val module: String? = null)
+    class MockAnswer(val feedback: StudyCore.Feedback?, val note: String?, val outline: List<String> = emptyList())
+
+    /** 9.8: the last MAX_MOCKS sessions of each course, and the last MAX_MOCKS general ones (before: 20 in all). */
+    private fun keepMocks(d: StudyData) {
+        val seen = HashMap<String, Int>()
+        val keep = d.mocks.asReversed().filter { m -> val k = m.courseId.orEmpty(); seen[k] = (seen[k] ?: 0) + 1; seen[k]!! <= MAX_MOCKS }.asReversed()
+        d.mocks.clear(); d.mocks += keep
+    }
+
+    /** 9.8 dev.3: a practice interview on a course or one module (LearningCore.interviewQuestions; no model needed to start).
+     *  Questions asked in this course's earlier sessions come last. */
+    suspend fun courseMockStart(courseId: String, moduleId: String? = null, count: Int = 6): StudyData.MockSession {
+        val comps = tracks().competencies.map { LearningCore.Comp(it.id, it.question) }
+        val bank = LearningCore.bank(bankJson())
+        return edit { d ->
+            val c = course(d, courseId); val mods = modulesOf(c)
+            if (moduleId != null && mods.none { it.id == moduleId }) throw StudyError("That module isn't part of this course.")
+            val earlier = d.mocks.filter { it.courseId == courseId }
+            val asked = earlier.flatMap { m -> m.questions.mapNotNull { it.qid } }
+            val plan = LearningCore.interviewQuestions(bank, c.track, mods.map { m -> LearningCore.Mod(m.id, m.title, m.lessons.map { it.id to it.title }) },
+                moduleId, count, asked, comps, earlier.size)
+            val s = StudyData.MockSession(newId("m-"), now(), "course", null, plan.mapIndexed { i, q ->
+                StudyData.MockQuestion(i, q.kind, q.skill, q.competency, q.question, qid = q.id, module = q.module, outline = q.outline) },
+                courseId = courseId, course = c.title, moduleId = moduleId, module = mods.firstOrNull { it.id == moduleId }?.title)
+            d.mocks += s; keepMocks(d); touch(d); s
+        }
+    }
 
     /** The skills a mock interview asks about: the interview plan's gaps, else the weakest practice skills. */
     private fun mockSkills(d: StudyData): List<String> {
@@ -729,7 +758,7 @@ class StudyService(
             StudyData.MockQuestion(i, q.kind, q.skill, q.competency, t)
         }
         val s = StudyData.MockSession(newId("m-"), now(), if (d0.plan != null) "plan" else "practice", d0.plan?.jdTitle, qs)
-        edit { d -> d.mocks += s; while (d.mocks.size > MAX_MOCKS) d.mocks.removeAt(0); touch(d) }
+        edit { d -> d.mocks += s; keepMocks(d); touch(d) }
         return s
     }
 
@@ -753,7 +782,7 @@ class StudyService(
             mq.answer = answer; mq.seconds = seconds.coerceIn(0, 3600); mq.feedback = fb
             touch(d)
         }
-        return MockAnswer(fb, if (fb == null) "The AI's scores weren't usable this time; your answer is saved. Try scoring again." else null)
+        return MockAnswer(fb, if (fb == null) "The AI's scores weren't usable this time; your answer is saved. Try scoring again." else null, q.outline)
     }
 
     suspend fun mockFinish(sid: String): StudyData.MockSession = edit { d ->
@@ -762,8 +791,10 @@ class StudyService(
         s
     }
 
-    suspend fun mockList(): List<MockListItem> = read { d ->
-        d.mocks.asReversed().map { m -> MockListItem(m.id, m.created, m.job, m.questions.size, m.questions.count { it.answer != null }, m.summary) }
+    /** Newest first; with [courseId], only that course's practice interviews (9.8). */
+    suspend fun mockList(courseId: String? = null): List<MockListItem> = read { d ->
+        d.mocks.asReversed().filter { courseId == null || it.courseId == courseId }
+            .map { m -> MockListItem(m.id, m.created, m.job, m.questions.size, m.questions.count { it.answer != null }, m.summary, m.courseId, m.module) }
     }
 
     suspend fun mockGet(sid: String): StudyData.MockSession = read { d -> mock(d, sid) }

@@ -54,7 +54,8 @@ APP_ALLOW = {"backend": ["*.py", "requirements.txt", "news_sources.json",    # 6
                           "model_catalog.json",                               # 7.0.2: hardware_advisor.CATALOG_PATH (first 7.0.2 build lacked it: /setup/advice 500)
                           "study_tracks.json", "skills_taxonomy.json",        # 7.2 Study: course outlines and the skills taxonomy
                           "privacy_cases.json",                               # 9.0: AI Privacy Firewall self-test (synthetic cases)
-                          "agents.json"],                                     # 9.7: workflow_core.CATALOG_FILE (agent catalogue)
+                          "agents.json",                                      # 9.7: workflow_core.CATALOG_FILE (agent catalogue)
+                          "interview_bank.json"],                             # 9.8: study_plus._bank (written practice-interview questions)
               "desktop": ["launcher.pyw"], "frontend": ["**/*"]}
 DEV_ONLY = {"pip", "setuptools", "wheel", "pytest", "_pytest", "pluggy", "iniconfig", "py.py",
             "_distutils_hack", "distutils-precedence.pth"}

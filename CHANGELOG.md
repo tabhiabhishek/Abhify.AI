@@ -3,6 +3,17 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.8.0-dev.3]: practice interview on a course or one module (source only, not built)
+
+- **New "Interview" tab on every course** (Windows, Web, phone): a practice interview on the whole course or on one module, with 4–10 questions.
+- **Written GenAI question set:** 61 interview questions over all 14 modules of the Generative & Agentic AI Engineer course (concepts, practical and system-design questions), each with a 3–4 point model answer outline. After you answer, "A good answer covers" shows the outline; it is also in the transcript.
+  - The same file on all three platforms: `backend/interview_bank.json`, `frontend/interview-bank.json`, Android `assets/interview_bank.json` (a test keeps them identical). The Windows package now includes it.
+- **Other courses** get one question per lesson ("Explain …, and give an example") until they have their own written set.
+- **Choosing questions** (shared rule, the same on all three platforms): questions you haven't had in this course come first, spread across the modules, with one behavioural (STAR) question in about four. No model is needed to start; the answers are scored as before by the model on your device (relevance, depth, structure, quotes checked against your answer).
+- **History per course:** each course lists its earlier interviews with the module and score, and the score trend. The last 20 interviews of each course are kept, plus the last 20 general mock interviews (before: 20 in all).
+- **Unchanged:** the general mock interview (from your interview plan or weakest skills).
+- **Data:** additive fields on interview sessions (`course_id`, `course`, `module_id`, `module`; per question `qid`, `module`, `outline`). No database change.
+
 ## [Unreleased: 9.8.0-dev.2]: four-button review on all three platforms (source only, not built)
 
 - **Four buttons (Again / Hard / Good / Easy)** on flashcards, each showing when the card comes back. Windows, the Web and the phone use the same shared rule.

@@ -554,7 +554,29 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
   }
 
   /* ---- mock interview ---- */
-  async function mockStart({ count = 6, skills = [] }) {
+  /** 9.8: the last 20 sessions of each course, and the last 20 general ones. */
+  function keepMocks(mocks) {
+    const seen = {}, out = [];
+    for (const m of [...mocks].reverse()) { const k = m.course_id || ''; seen[k] = (seen[k] || 0) + 1; if (seen[k] <= 20) out.push(m); }
+    return out.reverse();
+  }
+  let bankCache = null;
+  /** 9.8 dev.3: a practice interview on a course or one module, with written questions (no model needed to start). */
+  async function courseMockStart(courseId, moduleId, count = 6) {
+    const d = load(), c = course(d, courseId), mods = (await outline(c)).modules;
+    if (moduleId && !mods.some((m) => m.id === moduleId)) throw new StudyError("That module isn't part of this course.");
+    const earlier = (d.mocks || []).filter((m) => m.course_id === courseId);
+    const asked = earlier.flatMap((m) => m.questions.map((q) => q.qid).filter(Boolean));
+    const plan = lc.interviewQuestions((bankCache ??= await loadJson('interview-bank.json')), c.track || null, mods, moduleId || null, count, asked,
+      (await tracks()).competencies, earlier.length);
+    const s = { id: id('m-'), created: ms(), source: 'course', job: null, course_id: courseId, course: c.title, module_id: moduleId || null,
+      module: mods.find((m) => m.id === moduleId)?.title || null, finished: false, summary: null,
+      questions: plan.map((q, i) => ({ i, kind: q.kind, skill: q.skill ?? null, competency: q.competency ?? null, question: q.question, qid: q.id ?? null,
+        module: q.module ?? null, outline: q.outline || [], answer: null, seconds: null, feedback: null })) };
+    const d2 = load(); d2.mocks = keepMocks([...(d2.mocks || []), s]); touch(d2); save(d2); return s;
+  }
+  async function mockStart({ count = 6, skills = [], course_id: courseId = null, module_id: moduleId = null }) {
+    if (courseId) return courseMockStart(courseId, moduleId, count);
     const d = load();
     let sk = (skills || []).filter(Boolean);
     if (!sk.length) sk = d.plan ? d.plan.gaps.map((g) => g.skill) : Object.entries(d.mcq).sort((a, b) => a[1].correct / Math.max(1, a[1].answered) - b[1].correct / Math.max(1, b[1].answered)).map((x) => x[0]);
@@ -568,7 +590,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     }
     const s = { id: id('m-'), created: ms(), source: d.plan ? 'plan' : 'practice', job: d.plan?.jd_title || null, finished: false, summary: null,
       questions: plan.map((q, i) => ({ i, ...q, question: q.kind === 'behavioural' ? q.question : (written[q.skill] || `Explain ${q.skill} and describe how you have used it in a real project.`), answer: null, seconds: null, feedback: null })) };
-    const d2 = load(); d2.mocks = [...(d2.mocks || []), s].slice(-20); touch(d2); save(d2); return s;
+    const d2 = load(); d2.mocks = keepMocks([...(d2.mocks || []), s]); touch(d2); save(d2); return s;
   }
   const mockOf = (d, sid) => { const s = (d.mocks || []).find((m) => m.id === sid); if (!s) throw new StudyError('Unknown interview session.'); return s; };
   async function mockAnswer(sid, { i, answer, seconds = 0 }) {
@@ -583,7 +605,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     const d = load(), s = mockOf(d, sid);
     Object.assign(s.questions[i], { answer, seconds: Math.max(0, Math.min(3600, Math.trunc(seconds) || 0)), feedback: fb });
     touch(d); save(d);
-    return { feedback: fb, note: fb ? null : "The AI's scores weren't usable this time; your answer is saved. Try scoring again." };
+    return { feedback: fb, outline: q.outline || [], note: fb ? null : "The AI's scores weren't usable this time; your answer is saved. Try scoring again." };
   }
   function mockFinish(sid) {
     const d = load(), s = mockOf(d, sid);
@@ -649,8 +671,9 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       case 'POST /quality': return qualityCheck(body.model_label);
       case 'POST /resume/tailor': return tailor(body);
       case 'POST /mock': return mockStart(body);
-      case 'GET /mock': return { sessions: [...(load().mocks || [])].reverse().map((m) => ({ id: m.id, created: m.created, job: m.job, questions: m.questions.length,
-        answered: m.questions.filter((x) => x.answer).length, summary: m.summary })) };
+      case 'GET /mock': return { sessions: [...(load().mocks || [])].reverse().filter((m) => !q.get('course_id') || m.course_id === q.get('course_id'))
+        .map((m) => ({ id: m.id, created: m.created, job: m.job, questions: m.questions.length, answered: m.questions.filter((x) => x.answer).length, summary: m.summary,
+          course_id: m.course_id || null, course: m.course || null, module_id: m.module_id || null, module: m.module || null })) };
       case 'GET /mock/:id': return mockOf(load(), arg);
       case 'POST /mock/:id/answer': return mockAnswer(arg, body);
       case 'POST /mock/:id/finish': return mockFinish(arg);

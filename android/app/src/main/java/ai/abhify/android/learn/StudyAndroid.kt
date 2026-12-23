@@ -26,7 +26,8 @@ object StudyAndroid {
     fun service(context: Context, ai: StudyAi, brain: BrainSource = BrainSource.NONE, onSaved: () -> Unit = { StudyWidget.requestUpdate(context) }): StudyService {
         val app = context.applicationContext
         return StudyService(file(app), { app.assets.open("study_tracks.json").use { it.readBytes().toString(Charsets.UTF_8) } },
-            { app.assets.open("skills_taxonomy.json").use { it.readBytes().toString(Charsets.UTF_8) } }, ai, brain = brain, onSaved = onSaved)
+            { app.assets.open("skills_taxonomy.json").use { it.readBytes().toString(Charsets.UTF_8) } }, ai, brain = brain, onSaved = onSaved,
+            bankJson = { app.assets.open("interview_bank.json").use { it.readBytes().toString(Charsets.UTF_8) } })
     }
 
     /** Read-only uses (widget, reminder counts): an AI that is never called. */

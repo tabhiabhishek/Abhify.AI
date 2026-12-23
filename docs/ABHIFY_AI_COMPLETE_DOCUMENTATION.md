@@ -706,8 +706,8 @@ Total: 213 method+path entries in 35 groups.
 | GET | `/learn/quality` | this computer only |  |
 | POST | `/learn/quality` | this computer only |  |
 | POST | `/learn/resume/tailor` | this computer only | Rewrites the most relevant resume bullets for a job, keeping only facts already in the resume. Nothing is stor |
-| POST | `/learn/mock` | this computer only |  |
-| GET | `/learn/mock` | this computer only |  |
+| POST | `/learn/mock` | this computer only | 9.8: with `course_id` (and optionally `module_id`), a practice interview on that course from written questions with answer outlines |
+| GET | `/learn/mock` | this computer only | 9.8: `?course_id=` lists only that course's interviews |
 | GET | `/learn/mock/{sid}` | this computer only |  |
 | POST | `/learn/mock/{sid}/answer` | this computer only |  |
 | POST | `/learn/mock/{sid}/finish` | this computer only |  |

@@ -92,6 +92,25 @@ let ai = async function aiImpl(prompt, opts = {}) {
   ok('reminder on', (await h('PUT', '/learn/review/reminder', { on: true })).reminder === true && (await h('GET', '/learn/review/today')).reminder === true);
   ok('review log kept', cardLog.map((e) => e.grade).join() === 'good,again,easy' && lg.some((e) => e.kind === 'question'), lg);
   await h('PUT', '/learn/review/reminder', { on: false });
+  // ---- 9.8 dev.3: practice interview on a course or one module (written questions for GenAI, lessons otherwise)
+  const gen = await h('POST', '/learn/courses', { track: 'genai' });
+  const cm = await h('POST', '/learn/mock', { course_id: gen.id, count: 6 });
+  ok('course interview', cm.source === 'course' && cm.course_id === gen.id && cm.questions.map((x) => x.kind).join() === 'technical,technical,technical,behavioural,technical,technical'
+    && cm.questions.filter((x) => x.kind === 'technical').every((x) => x.outline.length >= 3 && x.qid.startsWith('g-')), cm.questions.map((x) => x.qid));
+  const mm = await h('POST', '/learn/mock', { course_id: gen.id, module_id: 'genai-rag', count: 4 });
+  const mm2 = await h('POST', '/learn/mock', { course_id: gen.id, module_id: 'genai-rag', count: 4 });
+  ok('module interview, new questions first', mm.module === 'RAG pipelines' && !mm2.questions.some((x) => x.qid && mm.questions.some((y) => y.qid === x.qid)));
+  ok('module of another course refused', (await err(() => h('POST', '/learn/mock', { course_id: gen.id, module_id: 'aiml-math' })))?.status === 400);
+  const aimlMock = await h('POST', '/learn/mock', { course_id: 'c-aiml', count: 3 });
+  ok('no written set: lessons', aimlMock.questions.filter((x) => x.kind === 'technical').every((x) => x.qid.startsWith('lesson:') && x.outline.length === 0));
+  const aiBefore98 = ai;
+  ai = async (p2, o) => (p2.includes('fair interviewer') ? JSON.stringify({ scores: { relevance: 4, depth: 3, structure: 4 }, evidence: [], tips: ['More detail.'] }) : aiBefore98(p2, o));
+  const ans = await h('POST', `/learn/mock/${mm.id}/answer`, { i: 0, answer: 'Embeddings map text to vectors.', seconds: 30 });
+  ai = aiBefore98;
+  ok('answer shows the outline', ans.feedback?.total === 11 && ans.outline.length >= 3 && ans.outline[0] === mm.questions[0].outline[0], ans);
+  const hist = (await h('GET', `/learn/mock?course_id=${gen.id}`)).sessions;
+  ok('history per course', hist.length === 3 && hist.every((x) => x.course_id === gen.id) && hist[0].module === 'RAG pipelines', hist.map((x) => x.module));
+  await h('DELETE', `/learn/courses/${gen.id}`);
   ok('cards need lesson', (await err(() => h('POST', '/learn/courses/c-aiml/cards', { lesson_id: 'aiml-ops-1' })))?.status === 400);
   await h('POST', '/learn/courses/c-aiml/capstone', {});
   await h('POST', '/learn/courses/c-aiml/capstone/step', { index: 1 });

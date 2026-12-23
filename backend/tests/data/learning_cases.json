@@ -1116,6 +1116,706 @@
    }
   }
  ],
+ "interviews": [
+  {
+   "track": "genai",
+   "module": null,
+   "count": 6,
+   "asked": [],
+   "competencies": [
+    {
+     "id": "leadership",
+     "title": "Leadership / ownership",
+     "question": "Tell me about a time you took the lead."
+    },
+    {
+     "id": "conflict",
+     "title": "Conflict",
+     "question": "Tell me about a disagreement with a colleague and how you handled it."
+    },
+    {
+     "id": "failure",
+     "title": "Failure",
+     "question": "Tell me about a time you failed."
+    },
+    {
+     "id": "pressure",
+     "title": "Pressure / deadlines",
+     "question": "Tell me about a time you worked under a tight deadline."
+    },
+    {
+     "id": "teamwork",
+     "title": "Teamwork",
+     "question": "Tell me about a successful team project."
+    },
+    {
+     "id": "problem",
+     "title": "Problem solving",
+     "question": "Tell me about a hard problem you solved."
+    },
+    {
+     "id": "learning",
+     "title": "Learning fast",
+     "question": "Tell me about a time you had to learn something quickly."
+    },
+    {
+     "id": "impact",
+     "title": "Impact",
+     "question": "What is the achievement you are most proud of?"
+    }
+   ],
+   "session_no": 0,
+   "questions": [
+    {
+     "kind": "technical",
+     "id": "g-py-1",
+     "module": "genai-py",
+     "skill": "Python for AI engineering",
+     "question": "Why are async functions useful when an API calls an LLM, and what can go wrong with them?",
+     "outline": [
+      "LLM calls are slow network I/O; async lets one worker serve other requests while waiting",
+      "Use an async HTTP client and await it; never call blocking code inside an async route",
+      "Limit concurrency (semaphore, pool size) so you don't hit provider rate limits",
+      "Set timeouts and cancel work when the client disconnects"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-llm-1",
+     "module": "genai-llm",
+     "skill": "LLM foundations",
+     "question": "What are tokens, and why do they matter when you design an LLM application?",
+     "outline": [
+      "Models read and write sub-word tokens, not characters or words",
+      "Cost and latency scale with input plus output tokens",
+      "The context window limits prompt plus answer, so long inputs must be trimmed, chunked or summarised",
+      "Count tokens with the model's own tokenizer, since counts differ between models"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-pr-1",
+     "module": "genai-prompt",
+     "skill": "Prompt engineering",
+     "question": "What goes into a good system prompt?",
+     "outline": [
+      "The role and the task, stated plainly",
+      "Rules and limits: what to do when unsure, what is out of scope, tone",
+      "The exact output format, with an example",
+      "Keep it short and testable; version it and evaluate changes like code"
+     ]
+    },
+    {
+     "kind": "behavioural",
+     "competency": "leadership",
+     "question": "Tell me about a time you took the lead."
+    },
+    {
+     "kind": "technical",
+     "id": "g-rag-1",
+     "module": "genai-rag",
+     "skill": "RAG pipelines",
+     "question": "What is RAG, and when would you choose it over fine-tuning?",
+     "outline": [
+      "Retrieve relevant passages from your data and put them in the prompt",
+      "Best when knowledge changes often, must be cited, or is private and per user",
+      "Fine-tuning teaches style, format or a narrow skill, not fresh facts",
+      "RAG is cheaper to update: re-index documents instead of retraining"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-vec-1",
+     "module": "genai-vec",
+     "skill": "Vector databases",
+     "question": "How does an HNSW index find nearest neighbours quickly?",
+     "outline": [
+      "It builds a layered graph: sparse upper layers for long jumps, dense lower layers for detail",
+      "A search greedily walks toward the query from the top layer down",
+      "It is approximate: speed and memory are traded against recall",
+      "Parameters such as M and ef control graph size and search breadth"
+     ]
+    }
+   ]
+  },
+  {
+   "track": "genai",
+   "module": "genai-rag",
+   "count": 4,
+   "asked": [
+    "g-rag-1",
+    "g-rag-2"
+   ],
+   "competencies": [
+    {
+     "id": "leadership",
+     "title": "Leadership / ownership",
+     "question": "Tell me about a time you took the lead."
+    },
+    {
+     "id": "conflict",
+     "title": "Conflict",
+     "question": "Tell me about a disagreement with a colleague and how you handled it."
+    },
+    {
+     "id": "failure",
+     "title": "Failure",
+     "question": "Tell me about a time you failed."
+    },
+    {
+     "id": "pressure",
+     "title": "Pressure / deadlines",
+     "question": "Tell me about a time you worked under a tight deadline."
+    },
+    {
+     "id": "teamwork",
+     "title": "Teamwork",
+     "question": "Tell me about a successful team project."
+    },
+    {
+     "id": "problem",
+     "title": "Problem solving",
+     "question": "Tell me about a hard problem you solved."
+    },
+    {
+     "id": "learning",
+     "title": "Learning fast",
+     "question": "Tell me about a time you had to learn something quickly."
+    },
+    {
+     "id": "impact",
+     "title": "Impact",
+     "question": "What is the achievement you are most proud of?"
+    }
+   ],
+   "session_no": 1,
+   "questions": [
+    {
+     "kind": "technical",
+     "id": "g-rag-3",
+     "module": "genai-rag",
+     "skill": "RAG pipelines",
+     "question": "What are embeddings, and how is similarity measured?",
+     "outline": [
+      "An embedding model maps text to a vector where similar meaning lands close together",
+      "Cosine similarity or dot product compares vectors",
+      "Queries and documents must use the same embedding model",
+      "Embeddings miss exact terms like codes and names, which is why hybrid search helps"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-rag-4",
+     "module": "genai-rag",
+     "skill": "RAG pipelines",
+     "question": "Your RAG app retrieves the wrong passages. How do you improve retrieval?",
+     "outline": [
+      "Build a small test set of questions with the passages that should be found, and measure recall",
+      "Hybrid search: combine keyword (BM25) and vector results",
+      "Rerank the top results with a cross-encoder",
+      "Rewrite or expand the query, add metadata filters, and fix chunking"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-rag-5",
+     "module": "genai-rag",
+     "skill": "RAG pipelines",
+     "question": "How do you evaluate a RAG system?",
+     "outline": [
+      "Retrieval: context recall and precision against known relevant passages",
+      "Generation: faithfulness (claims supported by the context) and answer relevance",
+      "Use a labelled test set, plus LLM-as-judge with spot checks by people",
+      "Track the metrics in CI so prompt or index changes can't silently regress"
+     ]
+    },
+    {
+     "kind": "behavioural",
+     "competency": "conflict",
+     "question": "Tell me about a disagreement with a colleague and how you handled it."
+    }
+   ]
+  },
+  {
+   "track": "genai",
+   "module": "genai-cloud",
+   "count": 8,
+   "asked": [],
+   "competencies": [
+    {
+     "id": "leadership",
+     "title": "Leadership / ownership",
+     "question": "Tell me about a time you took the lead."
+    },
+    {
+     "id": "conflict",
+     "title": "Conflict",
+     "question": "Tell me about a disagreement with a colleague and how you handled it."
+    },
+    {
+     "id": "failure",
+     "title": "Failure",
+     "question": "Tell me about a time you failed."
+    },
+    {
+     "id": "pressure",
+     "title": "Pressure / deadlines",
+     "question": "Tell me about a time you worked under a tight deadline."
+    },
+    {
+     "id": "teamwork",
+     "title": "Teamwork",
+     "question": "Tell me about a successful team project."
+    },
+    {
+     "id": "problem",
+     "title": "Problem solving",
+     "question": "Tell me about a hard problem you solved."
+    },
+    {
+     "id": "learning",
+     "title": "Learning fast",
+     "question": "Tell me about a time you had to learn something quickly."
+    },
+    {
+     "id": "impact",
+     "title": "Impact",
+     "question": "What is the achievement you are most proud of?"
+    }
+   ],
+   "session_no": 2,
+   "questions": [
+    {
+     "kind": "technical",
+     "id": "g-cl-1",
+     "module": "genai-cloud",
+     "skill": "Cloud AI platforms",
+     "question": "What does Azure OpenAI add compared with calling OpenAI directly?",
+     "outline": [
+      "Hosting in Azure regions with enterprise agreements and compliance commitments",
+      "Private networking, managed identity and Azure RBAC",
+      "Content filtering and quotas per deployment",
+      "Integration with other Azure services such as AI Search and monitoring"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-cl-2",
+     "module": "genai-cloud",
+     "skill": "Cloud AI platforms",
+     "question": "AWS Bedrock or SageMaker: when do you use which?",
+     "outline": [
+      "Bedrock: managed access to foundation models through an API, plus agents and knowledge bases",
+      "SageMaker: train, fine-tune and host your own models with full control",
+      "Bedrock is faster to start; SageMaker suits custom models and MLOps pipelines",
+      "Both integrate with IAM, VPC and CloudWatch"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-cl-3",
+     "module": "genai-cloud",
+     "skill": "Cloud AI platforms",
+     "question": "How do you control the cost of LLM usage in the cloud?",
+     "outline": [
+      "Measure tokens and cost per feature and per user",
+      "Smaller models for simple steps, routing larger models only where needed",
+      "Caching, shorter prompts and output limits",
+      "Budgets, alerts and quotas; batch jobs at lower prices where offered"
+     ]
+    },
+    {
+     "kind": "behavioural",
+     "competency": "failure",
+     "question": "Tell me about a time you failed."
+    },
+    {
+     "kind": "behavioural",
+     "competency": "pressure",
+     "question": "Tell me about a time you worked under a tight deadline."
+    }
+   ]
+  },
+  {
+   "track": "aiml",
+   "module": null,
+   "count": 5,
+   "asked": [],
+   "competencies": [
+    {
+     "id": "leadership",
+     "title": "Leadership / ownership",
+     "question": "Tell me about a time you took the lead."
+    },
+    {
+     "id": "conflict",
+     "title": "Conflict",
+     "question": "Tell me about a disagreement with a colleague and how you handled it."
+    },
+    {
+     "id": "failure",
+     "title": "Failure",
+     "question": "Tell me about a time you failed."
+    },
+    {
+     "id": "pressure",
+     "title": "Pressure / deadlines",
+     "question": "Tell me about a time you worked under a tight deadline."
+    },
+    {
+     "id": "teamwork",
+     "title": "Teamwork",
+     "question": "Tell me about a successful team project."
+    },
+    {
+     "id": "problem",
+     "title": "Problem solving",
+     "question": "Tell me about a hard problem you solved."
+    },
+    {
+     "id": "learning",
+     "title": "Learning fast",
+     "question": "Tell me about a time you had to learn something quickly."
+    },
+    {
+     "id": "impact",
+     "title": "Impact",
+     "question": "What is the achievement you are most proud of?"
+    }
+   ],
+   "session_no": 0,
+   "questions": [
+    {
+     "kind": "technical",
+     "id": "lesson:aiml-math-1",
+     "module": "aiml-math",
+     "skill": "Maths for ML",
+     "question": "Explain Linear algebra you actually use: vectors, matrices, dot products, and give an example of where you would use it.",
+     "outline": []
+    },
+    {
+     "kind": "technical",
+     "id": "lesson:aiml-ml-1",
+     "module": "aiml-ml",
+     "skill": "Core machine learning",
+     "question": "Explain Supervised vs unsupervised learning, and give an example of where you would use it.",
+     "outline": []
+    },
+    {
+     "kind": "technical",
+     "id": "lesson:aiml-dl-1",
+     "module": "aiml-dl",
+     "skill": "Deep learning",
+     "question": "Explain Neural networks, activations and backpropagation, and give an example of where you would use it.",
+     "outline": []
+    },
+    {
+     "kind": "behavioural",
+     "competency": "leadership",
+     "question": "Tell me about a time you took the lead."
+    },
+    {
+     "kind": "technical",
+     "id": "lesson:aiml-nlp-1",
+     "module": "aiml-nlp",
+     "skill": "NLP and transformers",
+     "question": "Explain Tokenisation and embeddings, and give an example of where you would use it.",
+     "outline": []
+    }
+   ]
+  },
+  {
+   "track": "genai",
+   "module": null,
+   "count": 12,
+   "asked": [
+    "g-py-1",
+    "g-llm-1"
+   ],
+   "competencies": [
+    {
+     "id": "leadership",
+     "title": "Leadership / ownership",
+     "question": "Tell me about a time you took the lead."
+    },
+    {
+     "id": "conflict",
+     "title": "Conflict",
+     "question": "Tell me about a disagreement with a colleague and how you handled it."
+    },
+    {
+     "id": "failure",
+     "title": "Failure",
+     "question": "Tell me about a time you failed."
+    },
+    {
+     "id": "pressure",
+     "title": "Pressure / deadlines",
+     "question": "Tell me about a time you worked under a tight deadline."
+    },
+    {
+     "id": "teamwork",
+     "title": "Teamwork",
+     "question": "Tell me about a successful team project."
+    },
+    {
+     "id": "problem",
+     "title": "Problem solving",
+     "question": "Tell me about a hard problem you solved."
+    },
+    {
+     "id": "learning",
+     "title": "Learning fast",
+     "question": "Tell me about a time you had to learn something quickly."
+    },
+    {
+     "id": "impact",
+     "title": "Impact",
+     "question": "What is the achievement you are most proud of?"
+    }
+   ],
+   "session_no": 3,
+   "questions": [
+    {
+     "kind": "technical",
+     "id": "g-py-2",
+     "module": "genai-py",
+     "skill": "Python for AI engineering",
+     "question": "How do you validate the JSON an LLM returns before your code uses it?",
+     "outline": [
+      "Define the expected shape with a schema (for example a Pydantic model)",
+      "Parse and validate; on failure retry with the error message, or fall back",
+      "Use the provider's structured-output or tool-calling mode where available",
+      "Never pass unvalidated model output to a database, shell or another system"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-llm-2",
+     "module": "genai-llm",
+     "skill": "LLM foundations",
+     "question": "Explain temperature and top-p. When would you set temperature low?",
+     "outline": [
+      "Both control how the next token is sampled from the probability distribution",
+      "Temperature sharpens (low) or flattens (high) the distribution; top-p samples only from the smallest set covering probability p",
+      "Low temperature for extraction, classification, code and factual answers where consistency matters",
+      "Higher for brainstorming and creative writing; change one of them, not both at once"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-pr-1",
+     "module": "genai-prompt",
+     "skill": "Prompt engineering",
+     "question": "What goes into a good system prompt?",
+     "outline": [
+      "The role and the task, stated plainly",
+      "Rules and limits: what to do when unsure, what is out of scope, tone",
+      "The exact output format, with an example",
+      "Keep it short and testable; version it and evaluate changes like code"
+     ]
+    },
+    {
+     "kind": "behavioural",
+     "competency": "pressure",
+     "question": "Tell me about a time you worked under a tight deadline."
+    },
+    {
+     "kind": "technical",
+     "id": "g-rag-1",
+     "module": "genai-rag",
+     "skill": "RAG pipelines",
+     "question": "What is RAG, and when would you choose it over fine-tuning?",
+     "outline": [
+      "Retrieve relevant passages from your data and put them in the prompt",
+      "Best when knowledge changes often, must be cited, or is private and per user",
+      "Fine-tuning teaches style, format or a narrow skill, not fresh facts",
+      "RAG is cheaper to update: re-index documents instead of retraining"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-vec-1",
+     "module": "genai-vec",
+     "skill": "Vector databases",
+     "question": "How does an HNSW index find nearest neighbours quickly?",
+     "outline": [
+      "It builds a layered graph: sparse upper layers for long jumps, dense lower layers for detail",
+      "A search greedily walks toward the query from the top layer down",
+      "It is approximate: speed and memory are traded against recall",
+      "Parameters such as M and ef control graph size and search breadth"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-ag-1",
+     "module": "genai-agent",
+     "skill": "Agentic AI architectures",
+     "question": "What is the ReAct pattern?",
+     "outline": [
+      "The model alternates reasoning about the next step with taking an action (a tool call)",
+      "It observes the tool result and repeats until it can answer",
+      "Grounds decisions in real results instead of guesses",
+      "Needs a step limit and stop conditions to avoid endless loops"
+     ]
+    },
+    {
+     "kind": "behavioural",
+     "competency": "teamwork",
+     "question": "Tell me about a successful team project."
+    },
+    {
+     "kind": "technical",
+     "id": "g-fw-1",
+     "module": "genai-fw",
+     "skill": "AI agent frameworks",
+     "question": "What does LangGraph add on top of LangChain?",
+     "outline": [
+      "Agent workflows as a graph of nodes and edges with explicit shared state",
+      "Loops and branches, which plain chains don't express well",
+      "Checkpoints: pause, resume and human-in-the-loop approval",
+      "Easier to test and debug each node"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-mcp-1",
+     "module": "genai-mcp",
+     "skill": "MCP and AI tooling",
+     "question": "What is the Model Context Protocol (MCP), and what problem does it solve?",
+     "outline": [
+      "An open standard for connecting AI apps to tools and data",
+      "Hosts (apps) use clients to talk to servers that expose capabilities",
+      "One server works with many hosts, instead of a custom integration per app",
+      "Standard discovery of what a server offers"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-ops-1",
+     "module": "genai-ops",
+     "skill": "Deploying LLM apps (LLMOps)",
+     "question": "How do you containerise an LLM application?",
+     "outline": [
+      "A small base image, pinned dependencies and a non-root user",
+      "Configuration and secrets from environment variables or a secret store, never baked in",
+      "Health and readiness endpoints; keep model files outside the image or cached at startup",
+      "GPU base images and drivers only when serving the model yourself"
+     ]
+    },
+    {
+     "kind": "behavioural",
+     "competency": "problem",
+     "question": "Tell me about a hard problem you solved."
+    }
+   ]
+  },
+  {
+   "track": "genai",
+   "module": "genai-mcp",
+   "count": 3,
+   "asked": [],
+   "competencies": [],
+   "session_no": 0,
+   "questions": [
+    {
+     "kind": "technical",
+     "id": "g-mcp-1",
+     "module": "genai-mcp",
+     "skill": "MCP and AI tooling",
+     "question": "What is the Model Context Protocol (MCP), and what problem does it solve?",
+     "outline": [
+      "An open standard for connecting AI apps to tools and data",
+      "Hosts (apps) use clients to talk to servers that expose capabilities",
+      "One server works with many hosts, instead of a custom integration per app",
+      "Standard discovery of what a server offers"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-mcp-2",
+     "module": "genai-mcp",
+     "skill": "MCP and AI tooling",
+     "question": "What are MCP tools, resources and prompts?",
+     "outline": [
+      "Tools: actions the model can call, with input schemas",
+      "Resources: data the app can read and add to the context (files, records)",
+      "Prompts: reusable prompt templates the server offers",
+      "Tools act, resources inform, prompts guide"
+     ]
+    },
+    {
+     "kind": "technical",
+     "id": "g-mcp-3",
+     "module": "genai-mcp",
+     "skill": "MCP and AI tooling",
+     "question": "How would you build a simple MCP server in Python?",
+     "outline": [
+      "Use the official MCP Python SDK and declare tools with typed arguments and descriptions",
+      "Implement each tool with input validation and clear errors",
+      "Run it over stdio for local hosts, or HTTP for remote use",
+      "Test it with an MCP inspector or a host before connecting an agent"
+     ]
+    }
+   ]
+  },
+  {
+   "track": "genai",
+   "module": "nope",
+   "count": 6,
+   "asked": [],
+   "competencies": [
+    {
+     "id": "leadership",
+     "title": "Leadership / ownership",
+     "question": "Tell me about a time you took the lead."
+    },
+    {
+     "id": "conflict",
+     "title": "Conflict",
+     "question": "Tell me about a disagreement with a colleague and how you handled it."
+    },
+    {
+     "id": "failure",
+     "title": "Failure",
+     "question": "Tell me about a time you failed."
+    },
+    {
+     "id": "pressure",
+     "title": "Pressure / deadlines",
+     "question": "Tell me about a time you worked under a tight deadline."
+    },
+    {
+     "id": "teamwork",
+     "title": "Teamwork",
+     "question": "Tell me about a successful team project."
+    },
+    {
+     "id": "problem",
+     "title": "Problem solving",
+     "question": "Tell me about a hard problem you solved."
+    },
+    {
+     "id": "learning",
+     "title": "Learning fast",
+     "question": "Tell me about a time you had to learn something quickly."
+    },
+    {
+     "id": "impact",
+     "title": "Impact",
+     "question": "What is the achievement you are most proud of?"
+    }
+   ],
+   "session_no": 0,
+   "questions": [
+    {
+     "kind": "behavioural",
+     "competency": "leadership",
+     "question": "Tell me about a time you took the lead."
+    }
+   ]
+  }
+ ],
  "days": [
   {
    "events": [

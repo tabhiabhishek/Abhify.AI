@@ -55,9 +55,11 @@ class StudyData(
     /** What the learner chose to share with this course's prompts: ticked memory ids and project ids only. */
     class Brain(val enabled: Boolean, val memories: List<Long>, val projects: List<String>)
     class MockQuestion(val i: Int, val kind: String, val skill: String?, val competency: String?, val question: String,
-                       var answer: String? = null, var seconds: Int? = null, var feedback: StudyCore.Feedback? = null)
+                       var answer: String? = null, var seconds: Int? = null, var feedback: StudyCore.Feedback? = null,
+                       val qid: String? = null, val module: String? = null, val outline: List<String> = emptyList())   // 9.8: written question, its outline
     class MockSession(val id: String, val created: Long, val source: String, val job: String?, val questions: List<MockQuestion>,
-                      var finished: Boolean = false, var summary: StudyCore.MockSummary? = null)
+                      var finished: Boolean = false, var summary: StudyCore.MockSummary? = null,
+                      val courseId: String? = null, val course: String? = null, val moduleId: String? = null, val module: String? = null)   // 9.8
     class Quality(val model: String, val verdict: String, val probes: Map<String, Boolean>, val seconds: Map<String, Double>, val at: Long, val advice: String)
     class LessonEntry(val course: String, val lesson: String, val title: String, val markdown: String, val at: Long, val model: String, val prefs: String,
                       val used: List<String> = emptyList())             // 7.2.0-dev.2: labels of the personal context the lesson used
@@ -180,14 +182,17 @@ class StudyData(
         fun MockSession.toJson(): JSONObject = JSONObject().put("id", id).put("created", created).put("source", source).put("job", job ?: JSONObject.NULL)
             .put("questions", JSONArray(questions.map { q -> JSONObject().put("i", q.i).put("kind", q.kind).put("skill", q.skill ?: JSONObject.NULL)
                 .put("competency", q.competency ?: JSONObject.NULL).put("question", q.question).put("answer", q.answer ?: JSONObject.NULL)
-                .put("seconds", q.seconds ?: JSONObject.NULL).put("feedback", q.feedback?.let { with(StudyCore) { it.toJson() } } ?: JSONObject.NULL) }))
+                .put("seconds", q.seconds ?: JSONObject.NULL).put("feedback", q.feedback?.let { with(StudyCore) { it.toJson() } } ?: JSONObject.NULL)
+                .apply { q.qid?.let { put("qid", it) }; q.module?.let { put("module", it) }; if (q.outline.isNotEmpty()) put("outline", JSONArray(q.outline)) } }))
             .put("finished", finished).put("summary", summary?.let { with(StudyCore) { it.toJson() } } ?: JSONObject.NULL)
+            .apply { courseId?.let { put("course_id", it).put("course", course ?: "").put("module_id", moduleId ?: JSONObject.NULL).put("module", module ?: JSONObject.NULL) } }
         private fun mockFrom(o: JSONObject): MockSession {
             val qa = o.optJSONArray("questions") ?: JSONArray()
             return MockSession(o.getString("id"), o.optLong("created"), o.optString("source"), str(o, "job"), (0 until qa.length()).mapNotNull { qa.optJSONObject(it) }.map { q ->
                 MockQuestion(q.optInt("i"), q.optString("kind"), str(q, "skill"), str(q, "competency"), q.optString("question"), str(q, "answer"),
-                    if (q.isNull("seconds")) null else q.optInt("seconds"), StudyCore.feedbackFrom(q.optJSONObject("feedback")))
-            }, o.optBoolean("finished"), StudyCore.mockSummaryFrom(o.optJSONObject("summary")))
+                    if (q.isNull("seconds")) null else q.optInt("seconds"), StudyCore.feedbackFrom(q.optJSONObject("feedback")),
+                    str(q, "qid"), str(q, "module"), strs(q.optJSONArray("outline")))
+            }, o.optBoolean("finished"), StudyCore.mockSummaryFrom(o.optJSONObject("summary")), str(o, "course_id"), str(o, "course"), str(o, "module_id"), str(o, "module"))
         }
         fun Quality.toJson(): JSONObject = JSONObject().put("model", model).put("verdict", verdict).put("probes", JSONObject(probes as Map<*, *>))
             .put("seconds", JSONObject().apply { seconds.forEach { (k, v) -> put(k, v) } }).put("at", at).put("advice", advice)

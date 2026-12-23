@@ -136,6 +136,49 @@ object LearningCore {
         return best
     }
 
+    // ---------------------------------------------------------------- course practice interview (dev.3)
+    /** One practice-interview question: technical (from the written bank, or a lesson when a course has none) or behavioural. */
+    data class IQ(val kind: String, val id: String? = null, val module: String? = null, val skill: String? = null, val question: String,
+                  val outline: List<String> = emptyList(), val competency: String? = null)
+    data class BankQ(val id: String, val module: String, val q: String, val outline: List<String>)
+    data class Comp(val id: String, val question: String)
+    data class Mod(val id: String, val title: String, val lessons: List<Pair<String, String>>)   // lesson id to title
+
+    private fun <T> roundRobin(groups: List<List<T>>): List<T> {
+        val out = ArrayList<T>(); var k = 0
+        while (groups.any { k < it.size }) { groups.forEach { if (k < it.size) out += it[k] }; k++ }
+        return out
+    }
+
+    /** Written questions not asked before first, spread across modules; a course without written questions gets one per
+     *  lesson; about one STAR question in four, after every third technical one. */
+    fun interviewQuestions(bank: Map<String, List<BankQ>>, track: String?, modules: List<Mod>, moduleId: String? = null, count: Int = 6,
+                           asked: List<String> = emptyList(), competencies: List<Comp> = emptyList(), sessionNo: Int = 0): List<IQ> {
+        val n = count.coerceIn(3, 12)
+        val mods = modules.filter { moduleId == null || it.id == moduleId }
+        val titles = modules.associate { it.id to it.title }
+        var pool = (bank[track.orEmpty()] ?: emptyList()).filter { it.module in titles && (moduleId == null || it.module == moduleId) }
+            .map { IQ("technical", it.id, it.module, titles[it.module], it.q, it.outline) }
+        if (pool.isEmpty()) pool = mods.flatMap { m -> m.lessons.map { (lid, lt) ->
+            IQ("technical", "lesson:$lid", m.id, titles[m.id], "Explain $lt, and give an example of where you would use it.") } }
+        val seen = asked.toSet(); val order = mods.map { it.id }
+        fun groups(qs: List<IQ>) = order.map { mid -> qs.filter { it.module == mid } }
+        val ranked = roundRobin(groups(pool.filter { it.id !in seen })) + roundRobin(groups(pool.filter { it.id in seen }))
+        val nBeh = if (competencies.isEmpty()) 0 else minOf(competencies.size, maxOf(1, n / 4))
+        val tech = ranked.take(n - nBeh)
+        val beh = (0 until nBeh).map { k -> val c = competencies[(sessionNo + k) % competencies.size]; IQ("behavioural", question = c.question, competency = c.id) }
+        val out = ArrayList<IQ>(); var b = 0
+        tech.forEachIndexed { k, q -> out += q; if ((k + 1) % 3 == 0 && b < beh.size) out += beh[b++] }
+        return out + beh.drop(b)
+    }
+
+    /** assets/interview_bank.json (the same file as Windows and the Web): course id to its written questions. */
+    fun bank(json: String): Map<String, List<BankQ>> {
+        val c = org.json.JSONObject(json).getJSONObject("courses")
+        return c.keys().asSequence().associateWith { k -> val a = c.getJSONArray(k); (0 until a.length()).map { a.getJSONObject(it) }.map { q ->
+            val o = q.optJSONArray("outline"); BankQ(q.getString("id"), q.getString("module"), q.getString("q"), (0 until (o?.length() ?: 0)).map { o!!.getString(it) }) } }
+    }
+
     fun gapLinks(gaps: List<String>, tracks: List<Track>, jobSkills: List<String> = emptyList(), started: List<String> = emptyList()) =
         gaps.map { it to moduleForSkill(it, tracks, jobSkills, started) }
 

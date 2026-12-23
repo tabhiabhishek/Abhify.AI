@@ -104,7 +104,39 @@ export function moduleForSkill(skill, tracks, jobSkills = [], started = []) {
   });
   return best;
 }
-export const gapLinks = (gaps, tracks, jobSkills = [], started = []) => gaps.map((g) => ({ skill: g, link: moduleForSkill(g, tracks, jobSkills, started) }));
+/* ---------- course practice interview (dev.3) ---------- */
+function roundRobin(groups) {
+  const out = [];
+  for (let k = 0; groups.some((g) => k < g.length); k++) for (const g of groups) if (k < g.length) out.push(g[k]);
+  return out;
+}
+
+/** The questions of a practice interview for a course (or one module): written questions not asked before first, spread
+ *  across modules; a course without written questions gets one per lesson; about one STAR question in four. */
+export function interviewQuestions(bank, track, modules, moduleId = null, count = 6, asked = [], competencies = [], sessionNo = 0) {
+  count = Math.max(3, Math.min(12, Math.trunc(Number(count) || 6)));
+  const mods = modules.filter((m) => moduleId == null || m.id === moduleId);
+  const titles = Object.fromEntries(modules.map((m) => [m.id, m.title ?? m.id]));
+  const written = ((bank.courses || {})[track || ''] || []).filter((q) => q.module in titles);
+  let pool = written.filter((q) => moduleId == null || q.module === moduleId)
+    .map((q) => ({ kind: 'technical', id: q.id, module: q.module, skill: titles[q.module], question: q.q, outline: [...(q.outline || [])] }));
+  if (!pool.length) {
+    pool = mods.flatMap((m) => (m.lessons || []).map((l) => ({ kind: 'technical', id: `lesson:${l.id}`, module: m.id, skill: titles[m.id],
+      question: `Explain ${l.title}, and give an example of where you would use it.`, outline: [] })));
+  }
+  const seen = new Set(asked), order = mods.map((m) => m.id);
+  const groups = (qs) => order.map((mid) => qs.filter((q) => q.module === mid));
+  const ranked = [...roundRobin(groups(pool.filter((q) => !seen.has(q.id)))), ...roundRobin(groups(pool.filter((q) => seen.has(q.id))))];
+  const comps = [...competencies];
+  const nBeh = comps.length ? Math.min(comps.length, Math.max(1, Math.trunc(count / 4))) : 0;
+  const tech = ranked.slice(0, count - nBeh);
+  const beh = Array.from({ length: nBeh }, (_, k) => { const c = comps[(sessionNo + k) % comps.length]; return { kind: 'behavioural', competency: c.id, question: c.question }; });
+  const out = []; let b = 0;
+  tech.forEach((q, k) => { out.push(q); if ((k + 1) % 3 === 0 && b < beh.length) out.push(beh[b++]); });
+  return [...out, ...beh.slice(b)];
+}
+
+export const gapLinks =(gaps, tracks, jobSkills = [], started = []) => gaps.map((g) => ({ skill: g, link: moduleForSkill(g, tracks, jobSkills, started) }));
 
 /* ---------------- dashboard series ---------------- */
 export function daySeries(events, today, days) {

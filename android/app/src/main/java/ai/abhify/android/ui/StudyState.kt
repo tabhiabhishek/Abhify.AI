@@ -37,7 +37,7 @@ class StudyState(private val vm: AppViewModel) {
 
     enum class Section(val label: String, val glyph: String) { TODAY("Today", "☀"), COURSES("Courses", "📘"), PLAN("Interview plan", "🗓"), STORIES("STAR stories", "⭐") }
     enum class Screen { HOME, PREFS, COURSE, LESSON, REVISION, STORY, MOCK, TAILOR }
-    enum class CourseTab(val label: String) { ROADMAP("Roadmap"), PRACTICE("Practice"), CARDS("Flashcards"), CAPSTONE("Capstone"), PROGRESS("Progress") }
+    enum class CourseTab(val label: String) { ROADMAP("Roadmap"), PRACTICE("Practice"), INTERVIEW("Interview"), CARDS("Flashcards"), CAPSTONE("Capstone"), PROGRESS("Progress") }
 
     /** One practice question on screen; [picked] once answered. */
     class PracticeQ(val q: StudyData.Question, val picked: Int? = null)
@@ -152,7 +152,10 @@ class StudyState(private val vm: AppViewModel) {
             Screen.COURSE, Screen.PREFS -> { cancel(); screen.value = Screen.HOME; section.value = Section.COURSES; refresh() }
             Screen.REVISION -> { cancel(); if (revCourse.value != null) openCourse(revCourse.value!!, CourseTab.CARDS) else { screen.value = Screen.HOME; refresh() } }
             Screen.STORY -> { cancel(); screen.value = Screen.HOME; refresh() }
-            Screen.MOCK -> { cancel(); if (mock.value != null) { mock.value = null; loadMocks() } else { screen.value = Screen.HOME; refresh() } }
+            Screen.MOCK -> { cancel()
+                val course = mock.value?.courseId                           // 9.8: a course interview goes back to its course
+                if (course != null) { mock.value = null; openCourse(course, CourseTab.INTERVIEW); loadCourseMocks() }
+                else if (mock.value != null) { mock.value = null; loadMocks() } else { screen.value = Screen.HOME; refresh() } }
             Screen.TAILOR -> { cancel(); screen.value = Screen.HOME; tailored.value = null; refresh() }
             Screen.HOME -> return false
         }
@@ -176,6 +179,7 @@ class StudyState(private val vm: AppViewModel) {
                 detail.value = io { service.courseDetail(id) }; dash.value = io { service.dashboard(id) }
                 screen.value = if (dash.value?.prefs?.chosen == true) Screen.COURSE else Screen.PREFS
                 if (screen.value == Screen.COURSE && courseTab.value == CourseTab.PRACTICE && practice.isEmpty()) startPractice(practiceModule.value, practiceWeak.value)
+                if (screen.value == Screen.COURSE && courseTab.value == CourseTab.INTERVIEW) courseMocks.apply { clear(); addAll(io { service.mockList(id) }) }
             } finally { loading.value = false }
         }
     }
@@ -202,6 +206,7 @@ class StudyState(private val vm: AppViewModel) {
         when (t) {
             CourseTab.PRACTICE -> if (practice.isEmpty()) startPractice(null, false)
             CourseTab.CARDS -> openRevision(weekly = false, course = cid.value)
+            CourseTab.INTERVIEW -> loadCourseMocks()
             else -> {}
         }
     }
@@ -480,6 +485,14 @@ class StudyState(private val vm: AppViewModel) {
         }
     }
     fun nextMockQuestion() { mockNote.value = null; mockIndex.intValue++ }
+    // 9.8 dev.3: a practice interview on the open course or one of its modules (written questions: ready at once), and its history
+    val courseMocks = mutableStateListOf<StudyService.MockListItem>()
+    fun loadCourseMocks() { val id = cid.value ?: return; task(null) { val l = io { service.mockList(id) }; courseMocks.clear(); courseMocks.addAll(l) } }
+    fun startCourseMock(moduleId: String?, count: Int) {
+        val id = cid.value ?: return
+        task(null) { val m = io { service.courseMockStart(id, moduleId, count) }; mockNote.value = null; mockIndex.intValue = 0; mock.value = m; screen.value = Screen.MOCK }
+    }
+    fun openCourseMock(sid: String) { screen.value = Screen.MOCK; openMockSession(sid) }
     fun finishMock() { val m = mock.value ?: return; task(null) { mock.value = io { service.mockFinish(m.id) } } }
     fun deleteMock(id: String) = task(null) {
         io { service.mockDelete(id) }; if (mock.value?.id == id) mock.value = null

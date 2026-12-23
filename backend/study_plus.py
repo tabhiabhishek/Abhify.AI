@@ -10,6 +10,7 @@ import uuid
 from datetime import date
 from typing import Any
 
+import learning_core as lc
 import study
 import study_core as sc
 from study import StudyError
@@ -203,7 +204,56 @@ def _mock_skills(d: dict) -> list[str]:
     return [k for k, _ in weak][:6]
 
 
-async def mock_start(count: int = 6, skills: list[str] | None = None, model: str | None = None) -> dict:
+def _bank() -> dict:
+    import json
+    from pathlib import Path
+    return json.loads(Path(__file__).with_name("interview_bank.json").read_text(encoding="utf-8"))
+
+
+def _keep(mocks: list[dict]) -> list[dict]:
+    """9.8: the last MAX_MOCKS sessions of each course, and the last MAX_MOCKS general ones (before: 20 in all)."""
+    out, seen = [], {}
+    for m in reversed(mocks):
+        k = m.get("course_id") or ""
+        seen[k] = seen.get(k, 0) + 1
+        if seen[k] <= MAX_MOCKS:
+            out.append(m)
+    return out[::-1]
+
+
+def course_mock(d: dict, course_id: str, module_id: str | None, count: int) -> dict:
+    """9.8 dev.3: a practice interview on one course or one module (learning_core.interview_questions, no model needed
+    for the questions). Questions asked in this course's earlier sessions come last."""
+    c = d["courses"].get(course_id)
+    if not c:
+        raise StudyError("Unknown course.")
+    mods = study.course_outline(c)["modules"]
+    if module_id and not any(m["id"] == module_id for m in mods):
+        raise StudyError("That module isn't part of this course.")
+    earlier = [m for m in d.get("mocks", []) if m.get("course_id") == course_id]
+    asked = [q["qid"] for m in earlier for q in m["questions"] if q.get("qid")]
+    plan = lc.interview_questions(_bank(), c.get("track"), mods, module_id, count, asked, study.tracks()["competencies"], len(earlier))
+    qs = [{"i": i, "kind": q["kind"], "skill": q.get("skill"), "competency": q.get("competency"), "question": q["question"], "qid": q.get("id"),
+           "module": q.get("module"), "outline": q.get("outline", []), "answer": None, "seconds": None, "feedback": None} for i, q in enumerate(plan)]
+    module = next((m["title"] for m in mods if m["id"] == module_id), None)
+    return {"id": "m-" + uuid.uuid4().hex[:10], "created": int(time.time() * 1000), "source": "course", "job": None, "course_id": course_id,
+            "course": c["title"], "module_id": module_id, "module": module, "questions": qs, "finished": False, "summary": None}
+
+
+def course_mock_start(course_id: str, module_id: str | None = None, count: int = 6) -> dict:
+    with study._lock:
+        d = study.load()
+        s = course_mock(d, course_id, module_id, count)
+        d["mocks"] = _keep(d.get("mocks", []) + [s])
+        study._touch(d)
+        study.save(d)
+    return s
+
+
+async def mock_start(count: int = 6, skills: list[str] | None = None, model: str | None = None, course_id: str | None = None,
+                     module_id: str | None = None) -> dict:
+    if course_id:                                                      # 9.8: a course or module practice interview
+        return course_mock_start(course_id, module_id, count)
     d = study.load()
     skills = [s for s in (skills or _mock_skills(d)) if s][:8]
     comps = study.tracks()["competencies"]
@@ -227,7 +277,7 @@ async def mock_start(count: int = 6, skills: list[str] | None = None, model: str
          "job": (d.get("plan") or {}).get("jd_title"), "questions": qs, "finished": False, "summary": None}
     with study._lock:
         d = study.load()
-        d["mocks"] = (d.get("mocks", []) + [s])[-MAX_MOCKS:]
+        d["mocks"] = _keep(d.get("mocks", []) + [s])
         study._touch(d)
         study.save(d)
     return s
@@ -264,7 +314,8 @@ async def mock_answer(sid: str, i: int, answer: str, seconds: int, model: str | 
         s["questions"][i].update({"answer": answer, "seconds": max(0, min(3600, int(seconds or 0))), "feedback": fb})
         study._touch(d)
         study.save(d)
-    return {"feedback": fb, "note": None if fb else "The AI's scores weren't usable this time; your answer is saved. Try scoring again."}
+    return {"feedback": fb, "outline": q.get("outline") or [],                # 9.8: the model answer outline, shown after you answer
+            "note": None if fb else "The AI's scores weren't usable this time; your answer is saved. Try scoring again."}
 
 
 def mock_finish(sid: str) -> dict:
@@ -277,9 +328,12 @@ def mock_finish(sid: str) -> dict:
         return s
 
 
-def mock_list() -> list[dict]:
+def mock_list(course_id: str | None = None) -> list[dict]:
+    """Newest first; with [course_id], only that course's practice interviews (9.8)."""
     return [{"id": m["id"], "created": m["created"], "job": m.get("job"), "questions": len(m["questions"]),
-             "answered": sum(1 for q in m["questions"] if q["answer"]), "summary": m.get("summary")} for m in reversed(study.load().get("mocks", []))]
+             "answered": sum(1 for q in m["questions"] if q["answer"]), "summary": m.get("summary"), "course_id": m.get("course_id"),
+             "course": m.get("course"), "module_id": m.get("module_id"), "module": m.get("module")}
+            for m in reversed(study.load().get("mocks", [])) if course_id is None or m.get("course_id") == course_id]
 
 
 def mock_get(sid: str) -> dict:

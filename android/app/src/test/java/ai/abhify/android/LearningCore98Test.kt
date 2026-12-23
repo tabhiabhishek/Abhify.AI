@@ -63,6 +63,23 @@ class LearningCore98Test {
         }
     }
 
+    @Test fun interviewCases() {                                       // dev.3: the course practice interview
+        val bank = LearningCore.bank(File("src/main/assets/interview_bank.json").readText())
+        val raw = WorkflowCore.plain(JSONObject(File("src/main/assets/study_tracks.json").readText())) as Map<String, Any?>
+        val mods = (raw["tracks"] as List<Map<String, Any?>>).associate { t -> t["id"] as String to (t["modules"] as List<Map<String, Any?>>).map { m ->
+            LearningCore.Mod(m["id"] as String, m["title"] as String, (m["lessons"] as List<Map<String, Any?>>).map { it["id"] as String to it["title"] as String }) } }
+        for (c in list("interviews")) {
+            val comps = (c["competencies"] as List<Map<String, Any?>>).map { LearningCore.Comp(it["id"] as String, it["question"] as String) }
+            val got = LearningCore.interviewQuestions(bank, c["track"] as String, mods[c["track"]] ?: emptyList(), c["module"] as String?, (c["count"] as Number).toInt(),
+                c["asked"] as List<String>, comps, (c["session_no"] as Number).toInt())
+            val want = (c["questions"] as List<Map<String, Any?>>).map { q ->
+                if (q["kind"] == "behavioural") LearningCore.IQ("behavioural", question = q["question"] as String, competency = q["competency"] as String)
+                else LearningCore.IQ("technical", q["id"] as String, q["module"] as String, q["skill"] as String, q["question"] as String, q["outline"] as List<String>)
+            }
+            assertEquals(c.toString().take(200), want, got)
+        }
+    }
+
     @Test fun homeLearningCardIncludesStudyCourses() {              // 9.8 dev.1 fix
         val home = File("src/main/java/ai/abhify/android/ui/V45Screens.kt").readText()
         assertTrue(home.contains("study?.courses ?: 0, study?.lessonsDone ?: 0)"))                     // courses and lessons now passed

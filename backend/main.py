@@ -1321,6 +1321,8 @@ class StudyMockIn(BaseModel):
     count: int = Field(6, ge=3, le=12)
     skills: list[str] = Field(default_factory=list, max_length=8)
     model: str | None = Field(None, max_length=200)
+    course_id: str | None = Field(None, max_length=80)       # 9.8: a practice interview on a course
+    module_id: str | None = Field(None, max_length=80)       # ... or on one of its modules
 
 
 class StudyMockAnswerIn(BaseModel):
@@ -1362,12 +1364,14 @@ async def study_tailor(req: StudyTailorIn):
 
 @app.post("/learn/mock", dependencies=[Depends(local_only)])
 async def study_mock_start(req: StudyMockIn):
+    if req.course_id:                                        # 9.8: written questions, no model needed to start
+        return _study_call(study_plus.course_mock_start, req.course_id, req.module_id, req.count)
     return await _study_ai(study_plus.mock_start(req.count, req.skills, await _study_model(req.model)))
 
 
 @app.get("/learn/mock", dependencies=[Depends(local_only)])
-def study_mock_list():
-    return {"sessions": study_plus.mock_list()}
+def study_mock_list(course_id: str | None = None):
+    return {"sessions": study_plus.mock_list(course_id)}
 
 
 @app.get("/learn/mock/{sid}", dependencies=[Depends(local_only)])

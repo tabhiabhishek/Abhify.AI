@@ -58,7 +58,7 @@ def test_shell_revision_and_version_for_7_0():
     import version
     sw = _read("sw.js")
     assert version.__version__ == "9.7.0"
-    assert "const SHELL_REV = 'ui980.2';" in sw and f"const CACHE_VERSION = 'abhify-v{version.__version__}';" in sw
+    assert "const SHELL_REV = 'ui980.3';" in sw and f"const CACHE_VERSION = 'abhify-v{version.__version__}';" in sw
 
 
 def test_synapse_tokens_present():

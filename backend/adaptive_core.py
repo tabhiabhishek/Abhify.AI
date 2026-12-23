@@ -100,7 +100,7 @@ _REASON = re.compile(r"\b(why|prove|step by step|reason|logic|compare|calculate|
 _RESEARCH = re.compile(r"\b(latest|news|current affairs|research|sources?|recent)\b", re.I)
 # Publisher-stated strengths by model family name (the same as the Model Hub's labels in app.js HUB_TRAITS)
 _TRAITS = (("coder", "coding"), ("deepseek-r1", "reasoning"), ("phi4", "reasoning"), ("phi-4", "reasoning"), ("qwen", "multilingual"),
-           ("gemma", "multilingual"), ("llava", "vision"), ("vision", "vision"))
+           ("gemma", "multilingual"), ("llava", "vision"), ("vision", "vision"), ("qwen2.5vl", "vision"), ("moondream", "vision"))  # 9.9: + the image models
 
 
 def devanagari(text: str) -> float:

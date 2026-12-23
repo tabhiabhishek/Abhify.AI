@@ -5351,7 +5351,7 @@ function adviceFor(name) {
 const hub = { q: '', f: new Set() };
 // 9.1: the same list as backend adaptive_core._TRAITS (a test keeps them equal)
 const HUB_TRAITS = [['coder', 'coding'], ['deepseek-r1', 'reasoning'], ['phi4', 'reasoning'], ['phi-4', 'reasoning'], ['qwen', 'multilingual'],
-  ['gemma', 'multilingual'], ['llava', 'vision'], ['vision', 'vision']];
+  ['gemma', 'multilingual'], ['llava', 'vision'], ['vision', 'vision'], ['qwen2.5vl', 'vision'], ['moondream', 'vision']];   // 9.9: + the image models
 function hubTraits(name) { const n = String(name || '').toLowerCase(); return [...new Set(HUB_TRAITS.filter(([k]) => n.includes(k)).map(([, t]) => t))]; }
 function hubMatch(r, fits) {                                             // pure (tested)
   const text = [r.name, r.family, r.use, r.license, r.parameters, r.parameter_size].filter(Boolean).join(' ').toLowerCase();

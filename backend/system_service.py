@@ -518,6 +518,10 @@ def estimate_download_gb(model: str) -> float:
             return p["download_gb"] - 0.27
         if model == p["embed"]:
             return 0.27
+    import vision                                                    # 9.9: image models have known sizes (not "unknown 5 GB")
+    for m in vision.MODELS:
+        if model == m["name"]:
+            return m["download_bytes"] / GB
     return 5.0                               # unknown model: assume a typical 7B download
 
 

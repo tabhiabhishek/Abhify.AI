@@ -183,6 +183,16 @@
   "llama3.2:3b": [],
   "llava:7b": [
    "vision"
+  ],
+  "qwen2.5vl:3b": [
+   "multilingual",
+   "vision"
+  ],
+  "moondream:1.8b": [
+   "vision"
+  ],
+  "granite3.2-vision:2b": [
+   "vision"
   ]
  }
 }

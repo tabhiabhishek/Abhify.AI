@@ -1422,7 +1422,7 @@ The owner asked for 7.9 and 8.0 together and named the build **8.0.0**.
 **API (Windows):**
 - `POST /actions/plan`, `POST /actions/suggest`;
 - `GET /os/overview`, `GET /os/monthly`, `POST /os/reminders/check` (all under `/os`);
-- `GET /vision/status`, `POST /vision/ask` (all under `/vision`).
+- `GET /vision/status`, `POST /vision/ask` (all under `/vision`). 9.9: `/vision/status` also returns each model's `fit` (fits / comfortable / gpu or cpu / reason, from `media_core.model_fit`), `recommended` and `device`; `/vision/ask` without a model picks the installed one by the question (`vision.pick`).
 
 **Storage (additive):**
 - Habits: optional `remind` field.

@@ -12,6 +12,7 @@ on 2026-11-27. memory_required_gb is an estimate (model files + 1.5 GB working m
 from __future__ import annotations
 
 import base64
+import re
 from typing import Any
 
 import httpx
@@ -75,13 +76,58 @@ def _installed_name(name: str, installed: list[str]) -> str | None:
     return None
 
 
+def device() -> dict[str, Any]:
+    """9.9: this computer for the shared model-fit rule: memory, the largest NVIDIA GPU's memory, free disk where Ollama
+    keeps models (None when a value can't be read)."""
+    import local_file_service as lfs
+    import system_service as system
+    ram = system._ram().get("total_gb")
+    vram = max([g.get("vram_gb") or 0 for g in system.detect_gpus()] or [0])
+    try:
+        disk = round(lfs.free_bytes(system.ollama_models_dir()) / GB, 1)
+    except OSError:
+        disk = None
+    return {"ram_gb": ram or 0, "vram_gb": vram, "disk_free_gb": disk}
+
+
+# 9.9: the order a recommendation follows (best all-round first); the question decides among installed models (pick)
+PREFERENCE = ["qwen2.5vl:3b", "granite3.2-vision:2b", "moondream:1.8b", "gemma3:4b"]
+_TEXTUAL = re.compile(r"\b(read|text|written|says?|screenshot|screen|error|message|code|ocr|translate|letters?|words?)\b", re.I)
+_TABULAR = re.compile(r"\b(chart|graph|plot|table|diagram|invoice|receipt|bill|form|document|spreadsheet|axis|bars?|columns?|rows?)\b", re.I)
+
+
+def pick(installed: list[str], question: str, fits: dict[str, bool] | None = None) -> str | None:
+    """9.9: which installed image model answers this question: charts, tables and documents go to granite3.2-vision,
+    reading text and screenshots to qwen2.5vl, anything else to the best all-round one. Models that don't fit this
+    computer are used only when nothing else is installed. Pure (tested)."""
+    if not installed:
+        return None
+    fits = fits or {}
+    q = str(question or "")
+    want = (["granite3.2-vision:2b", "qwen2.5vl:3b"] if _TABULAR.search(q) else
+            ["qwen2.5vl:3b", "granite3.2-vision:2b"] if _TEXTUAL.search(q) else [])
+    order = want + [n for n in PREFERENCE if n not in want]
+    ranked = [n for n in order if n in installed] + [n for n in installed if n not in order]
+    return next((n for n in ranked if fits.get(n, True)), ranked[0])
+
+
 async def status() -> dict[str, Any]:
+    import media_core
     import system_service as system
     st = await system.ollama_status()
     names = [m["name"] for m in st.get("models", [])]
-    models = [{**m, "download_gb": round(m["download_bytes"] / GB, 2), "installed": _installed_name(m["name"], names) is not None} for m in MODELS]
+    dev = device()
+    models = []
+    for m in MODELS:
+        inst = _installed_name(m["name"], names) is not None
+        dl = round(m["download_bytes"] / GB, 2)
+        fit = media_core.model_fit({"name": m["name"], "memory_gb": m["memory_required_gb"], "download_gb": dl, "installed": inst}, dev)
+        models.append({**m, "download_gb": dl, "installed": inst, "fit": fit})
+    by_name = {m["name"]: m for m in models}
+    recommended = media_core.best_fit([{"name": n, "memory_gb": by_name[n]["memory_required_gb"], "download_gb": by_name[n]["download_gb"],
+                                        "installed": by_name[n]["installed"]} for n in PREFERENCE], dev)
     return {"reachable": st["reachable"], "models": models, "installed": [m["name"] for m in models if m["installed"]],
-            "local_only": True, "max_mb": MAX_BYTES // (1024 * 1024)}
+            "recommended": recommended, "device": dev, "local_only": True, "max_mb": MAX_BYTES // (1024 * 1024)}
 
 
 async def ask(image_b64: str, question: str, model: str | None = None) -> dict[str, Any]:
@@ -92,7 +138,8 @@ async def ask(image_b64: str, question: str, model: str | None = None) -> dict[s
         raise RuntimeError("Ollama isn't running on this computer. Start it (AI models & setup), then try again.")
     if not st["installed"]:
         raise LookupError("No image model is installed yet. Choose one under Ask about an image and press Download.")
-    name = model if model in st["installed"] else st["installed"][0]
+    fits = {m["name"]: m["fit"]["fits"] for m in st["models"]}
+    name = model if model in st["installed"] else pick(st["installed"], q, fits)          # 9.9: chosen by the question
     body = {"model": name, "stream": False, "options": {"temperature": 0.2, "num_predict": 600},
             "messages": [{"role": "user", "content": q, "images": [base64.b64encode(data).decode("ascii")]}]}
     url = get_settings().ollama_base_url

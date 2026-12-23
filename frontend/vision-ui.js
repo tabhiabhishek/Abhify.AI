@@ -12,6 +12,12 @@ let image = null;                       // { name, dataUrl, size }
 let pollTimer = 0;
 
 function gb(n) { return `${(n / 1024 ** 3).toFixed(1)} GB`; }
+/* 9.9: whether the model fits this computer (the shared model-fit rule, computed by the app); pure (tested) */
+export function fitLine(m, recommended) {
+  if (!m.fit) return '';
+  if (m.name === recommended) return `<br><span class="tag">Recommended for this computer</span> ${esc(m.fit.reason)}`;
+  return m.fit.fits ? `<br>Fits this computer: ${esc(m.fit.reason)}` : `<br><b>Too big for this computer.</b> ${esc(m.fit.reason)}`;
+}
 async function renderModels() {
   const box = $('#visionModels');
   if (web()) { box.innerHTML = stateHtml('empty', 'Not available in the Web app', 'Asking about images needs an image model on a computer: use the Windows app. On Android, attach a photo in chat to read its text.', true); return null; }
@@ -22,7 +28,8 @@ async function renderModels() {
   const rows = st.models.map((m) => {
     const p = pulls[m.name];
     const prog = p && p.status === 'downloading' ? ` · downloading ${p.total ? Math.floor((p.completed * 100) / p.total) : 0}%` : p && p.status === 'error' ? ` · ${esc(p.message || 'download failed')}` : '';
-    return `<div class="row-tight" data-vmodel="${esc(m.name)}"><span class="small"><b>${esc(m.name)}</b> · ${esc(m.use)} · ${gb(m.download_bytes)} download · needs about ${m.memory_required_gb} GB memory · ${esc(m.license)}${prog}</span>
+    const fit = fitLine(m, st.recommended);
+    return `<div class="row-tight" data-vmodel="${esc(m.name)}" data-vfit="${m.fit && !m.fit.fits ? 'no' : 'yes'}"><span class="small"><b>${esc(m.name)}</b> · ${esc(m.use)} · ${gb(m.download_bytes)} download · needs about ${m.memory_required_gb} GB memory · ${esc(m.license)}${prog}${fit}</span>
       ${m.installed ? '<span class="tag">Installed</span>' : `<button type="button" class="btn btn-ghost btn-sm" data-vdl="${esc(m.name)}" ${p && p.status === 'downloading' ? 'disabled' : ''}>Download</button>`}</div>`;
   }).join('');
   box.innerHTML = `${st.reachable ? '' : '<p class="small" role="alert">Ollama isn\'t running on this computer. Start it (AI models & setup).</p>'}
@@ -71,7 +78,8 @@ function click(ev) {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.vdl) {
     const name = b.dataset.vdl, row = b.closest('[data-vmodel]');
-    if (!confirm(`Download ${name}? ${row ? row.textContent.split('·').slice(2, 3).join('').trim() : ''}\nIt is saved by Ollama on this computer and can be removed in AI Models.`)) return;
+    const tooBig = row?.dataset.vfit === 'no' ? '\nThis model is too big for this computer: it may not load, or may make the computer very slow.' : '';   // 9.9
+    if (!confirm(`Download ${name}? ${row ? row.textContent.split('·').slice(2, 3).join('').trim() : ''}${tooBig}\nIt is saved by Ollama on this computer and can be removed in AI Models.`)) return;
     b.disabled = true;
     api('/setup/models/pull', { method: 'POST', body: { model: name, confirm: true } }).then(() => renderModels()).catch((e) => { toast(errText(e)); renderModels(); });
     return;

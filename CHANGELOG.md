@@ -3,6 +3,31 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.9.0-dev.1]: the shared media rules, and image models that fit this computer (source only)
+
+The first step of the approved 9.9 plan, Multimodal 2.0 (`docs/ABHIFY_9_9_IMPLEMENTATION_PLAN.md`), on the branch `dev/9.9.0` from 9.8.0 final.
+
+**New shared rules** (`backend/media_core.py`, `frontend/media-core.js`, Android `media/MediaCore.kt`), pinned by 138 cases in `backend/tests/data/media_cases.json`. No screens use them yet. They cover:
+- **Times and subtitles:** clock times ("12:40", "1:02:03"); reading `.srt` and `.vtt` into timed segments (cue settings, styling tags and NOTE/STYLE blocks left out); writing both formats back.
+- **Transcripts:** sections at long pauses and topic changes (no AI model), each with a title; search with times, including "quoted phrases".
+- **Citations:**
+  - one reference for every source: "report.pdf, page 3", "lecture.mp4, 12:40", "photo.png, image text";
+  - a check that every time an answer cites exists in the transcript.
+- **Charts from data:**
+  - reading CSV (comma, semicolon or tab, quoted cells);
+  - numbers such as "1,250", "1,00,000", "₹ 400", "12.5%" and "(40)";
+  - a bar, line or pie series with a one-line text summary for screen readers.
+- **Model fit:** whether a model fits a device (memory, graphics memory, free disk), with the reason. A model that doesn't fit is never recommended.
+
+**Windows, image questions (Ask about an image):**
+- **Fit:** each image model now says whether it fits this computer, and why; the one that fits best is marked "Recommended for this computer". Downloading a model that is too big asks with a warning first.
+- **Model choice:** when more than one image model is installed, the question picks it. Charts, tables and documents go to granite3.2-vision; reading text and screenshots to qwen2.5vl; anything else to the best all-round model. A model that doesn't fit is used only when it's the only one.
+- **Fixes:**
+  - the disk-space check before a download now uses the real size of image models (it assumed 5 GB);
+  - the Model Hub now labels qwen2.5vl and moondream as image models.
+
+SHELL_REV `ui990.1`. No database, permission or network change. Nothing new leaves the device.
+
 ## [9.8.0]: Learning & Career (2026-12-23)
 
 This is the release of the approved 9.8 plan (dev.1 to dev.5 below), built as a local release in `release/Abhify.AI-9.8.0`. It is not published. **Validated by the owner on the phone and the computer on 2026-12-23.**

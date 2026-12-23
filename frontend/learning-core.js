@@ -173,6 +173,44 @@ export function weekSeries(events, today, weeks) {
 export const heatLevel = (n) => (n <= 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4);
 export const calendar = (events, today, weeks = 12) => daySeries(events, today, weeks * 7).map((d) => ({ ...d, level: heatLevel(d.n) }));
 
+/** A chart's text for screen readers. */
+export function barsText(series, what, key = 'day') {
+  const total = series.reduce((a, x) => a + x.n, 0);
+  if (!total) return `${what}: none yet.`;
+  const top = series.reduce((b, x) => (x.n > b.n ? x : b), series[0]);
+  return `${what}: ${total} in all, most on ${top[key]} (${top.n}).`;
+}
+
+/** dev.5 Learning progress: one view across courses from the user's own records. */
+export function dashboard(inp, today) {
+  const log = inp.review_log || [], items = inp.review_items || [];
+  const reviews = log.map((e) => ({ day: e.day, n: 1 }));
+  const lessons = (inp.lesson_days || []).map((d) => ({ day: d, n: 1 }));
+  const ivs = (inp.interviews || []).filter((x) => x.percent != null).map((x, k) => [x, k])
+    .sort((a, b) => (a[0].day < b[0].day ? -1 : a[0].day > b[0].day ? 1 : a[1] - b[1])).map(([x]) => x);   // stable, as Python
+  const counts = {};
+  for (const e of [...reviews, ...lessons, ...ivs.map((x) => ({ day: x.day, n: 1 }))]) counts[e.day] = (counts[e.day] || 0) + e.n;
+  for (const d of new Set(inp.active_days || [])) if (!(d in counts)) counts[d] = 1;
+  const cal = calendar(Object.entries(counts).map(([day, n]) => ({ day, n })), today);
+  const perDay = daySeries(reviews, today, 14), perWeek = weekSeries(lessons, today, 8), q = dueQueue(items, today);
+  const groups = new Map();
+  for (const x of ivs) {
+    if (!groups.has(x.course)) groups.set(x.course, { course: x.course, title: x.title || x.course, scores: [] });
+    groups.get(x.course).scores.push(Math.trunc(x.percent));
+  }
+  const interviews = [...groups.values()].map((g) => { const s = g.scores.slice(-10); return { ...g, scores: s, trend: trend(s, 5) }; });
+  const courses = (inp.courses || []).map((c) => ({ id: c.id, title: c.title, done: Math.trunc(c.done), total: Math.trunc(c.total),
+    percent: Math.trunc(c.total) ? roundDays((100 * Math.trunc(c.done)) / Math.trunc(c.total)) : 0 }));
+  const active = cal.filter((d) => d.n > 0).length;
+  return {
+    courses,
+    reviews: { due: q.today.length, waiting: q.waiting, stats: reviewStats(log, today), forecast: forecast(items, today, 30), per_day: perDay,
+      per_day_text: barsText(perDay, 'Reviews per day, last 14 days') },
+    lessons: { per_week: perWeek, per_week_text: barsText(perWeek, 'Lessons finished per week, last 8 weeks', 'start'), total: lessons.length },
+    interviews, calendar: cal, active_days: active, calendar_text: `Active on ${active} of the last 84 days.`,
+  };
+}
+
 export function trend(values, tolerance) {
   if (values.length < 2) return null;
   const h = Math.floor(values.length / 2);

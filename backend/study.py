@@ -953,3 +953,40 @@ def import_data(body: dict) -> dict:
         save(d)
     n = load()
     return {"courses": len(n["courses"]), "stories": len(n["stories"]), "cards": len(n["cards"])}
+
+
+# --------------------------------------------------------------------------- 9.8 dev.5: the Learning progress page
+def _local_day(ms: int) -> str:
+    return datetime.fromtimestamp(int(ms) / 1000).date().isoformat()
+
+
+def progress_inputs(d: dict) -> dict:
+    """The records the Learning progress page is built from (learning_core.dashboard); nothing is estimated."""
+    courses, lesson_days = [], []
+    for k, c in d["courses"].items():
+        try:
+            mods = course_outline(c)["modules"]
+        except StudyError:
+            continue
+        ids = {l["id"] for m in mods for l in m["lessons"]}
+        courses.append({"id": k, "title": c["title"], "done": len(ids & set(c.get("done") or [])), "total": len(ids)})
+        lesson_days += [_local_day(h["at"]) for h in c.get("history", []) if h.get("kind") == "done" and h.get("at")]
+    items = ([{"id": f"card:{k}", "due": v.get("due"), "retired": bool(v.get("done"))} for k, v in d["cards"].items()]
+             + [{"id": f"q:{k}", "due": v.get("due"), "retired": bool(v.get("done")) or not v.get("due")} for k, v in d["reviews"].items()])
+    interviews = [{"course": m["course_id"], "title": m.get("course"), "day": _local_day(m["created"]), "percent": (m.get("summary") or {}).get("percent")}
+                  for m in d.get("mocks", []) if m.get("course_id")]
+    return {"courses": courses, "review_items": items, "review_log": d.get("review_log") or [], "lesson_days": lesson_days,
+            "interviews": interviews, "active_days": list(d.get("activity") or [])}
+
+
+def learning_progress(today: date | None = None) -> dict:
+    """Courses, reviews, practice interviews and the 12-week activity calendar in one view, from this computer's records."""
+    out = lc.dashboard(progress_inputs(load()), (today or date.today()).isoformat())
+    try:
+        import career_intel
+        s = career_intel.my_skills()
+        out["skills"] = {"overall": s.get("overall"), "counts": s.get("counts"), "focus": s.get("focus"), "strongest": s.get("strongest"),
+                         "rated": len(s.get("skills") or [])}
+    except Exception:  # noqa: BLE001  (the page still shows the Study parts)
+        out["skills"] = None
+    return out

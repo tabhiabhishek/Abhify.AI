@@ -87,6 +87,7 @@ fun StudyPrepView(vm: AppViewModel) {
             when (s.screen.value) {
                 Screen.HOME -> when (s.section.value) {
                     Section.TODAY -> TodayView(vm); Section.COURSES -> CoursesView(vm); Section.PLAN -> PlanView(vm); Section.STORIES -> StoriesView(vm)
+                    Section.PROGRESS -> ProgressView(vm)
                 }
                 Screen.PREFS -> PrefsView(vm)
                 Screen.COURSE -> CourseView(vm)
@@ -306,6 +307,95 @@ private fun ExportImport(vm: AppViewModel) {
     }
     pending?.let { uri -> StudyConfirm("Import study data?", "Your current study data on this phone is replaced by the file's. A copy of it is kept on the phone first.", "Import",
         { s.importFrom(uri) }) { pending = null } }
+}
+
+// ---------------------------------------------------------------------- 9.8 dev.5: Learning progress (Compose Canvas charts, each with a text summary)
+@Composable
+private fun BarsChart(values: List<Int>, first: String, last: String, description: String) {
+    val color = MaterialTheme.colorScheme.primary
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description }) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(80.dp)) {
+            val top = maxOf(1, values.maxOrNull() ?: 0); val bw = size.width / maxOf(1, values.size)
+            values.forEachIndexed { i, v ->
+                val h = (size.height - 4f) * v / top
+                drawRect(color, topLeft = androidx.compose.ui.geometry.Offset(i * bw + bw * 0.15f, size.height - h), size = androidx.compose.ui.geometry.Size(bw * 0.7f, h))
+            }
+        }
+        Row(Modifier.fillMaxWidth()) { Text(first, style = MaterialTheme.typography.labelSmall); Spacer(Modifier.weight(1f)); Text(last, style = MaterialTheme.typography.labelSmall) }
+    }
+}
+
+@Composable
+private fun LineChart(scores: List<Int>, description: String) {
+    val color = MaterialTheme.colorScheme.primary; val mid = LocalExtra.current.line
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(72.dp).semantics { contentDescription = description }) {
+        val n = scores.size
+        fun pt(i: Int, v: Int) = androidx.compose.ui.geometry.Offset(if (n == 1) size.width / 2 else 6f + i * (size.width - 12f) / (n - 1), size.height - 4f - (size.height - 8f) * v / 100f)
+        drawLine(mid, androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Offset(size.width, size.height / 2), strokeWidth = 1f)
+        for (i in 1 until n) drawLine(color, pt(i - 1, scores[i - 1]), pt(i, scores[i]), strokeWidth = 4f)
+        scores.forEachIndexed { i, v -> drawCircle(color, 6f, pt(i, v)) }
+    }
+}
+
+@Composable
+private fun HeatGrid(levels: List<Int>, description: String) {
+    val color = MaterialTheme.colorScheme.primary; val empty = LocalExtra.current.line
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(110.dp).semantics { contentDescription = description }) {
+        val cols = (levels.size + 6) / 7; val cell = minOf(size.width / cols, size.height / 7); val gap = cell * 0.18f
+        levels.forEachIndexed { i, l ->
+            drawRoundRect(if (l == 0) empty else color.copy(alpha = ProgressText.alpha(l)), androidx.compose.ui.geometry.Offset((i / 7) * cell, (i % 7) * cell),
+                androidx.compose.ui.geometry.Size(cell - gap, cell - gap), androidx.compose.ui.geometry.CornerRadius(3f, 3f))
+        }
+    }
+}
+
+@Composable
+private fun ProgressView(vm: AppViewModel) {
+    val s = vm.study
+    PageBody {
+        Notices(vm) { s.refresh() }
+        val p = s.progress.value ?: run { if (s.loading.value) Busy("Counting your progress…"); return@PageBody }
+        if (p.courses.isEmpty() && p.stats.last30 == 0 && p.lessonsTotal == 0 && p.interviews.isEmpty())
+            EmptyState("📈", "Nothing to show yet", "Start a course, review flashcards or try a practice interview. Your progress appears here, from your own records only.")
+        Glass { Title("Last 12 weeks"); HeatGrid(p.calendar.map { it.level }, p.calendarText); Muted(p.calendarText) }
+        Glass {
+            Title("Courses")
+            if (p.courses.isEmpty()) Muted("No courses yet.")
+            p.courses.forEach { c ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dimens.fieldRadius)).clickable(onClickLabel = "Open ${c.title}") { s.openCourse(c.id) }.padding(vertical = 6.dp)) {
+                    Row { Text(c.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f)); Muted("${c.done}/${c.total} lessons · ${c.percent}%") }
+                    Bar(c.percent, "${c.title} progress")
+                }
+            }
+            Muted("Lessons finished per week (last 8 weeks)")
+            BarsChart(p.perWeek.map { it.n }, p.perWeek.first().start.substring(5), p.perWeek.last().start.substring(5), p.perWeekText)
+        }
+        Glass {
+            Title("Reviews")
+            Tiles(listOf("${p.due}" to "Due today" + (if (p.waiting > 0) " (+${p.waiting} wait)" else ""), (p.stats.retention30?.let { "$it%" } ?: "–") to "Remembered (30 days)",
+                "${p.stats.last30}" to "Last 30 days", "${p.stats.streak}" to "Review streak (days)"))
+            Muted("Reviews per day (last 14 days)")
+            BarsChart(p.perDay.map { it.n }, p.perDay.first().day.substring(5), p.perDay.last().day.substring(5), p.perDayText)
+            Muted("Reviews coming up (next 30 days)")
+            BarsChart(p.forecast, "today", "+29", "Reviews coming up in the next 30 days: ${p.forecast.sum()} in all, ${p.forecast.first()} today.")
+        }
+        Glass {
+            Title("Practice interviews")
+            if (p.interviews.isEmpty()) Muted("No scored practice interviews yet. Open a course and choose Interview.")
+            p.interviews.forEach { iv ->
+                Text(iv.title, style = MaterialTheme.typography.titleSmall)
+                Muted(ProgressText.interviewLine(iv))
+                LineChart(iv.scores, ProgressText.interviewText(iv))
+            }
+        }
+        s.progressSkills.value?.let { sk -> Glass {
+            Title("Skills")
+            @Suppress("UNCHECKED_CAST") val c = sk["counts"] as? Map<String, Any?>
+            Text("Overall ${sk["overall"] ?: "–"}" + (c?.let { " · ${it["strong"]} strong · ${it["developing"]} developing · ${it["needs_work"]} need work" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+            (sk["focus"] as? List<*>)?.takeIf { it.isNotEmpty() }?.let { Muted("Focus next: ${it.joinToString(", ")}") }
+        } }
+        Muted("Everything here is counted from your own records on this phone; nothing is estimated or sent.")
+    }
 }
 
 @Composable
@@ -1214,7 +1304,7 @@ private fun MockQuestionView(vm: AppViewModel, m: StudyData.MockSession, onSpoke
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Glass {
         Muted((m.course?.let { "$it${m.module?.let { mm -> " · $mm" } ?: ""} · " } ?: "") + "Question ${i + 1} of ${m.questions.size} · " +
-            if (q.kind == "technical") "Technical: ${q.skill}" else "Behavioural (STAR)")
+            if (q.kind != "technical") "Behavioural (STAR)" else if (m.module != null && q.skill == m.module) "Technical" else "Technical: ${q.skill}")
         Text(q.question, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         Row(verticalAlignment = Alignment.CenterVertically) {
             val over = seconds >= 120

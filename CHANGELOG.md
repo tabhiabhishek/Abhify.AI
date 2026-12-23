@@ -3,6 +3,18 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.8.0-dev.5]: the Learning progress page (source only, not built)
+
+- **Study → Progress** (new, on all three platforms): one page across your courses, built only from your own records (nothing estimated, nothing sent):
+  - **Last 12 weeks:** an activity calendar (reviews, lessons finished, practice interviews, active days).
+  - **Courses:** lessons done and percent for each course, and lessons finished per week (last 8 weeks).
+  - **Reviews:** due today (and how many wait), remembered % (30 days), reviews in the last 30 days, review streak, reviews per day (14 days) and the 30-day forecast.
+  - **Practice interviews:** the score line for each course, with whether it is going up, down or steady.
+  - **Skills:** My skills overall, with a link to the job check.
+  - Every chart has a text summary for screen readers. Charts are plain SVG (Windows, Web) and Compose Canvas (phone); no new library.
+- The same shared rule (`learning_core.dashboard`, 82 shared cases) on all three platforms. New route (Windows): `GET /learn/progress` (read-only).
+- **Fixes found while checking the screens in a browser:** in the job check, gap rows now wrap on a phone (the Learn and Practise buttons were pushed off screen) and the skill chips wrap; the interview header no longer repeats the module name.
+
 ## [Unreleased: 9.8.0-dev.4]: "What do I still need for this job?" (source only, not built)
 
 - **One job check** on all three platforms. Each skill a job asks for is marked have / developing / not practised from **My skills** (and the skills you list). Your résumé is optional and counts for that check only; it is never stored.

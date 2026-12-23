@@ -222,6 +222,45 @@ object LearningCore {
     fun heatLevel(n: Int) = when { n <= 0 -> 0; n <= 2 -> 1; n <= 5 -> 2; n <= 9 -> 3; else -> 4 }
     fun calendar(events: List<Event>, today: String, weeks: Int = 12) = daySeries(events, today, weeks * 7).map { it.copy(level = heatLevel(it.n)) }
 
+    /** A chart's text for screen readers. [series] is (label, n). */
+    fun barsText(series: List<Pair<String, Int>>, what: String): String {
+        val total = series.sumOf { it.second }
+        if (total == 0) return "$what: none yet."
+        val top = series.reduce { b, x -> if (x.second > b.second) x else b }
+        return "$what: $total in all, most on ${top.first} (${top.second})."
+    }
+
+    // ---------------------------------------------------------------- the Learning progress page (dev.5)
+    data class CourseIn(val id: String, val title: String, val done: Int, val total: Int)
+    data class InterviewIn(val course: String, val title: String?, val day: String, val percent: Int?)
+    data class DashIn(val courses: List<CourseIn> = emptyList(), val reviewItems: List<Item> = emptyList(), val reviewLog: List<LogEntry> = emptyList(),
+                      val lessonDays: List<String> = emptyList(), val interviews: List<InterviewIn> = emptyList(), val activeDays: List<String> = emptyList())
+    data class CourseOut(val id: String, val title: String, val done: Int, val total: Int, val percent: Int)
+    data class InterviewOut(val course: String, val title: String, val scores: List<Int>, val trend: String?)
+    data class Dashboard(val courses: List<CourseOut>, val due: Int, val waiting: Int, val stats: Stats, val forecast: List<Int>, val perDay: List<Day>,
+                         val perDayText: String, val perWeek: List<Week>, val perWeekText: String, val lessonsTotal: Int, val interviews: List<InterviewOut>,
+                         val calendar: List<Day>, val activeDays: Int, val calendarText: String)
+
+    fun dashboard(inp: DashIn, today: String): Dashboard {
+        val reviews = inp.reviewLog.map { Event(it.day, 1) }
+        val lessons = inp.lessonDays.map { Event(it, 1) }
+        val ivs = inp.interviews.filter { it.percent != null }.sortedBy { it.day }                // stable, as Python
+        val counts = LinkedHashMap<String, Int>()
+        (reviews + lessons + ivs.map { Event(it.day, 1) }).forEach { counts[it.day] = (counts[it.day] ?: 0) + it.n }
+        inp.activeDays.toSet().forEach { counts.putIfAbsent(it, 1) }
+        val cal = calendar(counts.map { (k, v) -> Event(k, v) }, today)
+        val perDay = daySeries(reviews, today, 14); val perWeek = weekSeries(lessons, today, 8); val q = dueQueue(inp.reviewItems, today)
+        val groups = LinkedHashMap<String, Pair<String, MutableList<Int>>>()
+        ivs.forEach { x -> groups.getOrPut(x.course) { (x.title ?: x.course) to ArrayList() }.second += x.percent!! }
+        val interviews = groups.map { (k, v) -> val s = v.second.takeLast(10); InterviewOut(k, v.first, s, trend(s.map { it.toDouble() }, 5.0)) }
+        val courses = inp.courses.map { c -> CourseOut(c.id, c.title, c.done, c.total, if (c.total > 0) roundDays(100.0 * c.done / c.total) else 0) }
+        val active = cal.count { it.n > 0 }
+        return Dashboard(courses, q.today.size, q.waiting, reviewStats(inp.reviewLog, today), forecast(inp.reviewItems, today, 30), perDay,
+            barsText(perDay.map { it.day to it.n }, "Reviews per day, last 14 days"), perWeek,
+            barsText(perWeek.map { it.start to it.n }, "Lessons finished per week, last 8 weeks"), lessons.size, interviews, cal, active,
+            "Active on $active of the last 84 days.")
+    }
+
     fun trend(values: List<Double>, tolerance: Double): String? {
         if (values.size < 2) return null
         val h = values.size / 2

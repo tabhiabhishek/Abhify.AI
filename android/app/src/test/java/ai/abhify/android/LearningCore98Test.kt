@@ -63,6 +63,27 @@ class LearningCore98Test {
         }
     }
 
+    @Test fun dashboardCasesDev5() {
+        for (c in list("dashboards")) {
+            val i = c["input"] as Map<String, Any?>
+            val inp = LearningCore.DashIn(
+                (i["courses"] as List<Map<String, Any?>>? ?: emptyList()).map { LearningCore.CourseIn(it["id"] as String, it["title"] as String, (it["done"] as Number).toInt(), (it["total"] as Number).toInt()) },
+                items(i["review_items"] ?: emptyList<Any>()), log(i["review_log"] ?: emptyList<Any>()), (i["lesson_days"] as List<String>?) ?: emptyList(),
+                (i["interviews"] as List<Map<String, Any?>>? ?: emptyList()).map { LearningCore.InterviewIn(it["course"] as String, it["title"] as String?, it["day"] as String, (it["percent"] as Number?)?.toInt()) },
+                (i["active_days"] as List<String>?) ?: emptyList())
+            val d = LearningCore.dashboard(inp, c["today"] as String)
+            val st = d.stats
+            val got = mapOf(
+                "courses" to d.courses.map { mapOf("id" to it.id, "title" to it.title, "done" to it.done, "total" to it.total, "percent" to it.percent) },
+                "reviews" to mapOf("due" to d.due, "waiting" to d.waiting, "stats" to mapOf("today" to st.today, "last_7" to st.last7, "last_30" to st.last30, "retention_30" to st.retention30, "streak" to st.streak),
+                    "forecast" to d.forecast, "per_day" to d.perDay.map { mapOf("day" to it.day, "n" to it.n) }, "per_day_text" to d.perDayText),
+                "lessons" to mapOf("per_week" to d.perWeek.map { mapOf("start" to it.start, "n" to it.n) }, "per_week_text" to d.perWeekText, "total" to d.lessonsTotal),
+                "interviews" to d.interviews.map { mapOf("course" to it.course, "title" to it.title, "scores" to it.scores, "trend" to it.trend) },
+                "calendar" to d.calendar.map { mapOf("day" to it.day, "n" to it.n, "level" to it.level) }, "active_days" to d.activeDays, "calendar_text" to d.calendarText)
+            assertEquals(WorkflowCore.plain(JSONObject(JSONObject.wrap(c["dashboard"]).toString())), WorkflowCore.plain(JSONObject(JSONObject.wrap(got).toString())))
+        }
+    }
+
     @Test fun jobGapCasesDev4() {
         for (c in list("gaps")) {
             val courses = (c["courses"] as List<Map<String, Any?>>).map { LearningCore.Course(it["id"] as String, it["track"] as String?) }

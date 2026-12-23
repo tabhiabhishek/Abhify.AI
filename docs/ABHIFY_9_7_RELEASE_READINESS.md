@@ -1,6 +1,6 @@
 # Abhify.AI 9.7.0: release readiness
 
-**Status: BUILT, waiting for the owner's check.** On 2026-12-22 the owner approved the build. 9.7.0 was built as a local release in `release/Abhify.AI-9.7.0` (not published), signed with the same development key as 9.6.0. Every automated check below passed. **It is not yet validated on the phone or the computer**; that is the owner's physical check, including Speed check on the phone.
+**Status: FINAL, validated by the owner on 2026-12-23 ("9.7.0, validated").** Built on 2026-12-22 as a local release in `release/Abhify.AI-9.7.0` (not published), signed with the same development key as 9.6.0. Every automated check below passed, and the owner then checked it on the phone and the computer.
 
 ## 1. What 9.7.0 contains
 - **dev.1, fixes:**

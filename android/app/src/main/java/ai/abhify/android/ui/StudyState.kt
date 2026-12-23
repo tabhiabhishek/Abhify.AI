@@ -35,7 +35,8 @@ import java.io.File
 class StudyState(private val vm: AppViewModel) {
     private val g = vm.g
 
-    enum class Section(val label: String, val glyph: String) { TODAY("Today", "☀"), COURSES("Courses", "📘"), PLAN("Interview plan", "🗓"), STORIES("STAR stories", "⭐") }
+    enum class Section(val label: String, val glyph: String) { TODAY("Today", "☀"), COURSES("Courses", "📘"), PLAN("Interview plan", "🗓"), STORIES("STAR stories", "⭐"),
+        PROGRESS("Progress", "📈") }
     enum class Screen { HOME, PREFS, COURSE, LESSON, REVISION, STORY, MOCK, TAILOR }
     enum class CourseTab(val label: String) { ROADMAP("Roadmap"), PRACTICE("Practice"), INTERVIEW("Interview"), CARDS("Flashcards"), CAPSTONE("Capstone"), PROGRESS("Progress") }
 
@@ -87,6 +88,9 @@ class StudyState(private val vm: AppViewModel) {
     val cardsDue = mutableIntStateOf(0)
     val review = mutableStateOf<StudyService.ReviewToday?>(null)     // 9.8: one Due today queue, forecast and statistics
     val decksDue = mutableIntStateOf(0)                               // 9.8 (D3): Studio deck cards due (their own queue)
+    val progress = mutableStateOf<ai.abhify.android.learn.LearningCore.Dashboard?>(null)   // 9.8 dev.5: the Learning progress page
+    val progressSkills = mutableStateOf<Map<String, Any?>?>(null)
+    val progressMs = mutableStateOf<Long?>(null)                     // how long the page took to build (shown in Speed check notes)
 
     // practice (unlimited: the next batch loads when the end of the list is reached)
     val practice = mutableStateListOf<PracticeQ>()
@@ -144,6 +148,12 @@ class StudyState(private val vm: AppViewModel) {
             decksDue.intValue = io { runCatching { g.db.dueCards(null).size }.getOrDefault(0) }
             quality.value = io { service.qualityStatus(modelId()) }
             if (section.value == Section.STORIES) { stories.clear(); stories.addAll(io { service.stories() }) }
+            if (section.value == Section.PROGRESS) {
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                progress.value = io { service.progress() }
+                progressMs.value = android.os.SystemClock.elapsedRealtime() - t0
+                progressSkills.value = runCatching { skillsSummary(vm).first }.getOrNull()
+            }
         } finally { loading.value = false }
     }
     /** System Back inside Study: lesson → course → list. Returns false when there's nothing to go back to. */

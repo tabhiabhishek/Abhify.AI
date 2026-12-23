@@ -38,6 +38,8 @@ def test_python_reproduces_every_case():
         assert lc.review_stats(c["log"], c["today"]) == c["stats"]
     for c in CASES["links"]:
         assert lc.module_for_skill(c["skill"], TRACKS, c["job"], c["started"]) == c["link"]
+    for c in CASES["dashboards"]:
+        assert lc.dashboard(c["input"], c["today"]) == c["dashboard"]
     for c in CASES["gaps"]:
         assert lc.job_gaps(c["match"], TRACKS, c["courses"]) == c["gaps"]
     for c in CASES["interviews"]:
@@ -93,6 +95,7 @@ for (const c of C.queue) ok(same(m.dueQueue(c.items, c.today, c.cap), c.queue), 
 for (const c of C.forecast) ok(same(m.forecast(c.items, c.today, c.days), c.forecast), ['forecast', c.days]);
 for (const c of C.stats) ok(same(m.reviewStats(c.log, c.today), c.stats), ['stats', c.today, m.reviewStats(c.log, c.today)]);
 for (const c of C.links) ok(same(m.moduleForSkill(c.skill, T, c.job, c.started), c.link), ['link', c.skill]);
+for (const c of C.dashboards) ok(same(m.dashboard(c.input, c.today), c.dashboard), ['dashboard', m.dashboard(c.input, c.today)]);
 for (const c of C.gaps) ok(same(m.jobGaps(c.match, T, c.courses), c.gaps), ['gaps', m.jobGaps(c.match, T, c.courses)]);
 for (const c of C.interviews) ok(same(m.interviewQuestions(B, c.track, TM[c.track] || [], c.module, c.count, c.asked, c.competencies, c.session_no), c.questions), ['interview', c.track, c.module]);
 for (const c of C.days) ok(same(m.daySeries(c.events, c.today, c.days), c.series), ['days', c.days]);

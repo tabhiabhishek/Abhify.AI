@@ -110,6 +110,16 @@ let ai = async function aiImpl(prompt, opts = {}) {
   ok('answer shows the outline', ans.feedback?.total === 11 && ans.outline.length >= 3 && ans.outline[0] === mm.questions[0].outline[0], ans);
   const hist = (await h('GET', `/learn/mock?course_id=${gen.id}`)).sessions;
   ok('history per course', hist.length === 3 && hist.every((x) => x.course_id === gen.id) && hist[0].module === 'RAG pipelines', hist.map((x) => x.module));
+  // ---- 9.8 dev.5: the Learning progress page (read-only, from this browser's records)
+  await h('POST', `/learn/mock/${mm.id}/finish`, {});
+  const snap = mem.get('abhify.study.v1');
+  const pg = await h('GET', '/learn/progress');
+  const genRow = pg.courses.find((x) => x.id === gen.id);
+  ok('progress: courses', genRow && genRow.total >= 50 && genRow.percent === Math.trunc(100 * genRow.done / genRow.total + 0.5), pg.courses);
+  ok('progress: reviews and calendar', pg.reviews.per_day.length === 14 && pg.reviews.per_day[13].n === pg.reviews.stats.today && pg.calendar.length === 84
+    && pg.calendar[83].day === todayIso && pg.active_days >= 1 && pg.calendar_text.startsWith('Active on '), pg.reviews.per_day[13]);
+  ok('progress: interview scores per course', pg.interviews.some((x) => x.course === gen.id && x.scores.length === 1), pg.interviews);
+  ok('progress: read-only', mem.get('abhify.study.v1') === snap);
   await h('DELETE', `/learn/courses/${gen.id}`);
   ok('cards need lesson', (await err(() => h('POST', '/learn/courses/c-aiml/cards', { lesson_id: 'aiml-ops-1' })))?.status === 400);
   await h('POST', '/learn/courses/c-aiml/capstone', {});

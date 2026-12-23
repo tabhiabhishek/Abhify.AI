@@ -384,6 +384,20 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     logReview(d, t, g, v.interval, 'card');
     touch(d); save(d); return { id: cardId, ...v };
   }
+  /** 9.8 dev.5: the Learning progress page from this browser's records (learning-core dashboard); read-only. */
+  async function progress() {
+    const d = load(), courses = [], lessonDays = [];
+    for (const [k, c] of Object.entries(d.courses)) {
+      let mods; try { mods = (await outline(c)).modules; } catch { continue; }
+      const ids = new Set(mods.flatMap((m) => m.lessons.map((l) => l.id)));
+      courses.push({ id: k, title: c.title, done: (c.done || []).filter((x) => ids.has(x)).length, total: ids.size });
+      for (const h of c.history || []) if (h.kind === 'done' && h.at) lessonDays.push(sc.todayIso(new Date(h.at)));
+    }
+    const items = [...Object.entries(d.cards).map(([k, v]) => ({ id: `card:${k}`, due: v.due ?? null, retired: Boolean(v.done) })),
+      ...Object.entries(d.reviews).map(([k, v]) => ({ id: `q:${k}`, due: v.due ?? null, retired: Boolean(v.done) || !v.due }))];
+    const interviews = (d.mocks || []).filter((m) => m.course_id).map((m) => ({ course: m.course_id, title: m.course || null, day: sc.todayIso(new Date(m.created)), percent: m.summary?.percent ?? null }));
+    return { ...lc.dashboard({ courses, review_items: items, review_log: d.review_log || [], lesson_days: lessonDays, interviews, active_days: d.activity || [] }, today()), skills: null };
+  }
   function logReview(d, t, grade, interval, kind) { d.review_log = lc.logAppend(d.review_log || [], { day: t, grade, interval, kind }); }
   /** 9.8 one Due today queue (cards and missed questions, at most 50 a day), the forecast, statistics and the reminder. */
   function reviewToday() {
@@ -655,6 +669,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       case 'POST /mcq/answer': return answer(body);
       case 'GET /review': { const d = load(); return { due: dueReviews(d, today()) }; }
       case 'GET /review/today': return reviewToday();
+      case 'GET /progress': return progress();
       case 'PUT /review/reminder': { const d = load(); (d.settings ??= {}).review_reminder = Boolean(body.on); save(d); return { reminder: Boolean(body.on) }; }
       case 'POST /plan': return makePlan(body);
       case 'DELETE /plan': { const d = load(); d.plan = null; save(d); return { plan: null }; }

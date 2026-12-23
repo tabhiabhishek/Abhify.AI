@@ -182,8 +182,8 @@ function matchView(m) {
   if (!m.required.length && !m.preferred.length) return '<p class="muted small">No skills from the skills list were found in this description.</p>';
   const chip = (r) => `<span class="chip" title="${r.score != null ? `My skills: ${r.score}` : 'no practice recorded'}">${r.status === 'have' ? '✓' : r.status === 'weak' ? '◐' : '○'} ${esc(r.skill)} <span class="sr-only">${r.status === 'have' ? 'you have it' : r.status === 'weak' ? 'still developing' : 'missing'}</span></span>`;
   return `<p class="small">${m.match != null ? `You have <b>${m.match}%</b> of the required skills.` : 'No required skills found.'}</p>
-    ${m.required.length ? `<p class="muted small">Required</p><div class="chips">${m.required.map(chip).join('')}</div>` : ''}
-    ${m.preferred.length ? `<p class="muted small">Nice to have</p><div class="chips">${m.preferred.map(chip).join('')}</div>` : ''}
+    ${m.required.length ? `<p class="muted small">Required</p><div class="chips wrap">${m.required.map(chip).join('')}</div>` : ''}
+    ${m.preferred.length ? `<p class="muted small">Nice to have</p><div class="chips wrap">${m.preferred.map(chip).join('')}</div>` : ''}
     ${m.gaps ? gapsView(m.gaps) : m.study_next.length ? `<p class="small">Study next: ${m.study_next.map(esc).join(', ')}</p>` : ''}
     <p class="muted small">✓ you listed it${m.resume_skills ? ', your résumé shows it' : ''} or My skills shows it strong · ◐ practised but still developing · ○ no practice recorded</p>`;
 }

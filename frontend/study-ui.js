@@ -68,6 +68,7 @@
     show(view);
     if (view === 'today') renderToday();
     if (view === 'courses') renderCourses();
+    if (view === 'progress') renderProgress();
     if (view === 'plan') renderPlan();
     if (view === 'stories') renderStories();
     if (view === 'mock') renderMock();
@@ -212,6 +213,53 @@
     const lc = lcMod, st = lc.srsState(card);
     return lc.GRADES.map((g) => `<button type="button" class="btn btn-sm s-grade-${g}${g === 'good' ? ' btn-primary' : ''}" data-s="grade" data-grade="${g}">
       <b>${GRADE_LABEL[g]}</b><span class="small">${esc(whenText(lc.srsNext(st, g, iso()).due))}</span></button>`).join('');
+  }
+
+  /* ---------- 9.8 dev.5: Learning progress, one page across courses (charts drawn as SVG; each has a text summary) ---------- */
+  function svgBars(series, key, label, text, fmt = (v) => v) {
+    const W = 280, H = 90, n = series.length, top = Math.max(1, ...series.map((x) => x.n)), bw = W / n;
+    return `<figure class="s-chart"><svg viewBox="0 0 ${W} ${H + 16}" role="img" aria-label="${esc(text)}">
+      ${series.map((x, i) => { const h = Math.round((H - 4) * x.n / top); return `<rect x="${(i * bw + bw * 0.15).toFixed(1)}" y="${H - h}" width="${(bw * 0.7).toFixed(1)}" height="${h}" rx="2"><title>${esc(fmt(x[key]))}: ${x.n}</title></rect>`; }).join('')}
+      <text x="0" y="${H + 13}">${esc(fmt(series[0][key]))}</text><text x="${W}" y="${H + 13}" text-anchor="end">${esc(fmt(series[n - 1][key]))}</text></svg>
+      <figcaption class="muted small">${esc(label)}</figcaption></figure>`;
+  }
+  function svgLine(scores, text) {
+    const W = 280, H = 80, n = scores.length;
+    const pt = (v, i) => `${n === 1 ? W / 2 : (i * (W - 12) / (n - 1) + 6).toFixed(1)},${(H - 4 - (H - 8) * v / 100).toFixed(1)}`;
+    return `<svg class="s-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(text)}">
+      <line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" class="s-line-mid"/>
+      <polyline points="${scores.map(pt).join(' ')}"/>${scores.map((v, i) => { const [x, y] = pt(v, i).split(','); return `<circle cx="${x}" cy="${y}" r="3"><title>${v}%</title></circle>`; }).join('')}</svg>`;
+  }
+  function heatHtml(cal, text) {
+    return `<div class="s-heat" role="img" aria-label="${esc(text)}">${cal.map((d) => `<span class="s-heat-${d.level}" title="${esc(d.day)}: ${d.n}"></span>`).join('')}</div>
+      <p class="muted small s-heat-key" aria-hidden="true">Less <span class="s-heat-0"></span><span class="s-heat-1"></span><span class="s-heat-2"></span><span class="s-heat-3"></span><span class="s-heat-4"></span> More</p>`;
+  }
+  const TREND = { up: 'going up', down: 'going down', flat: 'steady' };
+  async function renderProgress() {
+    const el = $('#sv-progress');
+    el.innerHTML = skeleton(3);
+    let p;
+    try { p = await sApi('/learn/progress'); } catch (e) { el.innerHTML = errHtml("Couldn't load your progress", e, 'progress'); return; }
+    if (p.skills == null && !remote()) { try { const s = await (await import('./career-ui.js'))._local.skills(); p.skills = { overall: s.overall, counts: s.counts, focus: s.focus, rated: s.skills.length }; } catch { /* no skills yet */ } }
+    const r = p.reviews, st = r.stats, short = (iso2) => iso2.slice(5);
+    const empty = !p.courses.length && !st.last_30 && !p.lessons.total && !p.interviews.length;
+    el.innerHTML = `${empty ? stateHtml('empty', 'Nothing to show yet', 'Start a course, review flashcards or try a practice interview. Your progress appears here, from your own records only.') : ''}
+      <div class="card"><span class="card-title">Last 12 weeks</span>${heatHtml(p.calendar, p.calendar_text)}<p class="small">${esc(p.calendar_text)}</p></div>
+      <div class="card"><span class="card-title">Courses</span>${p.courses.length ? p.courses.map((c) => `
+        <button type="button" class="s-row" data-s="open-course" data-cid="${esc(c.id)}"><span>${esc(c.title)}</span><span class="muted small">${c.done}/${c.total} lessons · ${c.percent}%</span>${bar(c.percent, `${c.title} progress`)}</button>`).join('')
+        : '<p class="muted small">No courses yet.</p>'}
+        ${svgBars(p.lessons.per_week, 'start', 'Lessons finished per week (last 8 weeks)', p.lessons.per_week_text, short)}</div>
+      <div class="card"><span class="card-title">Reviews</span>
+        <div class="s-tiles">${tile('Due today', r.due, r.waiting ? `${r.waiting} more wait` : '')}${tile('Remembered', st.retention_30 == null ? '–' : `${st.retention_30}%`, 'last 30 days')}${tile('Last 30 days', st.last_30)}${tile('Review streak', `${st.streak} day${st.streak === 1 ? '' : 's'}`)}</div>
+        ${svgBars(r.per_day, 'day', 'Reviews per day (last 14 days)', r.per_day_text, short)}
+        ${svgBars(r.forecast.map((n, i) => ({ n, day: i === 0 ? 'today' : `+${i}` })), 'day', 'Reviews coming up (next 30 days)', `Reviews coming up in the next 30 days: ${r.forecast.reduce((a, b) => a + b, 0)} in all, ${r.forecast[0]} today.`)}</div>
+      <div class="card"><span class="card-title">Practice interviews</span>${p.interviews.length ? p.interviews.map((iv) => `
+        <div class="s-iv"><b>${esc(iv.title)}</b> <span class="muted small">${iv.scores.length} scored · last ${iv.scores[iv.scores.length - 1]}%${iv.trend ? ` · ${TREND[iv.trend]}` : ''}</span>
+          ${svgLine(iv.scores, `${iv.title} interview scores, oldest first: ${iv.scores.map((v) => `${v}%`).join(', ')}${iv.trend ? `, ${TREND[iv.trend]}` : ''}.`)}</div>`).join('')
+        : '<p class="muted small">No scored practice interviews yet. Open a course and choose Interview.</p>'}</div>
+      ${p.skills ? `<div class="card"><span class="card-title">Skills</span><p class="small">Overall <b>${p.skills.overall ?? '–'}</b>${p.skills.counts ? ` · ${p.skills.counts.strong} strong · ${p.skills.counts.developing} developing · ${p.skills.counts.needs_work} need work` : ''}</p>
+        ${p.skills.focus?.length ? `<p class="small">Focus next: ${p.skills.focus.map(esc).join(', ')}</p>` : ''}<button type="button" class="btn btn-sm" data-s="job-check">What do I still need for a job?</button></div>` : ''}
+      <p class="muted small">Everything here is counted from your own records ${remote() ? 'on this computer' : 'in this browser'}; nothing is estimated or sent.</p>`;
   }
 
   /* ---------- Courses: my courses, ready-made tracks, a custom topic ---------- */
@@ -730,7 +778,7 @@
   function mockQuestion() {
     const s = MOCK.s, q = s.questions[MOCK.i], el = $('#sv-mock');
     el.innerHTML = `${mockBack()}
-      <div class="card"><p class="muted small">${s.course ? `${esc(s.course)}${s.module ? ` · ${esc(s.module)}` : ''} · ` : ''}Question ${MOCK.i + 1} of ${s.questions.length} · ${q.kind === 'technical' ? esc(q.skill) : 'Behavioural'}</p>
+      <div class="card"><p class="muted small">${s.course ? `${esc(s.course)}${s.module ? ` · ${esc(s.module)}` : ''} · ` : ''}Question ${MOCK.i + 1} of ${s.questions.length} · ${q.kind === 'technical' ? (s.module && q.skill === s.module ? 'Technical' : esc(q.skill)) : 'Behavioural'}</p>
         <h3 class="s-mock-q">${esc(q.question)}</h3>
         <div class="row-tight"><button type="button" class="btn btn-sm" data-s="mock-speak">▶ Read it to me</button><span class="s-pill" id="s-mock-timer" aria-live="off">0:00 / 2:00</span></div>
         <label class="field"><span>Your answer</span><textarea class="input" id="s-mock-a" rows="6" maxlength="4000" placeholder="Type, or use the microphone">${esc(q.answer || '')}</textarea></label>
@@ -821,7 +869,7 @@
     if (b.tagName === 'INPUT') return;                         // checkboxes are handled on change
     try {
       switch (a) {
-        case 'today': case 'courses': case 'plan': case 'stories': go(a); break;
+        case 'today': case 'courses': case 'plan': case 'stories': case 'progress': go(a); break;
         case 'rev-daily': if (S.view !== 'today') show('today'); openRevision('daily'); break;
         case 'rev-weekly': openRevision('weekly'); break;
         case 'flip': { b.querySelector('.s-flash-back')?.classList.remove('hidden'); b.querySelector('.s-flash-front span:last-child')?.remove(); $('#s-grade')?.classList.remove('hidden'); break; }

@@ -250,6 +250,51 @@ def calendar(events: list[dict[str, Any]], today: str, weeks: int = 12) -> list[
     return [{**d, "level": heat_level(d["n"])} for d in day_series(events, today, weeks * 7)]
 
 
+def bars_text(series: list[dict[str, Any]], what: str, key: str = "day") -> str:
+    """A chart's text for screen readers: "Reviews per day, last 14 days: 23 in all, most on 2026-12-20 (7)."."""
+    total = sum(x["n"] for x in series)
+    if not total:
+        return f"{what}: none yet."
+    top = max(series, key=lambda x: x["n"])                      # the first of equal highs, the same in every language
+    return f"{what}: {total} in all, most on {top[key]} ({top['n']})."
+
+
+def dashboard(inp: dict[str, Any], today: str) -> dict[str, Any]:
+    """dev.5 Learning progress: one view across courses from the user's own records (nothing estimated).
+    inp: courses [{id, title, done, total}], review_items [{id, due, retired}], review_log [{day, grade}],
+    lesson_days [day of each lesson finished], interviews [{course, title, day, percent}], active_days [day]."""
+    log = inp.get("review_log") or []
+    items = inp.get("review_items") or []
+    reviews = [{"day": e["day"], "n": 1} for e in log]
+    lessons = [{"day": d, "n": 1} for d in inp.get("lesson_days") or []]
+    ivs = sorted((x for x in inp.get("interviews") or [] if x.get("percent") is not None), key=lambda x: x["day"])
+    counts: dict[str, int] = {}
+    for e in reviews + lessons + [{"day": x["day"], "n": 1} for x in ivs]:
+        counts[e["day"]] = counts.get(e["day"], 0) + e["n"]
+    for d in set(inp.get("active_days") or []):
+        counts.setdefault(d, 1)
+    cal = calendar([{"day": k, "n": v} for k, v in counts.items()], today)
+    per_day = day_series(reviews, today, 14)
+    per_week = week_series(lessons, today, 8)
+    q = due_queue(items, today)
+    groups: dict[str, dict[str, Any]] = {}
+    for x in ivs:
+        g = groups.setdefault(x["course"], {"course": x["course"], "title": x.get("title") or x["course"], "scores": []})
+        g["scores"].append(int(x["percent"]))
+    interviews = [{**g, "scores": g["scores"][-10:], "trend": trend([float(v) for v in g["scores"][-10:]], 5.0)} for g in groups.values()]
+    courses = [{"id": c["id"], "title": c["title"], "done": int(c["done"]), "total": int(c["total"]),
+                "percent": _round_days(100 * int(c["done"]) / int(c["total"])) if int(c["total"]) else 0} for c in inp.get("courses") or []]
+    return {
+        "courses": courses,
+        "reviews": {"due": len(q["today"]), "waiting": q["waiting"], "stats": review_stats(log, today), "forecast": forecast(items, today, 30),
+                    "per_day": per_day, "per_day_text": bars_text(per_day, "Reviews per day, last 14 days")},
+        "lessons": {"per_week": per_week, "per_week_text": bars_text(per_week, "Lessons finished per week, last 8 weeks", "start"), "total": len(lessons)},
+        "interviews": interviews,
+        "calendar": cal, "active_days": sum(1 for d in cal if d["n"] > 0),
+        "calendar_text": f"Active on {sum(1 for d in cal if d['n'] > 0)} of the last 84 days.",
+    }
+
+
 def trend(values: list[float], tolerance: float) -> str | None:
     """"up", "down" or "flat": the later half's average against the earlier half's; None with fewer than 2 values."""
     if len(values) < 2:

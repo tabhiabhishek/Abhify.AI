@@ -6,7 +6,7 @@
 
 There's nothing to install. The AI runs inside your browser on your own device, and your data never leaves it. Use a recent Chrome or Edge with WebGPU. The first chat asks before a one-time model download (about 869 MB).
 
-**Current state (2026-12-22):** `9.7.0` is built as a local release in `release/Abhify.AI-9.7.0` (not published) and waits for the owner's check on the phone and the computer. It adds the **Agent Workspace** on all three platforms:
+**Current state (2026-12-23):** `9.7.0` is the latest validated release (`release/Abhify.AI-9.7.0`, checked by the owner on the phone and the computer, not published). It adds the **Agent Workspace** on all three platforms:
 - agents plan a task first, run only after Start, and ask before going online or saving;
 - they read your agenda, goals, study, skills, memories and notes only behind the existing Privacy Center switches;
 - they create to-dos, goals, events and notes only after you approve the exact list, each one with Undo;

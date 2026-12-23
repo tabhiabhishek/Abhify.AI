@@ -714,6 +714,7 @@ Total: 213 method+path entries in 35 groups.
 | DELETE | `/learn/mock/{sid}` | this computer only |  |
 | GET | `/learn/review` | this computer only |  |
 | GET | `/learn/review/today` | this computer only | 9.8: one Due today queue (at most 50 a day), the 30-day forecast and review statistics |
+| GET | `/learn/progress` | this computer only | 9.8: the Learning progress page (courses, reviews, practice interviews, skills, 12-week calendar) |
 | PUT | `/learn/review/reminder` | this computer only | 9.8: the review reminder (off by default) |
 | POST | `/learn/plan` | this computer only |  |
 | DELETE | `/learn/plan` | this computer only |  |

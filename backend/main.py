@@ -1269,6 +1269,12 @@ def study_review_today():
     return study.review_today()
 
 
+@app.get("/learn/progress", dependencies=[Depends(local_only)])
+def study_progress():
+    """9.8: the Learning progress page (courses, reviews, practice interviews, skills, 12-week calendar), read-only."""
+    return study.learning_progress()
+
+
 @app.put("/learn/review/reminder", dependencies=[Depends(local_only)])
 def study_review_reminder(req: StudyReminderIn):
     return study.set_review_reminder(req.on)

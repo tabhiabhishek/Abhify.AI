@@ -361,6 +361,22 @@ class StudyService(
         } else d.cards.entries.filter { (_, v) -> !v.done && (v.due ?: "") <= t && (cid == null || v.course == cid) }.map { it.key to it.value }
     }
 
+    /** 9.8 dev.5: the Learning progress page from this phone's Study records (LearningCore.dashboard); read-only. */
+    suspend fun progress(): LearningCore.Dashboard = read { d ->
+        val courses = ArrayList<LearningCore.CourseIn>(); val lessonDays = ArrayList<String>()
+        d.courses.forEach { (k, c) ->
+            val mods = runCatching { modulesOf(c) }.getOrNull() ?: return@forEach
+            val ids = mods.flatMap { m -> m.lessons.map { it.id } }.toSet()
+            courses += LearningCore.CourseIn(k, c.title, c.done.count { it in ids }, ids.size)
+            c.history.filter { it.kind == "done" && it.at > 0 }.forEach { lessonDays += localDate(it.at) }
+        }
+        val items = d.cards.map { (k, v) -> LearningCore.Item("card:$k", v.due, v.done) } +
+            d.reviews.map { (k, v) -> LearningCore.Item("q:$k", v.due, v.done || v.due == null) }
+        val log = d.reviewLog.map { LearningCore.LogEntry(it.optString("day"), it.optString("grade"), it.optDouble("interval", 0.0)) }
+        val ivs = d.mocks.filter { it.courseId != null }.map { LearningCore.InterviewIn(it.courseId!!, it.course, localDate(it.created), it.summary?.percent) }
+        LearningCore.dashboard(LearningCore.DashIn(courses, items, log, lessonDays, ivs, d.activity.toList()), todayIso())
+    }
+
     /** The two-button answer (before 9.8): "I remembered" = Good, "Not yet" = Again. */
     suspend fun gradeCard(cardId: String, remembered: Boolean): Card = gradeCard(cardId, LearningCore.legacyGrade(remembered))
 

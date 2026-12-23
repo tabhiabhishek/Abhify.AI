@@ -4,6 +4,7 @@
    on-device engine (injected as ai(prompt, {json, maxTokens})). Nothing leaves this browser.
    ===================================================================== */
 import * as sc from './study-core.js';
+import * as lc from './learning-core.js';
 
 const KEY = 'abhify.study.v1';
 export const SCHEMA = 1;
@@ -214,7 +215,11 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     }
     const key = String(question.key || qKey(question.q || ''));
     const r = d.reviews[key];
-    if (r || !correct) d.reviews[key] = { ...(r || { question, skill, course: courseId || null }), ...sc.nextReview(r?.times_right || 0, t, correct, r?.lapses || 0) };
+    if (r || !correct) {                                         // 9.8: the four-button scheduler (right = Good, wrong = Again)
+      const g = lc.legacyGrade(correct), nxt = lc.reviewFields(r || {}, g, t, true);
+      d.reviews[key] = { ...(r || { question, skill, course: courseId || null }), ...nxt };
+      logReview(d, t, g, nxt.interval, 'question');
+    }
     touch(d); save(d); return { skill, ...s };
   }
   const dueReviews = (d, t, cid = null) => Object.entries(d.reviews)
@@ -369,11 +374,29 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     }
     return { cards: Object.entries(d.cards).filter(([, v]) => !v.done && (v.due || '') <= t && (cid === null || v.course === cid)).map(([k, v]) => ({ id: k, ...v })) };
   }
-  function gradeCard(cardId, remembered) {
-    const d = load(), v = d.cards[cardId];
+  /** 9.8: Again / Hard / Good / Easy; the two-button answer still works ("I remembered" = Good). */
+  function gradeCard(cardId, body) {
+    const g = body.grade ?? (body.remembered == null ? null : lc.legacyGrade(Boolean(body.remembered)));
+    if (!lc.GRADES.includes(g)) throw new StudyError('Grade must be Again, Hard, Good or Easy.', 422);
+    const d = load(), v = d.cards[cardId], t = today();
     if (!v) throw new StudyError('Unknown flashcard.');
-    Object.assign(v, sc.nextReview(remembered ? (v.times_right || 0) : 0, today(), remembered, v.lapses || 0));
+    Object.assign(v, lc.reviewFields(v, g, t));
+    logReview(d, t, g, v.interval, 'card');
     touch(d); save(d); return { id: cardId, ...v };
+  }
+  function logReview(d, t, grade, interval, kind) { d.review_log = lc.logAppend(d.review_log || [], { day: t, grade, interval, kind }); }
+  /** 9.8 one Due today queue (cards and missed questions, at most 50 a day), the forecast, statistics and the reminder. */
+  function reviewToday() {
+    const d = load(), t = today();
+    const items = [...Object.entries(d.cards).map(([k, v]) => ({ id: `card:${k}`, due: v.due ?? null, retired: Boolean(v.done) })),
+      ...Object.entries(d.reviews).map(([k, v]) => ({ id: `q:${k}`, due: v.due ?? null, retired: Boolean(v.done) || !v.due }))];
+    const q = lc.dueQueue(items, t), cards = [], due = [];
+    for (const i of q.today) {
+      const k = i.slice(i.indexOf(':') + 1);
+      if (i.startsWith('card:')) cards.push({ id: k, ...d.cards[k] }); else due.push({ key: k, ...d.reviews[k] });
+    }
+    return { cards, due, count: q.today.length, waiting: q.waiting, cap: lc.DAILY_CAP, forecast: lc.forecast(items, t, 30),
+      stats: lc.reviewStats(d.review_log || [], t), reminder: Boolean(d.settings?.review_reminder) };
   }
   async function makeCapstone(cid) {
     const d = load(), c = course(d, cid), pr = prefsOf(c), mods = (await outline(c)).modules;
@@ -609,6 +632,8 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
         avoid: body.avoid || [], moduleId: body.module_id, weak: body.weak });
       case 'POST /mcq/answer': return answer(body);
       case 'GET /review': { const d = load(); return { due: dueReviews(d, today()) }; }
+      case 'GET /review/today': return reviewToday();
+      case 'PUT /review/reminder': { const d = load(); (d.settings ??= {}).review_reminder = Boolean(body.on); save(d); return { reminder: Boolean(body.on) }; }
       case 'POST /plan': return makePlan(body);
       case 'DELETE /plan': { const d = load(); d.plan = null; save(d); return { plan: null }; }
       case 'POST /plan/item': return planItem(body);
@@ -617,7 +642,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       case 'DELETE /stories/:id': { const d = load(), n = d.stories.length; d.stories = d.stories.filter((x) => x.id !== arg); if (d.stories.length === n) throw new StudyError('Unknown story.', 404); save(d); return { deleted: arg }; }
       case 'POST /stories/:id/coach': return coach(arg);
       case 'GET /cards': return dueCards(q.get('course_id'), q.get('weekly') === 'true');
-      case 'POST /cards/:id': return gradeCard(arg, Boolean(body.remembered));
+      case 'POST /cards/:id': return gradeCard(arg, body || {});
       case 'GET /brain/sources': return brainSources();
       case 'PUT /courses/:id/brain': return setBrain(arg, body);
       case 'GET /quality': return { result: (load().quality || {})[q.get('model') || 'on-device'] || null };

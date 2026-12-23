@@ -24,8 +24,8 @@ function memStorage(init = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'abhify-consent-'));
   let cm, sl;
   try {
-    for (const f of ['consent.js', 'study-local.js', 'study-core.js']) fs.copyFileSync(path.join(FRONT, f), path.join(tmp, f.replace('.js', '.mjs')));
-    fs.writeFileSync(path.join(tmp, 'study-local.mjs'), fs.readFileSync(path.join(tmp, 'study-local.mjs'), 'utf8').replace("'./study-core.js'", "'./study-core.mjs'"));
+    for (const f of ['consent.js', 'study-local.js', 'study-core.js', 'learning-core.js']) fs.copyFileSync(path.join(FRONT, f), path.join(tmp, f.replace('.js', '.mjs')));
+    fs.writeFileSync(path.join(tmp, 'study-local.mjs'), fs.readFileSync(path.join(tmp, 'study-local.mjs'), 'utf8').replace("'./study-core.js'", "'./study-core.mjs'").replace("'./learning-core.js'", "'./learning-core.mjs'"));
     cm = await import(pathToFileURL(path.join(tmp, 'consent.mjs')).href);
     sl = await import(pathToFileURL(path.join(tmp, 'study-local.mjs')).href);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

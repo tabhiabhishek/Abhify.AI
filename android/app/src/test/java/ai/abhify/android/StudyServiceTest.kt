@@ -174,7 +174,7 @@ class StudyServiceTest {
         assertEquals(4, svc.dueCards(c.id).size); assertEquals(4, svc.dueCards(c.id, weekly = true).size)
         val (cardId, _) = svc.dueCards().first()
         val g = svc.gradeCard(cardId, true)
-        assertEquals("2026-12-04", g.due); assertEquals(3, svc.dueCards(c.id).size)
+        assertEquals("2026-12-02", g.due); assertEquals(3, svc.dueCards(c.id).size)          // 9.8: a new card answered Good comes back in 1 day (Easy: 3)
         replies += "Tutor answer in Markdown."
         assertEquals("Tutor answer in Markdown.", svc.tutor(c.id, lid, "Why?"))
         assertTrue(prompts.last().contains("Cloud computing explained in plain words.") && prompts.last().contains("Their question: Why?"))

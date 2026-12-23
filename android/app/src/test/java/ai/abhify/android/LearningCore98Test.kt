@@ -37,6 +37,12 @@ class LearningCore98Test {
             assertEquals(c.toString(), LearningCore.Next(num(w["interval"]), num(w["ease"]), (w["lapses"] as Number).toInt(), (w["reviews"] as Number).toInt(), w["due"] as String), n)
         }
         assertTrue(runCatching { LearningCore.srsNext(LearningCore.State(0.0, 2.5, 0, 0), "perfect", "2026-12-22") }.isFailure)
+        for (c in list("fields")) {
+            val f = LearningCore.reviewFields(c["card"] as Map<String, Any?>, c["grade"] as String, c["today"] as String, c["quiz"] == true)
+            val w = c["fields"] as Map<String, Any?>
+            assertEquals(c.toString(), LearningCore.Next(num(w["interval"]), num(w["ease"]), (w["lapses"] as Number).toInt(), (w["reviews"] as Number).toInt(), w["due"] as String), f.next)
+            assertEquals(c.toString(), (w["times_right"] as Number).toInt(), f.timesRight); assertEquals(false, f.done)
+        }
         for (c in list("queue")) {
             val q = LearningCore.dueQueue(items(c["items"]), c["today"] as String, (c["cap"] as Number).toInt()); val w = c["queue"] as Map<String, Any?>
             assertEquals(c.toString(), w["today"], q.today); assertEquals(c.toString(), (w["waiting"] as Number).toInt(), q.waiting)

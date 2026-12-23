@@ -1488,6 +1488,17 @@ button.card.s-row { border: 1px solid var(--line-soft); padding: var(--sp-3) var
 .s-flash p { font-size: 1.08rem; font-weight: 600; margin: 0; }
 .s-flash-back { border-top: 1px solid var(--line); padding-top: var(--sp-3); }
 .s-flash-back p { font-weight: 400; }
+/* 9.8 review: four buttons with when the card comes back, the next 7 days, the reminder switch */
+.s-grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); margin-top: var(--sp-3); }
+.s-grades .btn { flex-direction: column; gap: 2px; min-height: 52px; line-height: 1.15; }
+.s-grades .btn .small { font-weight: 400; opacity: .85; }
+.s-grade-again { border-color: var(--bad); }
+.s-forecast { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--sp-1); align-items: end; margin: var(--sp-2) 0 var(--sp-3); }
+.s-fc { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: var(--fs-xs); }
+.s-fc-bar { width: 70%; max-width: 28px; border-radius: 4px 4px 0 0; background: var(--violet-2); }
+.s-fc > span:last-child { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.s-switch { display: flex; gap: var(--sp-2); align-items: flex-start; cursor: pointer; }
+.s-switch input { margin-top: 3px; }
 .s-comp { display: flex; flex-wrap: wrap; gap: 4px; margin: var(--sp-2) 0 var(--sp-3); }
 .s-star { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--sp-3); margin: var(--sp-2) 0; }
 .s-quote { margin: var(--sp-2) 0; padding: var(--sp-3); border-left: 3px solid var(--violet); background: var(--surface); border-radius: var(--r-sm); white-space: pre-wrap; }

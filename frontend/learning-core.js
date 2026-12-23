@@ -45,6 +45,14 @@ export function srsNext(state, grade, today) {
 }
 
 export const legacyGrade = (correct) => (correct ? 'good' : 'again');
+
+/** The fields saved after one answer (srsNext plus times_right and done for older readers); a quiz question missed for the
+ *  first time comes back tomorrow, as before 9.8. */
+export function reviewFields(card, grade, today, quiz = false) {
+  const n = srsNext(srsState(card), grade, today);
+  if (quiz && grade === 'again' && Math.trunc(Number(card.lapses) || 0) === 0) n.due = plus(today, 1);
+  return { ...n, times_right: grade === 'again' ? 0 : Math.trunc(Number(card.times_right) || 0) + 1, done: false };
+}
 export const mature = (interval) => Number(interval) >= MATURE_DAYS;
 
 export function dueQueue(items, today, cap = DAILY_CAP) {

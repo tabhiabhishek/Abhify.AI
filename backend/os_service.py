@@ -10,6 +10,7 @@ Additive: one small JSON file (reminders.json, only today's keys; not personal c
 from __future__ import annotations
 
 import threading
+from datetime import date
 from typing import Any
 
 import hub_core
@@ -62,6 +63,21 @@ def overview(offset_min: int | None = None) -> dict[str, Any]:
             "actions": {"permission": st["permission"], "suggest": st["suggest"], "enabled": sum(1 for v in st["enabled"].values() if v)}}
 
 
+def _review_reminder(iso: str, fired: list[str]) -> list[dict[str, Any]]:
+    """9.8: when the Study review reminder is on (off by default) and reviews are due, one notice a day."""
+    if f"review|{iso}" in fired:
+        return []
+    try:
+        import study
+        r = study.review_today(date.fromisoformat(iso))
+    except Exception:  # noqa: BLE001  (a reminder never breaks the habit reminders)
+        return []
+    if not r["reminder"] or not r["count"]:
+        return []
+    return [{"id": "review", "kind": "review", "title": f"{r['count']} review{'' if r['count'] == 1 else 's'} due", "key": f"review|{iso}",
+             "count": r["count"], "time": None}]
+
+
 def check_reminders(offset_min: int | None = None) -> dict[str, Any]:
     """The habit reminders due now (each shown once per day); marks them as shown."""
     off = _offset(offset_min)
@@ -74,6 +90,7 @@ def check_reminders(offset_min: int | None = None) -> dict[str, Any]:
         import hub
         habits = productivity._load("habits.json", hub.HABITS_EMPTY)["habits"]
         due = os_core.due_reminders(habits, t, now_min, fired)
+        due += _review_reminder(hub_core.iso_of(t), fired)
         if due or fired != (d.get("fired") or []):
             productivity._save("reminders.json", {"schema": 1, "fired": fired + [r["key"] for r in due]})
     return {"due": due}

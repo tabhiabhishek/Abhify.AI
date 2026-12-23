@@ -695,7 +695,7 @@ Total: 213 method+path entries in 35 groups.
 | POST | `/learn/courses/{cid}/exercise` | this computer only |  |
 | POST | `/learn/courses/{cid}/cards` | this computer only |  |
 | GET | `/learn/cards` | this computer only |  |
-| POST | `/learn/cards/{card_id}` | this computer only |  |
+| POST | `/learn/cards/{card_id}` | this computer only | 9.8: `grade` again / hard / good / easy (or the older `remembered`) |
 | POST | `/learn/courses/{cid}/capstone` | this computer only |  |
 | POST | `/learn/courses/{cid}/capstone/step` | this computer only |  |
 | POST | `/learn/courses/{cid}/tutor` | this computer only |  |
@@ -713,6 +713,8 @@ Total: 213 method+path entries in 35 groups.
 | POST | `/learn/mock/{sid}/finish` | this computer only |  |
 | DELETE | `/learn/mock/{sid}` | this computer only |  |
 | GET | `/learn/review` | this computer only |  |
+| GET | `/learn/review/today` | this computer only | 9.8: one Due today queue (at most 50 a day), the 30-day forecast and review statistics |
+| PUT | `/learn/review/reminder` | this computer only | 9.8: the review reminder (off by default) |
 | POST | `/learn/plan` | this computer only |  |
 | DELETE | `/learn/plan` | this computer only |  |
 | POST | `/learn/plan/item` | this computer only |  |

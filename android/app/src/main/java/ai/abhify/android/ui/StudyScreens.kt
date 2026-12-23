@@ -38,6 +38,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -241,7 +242,7 @@ private fun TodayView(vm: AppViewModel) {
         val st = s.st.value
         if (st == null) { if (s.loading.value) Busy("Opening Study…"); return@PageBody }
         QualityBanner(vm)
-        val r = st.readiness; val cards = s.cardsDue.intValue; val q = st.reviewsDue
+        val r = st.readiness; val rv = s.review.value; val cards = s.cardsDue.intValue; val q = rv?.questions?.size ?: st.reviewsDue; val decks = s.decksDue.intValue
         Glass {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Ring(r.overall, "Interview readiness"); Spacer(Modifier.width(16.dp))
@@ -254,12 +255,16 @@ private fun TodayView(vm: AppViewModel) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Pill("🔥 ${st.streak} day${if (st.streak == 1) "" else "s"} streak"); Pill("$cards flashcard${if (cards == 1) "" else "s"} due")
                 Pill("$q missed question${if (q == 1) "" else "s"} to review")
+                if ((rv?.waiting ?: 0) > 0) Pill("${rv!!.waiting} more wait for the next days")   // at most 50 a day (D4)
+                if (decks > 0) Pill("$decks Studio deck card${if (decks == 1) "" else "s"} due")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
-                GradientButton(if (cards + q > 0) "Daily revision (${cards + q})" else "Daily revision", { s.openRevision(false) }, Modifier.weight(1f), enabled = cards + q > 0)
+                GradientButton(if (cards + q > 0) "Due today (${cards + q})" else "Due today", { s.openRevision(false) }, Modifier.weight(1f), enabled = cards + q > 0)
                 OutlinedButton({ s.openRevision(true) }, Modifier.weight(1f).heightIn(min = Dimens.touch)) { Text("Weekly revision") }
             }
+            if (decks > 0) OutlinedButton({ s.openDecks() }, Modifier.fillMaxWidth().heightIn(min = Dimens.touch)) { Text("Review Studio decks ($decks)") }
         }
+        rv?.let { ReviewStats(it) }
         if (st.today.isNotEmpty()) Glass {
             Row(verticalAlignment = Alignment.CenterVertically) { Title("Today's plan"); Spacer(Modifier.weight(1f)); TextButton({ s.open(Section.PLAN) }) { Text("Open plan") } }
             st.today.forEach { PlanItemRow(vm, it.item, it.key, it.done) }
@@ -712,12 +717,12 @@ private fun RevisionContent(vm: AppViewModel) {
     if (i >= items.size) {
         Glass {
             Title("Revision done 🎉")
-            Text("${s.revRight.intValue} of ${items.size} remembered. Items you missed come back tomorrow.")
+            Text("${s.revRight.intValue} of ${items.size} remembered. Cards you marked Again come back later today; missed questions come back on their next day.")
             OutlinedButton({ s.openRevision(weekly, s.revCourse.value) }) { Text("Start again") }
         }
         return
     }
-    Muted("${if (weekly) "Weekly" else "Daily"} revision · ${i + 1} of ${items.size}")
+    Muted("${if (weekly) "Weekly revision" else "Due today"} · ${i + 1} of ${items.size}")
     when (val it = items[i]) {
         is StudyState.RevItem.CardItem -> {
             var shown by remember(it.id, i) { mutableStateOf(false) }
@@ -726,10 +731,7 @@ private fun RevisionContent(vm: AppViewModel) {
                 Text(it.card.front, style = MaterialTheme.typography.titleMedium)
                 if (shown) Text(it.card.back, style = MaterialTheme.typography.bodyLarge) else Muted("Tap to show the answer")
             }
-            if (shown) Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
-                OutlinedButton({ s.gradeCard(it.id, false) }, Modifier.weight(1f).heightIn(min = Dimens.touch)) { Text("Not yet") }
-                GradientButton("I remembered", { s.gradeCard(it.id, true) }, Modifier.weight(1f))
-            }
+            if (shown) GradeButtons(it.card) { g -> s.gradeCard(it.id, g) }
         }
         is StudyState.RevItem.Missed -> {
             val q = it.due.review.question
@@ -739,6 +741,45 @@ private fun RevisionContent(vm: AppViewModel) {
                 Text(q.q, style = MaterialTheme.typography.titleSmall)
                 Options(q.options, picked, q.answer) { k -> picked = k; s.answerMissed(it.due, k) }
                 picked?.let { p -> Feedback(p == q.answer, q.answer, q.explanation); GradientButton("Next", s::nextRevision, Modifier.fillMaxWidth()) }
+            }
+        }
+    }
+}
+
+/** 9.8 the four buttons, each with when the card comes back (the shared rule, so the hint is exact). */
+@Composable
+private fun GradeButtons(card: StudyData.Card, onGrade: (String) -> Unit) {
+    val today = java.time.LocalDate.now().toString()
+    val st = ReviewView.state(card)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ai.abhify.android.learn.LearningCore.GRADES.forEach { g ->
+            val label = ReviewView.label(g); val whenText = ReviewView.whenText(ai.abhify.android.learn.LearningCore.srsNext(st, g, today).due, today)
+            val m = Modifier.weight(1f).heightIn(min = 56.dp).semantics { contentDescription = "$label: comes back $whenText" }
+            val content: @Composable () -> Unit = { Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(label, maxLines = 1); Text(whenText, style = MaterialTheme.typography.labelSmall, maxLines = 1) } }
+            if (g == "good") Button({ onGrade(g) }, m, contentPadding = PaddingValues(4.dp)) { content() }
+            else OutlinedButton({ onGrade(g) }, m, contentPadding = PaddingValues(4.dp)) { content() }
+        }
+    }
+}
+
+/** 9.8 review statistics and the next 7 days (a small bar chart with a text summary for TalkBack). */
+@Composable
+private fun ReviewStats(rv: ai.abhify.android.learn.StudyService.ReviewToday) {
+    val s = rv.stats
+    Glass {
+        Title("Reviews")
+        Text(ReviewView.statsLine(s), style = MaterialTheme.typography.bodyMedium)
+        Muted("Coming up in the next 7 days")
+        val next = rv.forecast.take(7); val top = maxOf(1, next.maxOrNull() ?: 0)
+        val labels = ReviewView.dayLabels(java.time.LocalDate.now())
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "Reviews due in the next 7 days: " + ReviewView.forecastText(next, labels) },
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+            val bar = MaterialTheme.colorScheme.primary
+            next.forEachIndexed { k, n ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    androidx.compose.foundation.Canvas(Modifier.width(18.dp).height((4 + 52 * n / top).dp)) { drawRect(bar) }
+                    Text("$n", style = MaterialTheme.typography.labelSmall); Text(labels[k], style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
             }
         }
     }
@@ -964,7 +1005,7 @@ private fun StudySettingsCard(vm: AppViewModel) {
     }
     Glass {
         Title("Study settings")
-        SwitchRow("Daily study reminder", "Off by default. One notification a day at the time you pick, with what is really due (for example \"3 flashcards due\"). No notification when nothing is due.",
+        SwitchRow("Daily study reminder", "Off by default. One notification a day at the time you pick, with what is really due (for example \"3 flashcards and 2 deck cards due\"). No notification when nothing is due.",
             s.reminderOn.value) { on ->
             denied = false
             when {

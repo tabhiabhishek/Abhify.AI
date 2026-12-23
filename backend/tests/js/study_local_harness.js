@@ -30,7 +30,8 @@ let ai = async function aiImpl(prompt, opts = {}) {
   let mod;
   try {
     fs.copyFileSync(path.join(FRONT, 'study-core.js'), path.join(tmp, 'study-core.mjs'));
-    fs.writeFileSync(path.join(tmp, 'study-local.mjs'), fs.readFileSync(path.join(FRONT, 'study-local.js'), 'utf8').replace("'./study-core.js'", "'./study-core.mjs'"));
+    fs.copyFileSync(path.join(FRONT, 'learning-core.js'), path.join(tmp, 'learning-core.mjs'));
+    fs.writeFileSync(path.join(tmp, 'study-local.mjs'), fs.readFileSync(path.join(FRONT, 'study-local.js'), 'utf8').replace("'./study-core.js'", "'./study-core.mjs'").replace("'./learning-core.js'", "'./learning-core.mjs'"));
     mod = await import(pathToFileURL(path.join(tmp, 'study-local.mjs')).href);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   const mem = new Map();
@@ -77,6 +78,20 @@ let ai = async function aiImpl(prompt, opts = {}) {
   ok('card scheduled', g.times_right === 1 && g.due > todayIso, g);
   ok('one less due', (await h('GET', '/learn/cards?course_id=c-aiml')).cards.length === 5);
   ok('weekly revision', (await h('GET', '/learn/cards?course_id=c-aiml&weekly=true')).cards.length === 6);
+  // ---- 9.8 dev.2: four buttons, one Due today queue, statistics, the reminder (off by default)
+  const rt = await h('GET', '/learn/review/today');
+  ok('due today queue', rt.cards.length === 5 && rt.count === rt.cards.length + rt.due.length && rt.cap === 50 && rt.waiting === 0 && rt.reminder === false, rt);
+  const ga = await h('POST', `/learn/cards/${due[1].id}`, { grade: 'again' });
+  ok('again comes back today', ga.due === todayIso && ga.lapses === 1 && ga.times_right === 0, ga);
+  const ge = await h('POST', `/learn/cards/${due[2].id}`, { grade: 'easy' });
+  ok('easy: three days', ge.interval === 3 && ge.ease === 2.65, ge);
+  ok('unknown grade refused', (await err(() => h('POST', `/learn/cards/${due[3].id}`, { grade: 'perfect' })))?.status === 422);
+  const rt2 = await h('GET', '/learn/review/today');
+  const lg = JSON.parse(mem.get('abhify.study.v1')).review_log, cardLog = lg.filter((e) => e.kind === 'card');
+  ok('statistics', rt2.stats.today === lg.length && rt2.stats.retention_30 === Math.trunc(100 * lg.filter((e) => e.grade !== 'again').length / lg.length + 0.5) && rt2.stats.streak === 1 && rt2.forecast[0] === rt2.count, rt2.stats);
+  ok('reminder on', (await h('PUT', '/learn/review/reminder', { on: true })).reminder === true && (await h('GET', '/learn/review/today')).reminder === true);
+  ok('review log kept', cardLog.map((e) => e.grade).join() === 'good,again,easy' && lg.some((e) => e.kind === 'question'), lg);
+  await h('PUT', '/learn/review/reminder', { on: false });
   ok('cards need lesson', (await err(() => h('POST', '/learn/courses/c-aiml/cards', { lesson_id: 'aiml-ops-1' })))?.status === 400);
   await h('POST', '/learn/courses/c-aiml/capstone', {});
   await h('POST', '/learn/courses/c-aiml/capstone/step', { index: 1 });

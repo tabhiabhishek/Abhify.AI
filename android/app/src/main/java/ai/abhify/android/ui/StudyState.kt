@@ -1,6 +1,7 @@
 package ai.abhify.android.ui
 
 import ai.abhify.android.chat.PromptBuilder
+import ai.abhify.android.chat.dueCards
 import ai.abhify.android.chat.docText
 import ai.abhify.android.learn.LessonPackWorker
 import ai.abhify.android.learn.StudyAi
@@ -84,6 +85,8 @@ class StudyState(private val vm: AppViewModel) {
     val tutor = mutableStateListOf<TutorTurn>()
     val cardsMade = mutableStateOf(false)
     val cardsDue = mutableIntStateOf(0)
+    val review = mutableStateOf<StudyService.ReviewToday?>(null)     // 9.8: one Due today queue, forecast and statistics
+    val decksDue = mutableIntStateOf(0)                               // 9.8 (D3): Studio deck cards due (their own queue)
 
     // practice (unlimited: the next batch loads when the end of the list is reached)
     val practice = mutableStateListOf<PracticeQ>()
@@ -135,7 +138,9 @@ class StudyState(private val vm: AppViewModel) {
         try {
             tracks.value = io { service.tracks() }
             st.value = io { service.state() }
-            cardsDue.intValue = io { service.dueCards().size }
+            val rv = io { service.reviewToday() }
+            review.value = rv; cardsDue.intValue = rv.cards.size
+            decksDue.intValue = io { runCatching { g.db.dueCards(null).size }.getOrDefault(0) }
             quality.value = io { service.qualityStatus(modelId()) }
             if (section.value == Section.STORIES) { stories.clear(); stories.addAll(io { service.stories() }) }
         } finally { loading.value = false }
@@ -318,19 +323,24 @@ class StudyState(private val vm: AppViewModel) {
         task(null) {
             loading.value = true
             try {
-                val cards = io { service.dueCards(course, weekly) }
-                val due = if (!weekly && course == null) io { service.dueReviews() } else emptyList()
-                revItems.addAll(cards.map { RevItem.CardItem(it.first, it.second) } + due.map { RevItem.Missed(it) })
+                if (!weekly && course == null) {                       // 9.8: the capped Due today queue
+                    val rv = io { service.reviewToday() }
+                    revItems.addAll(rv.cards.map { RevItem.CardItem(it.first, it.second) } + rv.questions.map { RevItem.Missed(it) })
+                } else revItems.addAll(io { service.dueCards(course, weekly) }.map { RevItem.CardItem(it.first, it.second) })
             } finally { loading.value = false }
         }
     }
-    fun gradeCard(id: String, remembered: Boolean) {
+    fun gradeCard(id: String, remembered: Boolean) = gradeCard(id, ai.abhify.android.learn.LearningCore.legacyGrade(remembered))
+    /** 9.8: Again / Hard / Good / Easy. */
+    fun gradeCard(id: String, grade: String) {
         vm.viewModelScope.launch {
-            runCatching { io { service.gradeCard(id, remembered) } }.onFailure { error.value = fail(it); return@launch }
-            if (remembered) revRight.intValue++
+            runCatching { io { service.gradeCard(id, grade) } }.onFailure { error.value = fail(it); return@launch }
+            if (grade != "again") revRight.intValue++
             revIndex.intValue++
         }
     }
+    /** The Studio decks keep their own review screen (Studio → Review due). */
+    fun openDecks() { vm.learnMode.value = 3; vm.studio.review(StudioState.DUE_ALL) }
     fun answerMissed(r: StudyService.DueReview, k: Int) {
         val ok = k == r.review.question.answer
         if (ok) revRight.intValue++

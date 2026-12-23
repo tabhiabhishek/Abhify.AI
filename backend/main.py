@@ -1074,7 +1074,12 @@ class StudyTimeIn(BaseModel):
 
 
 class StudyCardGradeIn(BaseModel):
-    remembered: bool
+    remembered: bool | None = None                        # the two-button answer (before 9.8)
+    grade: str | None = Field(None, pattern="^(again|hard|good|easy)$")   # 9.8: Again / Hard / Good / Easy
+
+
+class StudyReminderIn(BaseModel):
+    on: bool
 
 
 class StudyStepIn(BaseModel):
@@ -1253,7 +1258,20 @@ def study_cards(course_id: str | None = None, weekly: bool = False):
 
 @app.post("/learn/cards/{card_id}", dependencies=[Depends(local_only)])
 def study_grade_card(card_id: str, req: StudyCardGradeIn):
-    return _study_call(study.grade_card, card_id, req.remembered)
+    if req.grade is None and req.remembered is None:
+        raise HTTPException(422, "Send a grade (again, hard, good or easy).")
+    return _study_call(study.grade_card, card_id, req.remembered, None, req.grade)
+
+
+@app.get("/learn/review/today", dependencies=[Depends(local_only)])
+def study_review_today():
+    """9.8: one Due today queue (flashcards and missed questions, at most 50 a day), the forecast and statistics."""
+    return study.review_today()
+
+
+@app.put("/learn/review/reminder", dependencies=[Depends(local_only)])
+def study_review_reminder(req: StudyReminderIn):
+    return study.set_review_reminder(req.on)
 
 
 @app.post("/learn/courses/{cid}/capstone", dependencies=[Depends(local_only)])

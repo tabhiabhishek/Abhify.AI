@@ -26,6 +26,8 @@ def test_python_reproduces_every_case():
         assert lc.srs_state(c["card"]) == c["state"]
     for c in CASES["next"]:
         assert lc.srs_next(c["state"], c["grade"], c["today"]) == c["next"]
+    for c in CASES["fields"]:
+        assert lc.review_fields(c["card"], c["grade"], c["today"], c["quiz"]) == c["fields"]
     for c in CASES["queue"]:
         assert lc.due_queue(c["items"], c["today"], c["cap"]) == c["queue"]
     for c in CASES["forecast"]:
@@ -64,6 +66,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const ok = (c, w) => { if (c) passed++; else failed.push(w); };
 for (const c of C.state) ok(same(m.srsState(c.card), c.state), ['state', c.card, m.srsState(c.card)]);
 for (const c of C.next) ok(same(m.srsNext(c.state, c.grade, c.today), c.next), ['next', c.state, c.grade, m.srsNext(c.state, c.grade, c.today)]);
+for (const c of C.fields) ok(same(m.reviewFields(c.card, c.grade, c.today, c.quiz), c.fields), ['fields', c.card, m.reviewFields(c.card, c.grade, c.today, c.quiz)]);
 for (const c of C.queue) ok(same(m.dueQueue(c.items, c.today, c.cap), c.queue), ['queue', c.cap]);
 for (const c of C.forecast) ok(same(m.forecast(c.items, c.today, c.days), c.forecast), ['forecast', c.days]);
 for (const c of C.stats) ok(same(m.reviewStats(c.log, c.today), c.stats), ['stats', c.today, m.reviewStats(c.log, c.today)]);

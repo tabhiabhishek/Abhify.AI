@@ -35,7 +35,7 @@ globalThis.state = { device: {} };
   try {
     fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
     for (const n of ['os-ui.js', 'os-core.js', 'career-ui.js', 'skills-core.js', 'research-ui.js', 'research-core.js', 'actions-ui.js', 'actions-core.js',
-      'hub-ui.js', 'hub-core.js', 'ics-core.js', 'focus-core.js', 'productivity-ui.js', 'study-core.js']) fs.copyFileSync(path.join(FRONT, n), path.join(tmp, n));
+      'hub-ui.js', 'hub-core.js', 'ics-core.js', 'focus-core.js', 'productivity-ui.js', 'study-core.js', 'learning-core.js']) fs.copyFileSync(path.join(FRONT, n), path.join(tmp, n));
     A = (await import(pathToFileURL(path.join(tmp, 'actions-ui.js')).href))._local;
     H = (await import(pathToFileURL(path.join(tmp, 'hub-ui.js')).href))._local;
     O = (await import(pathToFileURL(path.join(tmp, 'os-ui.js')).href))._local;
@@ -150,6 +150,15 @@ globalThis.state = { device: {} };
   check('rec: seen today stays quiet, same session still shows', [M.recVisible('x', { ...base, seen: { x: 1000 } }, 2000), M.recVisible('x', { ...base, seen: { x: 1000 } }, 2000, true),
     M.recVisible('x', { ...base, seen: { x: 1000 } }, 1000 + 86400001)], [false, true, true]);
   check('rec: no name, nothing', M.recVisible(null, base, 1), false);
+
+  // ---------------- 9.8 the Study review reminder on the Web: off by default, once a day, in the app only
+  const sd = (on) => JSON.stringify({ settings: { review_reminder: on }, cards: { a: { due: '2026-12-20' }, b: { due: '2027-01-01' }, c: { due: '2026-12-01', done: true } },
+    reviews: { q: { due: '2026-12-22' }, r: { due: null } } });
+  check('review reminder: off by default', M.reviewReminder('2026-12-22', [], JSON.stringify({ cards: { a: { due: '2026-12-20' } } })), []);
+  check('review reminder: off', M.reviewReminder('2026-12-22', [], sd(false)), []);
+  check('review reminder: on, 2 due', M.reviewReminder('2026-12-22', [], sd(true)).map((r) => [r.key, r.count, r.title, r.kind]), [['review|2026-12-22', 2, '2 reviews due', 'review']]);
+  check('review reminder: once a day', M.reviewReminder('2026-12-22', ['review|2026-12-22'], sd(true)), []);
+  check('review reminder: damaged data, nothing', M.reviewReminder('2026-12-22', [], '{bad'), []);
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(JSON.stringify({ passed, failed }));

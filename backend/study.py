@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import learning_core as lc
 import local_file_service as lfs
 import study_core as sc
 
@@ -344,9 +345,11 @@ def answer(skill: str, question: dict, correct: bool, today: date | None = None,
                 c["wrong"] = (c.get("wrong", []) + [{**question, "at": today.isoformat()}])[-200:]
         key = str(question.get("key") or sc_hash(question.get("q") or question.get("question") or ""))
         r = d["reviews"].get(key)
-        if r or not correct:
-            nxt = sc.next_review((r or {}).get("times_right", 0), today, correct, int((r or {}).get("lapses", 0)))
+        if r or not correct:                                         # 9.8: the four-button scheduler (right = Good, wrong = Again)
+            g = lc.legacy_grade(correct)
+            nxt = lc.review_fields(r or {}, g, today.isoformat(), quiz=True)
             d["reviews"][key] = {**(r or {"question": question, "skill": skill, "course": course_id}), **nxt}
+            _log_review(d, today, g, nxt["interval"], "question")
         _touch(d)
         save(d)
         return {"skill": skill, **s}
@@ -767,17 +770,56 @@ def due_cards(cid: str | None = None, today: date | None = None, weekly: bool = 
             if not v.get("done") and (v.get("due") or "") <= today.isoformat() and (cid is None or v["course"] == cid)]
 
 
-def grade_card(card_id: str, remembered: bool, today: date | None = None) -> dict:
+def grade_card(card_id: str, remembered: bool | None = None, today: date | None = None, grade: str | None = None) -> dict:
+    """9.8: Again / Hard / Good / Easy (learning_core); the two-button answer still works ("I remembered" = Good)."""
     today = today or date.today()
+    g = grade or lc.legacy_grade(bool(remembered))
+    if g not in lc.GRADES:
+        raise StudyError("Grade must be Again, Hard, Good or Easy.")
     with _lock:
         d = load()
         v = d["cards"].get(card_id)
         if not v:
             raise StudyError("Unknown flashcard.")
-        v.update(sc.next_review(v.get("times_right", 0) if remembered else 0, today, remembered, int(v.get("lapses", 0))))
+        v.update(lc.review_fields(v, g, today.isoformat()))
+        _log_review(d, today, g, v["interval"], "card")
         _touch(d)
         save(d)
         return {"id": card_id, **v}
+
+
+def _log_review(d: dict, today: date, grade: str, interval: float, kind: str) -> None:
+    d["review_log"] = lc.log_append(d.get("review_log") or [], {"day": today.isoformat(), "grade": grade, "interval": interval, "kind": kind})
+
+
+def review_today(today: date | None = None) -> dict:
+    """9.8 one Due today queue: flashcards and missed questions of every course, oldest first, at most DAILY_CAP a day
+    (the rest wait), with the 30-day forecast, statistics and the reminder setting."""
+    today = today or date.today()
+    t = today.isoformat()
+    d = load()
+    items = ([{"id": f"card:{k}", "due": v.get("due"), "retired": bool(v.get("done"))} for k, v in d["cards"].items()]
+             + [{"id": f"q:{k}", "due": v.get("due"), "retired": bool(v.get("done")) or not v.get("due")} for k, v in d["reviews"].items()])
+    q = lc.due_queue(items, t)
+    cards, questions = [], []
+    for i in q["today"]:
+        kind, k = i.split(":", 1)
+        if kind == "card":
+            cards.append({"id": k, **d["cards"][k]})
+        else:
+            questions.append({"key": k, **d["reviews"][k]})
+    return {"cards": cards, "due": questions, "count": len(q["today"]), "waiting": q["waiting"], "cap": lc.DAILY_CAP,
+            "forecast": lc.forecast(items, t, 30), "stats": lc.review_stats(d.get("review_log") or [], t),
+            "reminder": bool((d.get("settings") or {}).get("review_reminder"))}
+
+
+def set_review_reminder(on: bool) -> dict:
+    """9.8: one notice a day while Abhify is open when reviews are due. Off by default."""
+    with _lock:
+        d = load()
+        d.setdefault("settings", {})["review_reminder"] = bool(on)
+        save(d)
+    return {"reminder": bool(on)}
 
 
 # --------------------------------------------------------------------------- capstone project, AI tutor

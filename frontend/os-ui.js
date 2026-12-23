@@ -10,6 +10,7 @@
    8.5 Connections: links between your own items that share distinctive words (os-core.js relate), with the reason. */
 import * as oc from './os-core.js';
 import * as hc from './hub-core.js';
+import * as lc from './learning-core.js';
 
 const KEY = 'abhify.reminders.v1';
 const offsetMin = () => -new Date().getTimezoneOffset();
@@ -114,11 +115,23 @@ const local = {
     const H = await mod('hub-ui'), t = todayDay(), now = new Date(Date.now());
     const d = store.json(KEY, null) || { schema: 1, fired: [] };
     const fired = oc.pruneFired(Array.isArray(d.fired) ? d.fired : [], t);
-    const due = oc.dueReminders(H.habitsData().habits, t, now.getHours() * 60 + now.getMinutes(), fired);
+    const due = [...oc.dueReminders(H.habitsData().habits, t, now.getHours() * 60 + now.getMinutes(), fired), ...reviewReminder(hc.isoOf(t), fired)];
     store.setJson(KEY, { schema: 1, fired: [...fired, ...due.map((r) => r.key)] });
     return { due };
   },
 };
+
+/** 9.8: the Study review reminder (off by default): one in-app notice a day when reviews are due. */
+export function reviewReminder(iso, fired, raw = (() => { try { return localStorage.getItem('abhify.study.v1'); } catch { return null; } })()) {
+  if (fired.includes(`review|${iso}`)) return [];
+  let d;
+  try { d = JSON.parse(raw || '{}') || {}; } catch { return []; }
+  if (!d.settings?.review_reminder) return [];
+  const items = [...Object.values(d.cards || {}).map((v, i) => ({ id: `c${i}`, due: v.due ?? null, retired: Boolean(v.done) })),
+    ...Object.values(d.reviews || {}).map((v, i) => ({ id: `q${i}`, due: v.due ?? null, retired: Boolean(v.done) || !v.due }))];
+  const n = lc.dueQueue(items, iso).today.length;
+  return n ? [{ id: 'review', kind: 'review', title: `${n} review${n === 1 ? '' : 's'} due`, key: `review|${iso}`, count: n, time: null }] : [];
+}
 
 const O = {
   overview: () => (web() ? local.overview() : api(`/os/overview?offset=${offsetMin()}`, { timeout: 10000 })),
@@ -139,7 +152,7 @@ async function tick() {
   try { r = await O.reminders(); } catch { return; }
   for (const x of r.due || []) {
     shown = [...shown.filter((s) => s.key !== x.key), x].slice(-10);
-    toast(`⏰ Habit reminder: ${x.title} (${x.time}). Check it off in Goals & habits.`, 12000);
+    toast(x.kind === 'review' ? `📚 ${x.title} today. Open Study → Due today.` : `⏰ Habit reminder: ${x.title} (${x.time}). Check it off in Goals & habits.`, 12000);
   }
   if (web()) return;                                                       // 8.6 routines: AI tasks run in the Windows app only
   try {
@@ -164,7 +177,7 @@ function render(o) {
   return `<section aria-label="Today"><h3 class="set-h">Today</h3><div class="card">
       ${(t.agenda || []).length ? `<ul>${t.agenda.slice(0, 5).map((a) => `<li class="small">${a.all_day ? 'All day' : esc(a.start || '')} · ${esc(a.title)}</li>`).join('')}</ul>` : '<p class="small muted">Nothing on the calendar today.</p>'}
       <p class="small">Focus today: ${n(t.focus?.today_minutes)} min · Habits still due: ${dueHabits.length ? dueHabits.map((h) => esc(h.title)).join(', ') : 'none'}</p>
-      ${shown.length ? `<p class="small">Reminders shown today: ${shown.map((s) => `${esc(s.title)} (${esc(s.time)})`).join(', ')}</p>` : ''}
+      ${shown.length ? `<p class="small">Reminders shown today: ${shown.map((s) => (s.time ? `${esc(s.title)} (${esc(s.time)})` : esc(s.title))).join(', ')}</p>` : ''}
       <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" data-go="goals">Goals & habits</button><button type="button" class="btn btn-ghost btn-sm" data-go="focus">Focus</button><button type="button" class="btn btn-ghost btn-sm" data-go="calendar">Calendar</button></div></div></section>
     ${o.weekly ? `<section aria-label="This week"><h3 class="set-h">This week <span class="muted small">${esc(o.weekly.from)} – ${esc(o.weekly.to)}</span></h3><div class="card">
       <ul>${o.weekly.highlights.map((h) => `<li class="small">${esc(h)}</li>`).join('')}</ul>

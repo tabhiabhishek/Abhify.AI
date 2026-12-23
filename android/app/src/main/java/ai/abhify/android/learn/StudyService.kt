@@ -359,11 +359,46 @@ class StudyService(
         } else d.cards.entries.filter { (_, v) -> !v.done && (v.due ?: "") <= t && (cid == null || v.course == cid) }.map { it.key to it.value }
     }
 
-    suspend fun gradeCard(cardId: String, remembered: Boolean): Card = edit { d ->
+    /** The two-button answer (before 9.8): "I remembered" = Good, "Not yet" = Again. */
+    suspend fun gradeCard(cardId: String, remembered: Boolean): Card = gradeCard(cardId, LearningCore.legacyGrade(remembered))
+
+    /** 9.8: Again / Hard / Good / Easy (LearningCore, the same rule as Windows and the Web). */
+    suspend fun gradeCard(cardId: String, grade: String): Card = edit { d ->
+        if (grade !in LearningCore.GRADES) throw StudyError("Grade must be Again, Hard, Good or Easy.")
         val v = d.cards[cardId] ?: throw StudyError("Unknown flashcard.")
-        val r = StudyCore.nextReview(if (remembered) v.timesRight else 0, today(), remembered, v.lapses)
-        v.due = r.due; v.timesRight = r.timesRight; v.done = r.done; v.lapses = r.lapses
+        val t = todayIso()
+        val f = LearningCore.reviewFields(srsMap(v.timesRight, v.done, v.lapses, v.srs), grade, t)
+        v.due = f.next.due; v.timesRight = f.timesRight; v.done = f.done; v.lapses = f.next.lapses
+        v.srs.ease = f.next.ease; v.srs.interval = f.next.interval; v.srs.reviews = f.next.reviews
+        logReview(d, t, grade, f.next.interval, "card")
         touch(d); v
+    }
+
+    private fun srsMap(timesRight: Int, done: Boolean, lapses: Int, s: StudyData.Srs): Map<String, Any?> =
+        mapOf("times_right" to timesRight, "done" to done, "lapses" to lapses, "ease" to s.ease, "interval" to s.interval, "reviews" to s.reviews)
+
+    private fun logReview(d: StudyData, day: String, grade: String, interval: Double, kind: String) {
+        d.reviewLog += org.json.JSONObject().put("day", day).put("grade", grade).put("interval", interval).put("kind", kind)
+        while (d.reviewLog.size > LearningCore.LOG_MAX) d.reviewLog.removeAt(0)
+    }
+
+    /** 9.8 one Due today queue: flashcards and missed questions of every course, oldest first, at most 50 a day (the rest
+     *  wait), with the 30-day forecast and statistics. The Studio decks keep their own queue; [decksDue] is added by the UI. */
+    class ReviewToday(val cards: List<Pair<String, Card>>, val questions: List<DueReview>, val waiting: Int, val forecast: List<Int>, val stats: LearningCore.Stats) {
+        val count get() = cards.size + questions.size
+    }
+    suspend fun reviewToday(): ReviewToday = read { d ->
+        val t = todayIso()
+        val items = d.cards.map { (k, v) -> LearningCore.Item("card:$k", v.due, v.done) } +
+            d.reviews.map { (k, v) -> LearningCore.Item("q:$k", v.due, v.done || v.due == null) }
+        val q = LearningCore.dueQueue(items, t)
+        val cards = ArrayList<Pair<String, Card>>(); val questions = ArrayList<DueReview>()
+        for (i in q.today) {
+            val k = i.substringAfter(':')
+            if (i.startsWith("card:")) d.cards[k]?.let { cards += k to it } else d.reviews[k]?.let { questions += DueReview(k, it) }
+        }
+        val log = d.reviewLog.map { LearningCore.LogEntry(it.optString("day"), it.optString("grade"), it.optDouble("interval", 0.0)) }
+        ReviewToday(cards, questions, q.waiting, LearningCore.forecast(items, t, 30), LearningCore.reviewStats(log, t))
     }
 
     // ------------------------------------------------------------------ capstone and tutor
@@ -440,9 +475,12 @@ class StudyService(
         }
         val key = q.key.ifEmpty { qKey(q.q) }
         val r = d.reviews[key]
-        if (r != null || !correct) {
-            val nr = StudyCore.nextReview(r?.timesRight ?: 0, t, correct, r?.lapses ?: 0)
-            d.reviews[key] = ReviewEntry(r?.question ?: q, r?.skill ?: skill, r?.course ?: courseId, nr.due, nr.timesRight, nr.done, nr.lapses)
+        if (r != null || !correct) {                             // 9.8: the four-button scheduler (right = Good, wrong = Again)
+            val g = LearningCore.legacyGrade(correct)
+            val f = LearningCore.reviewFields(r?.let { srsMap(it.timesRight, it.done, it.lapses, it.srs) } ?: emptyMap(), g, t.toString(), quiz = true)
+            d.reviews[key] = ReviewEntry(r?.question ?: q, r?.skill ?: skill, r?.course ?: courseId, f.next.due, f.timesRight, f.done, f.next.lapses,
+                StudyData.Srs(f.next.ease, f.next.interval, f.next.reviews))
+            logReview(d, t.toString(), g, f.next.interval, "question")
         }
         touch(d); ns
     }

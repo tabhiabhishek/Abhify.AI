@@ -1,5 +1,6 @@
 package ai.abhify.android.learn
 
+import ai.abhify.android.chat.dueCards
 import ai.abhify.android.graph
 import ai.abhify.android.ui.MainActivity
 import android.app.NotificationChannel
@@ -34,7 +35,8 @@ class StudyReminderWorker(context: Context, params: WorkerParameters) : Coroutin
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             return Result.success()
         val s = runCatching { StudyAndroid.service(ctx, StudyAndroid.NO_AI, onSaved = {}).snapshot() }.getOrNull() ?: return Result.success()
-        val text = StudyExtras.reminderText(s.cardsDue, s.questionsDue, s.nextLesson) ?: return Result.success()
+        val decks = runCatching { ctx.graph.db.dueCards(null).size }.getOrDefault(0)      // 9.8 (D3): Studio decks count too
+        val text = StudyExtras.reminderText(s.cardsDue, s.questionsDue, s.nextLesson, decks) ?: return Result.success()
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Study reminders", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(ctx, 7201, Intent(ctx, MainActivity::class.java).putExtra(EXTRA_OPEN_STUDY, true)

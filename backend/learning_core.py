@@ -71,6 +71,16 @@ def srs_next(state: dict[str, Any], grade: str, today: str) -> dict[str, Any]:
     return {"interval": i, "ease": e, "lapses": lapses, "reviews": int(state["reviews"]) + 1, "due": due}
 
 
+def review_fields(card: dict[str, Any], grade: str, today: str, quiz: bool = False) -> dict[str, Any]:
+    """The fields saved on a card or missed question after one answer: srs_next, plus times_right and done kept for
+    older readers (times_right counts right answers in a row; nothing is retired any more). A quiz question missed for
+    the first time comes back tomorrow, as before 9.8; a repeated miss comes back the same day."""
+    n = srs_next(srs_state(card), grade, today)
+    if quiz and grade == "again" and int(card.get("lapses") or 0) == 0:
+        n["due"] = _plus(today, 1)
+    return {**n, "times_right": 0 if grade == "again" else int(card.get("times_right") or 0) + 1, "done": False}
+
+
 def legacy_grade(correct: bool) -> str:
     """The two-button answer (and a quiz answer): "I remembered" / right = Good, "Not yet" / wrong = Again."""
     return "good" if correct else "again"

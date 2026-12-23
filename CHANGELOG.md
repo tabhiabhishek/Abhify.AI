@@ -3,6 +3,21 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.8.0-dev.2]: four-button review on all three platforms (source only, not built)
+
+- **Four buttons (Again / Hard / Good / Easy)** on flashcards, each showing when the card comes back. Windows, the Web and the phone use the same shared rule.
+  - Your existing cards keep their due day; on their next review they continue from their old step.
+  - The two-button answer still works for older callers ("I remembered" = Good).
+  - Missed quiz questions keep their timing: a first miss comes back tomorrow, a repeated miss the same day.
+  - One change to know: a brand-new card answered Good now comes back in 1 day (it was 3); Easy gives 3 days.
+  - Cards are no longer retired after 5 right answers; their gaps keep growing (up to 180 days).
+- **One "Due today" queue** (renamed from Daily revision) across all courses, flashcards and missed questions, oldest first, at most 50 a day. The rest wait for the next days and the count is shown.
+  - On the phone, Studio deck cards due are shown next to it with a "Review Studio decks" button; the daily Study reminder now counts them too.
+- **Review statistics** on Study Today: reviewed today, last 7 days, remembered % (last 30 days), review streak, and a 7-day bar chart of what's coming up (with a text summary for screen readers).
+- **Review reminder, off by default.** Windows: one notice a day while Abhify is open. Web: one notice inside the app while it is open. Phone: the existing daily Study reminder.
+- **Data:** additive fields only (`ease`, `interval`, `reviews` on cards and missed questions; `review_log`, at most 5,000 entries; `settings.review_reminder`). No database change.
+- **New routes (Windows):** `GET /learn/review/today`, `PUT /learn/review/reminder`; `POST /learn/cards/{id}` also takes `grade`.
+
 ## [Unreleased: 9.8.0-dev.1]: the shared Learning & Career rules, and the Home learning card fix (source only, not built)
 
 The first step of the approved 9.8 plan (`docs/ABHIFY_9_8_IMPLEMENTATION_PLAN.md`). The owner chose to begin before 9.7.0 is validated (D1 changed).

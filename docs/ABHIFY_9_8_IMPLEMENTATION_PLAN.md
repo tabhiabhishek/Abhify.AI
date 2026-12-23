@@ -1,7 +1,7 @@
 # Abhify.AI 9.8: Learning & Career, implementation plan
 
 **Status:** **APPROVED by the owner on 2026-12-22 ("approve as recommended")**: every decision D1–D10 as recommended in section 11. **D1 changed by the owner ("begin 9.8", 2026-12-22):** 9.8 starts now, before 9.7.0 is validated. The 9.7.0 release changes were committed locally as `9ae0521` ("9.7.0 built, not yet validated"). The source backup is `D:\Abhify_Backups\source-9.7.0-built-2026-12-22` (944 files, identical to `9ae0521`). Work continues on the local branch `dev/9.8.0` from `9ae0521`. 9.7.0 stays "not yet validated" until the owner checks it. Each dev step is committed locally only with the owner's OK.
-**Progress:** dev.1 done in source (not committed, not built): the shared rules (review scheduler with migration, Due today queue, forecast, statistics, job-gap → module, dashboard series; 62 shared cases) and the Android Home learning-card fix.
+**Progress:** dev.1 committed locally (`fa4ea01`). dev.2 done in source (not committed, not built): four-button review, one capped Due today queue, statistics and the review reminder on all three platforms. dev.1 was: the shared rules (review scheduler with migration, Due today queue, forecast, statistics, job-gap → module, dashboard series; 62 shared cases) and the Android Home learning-card fix.
 **Date:** 2026-12-22
 **Asked for by the owner (2026-12-22):**
 - spaced-repetition review;

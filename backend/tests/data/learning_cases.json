@@ -505,6 +505,114 @@
    }
   }
  ],
+ "fields": [
+  {
+   "card": {},
+   "grade": "again",
+   "today": "2026-12-22",
+   "quiz": true,
+   "fields": {
+    "interval": 0.0,
+    "ease": 2.3,
+    "lapses": 1,
+    "reviews": 1,
+    "due": "2026-12-23",
+    "times_right": 0,
+    "done": false
+   }
+  },
+  {
+   "card": {
+    "lapses": 1,
+    "times_right": 0,
+    "due": "2026-12-22"
+   },
+   "grade": "again",
+   "today": "2026-12-22",
+   "quiz": true,
+   "fields": {
+    "interval": 0.0,
+    "ease": 2.3,
+    "lapses": 2,
+    "reviews": 2,
+    "due": "2026-12-22",
+    "times_right": 0,
+    "done": false
+   }
+  },
+  {
+   "card": {},
+   "grade": "again",
+   "today": "2026-12-22",
+   "quiz": false,
+   "fields": {
+    "interval": 0.0,
+    "ease": 2.3,
+    "lapses": 1,
+    "reviews": 1,
+    "due": "2026-12-22",
+    "times_right": 0,
+    "done": false
+   }
+  },
+  {
+   "card": {
+    "times_right": 2,
+    "due": "2026-12-22"
+   },
+   "grade": "good",
+   "today": "2026-12-22",
+   "quiz": false,
+   "fields": {
+    "interval": 17.5,
+    "ease": 2.5,
+    "lapses": 0,
+    "reviews": 3,
+    "due": "2027-01-09",
+    "times_right": 3,
+    "done": false
+   }
+  },
+  {
+   "card": {
+    "times_right": 5,
+    "done": true
+   },
+   "grade": "hard",
+   "today": "2026-12-22",
+   "quiz": false,
+   "fields": {
+    "interval": 36.0,
+    "ease": 2.35,
+    "lapses": 0,
+    "reviews": 6,
+    "due": "2027-01-27",
+    "times_right": 6,
+    "done": false
+   }
+  },
+  {
+   "card": {
+    "ease": 2.0,
+    "interval": 4.0,
+    "lapses": 1,
+    "reviews": 3,
+    "times_right": 1
+   },
+   "grade": "easy",
+   "today": "2026-12-22",
+   "quiz": true,
+   "fields": {
+    "interval": 10.4,
+    "ease": 2.15,
+    "lapses": 1,
+    "reviews": 4,
+    "due": "2027-01-01",
+    "times_right": 2,
+    "done": false
+   }
+  }
+ ],
  "queue": [
   {
    "items": [

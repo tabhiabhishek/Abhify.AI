@@ -13,7 +13,8 @@
   'use strict';
   const S = { view: 'today', cid: null, tab: 'roadmap', dash: null, detail: null, lesson: null, tracks: null, prefsOpts: null,
     practice: null, timer: null, pending: 0, cards: null, revision: null };
-  let localMod = null, local = null;
+  let localMod = null, local = null, lcMod = null;
+  const learningCore = async () => (lcMod ??= await import('./learning-core.js'));   // 9.8 shared review rules
 
   const remote = () => PLATFORM !== 'web' && state.engine !== 'device' && state.apiBase !== null && !state.remote;
   const model = () => (remote() && state.chatModel ? { model: state.chatModel } : {});
@@ -79,9 +80,9 @@
   async function renderToday() {
     const el = $('#sv-today');
     el.innerHTML = skeleton(3);
-    let st, due;
-    try { [st, due] = await Promise.all([sApi('/learn/state'), sApi('/learn/cards')]); } catch (e) { el.innerHTML = errHtml("Couldn't open Study", e, 'today'); return; }
-    const cardsDue = due.cards.length, qDue = st.reviews_due;
+    let st, rv;
+    try { [st, rv] = await Promise.all([sApi('/learn/state'), sApi('/learn/review/today')]); } catch (e) { el.innerHTML = errHtml("Couldn't open Study", e, 'today'); return; }
+    const cardsDue = rv.cards.length, qDue = rv.due.length;
     const r = st.readiness;
     const started = st.courses.length || st.plan || st.stories;
     el.innerHTML = `
@@ -92,11 +93,12 @@
           <p class="muted small">${st.plan ? `For: ${esc(st.plan.jd_title || 'your job description')}` : 'From your course practice. Make an interview plan to score it against a job.'}
             ${r.skills.length ? '' : ' Answer some practice questions to see your scores.'}</p>
           <div class="row-tight"><span class="s-pill">🔥 ${st.streak} day${st.streak === 1 ? '' : 's'} streak</span>
-            <span class="s-pill">${cardsDue} flashcard${cardsDue === 1 ? '' : 's'} due</span><span class="s-pill">${qDue} missed question${qDue === 1 ? '' : 's'} to review</span></div>
+            <span class="s-pill">${cardsDue} flashcard${cardsDue === 1 ? '' : 's'} due</span><span class="s-pill">${qDue} missed question${qDue === 1 ? '' : 's'} to review</span>
+            ${rv.waiting ? `<span class="s-pill" title="At most ${rv.cap} reviews a day, so a break doesn't flood you">${rv.waiting} more wait for the next days</span>` : ''}</div>
         </div>
       </div>
       <div class="row-tight s-actions">
-        <button type="button" class="btn btn-primary btn-sm" data-s="rev-daily" ${cardsDue + qDue ? '' : 'disabled'}>Daily revision${cardsDue + qDue ? ` (${cardsDue + qDue})` : ''}</button>
+        <button type="button" class="btn btn-primary btn-sm" data-s="rev-daily" ${cardsDue + qDue ? '' : 'disabled'}>Due today${cardsDue + qDue ? ` (${cardsDue + qDue})` : ''}</button>
         <button type="button" class="btn btn-sm" data-s="rev-weekly">Weekly revision</button>
       </div>
       ${st.today.length ? `<div class="card"><div class="card-head"><span class="card-title">Today's plan</span><button type="button" class="chip" data-s="plan">Open plan</button></div>
@@ -104,6 +106,7 @@
       ${r.weak.length ? `<div class="card"><span class="card-title">Weak areas</span><p class="small">${r.weak.map((w) => `<button type="button" class="chip" data-s="study-skill" data-skill="${esc(w)}">${esc(w)}</button>`).join(' ')}</p></div>` : ''}
       ${st.courses.length ? `<div class="card"><span class="card-title">Continue learning</span>${st.courses.map((c) => `
         <button type="button" class="s-row" data-s="open-course" data-cid="${esc(c.id)}"><span>${esc(c.title)}</span><span class="muted small">${c.done}/${c.total} lessons</span>${bar(c.total ? 100 * c.done / c.total : 0, `${c.title} progress`)}</button>`).join('')}</div>` : ''}
+      ${reviewStatsHtml(rv)}
       <div class="card" id="s-quality"></div>
       <div class="card s-data"><span class="card-title">Your study data</span>
         <p class="muted small">${remote() ? 'Saved on this computer and included in Abhify backups.' : 'Saved only in this browser. Export a copy now and then: clearing browser data removes it.'} Nothing is synced between devices.</p>
@@ -112,6 +115,20 @@
       ${started ? '' : `<div class="card s-empty"><h3>Start preparing</h3><p class="muted">Pick a course to learn step by step, or paste a job description to get a day-by-day interview plan.</p>
         <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-s="courses">Choose a course</button><button type="button" class="btn btn-sm" data-s="plan">Make an interview plan</button></div></div>`}`;
     renderQuality();
+  }
+
+  /* ---------- 9.8 review statistics, the next 7 days and the reminder (off by default) ---------- */
+  function reviewStatsHtml(rv) {
+    const s = rv.stats, next = rv.forecast.slice(0, 7), top = Math.max(1, ...next);
+    const days = ['Today', 'Tomorrow', ...[2, 3, 4, 5, 6].map((k) => { const d = new Date(); d.setDate(d.getDate() + k); return d.toLocaleDateString(undefined, { weekday: 'short' }); })];
+    const summary = next.map((n, k) => `${days[k]} ${n}`).join(', ');
+    return `<div class="card s-review"><span class="card-title">Reviews</span>
+      <div class="s-tiles">${tile('Reviewed today', s.today)}${tile('Last 7 days', s.last_7)}${tile('Remembered', s.retention_30 == null ? '–' : `${s.retention_30}%`, 'last 30 days')}${tile('Review streak', `${s.streak} day${s.streak === 1 ? '' : 's'}`)}</div>
+      <p class="muted small">Coming up in the next 7 days</p>
+      <div class="s-forecast" role="img" aria-label="Reviews due in the next 7 days: ${esc(summary)}">${next.map((n, k) => `
+        <div class="s-fc"><span class="s-fc-bar" style="height:${Math.round(4 + 56 * n / top)}px"></span><b>${n}</b><span>${esc(days[k])}</span></div>`).join('')}</div>
+      <label class="s-switch"><input type="checkbox" data-s="rev-reminder" ${rv.reminder ? 'checked' : ''}>
+        <span>Remind me once a day when reviews are due <span class="muted small">(${remote() ? 'a notice while Abhify is open on this computer' : 'a notice inside this app while it is open'})</span></span></label></div>`;
   }
 
   /* ---------- model quality check (dev.2): 3 fixed probes, cached per model, never blocks ---------- */
@@ -134,8 +151,9 @@
     el.innerHTML = skeleton(2);
     let cards, due = [];
     try {
-      cards = (await sApi(`/learn/cards?${new URLSearchParams({ ...(cid ? { course_id: cid } : {}), ...(kind === 'weekly' ? { weekly: 'true' } : {}) })}`)).cards;
-      if (kind === 'daily' && !cid) due = (await sApi('/learn/review')).due;
+      await learningCore();
+      if (kind === 'daily' && !cid) ({ cards, due } = await sApi('/learn/review/today'));        // 9.8: one capped Due today queue
+      else cards = (await sApi(`/learn/cards?${new URLSearchParams({ ...(cid ? { course_id: cid } : {}), ...(kind === 'weekly' ? { weekly: 'true' } : {}) })}`)).cards;
     } catch (e) { el.innerHTML = errHtml("Couldn't load revision", e); return; }
     S.revision = { kind, cid, cards, due, i: 0, right: 0, el };
     renderRevisionStep();
@@ -150,23 +168,36 @@
       return;
     }
     if (R.i >= items.length) {
-      el.innerHTML = `${back}<div class="card s-empty"><h3>Revision done 🎉</h3><p>${R.right} of ${items.length} remembered. Items you missed come back tomorrow.</p></div>`;
+      el.innerHTML = `${back}<div class="card s-empty"><h3>Revision done 🎉</h3><p>${R.right} of ${items.length} remembered. Cards you marked Again come back later today; missed questions come back on their next day.</p></div>`;
       return;
     }
     const it = items[R.i];
-    const head = `${back}<p class="muted small">${R.kind === 'weekly' ? 'Weekly' : 'Daily'} revision · ${R.i + 1} of ${items.length}</p>`;
+    const head = `${back}<p class="muted small">${R.kind === 'weekly' ? 'Weekly revision' : 'Due today'} · ${R.i + 1} of ${items.length}</p>`;
     if (it.t === 'card') {
       el.innerHTML = `${head}<div class="s-flash" tabindex="0" role="button" aria-label="Flashcard: show the answer" data-s="flip">
           <div class="s-flash-front"><span class="muted small">${esc(it.c.title || '')}</span><p>${esc(it.c.front)}</p><span class="muted small">Tap to show the answer</span></div>
           <div class="s-flash-back hidden"><p>${esc(it.c.back)}</p></div></div>
-        <div class="row-tight s-actions hidden" id="s-grade"><button type="button" class="btn btn-sm" data-s="grade" data-ok="0">Not yet</button>
-          <button type="button" class="btn btn-primary btn-sm" data-s="grade" data-ok="1">I remembered</button></div>`;
+        <div class="s-grades hidden" id="s-grade" role="group" aria-label="How well did you remember it?">${gradeButtons(it.c)}</div>`;
     } else {
       const q = it.q.question || {};
       el.innerHTML = `${head}<div class="card"><p class="muted small">You missed this · ${esc(it.q.skill || '')}</p>
         <p class="q-text">${esc(q.q || '')}</p><div class="options">${(q.options || []).map((o, i) => `<button type="button" class="option" data-s="rev-pick" data-i="${i}"><span class="letter">${'ABCD'[i]}</span>${esc(o)}</button>`).join('')}</div>
         <div id="s-rev-why"></div></div>`;
     }
+  }
+
+  /** 9.8 the four buttons, each with when the card comes back (the shared rule, so the hint is exact). */
+  const GRADE_LABEL = { again: 'Again', hard: 'Hard', good: 'Good', easy: 'Easy' };
+  function whenText(due) {
+    const t = iso();
+    if (due <= t) return 'today';
+    const n = Math.round((Date.parse(due) - Date.parse(t)) / 86400000);
+    return n === 1 ? 'tomorrow' : n < 60 ? `${n} days` : `${Math.round(n / 30)} months`;
+  }
+  function gradeButtons(card) {
+    const lc = lcMod, st = lc.srsState(card);
+    return lc.GRADES.map((g) => `<button type="button" class="btn btn-sm s-grade-${g}${g === 'good' ? ' btn-primary' : ''}" data-s="grade" data-grade="${g}">
+      <b>${GRADE_LABEL[g]}</b><span class="small">${esc(whenText(lc.srsNext(st, g, iso()).due))}</span></button>`).join('');
   }
 
   /* ---------- Courses: my courses, ready-made tracks, a custom topic ---------- */
@@ -750,8 +781,8 @@
         case 'flip': { b.querySelector('.s-flash-back')?.classList.remove('hidden'); b.querySelector('.s-flash-front span:last-child')?.remove(); $('#s-grade')?.classList.remove('hidden'); break; }
         case 'grade': {
           const R = S.revision, card = R.cards[R.i];
-          await sApi(`/learn/cards/${encodeURIComponent(card.id)}`, { method: 'POST', body: { remembered: b.dataset.ok === '1' } });
-          if (b.dataset.ok === '1') R.right++;
+          await sApi(`/learn/cards/${encodeURIComponent(card.id)}`, { method: 'POST', body: { grade: b.dataset.grade } });
+          if (b.dataset.grade !== 'again') R.right++;
           R.i++; renderRevisionStep(); break;
         }
         case 'rev-pick': {
@@ -863,6 +894,9 @@
       if (t.dataset.s === 'plan-item') {
         const [day, index] = t.dataset.key.split(':').map(Number);
         await sApi('/learn/plan/item', { method: 'POST', body: { day, index, done: t.checked } });
+      } else if (t.dataset.s === 'rev-reminder') {                   // 9.8: off by default
+        await sApi('/learn/review/reminder', { method: 'PUT', body: { on: t.checked } });
+        toast(t.checked ? 'You will get one notice a day when reviews are due.' : 'Review reminder off.');
       } else if (t.dataset.s === 'cap-step') {
         S.detail.capstone = await sApi(`/learn/courses/${encodeURIComponent(S.cid)}/capstone/step`, { method: 'POST', body: { index: +t.dataset.i, done: t.checked } });
       } else if (t.id === 's-import-file' && t.files?.[0]) {

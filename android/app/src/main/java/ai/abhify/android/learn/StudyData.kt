@@ -24,7 +24,16 @@ class StudyData(
     val planHistory: MutableList<JSONObject> = ArrayList(),                 // earlier interview plans (last 10, each with archived_at)
     val mocks: MutableList<MockSession> = ArrayList(),                      // 7.2.0-dev.2: mock interview sessions (last 20)
     val quality: LinkedHashMap<String, Quality> = LinkedHashMap(),          // 7.2.0-dev.2: model quality check, by model name
+    val reviewLog: MutableList<JSONObject> = ArrayList(),                   // 9.8: {day, grade, interval, kind}, at most 5,000
 ) {
+    /** 9.8 the scheduler fields of a card or missed question (absent until its first review after 9.8: migration). */
+    class Srs(var ease: Double? = null, var interval: Double? = null, var reviews: Int? = null) {
+        fun put(o: JSONObject): JSONObject = o.apply { ease?.let { put("ease", it) }; interval?.let { put("interval", it) }; reviews?.let { put("reviews", it) } }
+        companion object {
+            fun from(o: JSONObject) = Srs(if (o.isNull("ease") || !o.has("ease")) null else o.optDouble("ease"),
+                if (o.isNull("interval") || !o.has("interval")) null else o.optDouble("interval"), if (o.has("reviews") && !o.isNull("reviews")) o.optInt("reviews") else null)
+        }
+    }
     class Prefs(val target: String, val level: String, val minutes: Int)
     class Overview(val summary: String, val objectives: List<String>, val prerequisites: List<String>, val completion: List<String>,
                    val optional: List<String>, val focus: Map<String, String>, val at: Long)
@@ -52,9 +61,10 @@ class StudyData(
     class Quality(val model: String, val verdict: String, val probes: Map<String, Boolean>, val seconds: Map<String, Double>, val at: Long, val advice: String)
     class LessonEntry(val course: String, val lesson: String, val title: String, val markdown: String, val at: Long, val model: String, val prefs: String,
                       val used: List<String> = emptyList())             // 7.2.0-dev.2: labels of the personal context the lesson used
-    class ReviewEntry(val question: Question, val skill: String, val course: String?, var due: String?, var timesRight: Int, var done: Boolean, var lapses: Int = 0)
+    class ReviewEntry(val question: Question, val skill: String, val course: String?, var due: String?, var timesRight: Int, var done: Boolean, var lapses: Int = 0,
+                      val srs: Srs = Srs())
     class Card(val front: String, val back: String, val course: String, val lesson: String, val module: String, val title: String,
-               var due: String?, var timesRight: Int, var done: Boolean, var lapses: Int = 0)
+               var due: String?, var timesRight: Int, var done: Boolean, var lapses: Int = 0, val srs: Srs = Srs())
     class Plan(val created: Long, val interview: String?, val minutes: Int, val skills: StudyCore.Skills, val resumeSkills: List<String>,
                val gaps: List<StudyCore.Gap>, val days: List<StudyCore.PlanDay>, var done: MutableList<String>, val jdTitle: String)
     class Coach(val scores: Map<String, Int>, val missing: List<String>, val tips: List<String>, val improved: String, val at: Long)
@@ -71,15 +81,16 @@ class StudyData(
         .put("stories", JSONArray(stories.map { it.toJson() }))
         .put("mcq", stats(mcq))
         .put("reviews", JSONObject().apply { reviews.forEach { (k, v) -> put(k, JSONObject().put("question", v.question.toJson()).put("skill", v.skill)
-            .put("course", v.course ?: JSONObject.NULL).put("due", v.due ?: JSONObject.NULL).put("times_right", v.timesRight).put("done", v.done).put("lapses", v.lapses)) } })
+            .put("course", v.course ?: JSONObject.NULL).put("due", v.due ?: JSONObject.NULL).put("times_right", v.timesRight).put("done", v.done).put("lapses", v.lapses).let(v.srs::put)) } })
         .put("activity", JSONArray(activity))
         .put("cards", JSONObject().apply { cards.forEach { (k, v) -> put(k, JSONObject().put("front", v.front).put("back", v.back).put("course", v.course)
             .put("lesson", v.lesson).put("module", v.module).put("title", v.title).put("due", v.due ?: JSONObject.NULL)
-            .put("times_right", v.timesRight).put("done", v.done).put("lapses", v.lapses)) } })
+            .put("times_right", v.timesRight).put("done", v.done).put("lapses", v.lapses).let(v.srs::put)) } })
         .put("seen", JSONArray(seen))
         .put("plan_history", JSONArray(planHistory))
         .put("mocks", JSONArray(mocks.map { it.toJson() }))
         .put("quality", JSONObject().apply { quality.forEach { (k, v) -> put(k, v.toJson()) } })
+        .apply { if (reviewLog.isNotEmpty()) put("review_log", JSONArray(reviewLog)) }
 
     /** The file was written by a newer app version: it is refused, never downgraded or overwritten. */
     class NewerSchema : Exception()
@@ -102,15 +113,16 @@ class StudyData(
             d.mcq.putAll(statsFrom(o.optJSONObject("mcq")))
             o.optJSONObject("reviews")?.let { r -> r.keys().forEach { k -> r.optJSONObject(k)?.let { v ->
                 d.reviews[k] = ReviewEntry(questionFrom(v.optJSONObject("question") ?: JSONObject()), v.optString("skill"), str(v, "course"),
-                    str(v, "due"), v.optInt("times_right"), v.optBoolean("done"), v.optInt("lapses")) } } }
+                    str(v, "due"), v.optInt("times_right"), v.optBoolean("done"), v.optInt("lapses"), Srs.from(v)) } } }
             d.activity += strs(o.optJSONArray("activity"))
             o.optJSONObject("cards")?.let { c -> c.keys().forEach { k -> c.optJSONObject(k)?.let { v ->
                 d.cards[k] = Card(v.optString("front"), v.optString("back"), v.optString("course"), v.optString("lesson"), v.optString("module"),
-                    v.optString("title"), str(v, "due"), v.optInt("times_right"), v.optBoolean("done"), v.optInt("lapses")) } } }
+                    v.optString("title"), str(v, "due"), v.optInt("times_right"), v.optBoolean("done"), v.optInt("lapses"), Srs.from(v)) } } }
             d.seen += strs(o.optJSONArray("seen"))
             o.optJSONArray("plan_history")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { d.planHistory += it } }
             o.optJSONArray("mocks")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { m -> runCatching { mockFrom(m) }.getOrNull()?.let { d.mocks += it } } }
             o.optJSONObject("quality")?.let { q -> q.keys().forEach { k -> q.optJSONObject(k)?.let { d.quality[k] = qualityFrom(it) } } }
+            o.optJSONArray("review_log")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { d.reviewLog += it } }
             return d
         }
 

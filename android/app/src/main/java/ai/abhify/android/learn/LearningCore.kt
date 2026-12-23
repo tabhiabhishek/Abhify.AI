@@ -73,6 +73,15 @@ object LearningCore {
     }
 
     fun legacyGrade(correct: Boolean) = if (correct) "good" else "again"
+
+    /** What is saved after one answer: [srsNext] plus timesRight (right answers in a row) and done = false (nothing is
+     *  retired any more). A quiz question missed for the first time comes back tomorrow, as before 9.8. */
+    data class Fields(val next: Next, val timesRight: Int, val done: Boolean = false)
+    fun reviewFields(card: Map<String, Any?>, grade: String, today: String, quiz: Boolean = false): Fields {
+        var n = srsNext(srsState(card), grade, today)
+        if (quiz && grade == "again" && ((card["lapses"] as? Number)?.toInt() ?: 0) == 0) n = n.copy(due = plus(today, 1))
+        return Fields(n, if (grade == "again") 0 else ((card["times_right"] as? Number)?.toInt() ?: 0) + 1)
+    }
     fun mature(interval: Double) = interval >= MATURE_DAYS
 
     fun dueQueue(items: List<Item>, today: String, cap: Int = DAILY_CAP): Queue {

@@ -16,10 +16,11 @@ object StudyExtras {
      * The daily study reminder: "3 flashcards and 2 missed questions due", with the next lesson when there is one, or
      * "Next lesson: …" alone. null (no notification) when nothing is due and there is no next lesson.
      */
-    fun reminderText(cardsDue: Int, questionsDue: Int, nextLesson: String?): String? {
+    fun reminderText(cardsDue: Int, questionsDue: Int, nextLesson: String?, decksDue: Int = 0): String? {   // 9.8: + Studio deck cards
         val parts = listOfNotNull(if (cardsDue > 0) plural(cardsDue, "flashcard", "flashcards") else null,
-            if (questionsDue > 0) plural(questionsDue, "missed question", "missed questions") else null)
-        val due = if (parts.isEmpty()) null else parts.joinToString(" and ") + " due"
+            if (questionsDue > 0) plural(questionsDue, "missed question", "missed questions") else null,
+            if (decksDue > 0) plural(decksDue, "deck card", "deck cards") else null)
+        val due = if (parts.isEmpty()) null else (if (parts.size > 2) parts.dropLast(1).joinToString(", ") + " and " + parts.last() else parts.joinToString(" and ")) + " due"
         val next = nextLesson?.takeIf { it.isNotBlank() }?.let { "Next lesson: $it" }
         return when {
             due != null && next != null -> "$due. $next"

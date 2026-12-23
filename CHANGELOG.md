@@ -3,6 +3,33 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.9.0-dev.2]: text in images and scanned PDFs on Windows; Share to Abhify, Hindi text and the camera on the phone (source only)
+
+**Windows: Windows' own text recognition (owner decision D2).**
+- **What it reads:**
+  - "Ask about an image" gains **Read the text**: the text in a photo, screenshot or scan, read by Windows on this computer. No image model or download is needed. You can correct the text, copy it, ask about it in chat, save it to Knowledge or add it to a research notebook.
+  - **Scanned PDFs:** pages without a text layer are now read in Knowledge uploads, Chat attachments and watched folders. Answers cite them as "page 3, OCR". Before, such PDFs were refused and such pages skipped.
+- **Screenshots:** paste one (Ctrl+V) or drop an image into the panel. A pasted screenshot is named with its date and time.
+- **Permission:** a new Privacy Center switch, **Read text in images** (`media.ocr.local`), undecided until you choose; the panel asks the first time. Without it nothing is read and scanned pages are skipped, as before.
+- **Languages:** the ones installed in Windows. Hindi needs Windows' Hindi language pack, and the app says how to add it. Nothing is installed by the app.
+- **Speed (this PC):** 10 dense scanned pages (30 lines each) in 4.3 s, the median of 3 runs (the plan's target: under 30 s).
+- **New dependency:** the small pywinrt packages (MIT, about 0.5 MB): `winrt-runtime` 4.2.1 and eight Windows namespace packages, 4!10.0.28000.2957.
+  - Added to `requirements.txt` (Windows only) and to the hash-locked `requirements.lock`; every other pinned version is unchanged.
+  - A new Sandbox step checks OCR in the installed app.
+- **New routes:** `GET /ocr/status`, `POST /ocr/image`.
+
+**Phone.**
+- **Share to Abhify:** share images, PDFs or text from the gallery, a screenshot or another app.
+  - Images and PDFs become a chat attachment, read on this phone with the usual text-recognition question.
+  - Shared text goes into the chat box (not sent).
+  - A share during first-run setup isn't taken.
+- **Hindi text in images (D4):**
+  - Settings → Documents → **Text in images: English / Hindi and English**, using ML Kit's Devanagari model (bundled, about 2 MB).
+  - English stays the default, as before.
+- **Take a photo (D5):** on "Text from an image", through the phone's own camera app. The photo is saved in the app's cache and deleted after it is read.
+
+**No new permission** on any platform (no camera or media permission). No database change. Nothing leaves the device. SHELL_REV `ui990.2`.
+
 ## [Unreleased: 9.9.0-dev.1]: the shared media rules, and image models that fit this computer (source only)
 
 The first step of the approved 9.9 plan, Multimodal 2.0 (`docs/ABHIFY_9_9_IMPLEMENTATION_PLAN.md`), on the branch `dev/9.9.0` from 9.8.0 final.

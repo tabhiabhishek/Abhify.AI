@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the export folder in the app's cache can be shared (resume PDF/DOCX). -->
+<!-- Only the export folder in the app's cache can be shared (resume PDF/DOCX), and (9.9) the camera folder: the phone's
+     camera app writes one photo there for text recognition; the photo is deleted after it is read. -->
 <paths>
     <cache-path name="exports" path="exports/" />
+    <cache-path name="camera" path="camera/" />
 </paths>

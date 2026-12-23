@@ -180,4 +180,13 @@ The actions activity log stores no content: only the action, status, time and th
 | Abhi overview, monthly review | Today, goals, habits, focus, Study and career practice, research list, actions log | Nothing | None (your own records, shown only to you) | Never |
 | Habit reminders | Habits with a reminder time | Today's reminded keys (no content) | Android: the existing notification permission | Never |
 
+## 9.9 additions (Multimodal 2.0)
+
+| Feature | Reads | Writes | Permission | Leaves the device |
+|---|---|---|---|---|
+| Read text in images (Windows) | The image you pick, paste or drop; scanned pages of PDFs you upload to Knowledge, attach in Chat or keep in a watched folder | Nothing by itself; what you save (Knowledge, a notebook note) and the indexed text of a Knowledge upload | **`media.ocr.local`** (undecided until you choose) | Never: Windows' own text recognition on this computer; no download |
+| Hindi text in images (Android) | The image or scanned page, as before | As before | The existing text-recognition permission; the script is a setting (English by default) | Never: ML Kit's Devanagari model in the app |
+| Take a photo (Android) | The photo the phone's camera app saves into Abhify's cache | Nothing (the photo is deleted after reading) | None: the phone's camera app takes it; Abhify has no camera permission | Never |
+| Share to Abhify (Android) | The image, PDF or text another app shares | A chat attachment or the chat box (not sent) | None to receive a share; text recognition asks first, as for any image | Never |
+
 The new Windows routes (`/os/*`, `/vision/*`, `/actions/plan`, `/actions/suggest`) are `local_only`, so a paired phone can't use them.

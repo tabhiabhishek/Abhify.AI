@@ -20,13 +20,16 @@ import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
 
 /**
- * Google ML Kit text recognition v2, Latin script, bundled model: runs on this phone, offline. Per Google's ML Kit
- * terms the image and the recognized text are not sent to Google; the SDK does send API usage/performance metrics.
- * One recognizer per job; [close] frees it.
+ * Google ML Kit text recognition v2, bundled models: runs on this phone, offline. Per Google's ML Kit terms the image and
+ * the recognized text are not sent to Google; the SDK does send API usage/performance metrics.
+ * 9.9 (D4): [devanagari] uses the Devanagari model, which reads Hindi (Devanagari) and Latin text; otherwise the Latin
+ * model, as before. One recognizer per job; [close] frees it.
  */
-class MlKitOcr : OcrEngine<Bitmap> {
-    private var client: TextRecognizer? = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    override val name = "ML Kit on this phone"
+class MlKitOcr(devanagari: Boolean = false) : OcrEngine<Bitmap> {
+    private var client: TextRecognizer? = if (devanagari)
+        TextRecognition.getClient(com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions.Builder().build())
+        else TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    override val name = if (devanagari) "ML Kit on this phone (Hindi and English)" else "ML Kit on this phone"
 
     override suspend fun recognize(image: Bitmap): OcrResult = withContext(Dispatchers.Default) {
         val c = client ?: error("the recognizer was closed")

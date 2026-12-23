@@ -1,5 +1,5 @@
 {
-  "spec": "docs/ABHIFY_AI_7_3_ARCHITECTURE.md §2 (7.3 unified consent; 7.3.2 adds providers/voice/backup cells, extend, sensitive). Every port (Python backend/consent.py, JS frontend/consent.js, Kotlin brain/ConsentPolicy.kt) must pass every case; 7.8 adds actions.propose.local (always undecided until the user turns it on); 8.0 adds actions.suggest.local (always undecided until the user turns it on).",
+  "spec": "docs/ABHIFY_AI_7_3_ARCHITECTURE.md §2 (7.3 unified consent; 7.3.2 adds providers/voice/backup cells, extend, sensitive). Every port (Python backend/consent.py, JS frontend/consent.js, Kotlin brain/ConsentPolicy.kt) must pass every case; 7.8 adds actions.propose.local (always undecided until the user turns it on); 8.0 adds actions.suggest.local (always undecided until the user turns it on). 9.9 adds media.ocr.local (Windows only; always undecided until the user turns it on).",
   "cells": {
     "assistant.memories.local": [
       "windows",
@@ -68,6 +68,9 @@
       "windows",
       "android",
       "web"
+    ],
+    "media.ocr.local": [
+      "windows"
     ]
   },
   "memory_gated": "a cell whose source is 'memories' or whose module is 'study' is allowed only while the memory switch is on (7.2.1: the global memory switch wins)",
@@ -88,7 +91,8 @@
         "providers.access.online": true,
         "search.semantic.local": null,
         "actions.propose.local": null,
-        "actions.suggest.local": null
+        "actions.suggest.local": null,
+        "media.ocr.local": null
       }
     },
     {
@@ -107,7 +111,8 @@
         "providers.access.online": null,
         "search.semantic.local": null,
         "actions.propose.local": null,
-        "actions.suggest.local": null
+        "actions.suggest.local": null,
+        "media.ocr.local": null
       }
     },
     {
@@ -739,7 +744,8 @@
         "providers.access.online": true,
         "search.semantic.local": null,
         "actions.propose.local": null,
-        "actions.suggest.local": null
+        "actions.suggest.local": null,
+        "media.ocr.local": null
       }
     },
     {

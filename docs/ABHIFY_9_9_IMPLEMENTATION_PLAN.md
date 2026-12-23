@@ -1,9 +1,14 @@
 # Abhify.AI 9.9: Multimodal 2.0, implementation plan
 
 **Status:** **APPROVED by the owner on 2026-12-23 ("approve as recommended")**: every decision D1–D12 as recommended in section 11. Work happens on the local branch `dev/9.9.0` from `a99304f` (9.8.0 final). Each dev step is committed locally only with the owner's OK.
-**Progress:** dev.1 done in source (not committed):
+**Progress:** dev.1 committed locally (`5c7acc9`, owner's OK, 2026-12-23):
 - the shared media rules `media_core.py` / `media-core.js` / `media/MediaCore.kt`, pinned by 138 shared cases;
 - on Windows, the image models' fit for this computer and one recommendation, the question choosing the installed image model, the disk check knowing their real sizes, and the Model Hub labelling qwen2.5vl and moondream as image models.
+
+**dev.2 done in source (not committed):**
+- Windows: OCR with Windows' own text recognition (pywinrt, D2) for images (Read the text, paste or drop, save to Knowledge or a notebook) and for scanned PDF pages in Knowledge, Chat attachments and watched folders, behind the new switch `media.ocr.local`.
+- Phone: Share to Abhify, Hindi text in images (ML Kit Devanagari, D4) and Take a photo through the camera app (D5).
+- **Moved to dev.5:** charts and tables read from images, together with the chart screens ("Chart this").
 
 **Findings in dev.1:**
 - **A voice conversation mode already exists everywhere:**

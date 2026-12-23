@@ -60,8 +60,12 @@ def test_lock_matches_the_verified_dev4_build():
     lock = {n: v for n, (v, _) in lock_entries().items()}
     added_72 = {"cryptography": "46.0.3", "cffi": "2.1.1", "pycparser": "3.12"}    # 7.2 Data & Sync (owner-approved); every dev.4 pin unchanged
     changed_732 = {"av": "18.1.1"}          # 7.3.2-dev.1: 18.1.0 was yanked on PyPI (security fix release); every other dev.4 pin unchanged
-    assert {n: v for n, v in lock.items() if n not in added_72} == {**built, **changed_732}
+    winrt = "4!10.0.28000.2957"           # 9.9 (owner decision D2): Windows' own OCR and PDF drawing, the small pywinrt packages
+    added_99 = {"winrt-runtime": "4.2.1", **{f"winrt-windows-{x}": winrt for x in ("data-pdf", "foundation", "foundation-collections",
+                "globalization", "graphics-imaging", "media-ocr", "storage", "storage-streams")}}
+    assert {n: v for n, v in lock.items() if n not in added_72 and n not in added_99} == {**built, **changed_732}
     assert {n: lock.get(n) for n in added_72} == added_72
+    assert {n: lock.get(n) for n in added_99} == added_99
 
 
 def test_lock_has_no_machine_paths():

@@ -45,6 +45,7 @@ pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref
 sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqlite-jdbc" }
 
 mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkit-text" }
+mlkit-text-recognition-devanagari = { group = "com.google.mlkit", name = "text-recognition-devanagari", version.ref = "mlkit-text" }   # 9.9 (D4): Hindi text in images
 
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "play-auth" }
 

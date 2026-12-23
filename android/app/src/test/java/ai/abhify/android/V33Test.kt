@@ -283,6 +283,7 @@ class V33SafetyTest {
         assertFalse(st.contains("hybrid.generate") || st.contains("engine.generate")); assertTrue(st.contains("vm.aiTask("))
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android:exported=\"false\"") && manifest.contains("FileProvider"))
-        assertEquals(1, Regex("<paths>[\\s\\S]*?</paths>").find(File("src/main/res/xml/shared_files.xml").readText())!!.value.lines().count { it.contains("-path ") })   // only the export folder
+        assertEquals(listOf("exports", "camera"), Regex("<paths>[\\s\\S]*?</paths>").find(File("src/main/res/xml/shared_files.xml").readText())!!.value.lines()
+            .filter { it.contains("-path ") }.map { Regex("name=\"([a-z]+)\"").find(it)!!.groupValues[1] })   // only the export folder and (9.9) the camera photo folder
     }
 }

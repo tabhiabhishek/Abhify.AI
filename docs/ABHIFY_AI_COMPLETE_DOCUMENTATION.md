@@ -1423,6 +1423,7 @@ The owner asked for 7.9 and 8.0 together and named the build **8.0.0**.
 - `POST /actions/plan`, `POST /actions/suggest`;
 - `GET /os/overview`, `GET /os/monthly`, `POST /os/reminders/check` (all under `/os`);
 - `GET /vision/status`, `POST /vision/ask` (all under `/vision`). 9.9: `/vision/status` also returns each model's `fit` (fits / comfortable / gpu or cpu / reason, from `media_core.model_fit`), `recommended` and `device`; `/vision/ask` without a model picks the installed one by the question (`vision.pick`).
+- 9.9: `GET /ocr/status` (Windows text recognition: available, languages, Hindi, the `media.ocr.local` permission) and `POST /ocr/image` (`{image, language}`: the text in one image, read by Windows; 403 without the permission; nothing stored). Scanned PDF pages in Knowledge uploads and Chat attachments are read the same way when the permission is on (cited as "page N, OCR").
 
 **Storage (additive):**
 - Habits: optional `remind` field.

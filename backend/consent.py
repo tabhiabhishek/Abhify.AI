@@ -47,6 +47,7 @@ CELLS: dict[str, tuple[str, ...]] = {
     "search.semantic.local": ("windows", "android", "web"),  # 7.3.4: local search by meaning over your own material
     "actions.propose.local": ("windows", "android", "web"),  # 7.8: Abhi may propose actions (each one previewed and confirmed)
     "actions.suggest.local": ("windows", "android", "web"),  # 8.0: the local AI model may suggest one action (previewed, confirmed)
+    "media.ocr.local": ("windows",),                       # 9.9: Windows OCR reads text in images and scanned PDF pages
 }
 
 # Plain-language text for the Privacy Center (what it allows, where it stays, how to turn it off)
@@ -71,6 +72,8 @@ LABELS: dict[str, dict[str, str]] = {
                               "detail": "When your own words ask for it (for example \"add goal ...\" or \"start focus 25 min\"), Abhi shows a preview of one action for you to confirm. Each action type also has its own switch in Abhi actions; all start off. Every action can be undone. Off: nothing is ever proposed."},
     "actions.suggest.local": {"module": "Abhi actions", "title": "Abhi's AI may suggest actions",
                               "detail": "Only for messages that start like a request (for example \"remind me to call the dentist tomorrow\") and only when no fixed phrase matched: Abhi's AI model on this device suggests one action from your switched-on action types, shown as a preview for you to confirm. The model never runs anything, never saves memories, and nothing is sent online. Needs \"Abhi may propose actions\" too. Off: only fixed phrases are used."},
+    "media.ocr.local": {"module": "Images", "title": "Read text in images",
+                        "detail": "Windows' own text recognition reads photos, screenshots and scanned PDF pages you choose (Ask about an image, Knowledge uploads, Chat attachments, and PDFs in a watched folder). Everything stays on this computer; nothing is downloaded. Off: images aren't read and scanned pages are skipped."},
     "providers.access.online": {"module": "Online AI", "title": "Use online AI providers",
                                 "detail": "Lets chats use an online model you added (your own key). They receive only your question, earlier answers from online models and public live information; nothing personal. Off: only models on this computer answer."},
 }
@@ -118,7 +121,7 @@ def migrate(platform: str, existing: bool, legacy: dict[str, Any] | None = None)
             out[cell] = bool(existing)
         elif cell == "providers.access.online":
             out[cell] = bool(legacy.get("online_ai_allowed", False)) if platform == "android" else (True if existing else None)
-        elif cell in ("voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local"):
+        elif cell in ("voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local"):
             out[cell] = None                                   # always an explicit yes before first use
         elif cell == "backup.cloud.online":
             out[cell] = bool(legacy.get("drive_connected", False)) if existing else False

@@ -366,6 +366,10 @@ class AppGraph(val context: Context) {
     var ocrAllowed: Boolean?
         get() = if (prefs.contains("ocr_allowed")) prefs.getBoolean("ocr_allowed", false) else null
         set(v) { prefs.edit().apply { if (v == null) remove("ocr_allowed") else putBoolean("ocr_allowed", v) }.apply() }
+    /** 9.9 (D4): read Hindi (Devanagari) text in images too (ML Kit's Devanagari model, which also reads English). Off = Latin only, as before. */
+    var ocrHindi: Boolean
+        get() = prefs.getBoolean("ocr_hindi", false)
+        set(v) { prefs.edit().putBoolean("ocr_hindi", v).apply() }
 
     /**
      * Runs an OCR job alone: refuses while the phone's AI is answering or memory is short, unloads the language model

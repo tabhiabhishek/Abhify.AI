@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
                     (if (vm.generating.value || vm.listening.value || vm.taskBusy.value != null) 1f else 0f)) {
                 BrandBackground {
                     Box(Modifier.safeDrawingPadding()) { Router(vm, ::askNotifications, ::withMic, ::exportAll); StudioOverlays(vm); VoiceOverlay(vm); WakeIndicator(vm); AgentOverlay(vm); BriefingSheet(vm); NoticeHost(vm.notice); OnlineAskDialog(vm); MemoryConsentDialog(vm) }
-                    androidx.compose.runtime.LaunchedEffect(Unit) { if (intent?.getBooleanExtra(BriefingWorker.EXTRA, false) == true) vm.openBriefing(); handleReminder(intent) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) { if (intent?.getBooleanExtra(BriefingWorker.EXTRA, false) == true) vm.openBriefing(); handleReminder(intent); handleShare(intent) }
                 }
                 }
                 androidx.compose.animation.AnimatedVisibility(splash, enter = androidx.compose.animation.EnterTransition.None,
@@ -115,7 +115,18 @@ class MainActivity : ComponentActivity() {
             vm.home(); vm.tab.value = AppViewModel.Tab.STUDY; vm.learnMode.value = 8; vm.study.open(StudyState.Section.TODAY)
         }
     }
-    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); handleReminder(intent) }
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); handleReminder(intent); handleShare(intent) }
+
+    /** 9.9: "Share to Abhify" from the gallery, a screenshot or another app (handled once: rotation doesn't repeat it). */
+    private fun handleShare(i: android.content.Intent?) {
+        if (i == null || (i.action != android.content.Intent.ACTION_SEND && i.action != android.content.Intent.ACTION_SEND_MULTIPLE)) return
+        val uris = if (i.action == android.content.Intent.ACTION_SEND_MULTIPLE)
+            androidx.core.content.IntentCompat.getParcelableArrayListExtra(i, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java).orEmpty()
+            else listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(i, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java))
+        val text = i.getStringExtra(android.content.Intent.EXTRA_TEXT)
+        i.action = null
+        vm.receiveShare(uris, text)?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }
+    }
 
     private fun askNotifications() { if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
 

@@ -34,6 +34,7 @@ object ConsentPolicy {
         "search.semantic.local" to listOf("windows", "android", "web"),  // 7.3.4: local search by meaning
         "actions.propose.local" to listOf("windows", "android", "web"),  // 7.8: Abhi may propose actions (previewed, confirmed)
         "actions.suggest.local" to listOf("windows", "android", "web"),  // 8.0: the local AI may suggest one action (previewed, confirmed)
+        "media.ocr.local" to listOf("windows"),                         // 9.9: Windows OCR (the phone has its own OCR prompt)
     )
 
     /** Plain-language text for the Privacy Center: module, title, what it allows. */
@@ -75,7 +76,7 @@ object ConsentPolicy {
             "assistant.chat_history.online" -> legacy["online_history"] ?: existing
             "assistant.preferences.online" -> existing
             "providers.access.online" -> if (platform == "android") legacy["online_ai_allowed"] ?: false else (if (existing) true else null)
-            "voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local" -> null       // always an explicit yes before first use
+            "voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local" -> null       // always an explicit yes before first use
             "backup.cloud.online" -> if (existing) legacy["drive_connected"] ?: false else false
             else -> true
         }

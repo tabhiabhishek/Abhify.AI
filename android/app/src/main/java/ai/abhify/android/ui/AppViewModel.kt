@@ -169,6 +169,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setMemoryChoice(p: ai.abhify.android.device.MemoryProfile?) { g.memoryChoice = p; memoryChoice.value = p }
     val ocrAllowed = mutableStateOf(g.ocrAllowed)
     fun setOcrAllowed(v: Boolean?) { g.ocrAllowed = v; ocrAllowed.value = v }
+    val ocrHindi = mutableStateOf(g.ocrHindi)                                       // 9.9 (D4): Hindi text in images
+    fun setOcrHindi(v: Boolean) { g.ocrHindi = v; ocrHindi.value = v }
     val ocrTest = mutableStateOf<String?>(null)
     /** Draws known text into an image, recognizes it with the OCR engine and reports accuracy and time (on this phone). */
     fun ocrSelfTest() = viewModelScope.launch {
@@ -1456,6 +1458,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The chat's current draft (mirrored by the composer) and text to put into it (from a saved prompt). */
     val draft = mutableStateOf("")
     val pendingInput = mutableStateOf<String?>(null)
+    /** 9.9 "Share to Abhify": shared images and PDFs become a chat attachment (read on this phone, with the usual text
+     *  recognition question), shared text goes into the chat box (not sent). Returns a message when it can't be taken now. */
+    fun receiveShare(uris: List<android.net.Uri>, text: String?): String? {
+        if (route in ShareIn.ONBOARDING) return ShareIn.NOT_READY
+        if (uris.isEmpty() && ShareIn.text(text) == null) return null
+        home(); tab.value = Tab.CHAT
+        if (uris.isNotEmpty()) attachAll(uris.take(ai.abhify.android.docs.Documents.MAX_FILES)) else pendingInput.value = ShareIn.text(text)
+        return null
+    }
     fun loadPrompts() = viewModelScope.launch { val l = withContext(Dispatchers.IO) { g.db.savedPrompts() }; prompts.clear(); prompts.addAll(l) }
     fun savePrompt(id: Long?, title: String, body: String) = viewModelScope.launch {
         if (title.isBlank() || body.isBlank()) return@launch

@@ -62,7 +62,7 @@ def test_first_start_of_an_upgraded_install_keeps_7_2_1_behaviour(migrated):
     _fresh(migrated)
     mem.add_memory("I prefer short answers", category="preference")
     assert consent.ensure_initialized() == "created"
-    assert consent.allows("assistant.memories.local") and consent.view()["undecided"] == ["search.semantic.local", "actions.propose.local", "actions.suggest.local"]   # 7.3.4: only the new opt-in search cell; 7.8: actions
+    assert consent.allows("assistant.memories.local") and consent.view()["undecided"] == ["search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local"]   # 7.3.4: only the new opt-in search cell; 7.8: actions
     assert consent.ensure_initialized() == "kept"                                   # decided once
     assert any(e["action"] == "migrate" and e["cell"] == "existing" for e in consent.audit_log())
     assert "content" not in (lfs.config_dir() / "consent_audit.jsonl").read_text(encoding="utf-8")
@@ -73,12 +73,12 @@ def test_new_install_is_asked_about_memories(migrated):
     import memory_service as mem
     _fresh(migrated)
     assert consent.ensure_initialized() == "created"
-    assert consent.view()["undecided"] == ["assistant.memories.local", "providers.access.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local"]   # 7.3.2: online AI is asked too; 7.3.4: semantic search opt-in
+    assert consent.view()["undecided"] == ["assistant.memories.local", "providers.access.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local"]   # 7.3.2: online AI is asked too; 7.3.4: semantic search opt-in
     mem.add_memory("Fresh install memory", category="fact")
     assert consent.allows("assistant.memories.local") is False                     # undecided = denied
     assert consent.allows("assistant.documents.local") is True
     consent.set_grant("assistant.memories.local", True)
-    assert consent.allows("assistant.memories.local") and consent.view()["undecided"] == ["providers.access.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local"]
+    assert consent.allows("assistant.memories.local") and consent.view()["undecided"] == ["providers.access.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local"]
 
 
 def test_setup_completed_counts_as_an_existing_install(migrated):
@@ -177,7 +177,7 @@ def test_unreadable_consent_denies_everything_but_chat_still_works(migrated):
     with pytest.raises(ValueError):
         consent.set_grant("assistant.memories.local", True)
     v = consent.reset()                                          # safe defaults, like a new install
-    assert v["status"] == "ok" and v["undecided"] == ["assistant.memories.local", "providers.access.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local"]
+    assert v["status"] == "ok" and v["undecided"] == ["assistant.memories.local", "providers.access.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local"]
 
 
 def test_finish_reports_used_labels_and_consent_status(migrated, monkeypatch):

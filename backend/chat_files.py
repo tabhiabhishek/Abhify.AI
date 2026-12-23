@@ -75,18 +75,24 @@ def _pdf(data: bytes) -> list[dict[str, str]]:
         r = PdfReader(io.BytesIO(data))
         if r.is_encrypted:
             raise FileError("This PDF is password-protected. Remove the password and attach it again.")
-        out = []
-        for i, page in enumerate(r.pages[:MAX_PAGES]):
-            t = (page.extract_text() or "").strip()
-            if t:
-                out.append({"ref": f"p. {i + 1}", "text": t})
+        texts = [(page.extract_text() or "").strip() for page in r.pages[:MAX_PAGES]]
     except FileError:
         raise
     except Exception:
         raise FileError("This PDF is damaged or uses a format pypdf can't read.")
+    import ocr_service                                            # 9.9: scanned pages read with Windows OCR (with permission)
+    read = ocr_service.ocr_pdf_pages(data, texts)
+    out = []
+    for i, t in enumerate(texts):
+        if i in read:
+            out.append({"ref": f"p. {i + 1}, OCR", "text": read[i]})
+        elif t:
+            out.append({"ref": f"p. {i + 1}", "text": t})
     if not out:
-        raise FileError("This PDF has no text layer (it looks scanned). Text from scanned pages isn't read on Windows yet; "
-                        "on Android, Documents can read photos and scans with OCR.")
+        if not ocr_service.allowed():
+            raise FileError("This PDF has no text layer (it looks scanned). To read scanned pages, turn on \"Read text in images\" "
+                            "in Settings → Privacy Center (everything stays on this computer), then attach it again.")
+        raise FileError("This PDF has no text layer (it looks scanned) and no text could be recognised in it.")
     return out
 
 

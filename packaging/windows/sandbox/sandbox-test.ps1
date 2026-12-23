@@ -108,6 +108,27 @@ Step "runtime_imports" ($LASTEXITCODE -eq 0) ($imp | Out-String).Trim()
 # native code paths that need the Visual C++ runtime: ChromaDB's Rust core and CTranslate2 (Whisper)
 $nat = & $py -I -c "import chromadb, tempfile, ctranslate2; c = chromadb.PersistentClient(path=tempfile.mkdtemp()); col = c.create_collection('abhify_test'); col.add(ids=['1'], embeddings=[[0.1, 0.2, 0.3]], documents=['x']); print('chroma rows', col.count(), '| ctranslate2', ctranslate2.__version__, '| cpu devices ok')" 2>&1
 Step "native_libs_work" ($LASTEXITCODE -eq 0) ($nat | Out-String).Trim()
+# 9.9: Windows' own text recognition through the bundled pywinrt packages (no model download)
+$ocrPy = @'
+import asyncio, io
+from PIL import Image, ImageDraw, ImageFont
+from winrt.windows.graphics.imaging import BitmapDecoder
+from winrt.windows.media.ocr import OcrEngine
+from winrt.windows.storage.streams import DataWriter, InMemoryRandomAccessStream
+img = Image.new("RGB", (900, 160), "white")
+ImageDraw.Draw(img).text((20, 40), "Sandbox text check", fill="black", font=ImageFont.truetype("arial.ttf", 48))
+buf = io.BytesIO(); img.save(buf, "PNG")
+async def main():
+    s = InMemoryRandomAccessStream(); w = DataWriter(s); w.write_bytes(buf.getvalue()); await w.store_async(); await w.flush_async(); w.detach_stream(); s.seek(0)
+    bmp = await (await BitmapDecoder.create_async(s)).get_software_bitmap_async()
+    eng = OcrEngine.try_create_from_user_profile_languages()
+    r = await eng.recognize_async(bmp)
+    print("ocr ok" if "Sandbox text check" in " ".join(l.text for l in r.lines) else "ocr misread", [l.language_tag for l in OcrEngine.available_recognizer_languages])
+asyncio.run(main())
+'@
+Set-Content -Path "$env:TEMP\abhify_ocr_check.py" -Value $ocrPy -Encoding utf8
+$ocr = & $py -I "$env:TEMP\abhify_ocr_check.py" 2>&1
+Step "windows_ocr_works" (($LASTEXITCODE -eq 0) -and (($ocr | Out-String) -match "ocr ok")) ($ocr | Out-String).Trim()
 # F1: packaged bytecode must not contain the build machine's paths
 $scan = & $py -I -B -c "import pathlib,sys; r=pathlib.Path(sys.argv[1]); m=[b'D:\\Abhify.AI', b'd:\\abhify.ai', b'ai_tech_pulse', b'Abhify.AI\\backend\\.venv', b'build\\windows\\staging']; f=list(r.rglob('*.pyc')); bad=[str(p) for p in f if any(x in p.read_bytes() for x in m)]; print(len(f), 'pyc,', len(bad), 'with build paths', bad[:3])" "$inst\runtime" 2>&1
 Step "no_build_paths_in_bytecode" (($LASTEXITCODE -eq 0) -and (($scan | Out-String) -match ", 0 with build paths")) ($scan | Out-String).Trim()
@@ -146,9 +167,9 @@ try {
     # the previous version was a fresh install in the Sandbox, so its state is the new-install list. From 7.2.1 (no consent
     # yet) the upgraded install keeps its 7.2.1 behaviour, as before.
     $fromConsent = $cfg.upgrade_from -and ([version](($cfg.upgrade_from -split '-')[0]) -ge [version]"7.3.0")
-    $expectUp = if ($fromConsent) { "assistant.memories.local,providers.access.online,search.semantic.local,actions.propose.local,actions.suggest.local" } else { "search.semantic.local,actions.propose.local,actions.suggest.local" }
+    $expectUp = if ($fromConsent) { "assistant.memories.local,providers.access.online,search.semantic.local,actions.propose.local,actions.suggest.local,media.ocr.local" } else { "search.semantic.local,actions.propose.local,actions.suggest.local,media.ocr.local" }
     if ($cfg.previous_installer) { Step "consent_upgrade_keeps_previous_behaviour" ($cv.status -eq "ok" -and (@($cv.undecided) -join ',') -eq $expectUp) "from=$($cfg.upgrade_from) undecided=$(@($cv.undecided) -join ',')" }   # 7.4.0: only the new opt-in search cell
-    else { Step "consent_new_install_asks_about_memories" ($cv.status -eq "ok" -and (@($cv.undecided) -join ',') -eq "assistant.memories.local,providers.access.online,search.semantic.local,actions.propose.local,actions.suggest.local") "undecided=$(@($cv.undecided) -join ',')" }
+    else { Step "consent_new_install_asks_about_memories" ($cv.status -eq "ok" -and (@($cv.undecided) -join ',') -eq "assistant.memories.local,providers.access.online,search.semantic.local,actions.propose.local,actions.suggest.local,media.ocr.local") "undecided=$(@($cv.undecided) -join ',')" }
 } catch { Step "consent_view" $false $_.Exception.Message }
 Step "remote_unpaired_health_minimal" ($hr -and $hr.authorized -eq $false -and $null -eq $hr.llm_model -and $null -eq $hr.knowledge_chunks) ($hr | ConvertTo-Json -Compress)
 $en = Invoke-RestMethod "http://127.0.0.1:8000/companion/enable" -Method Post

@@ -118,11 +118,16 @@ get_vectorstore.cache_clear = reset_caches     # keeps system_service._reset_mod
 
 # --------------------------------------------------------------------------- parsing helpers
 def pdf_pages(path: Path) -> list[Document]:
-    """One Document per PDF page (0-based page numbers)."""
+    """One Document per PDF page (0-based page numbers). 9.9: scanned pages are read with Windows OCR when the Privacy
+    Center allows it ("Read text in images"); their metadata says ocr=True. Without the permission they are skipped."""
+    import ocr_service
+    texts = [page.extract_text() or "" for page in PdfReader(str(path)).pages]
+    read = ocr_service.ocr_pdf_pages(Path(path).read_bytes(), texts) if ocr_service.scanned_pages(texts) else {}
     docs = []
-    for i, page in enumerate(PdfReader(str(path)).pages):
-        text = page.extract_text() or ""
-        if text.strip():
+    for i, text in enumerate(texts):
+        if i in read:
+            docs.append(Document(page_content=read[i], metadata={"page": i, "ocr": True}))
+        elif text.strip():
             docs.append(Document(page_content=text, metadata={"page": i}))
     return docs
 
@@ -255,7 +260,7 @@ def start_upload_job(data: bytes, filename: str) -> dict:
         try:
             r = add_upload(data, filename, progress=progress)
             job.update(state="done" if r["chunks"] else "error", chunks=r["chunks"], duplicate=r.get("duplicate", False),
-                       error=None if r["chunks"] else "No text could be extracted (scanned PDFs need OCR first)")
+                       error=None if r["chunks"] else "No text could be extracted (scanned PDFs: turn on \"Read text in images\" in Privacy Center)")
         except Exception as e:  # noqa: BLE001 - reported to the page
             job.update(state="error", exc=e, error=str(e))
         job["finished"] = time.time()

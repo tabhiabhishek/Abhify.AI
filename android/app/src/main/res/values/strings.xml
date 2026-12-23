@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Abhify</string>
+    <string name="share_label">Abhify: read or ask about it</string>
     <string name="study_widget_title">Abhify Study</string>
     <string name="music_listener_label">Abhify music control (media sessions only)</string>
     <string name="study_widget_description">Your study streak, what is due today and your next lesson.</string>

@@ -34,3 +34,15 @@ watchdog==6.0.0
 packaging>=24
 # 7.2 Data & Sync: AES-256-GCM + PBKDF2 for encrypted sync and backups (owner-approved, vetted; no custom crypto)
 cryptography==46.0.3
+
+# 9.9 Windows' own text recognition and PDF page drawing (owner decision D2): the small pywinrt projections (MIT) of
+# Windows.Media.Ocr and Windows.Data.Pdf. No model download; Windows only (other platforms skip them).
+winrt-runtime==4.2.1; sys_platform == "win32"
+winrt-Windows.Media.Ocr==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Data.Pdf==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Storage==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Storage.Streams==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Globalization==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Foundation==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Foundation.Collections==4!10.0.28000.2957; sys_platform == "win32"

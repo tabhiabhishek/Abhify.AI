@@ -134,7 +134,7 @@ def _search_documents(query: str) -> tuple[str, list[str]]:
     for d in docs:
         src = d.metadata.get("source", "unknown")
         page = d.metadata.get("page")
-        where = f"{src}, page {page + 1}" if isinstance(page, int) else src
+        where = (f"{src}, page {page + 1}" + (", OCR" if d.metadata.get("ocr") else "")) if isinstance(page, int) else src   # 9.9: read with OCR
         parts.append(f"[{where}]\n{d.page_content.strip()}")
         sources.append(where)
     return "\n\n---\n\n".join(parts), sources

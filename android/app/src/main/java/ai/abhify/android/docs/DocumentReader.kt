@@ -70,7 +70,7 @@ object DocumentReader {
             val scanned = if (s.isImage) 1 else (0 until s.pageCount).count { ai.abhify.android.ocr.ExtractionPipeline.needsOcr(runCatching { s.text(it) }.getOrDefault("")) }
             val allowed = when { scanned == 0 -> false; ocr != null -> ocr; else -> g.ocrAllowed ?: throw OcrNeeded(name, scanned) }
             val ex = if (allowed) g.withOcr {
-                ai.abhify.android.ocr.ExtractionPipeline.run(s, ai.abhify.android.ocr.MlKitOcr(), profile, progress) {
+                ai.abhify.android.ocr.ExtractionPipeline.run(s, ai.abhify.android.ocr.MlKitOcr(g.ocrHindi), profile, progress) {   // 9.9: Hindi text when chosen
                     if (g.heavy.underPressure()) "stopped because the phone ran low on memory (retry later)" else null
                 }
             } else ai.abhify.android.ocr.ExtractionPipeline.run(s, null, profile, progress)

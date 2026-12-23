@@ -232,24 +232,40 @@ fun ImageTextScreen(vm: AppViewModel) {
     var note by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     var lastDoc by remember { mutableStateOf<ai.abhify.android.docs.DocText?>(null) }
-    fun read(uri: android.net.Uri, ocr: Boolean?) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    /** [done] runs once the image has been read or refused (9.9: deletes a camera photo; it waits while the text recognition question is open). */
+    fun read(uri: android.net.Uri, ocr: Boolean?, done: () -> Unit = {}) {
         scope.launch {
             busy = true; note = null
+            var waiting = false
             try {
                 val r = withContext(Dispatchers.IO) { DocumentReader.read(vm.g, uri, ocr) { } }
                 name = r.doc.name; text = r.doc.text; lastDoc = r.doc
                 note = if (r.doc.text.isBlank()) "No text was found. Try a sharper, well-lit photo taken straight on." else null
-            } catch (e: OcrNeeded) { vm.ocrAsk.value = AppViewModel.OcrAsk(e.name, e.pages) { allow -> read(uri, allow) } }
+            } catch (e: OcrNeeded) { waiting = true; vm.ocrAsk.value = AppViewModel.OcrAsk(e.name, e.pages) { allow -> read(uri, allow, done) } }
             catch (e: Exception) { note = e.message ?: "This image couldn't be read." }
             busy = false
+            if (!waiting) done()
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) read(uri, null) }
+    // 9.9 (D5): the phone's own camera app takes the photo (Abhify has no camera permission); it is deleted after reading
+    var shot by remember { mutableStateOf<java.io.File?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = shot; shot = null
+        if (ok && f != null && f.length() > 0) read(CameraShot.uri(ctx, f), null) { f.delete() } else f?.delete()
+    }
     Column(Modifier.fillMaxSize().imePadding()) {
         ScreenTitle("Text from an image", { vm.back() })
         PageBody {
-            Muted80("Pick a photo or screenshot (JPEG, PNG or WebP). Its text is read on this phone with text recognition (it asks first, as for documents); the image isn't kept.")
-            Button({ picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, enabled = !busy) { Text("Choose an image…") }
+            Muted80("Pick a photo or screenshot (JPEG, PNG or WebP), or take a photo with your camera app. Its text is read on this phone with text recognition (it asks first, as for documents); the image isn't kept. Hindi text: Settings → Documents → Text in images.")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button({ picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, enabled = !busy) { Text("Choose an image…") }
+                OutlinedButton({                                                                  // 9.9 (D5)
+                    val f = CameraShot.newFile(ctx); shot = f
+                    runCatching { camera.launch(CameraShot.uri(ctx, f)) }.onFailure { shot = null; f.delete(); note = CameraShot.NO_CAMERA }
+                }, enabled = !busy) { Text("Take a photo") }
+            }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             note?.let { InfoNote(it) }
             if (name != null) {

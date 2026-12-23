@@ -26,6 +26,7 @@ export const CELLS = {
   'search.semantic.local': ['windows', 'android', 'web'],
   'actions.propose.local': ['windows', 'android', 'web'],   // 7.8: Abhi may propose actions
   'actions.suggest.local': ['windows', 'android', 'web'],   // 8.0: the local AI may suggest one action
+  'media.ocr.local': ['windows'],                           // 9.9: Windows OCR (text in images, scanned PDF pages)
 };
 
 export const LABELS = {
@@ -60,7 +61,7 @@ export function migrate(platform, existing, legacy = {}) {
     else if (cell === 'assistant.chat_history.online') out[cell] = 'online_history' in legacy ? Boolean(legacy.online_history) : Boolean(existing);
     else if (cell === 'assistant.preferences.online') out[cell] = Boolean(existing);
     else if (cell === 'providers.access.online') out[cell] = platform === 'android' ? Boolean(legacy.online_ai_allowed) : (existing ? true : null);
-    else if (cell === 'voice.recognition.online' || cell === 'search.semantic.local' || cell === 'actions.propose.local' || cell === 'actions.suggest.local') out[cell] = null;
+    else if (cell === 'voice.recognition.online' || cell === 'search.semantic.local' || cell === 'actions.propose.local' || cell === 'actions.suggest.local' || cell === 'media.ocr.local') out[cell] = null;
     else if (cell === 'backup.cloud.online') out[cell] = existing ? Boolean(legacy.drive_connected) : false;
     else out[cell] = true;
   }

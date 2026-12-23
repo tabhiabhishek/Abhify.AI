@@ -963,15 +963,17 @@
   <div class="sheet-backdrop as-page hidden" id="visionSheet">
     <div class="sheet glass sheet-tall" role="dialog" aria-label="Ask about an image">
       <div class="task-top"><h2>Ask about an image</h2><button class="btn btn-ghost btn-sm" id="visionClose">Done</button></div>
-      <p class="muted small">An image model on this computer looks at the picture. The image isn't stored and is never sent online.</p>
+      <p class="muted small">An image model on this computer looks at the picture, or Windows' own text recognition reads the text in it. The image isn't stored and is never sent online.</p>
       <div id="visionBody">
         <section aria-label="Image models"><h3 class="set-h">Image model</h3><div id="visionModels"></div></section>
         <section aria-label="Your image"><h3 class="set-h">Your image</h3>
           <input type="file" id="visionFile" accept="image/png,image/jpeg,image/webp" class="hidden" aria-label="Choose an image">
-          <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="visionPick">Choose an image…</button><span class="muted small">JPEG, PNG or WebP, up to 8 MB</span></div>
+          <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="visionPick">Choose an image…</button><span class="muted small">JPEG, PNG or WebP, up to 8 MB. You can also paste a screenshot (Ctrl+V) or drop an image here.</span></div>
           <div id="visionPreview"></div>
           <label class="field">Question<textarea class="input" id="visionQ" rows="2" maxlength="1000" placeholder="What is in this picture? / What does this screenshot say?"></textarea></label>
-          <button type="button" class="btn btn-primary btn-sm" id="visionAsk" disabled>Ask</button>
+          <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="visionAsk" disabled>Ask</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="visionRead" disabled>Read the text</button>
+            <label class="small muted">Text language <select class="input" style="width:auto" id="visionLang" aria-label="Text language"><option value="auto">Automatic</option></select></label></div>
           <div id="visionAnswer" aria-live="polite"></div></section>
       </div>
     </div>

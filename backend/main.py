@@ -2206,6 +2206,41 @@ async def vision_ask(body: VisionIn):
         raise HTTPException(503, str(e))
 
 
+class OcrIn(BaseModel):
+    image: str = Field(..., max_length=28_000_000)
+    language: str | None = Field(None, max_length=20, pattern=r"^(auto|[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*)$")
+
+
+@app.get("/ocr/status", dependencies=[Depends(local_only)])
+def ocr_status():
+    """9.9: Windows text recognition: available, its languages (Hindi?), and the "Read text in images" permission."""
+    import ocr_service
+    return ocr_service.status()
+
+
+@app.post("/ocr/image", dependencies=[Depends(local_only)])
+async def ocr_image(body: OcrIn):
+    """9.9: the text in one image (photo, screenshot, scan), read by Windows on this computer. Needs the Privacy Center
+    permission "Read text in images"; the image and its text aren't stored."""
+    import base64
+    import ocr_service
+    s = body.image.strip()
+    if s.startswith("data:"):
+        s = s.split(",", 1)[-1]
+    try:
+        data = base64.b64decode(s, validate=True)
+    except (ValueError, TypeError):
+        raise HTTPException(422, "The image couldn't be read.")
+    try:
+        return await asyncio.to_thread(ocr_service.read_image, data, body.language)
+    except ocr_service.OcrNotAllowed as e:
+        raise HTTPException(403, str(e))
+    except ocr_service.OcrError as e:
+        raise HTTPException(422, str(e))
+    except ocr_service.OcrUnavailable as e:
+        raise HTTPException(503, str(e))
+
+
 @app.get("/suggestions", dependencies=[Depends(local_only)])
 def home_suggestions():
     """5.2 Home: "continue working" and suggestions from your projects and AI tasks (records only, computed on request)."""
@@ -3071,7 +3106,9 @@ async def upload_knowledge(file: UploadFile = File(...), background: bool = Fals
     except Exception as e:
         raise _unavailable(e)
     if r["chunks"] == 0:
-        raise HTTPException(422, "No text could be extracted (scanned PDFs need OCR first)")
+        import ocr_service
+        raise HTTPException(422, "No text could be extracted. " + ("No text was recognised in the scanned pages." if ocr_service.allowed() else
+                            "Scanned PDFs: turn on \"Read text in images\" in Settings → Privacy Center, then upload again."))
     return {**r, "total_chunks": await asyncio.to_thread(knowledge.count)}
 
 

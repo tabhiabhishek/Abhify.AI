@@ -648,9 +648,14 @@ fun SettingsScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }) {
     if (cat == "docs") MemoryProfileCard(vm, at("processing"), title = "Document processing")                    // 9.2 UI audit: one card (before: a card inside a card)
     // 8.8: moved here from More (it is a setting, and Settings is the one place for settings)
     if (cat == "docs") SettingsGroup("Documents and text recognition", at("ocr")) {
-        HelpText("OCR engine: Google ML Kit, Latin script, included in the app (no download). Images and their text stay on this phone; ML Kit sends anonymous usage statistics to Google.")
+        HelpText("OCR engine: Google ML Kit, included in the app (no download). Images and their text stay on this phone; ML Kit sends anonymous usage statistics to Google.")
         val ocr = listOf<Pair<Boolean?, String>>(null to "Ask each time", true to "Allow", false to "Off")
         ChoiceRow(ocr.map { it.second }, ocr.indexOfFirst { it.first == vm.ocrAllowed.value }) { vm.setOcrAllowed(ocr[it].first) }
+        // 9.9 (D4): which script text recognition reads
+        Text("Text in images", style = MaterialTheme.typography.labelLarge)
+        val scripts = listOf(false to "English", true to "Hindi and English")
+        ChoiceRow(scripts.map { it.second }, scripts.indexOfFirst { it.first == vm.ocrHindi.value }) { vm.setOcrHindi(scripts[it].first) }
+        HelpText(if (vm.ocrHindi.value) "Reads Hindi (Devanagari) and English text. For English-only pages, English can be a little more accurate." else "Reads English and other Latin-script text. Choose Hindi and English for Hindi (Devanagari) text.")
         androidx.compose.material3.OutlinedButton(vm::ocrSelfTest) { Text("Run OCR self-test") }
         vm.ocrTest.value?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
     }

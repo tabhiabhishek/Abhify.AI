@@ -125,6 +125,7 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.47@aar")   // 7.1.0 offline wake word (owner-approved; Apache-2.0); model downloaded only on request
     implementation("net.java.dev.jna:jna:5.13.0@aar")            // required by Vosk (Apache-2.0/LGPL dual licence)
     implementation(libs.mlkit.text.recognition)  // on-device OCR, Latin script, bundled model (images never leave the phone)
+    implementation(libs.mlkit.text.recognition.devanagari)  // 9.9 (owner decision D4): Hindi (Devanagari) text in images, bundled model, on the phone
     implementation(libs.pdfbox.android) {       // PDF text extraction on the phone (Apache-2.0)
         exclude(group = "org.bouncycastle")      // only for certificate-encrypted PDFs; v1.72 has known CVEs. Such PDFs get a clear message.
     }

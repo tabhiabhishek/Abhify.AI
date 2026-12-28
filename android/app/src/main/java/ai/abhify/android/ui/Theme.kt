@@ -129,10 +129,14 @@ object Motion {
     fun <T> tween(ms: Int, reduced: Boolean, easing: Easing = Standard) = androidx.compose.animation.core.tween<T>(if (reduced) 0 else ms, easing = easing)
 }
 
-/** True when the user turned animations off (Accessibility → Remove animations, or animator duration scale 0). */
+/** 10.0 dev.5: "Reduce animations" in the app (Settings → Appearance). */
+val LocalReduceMotion = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** True when the user turned animations off (Accessibility → Remove animations, or animator duration scale 0), or in the app. */
 @Composable
 fun reducedMotion(): Boolean {
     val ctx = LocalContext.current
+    if (LocalReduceMotion.current) return true
     return remember(ctx) {
         runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
     }
@@ -226,7 +230,7 @@ val ACCENTS: Map<String, Pair<Color, Color>> = linkedMapOf(
     "amber" to (Color(0xFFFCD38A) to Color(0xFF9A4708)), "rose" to (Color(0xFFFFB3CC) to Color(0xFFAD1457)))
 
 @Composable
-fun AbhifyTheme(mode: String, accent: String = "blue", content: @Composable () -> Unit) {
+fun AbhifyTheme(mode: String, accent: String = "blue", highContrast: Boolean = false, content: @Composable () -> Unit) {
     val isDark = when (mode) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true }
     val pair = ACCENTS[accent]
     val scheme = (if (isDark) dark else light).let { base ->
@@ -234,7 +238,9 @@ fun AbhifyTheme(mode: String, accent: String = "blue", content: @Composable () -
         else base.copy(primary = if (isDark) pair.first else pair.second, onPrimary = if (isDark) Color(0xFF14102A) else Color.White,
             surfaceTint = if (isDark) pair.first else pair.second)
     }
-    val extra = (if (isDark) darkExtra else lightExtra).let { e -> if (pair == null || accent == "blue") e else e.copy(accent = if (isDark) pair.first else pair.second) }
+    val extra0 = (if (isDark) darkExtra else lightExtra).let { e -> if (pair == null || accent == "blue") e else e.copy(accent = if (isDark) pair.first else pair.second) }
+    // 10.0 dev.5: high contrast: secondary text and lines as strong as the main text
+    val extra = if (highContrast) extra0.copy(muted = scheme.onSurface, line = scheme.onSurface.copy(alpha = 0.8f)) else extra0
     CompositionLocalProvider(LocalExtra provides extra) {
         MaterialTheme(colorScheme = scheme, typography = type,
             shapes = Shapes(small = RoundedCornerShape(Dimens.fieldRadius), medium = RoundedCornerShape(Brand.Radius), large = RoundedCornerShape(20.dp),

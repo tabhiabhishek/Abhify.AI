@@ -13,7 +13,7 @@
 const CACHE_VERSION = 'abhify-v9.9.0';
 // 5.6 Neural UI (7.0: Synapse, fonts bundled): the shell changed within the same app version, so the cache name carries a shell revision too
 // (installed browsers drop the old cache and fetch the new shell). Bump SHELL_REV whenever shell files change.
-const SHELL_REV = 'ui1000.5';
+const SHELL_REV = 'ui1000.6';
 const CACHE_NAME = `${CACHE_VERSION}+${SHELL_REV}`;
 const SHELL = [
   './',
@@ -62,6 +62,7 @@ const SHELL = [
   './command-ui.js',        // 10.0 dev.3: the command center in chat
   './integrations-ui.js',   // 10.0 dev.4: Integrations
   './related-ui.js',        // 10.0 dev.4: the Related panel
+  './web-backup.js',        // 10.0 dev.5: the Web app's backup file
   './intent-core.js',       // 10.0 dev.1: command center rules
   './destinations.json',    // 10.0 dev.1: the one list of pages
   './connectors.json',      // 10.0 dev.1: outside connections

@@ -3061,12 +3061,13 @@ async function voskCheckHeard() {
 }
 
 /* ---------- 8.12 Appearance: theme, accent colour, layout density, text size, motion (this device; instant) ---------- */
-const AP = { accent: 'abhify_accent', density: 'abhify_density', text: 'abhify_textsize', motion: 'abhify_motion' };
+const AP = { accent: 'abhify_accent', density: 'abhify_density', text: 'abhify_textsize', motion: 'abhify_motion', contrast: 'abhify_contrast' };   // 10.0 dev.5: + high contrast
 function applyAppearance() {
   const r = document.documentElement;
   const set = (k, v, def) => { if (v && v !== def) r.dataset[k] = v; else delete r.dataset[k]; };
   set('accent', store.get(AP.accent), 'blue'); set('density', store.get(AP.density), 'comfortable');
   set('textsize', store.get(AP.text), 'm'); set('motion', store.get(AP.motion) === 'reduce' ? 'reduce' : '', '');
+  set('contrast', store.get(AP.contrast) === 'high' ? 'high' : '', '');
 }
 applyAppearance();
 function renderAppearance() {
@@ -3074,6 +3075,7 @@ function renderAppearance() {
   mark('apTheme', themeNow()); mark('apAccent', store.get(AP.accent) || 'blue');
   mark('apDensity', store.get(AP.density) || 'comfortable'); mark('apText', store.get(AP.text) || 'm');
   if ($('#apMotion')) $('#apMotion').checked = store.get(AP.motion) === 'reduce';
+  if ($('#apContrast')) $('#apContrast').checked = store.get(AP.contrast) === 'high';
 }
 function bindAppearance() {
   const box = $('#appearanceBox'); if (!box) return;
@@ -3087,15 +3089,30 @@ function bindAppearance() {
     applyAppearance(); renderAppearance(); toast('✓ Appearance updated', 1600);
   });
   $('#apMotion')?.addEventListener('change', (e) => { store.set(AP.motion, e.target.checked ? 'reduce' : ''); applyAppearance(); });
+  $('#apContrast')?.addEventListener('change', (e) => { store.set(AP.contrast, e.target.checked ? 'high' : ''); applyAppearance(); });   // 10.0 dev.5
   $('#apHome')?.addEventListener('click', () => { $('#settingsSheet').classList.add('hidden'); openHomeLayout(); });
+  if (PLATFORM === 'web') {                                                   // 10.0 dev.5 (D11): a backup file of this browser
+    $('#webBackupBox')?.classList.remove('hidden');
+    $('#webBackupExport')?.addEventListener('click', async () => {
+      const pass = prompt('Choose a passphrase for this backup (at least 8 characters). Without it the file cannot be opened, so keep it safe.'); if (!pass) return;
+      try { const m = await import('./web-backup.js'); await m.exportBackup(pass); toast('Backup saved'); } catch (e) { toast(e.message, 7000); }
+    });
+    $('#webBackupFile')?.addEventListener('change', async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      const pass = prompt('The passphrase of this backup:'); if (!pass) return;
+      if (!confirm('Restore this backup? A backup of what is in this browser now is saved first.')) return;
+      try { const m = await import('./web-backup.js'); const r = await m.importBackup(f, pass); toast(`Restored ${r.settings} saved items and ${r.rows} chats and memories. Reloading…`, 4000); m.reloadSoon(); }
+      catch (err) { toast(err.message, 8000); }
+    });
+  }
 }
 
 /* ---------- 8.12 Settings in categories: one category at a time (or search across all), same settings as before ---------- */
 const SET_CATS = [
-  ['appearance', 'Appearance', '🎨', ['Appearance']],
+  // 10.0 dev.5 (approved plan 2.4): one Personalization page: how it looks, how Abhi answers and who Abhi is
+  ['personal', 'Personalization', '✨', ['Appearance', 'Answer style', 'AI personalization']],
   ['ai', 'AI & models', '🧠', ['AI & models', 'Adaptive AI', 'AI providers']],
-  ['answers', 'Answers', '💬', ['Answer style']],
-  ['assistant', 'Assistant & voice', '🎙️', ['AI personalization', 'Voice & audio']],
+  ['voice', 'Voice', '🎙️', ['Voice & audio']],
   ['live', 'Live info', '🌐', ['Live information']],
   ['data', 'Privacy & data', '🔒', ['AI Privacy Firewall', 'System & your data']],
   ['app', 'App & connection', '⚙️', ['General', 'Application']],
@@ -3119,13 +3136,13 @@ function buildSettingsCats() {
   nav.addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { $('#setSearch').value = ''; showSettingsCat(b.dataset.cat); } });
   $('#setSearch').addEventListener('input', (e) => {
     const q = e.target.value.trim().toLowerCase();
-    if (!q) { showSettingsCat(store.get('abhify_set_cat') || 'appearance'); return; }
+    if (!q) { showSettingsCat(store.get('abhify_set_cat') || 'personal'); return; }
     $$('#settingsSheet .set-sec').forEach((s) => s.classList.toggle('hidden', !s.textContent.toLowerCase().includes(q)));
     $$('#settingsSheet .set-cats [data-cat]').forEach((b) => b.setAttribute('aria-selected', 'false'));
   });
 }
 function showSettingsCat(cat) {
-  if (!SET_CATS.some((c) => c[0] === cat)) cat = 'appearance';
+  if (!SET_CATS.some((c) => c[0] === cat)) cat = 'personal';
   $$('#settingsSheet .set-sec').forEach((s) => s.classList.toggle('hidden', s.dataset.cat !== cat));
   $$('#settingsSheet .set-cats [data-cat]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.cat === cat)));
   store.set('abhify_set_cat', cat);
@@ -3305,7 +3322,7 @@ function applyServerProgress(p) {
 }
 
 function openSettings() {
-  buildSettingsCats(); showSettingsCat(store.get('abhify_set_cat') || 'appearance'); renderAppearance();   // 8.12
+  buildSettingsCats(); showSettingsCat(store.get('abhify_set_cat') || 'personal'); renderAppearance();   // 8.12
   renderPrivacyFirewall().catch(() => {});                              // 9.0
   $('#setName').value = state.userName;
   $('#setApi').value = store.get(LS.api) || '';
@@ -3961,6 +3978,7 @@ const LAUNCH = {
   chart: () => openChart(),   // 9.9 dev.5
   running: () => openRunning(),   // 10.0 dev.2
   integrations: () => openIntegrations(),   // 10.0 dev.4
+  personalization: () => { closePages(); $('#settingsBtn').click(); setTimeout(() => showSettingsCat('personal'), 0); },   // 10.0 dev.5
   documents: () => { closePages(); $('#openKnowledge').click(); },   // 8.0 fix: this entry had been commented out by a trailing comment (Knowledge did nothing)
   memory: () => { closePages(); $('#openMemory').click(); }, models: () => openModelLib(),
   tools: () => openLauncher($('#brandLauncher')),
@@ -5653,8 +5671,37 @@ async function loadPreferences() {
 }
 
 /* -- sheet helpers -- */
-const openSheet = (id) => $(`#${id}`).classList.remove('hidden');
-const closeSheet = (id) => $(`#${id}`).classList.add('hidden');
+/* 10.0 dev.5 (approved plan 2.6): every sheet is a real dialog: it is marked modal, focus moves into it when it opens,
+   Tab and Shift+Tab stay inside the top one, and focus returns to where you were when it closes. */
+const SHEET_RETURN = new Map();
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+function openSheet(id) {
+  const el = $(`#${id}`); if (!el) return;
+  if (el.classList.contains('hidden')) SHEET_RETURN.set(id, document.activeElement);
+  el.classList.remove('hidden');
+  const dlg = el.querySelector('[role="dialog"]') || el;
+  dlg.setAttribute('aria-modal', 'true');
+  setTimeout(() => {
+    if (dlg.contains(document.activeElement)) return;
+    const head = dlg.querySelector('h2'), first = [...dlg.querySelectorAll(FOCUSABLE)].find((x) => x.offsetParent !== null);
+    if (head) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); } else first?.focus({ preventScroll: true });
+  }, 0);
+}
+function closeSheet(id) {
+  const el = $(`#${id}`); if (!el) return;
+  el.classList.add('hidden');
+  const back = SHEET_RETURN.get(id); SHEET_RETURN.delete(id);
+  if (back && document.contains(back) && back.offsetParent !== null) back.focus({ preventScroll: true });
+}
+document.addEventListener('keydown', (e) => {                       // keep Tab inside the open dialog on top
+  if (e.key !== 'Tab') return;
+  const open = [...document.querySelectorAll('.sheet-backdrop:not(.hidden)')].pop(); if (!open) return;
+  const items = [...open.querySelectorAll(FOCUSABLE)].filter((x) => x.offsetParent !== null); if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (!open.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 function adminError(e) {
   return /only allowed from the computer/i.test(e.message)
     ? 'This action only works on the computer running Abhify.AI.' : e.message;

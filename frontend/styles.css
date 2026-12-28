@@ -2138,3 +2138,18 @@ html.intro-short .launch-bar i { animation-duration: 2.6s; animation-delay: 0ms;
 .chart-table th, .chart-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
 .chart-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .tr-lines .hl { background: var(--line-soft); }
+
+/* 10.0 dev.5 (approved plan 2.6): high contrast, chosen in Appearance or asked for by the system; and Windows' forced colours. */
+:root[data-contrast="high"] { --muted: var(--text); --text-3: var(--text); --line: currentColor; --line-soft: currentColor; }
+:root[data-contrast="high"] .card, :root[data-contrast="high"] .sheet, :root[data-contrast="high"] .btn, :root[data-contrast="high"] .chip,
+:root[data-contrast="high"] .input, :root[data-contrast="high"] select { border: 1px solid var(--text) !important; }
+:root[data-contrast="high"] :focus-visible { outline: 3px solid var(--text) !important; outline-offset: 2px; }
+@media (prefers-contrast: more) {
+  :root { --muted: var(--text); --text-3: var(--text); }
+  :focus-visible { outline: 3px solid currentColor !important; outline-offset: 2px; }
+}
+@media (forced-colors: active) {
+  .btn, .chip, .card, .sheet, .input, select, .launch-item, .side-btn { border: 1px solid CanvasText !important; forced-color-adjust: auto; }
+  :focus-visible { outline: 3px solid Highlight !important; }
+  .chart-svg rect.cbar, .chart-svg path.slice, .chart-svg circle.pt { stroke: CanvasText; }
+}

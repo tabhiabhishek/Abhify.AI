@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 /**
  * 4.5 icon system: one set of Material outlined icons (res/drawable/ic_*, Apache-2.0) for navigation, rows, chips and
@@ -46,5 +47,5 @@ object AppIcons {
 fun GlyphIcon(glyph: String, size: Int = 24, tint: Color = LocalContentColor.current, modifier: Modifier = Modifier) {
     val res = AppIcons.of(glyph)
     if (res != null) Icon(painterResource(res), contentDescription = null, tint = tint, modifier = modifier.size(size.dp))
-    else Text(glyph, fontSize = (size * 0.75f).sp, modifier = modifier)
+    else Text(glyph, fontSize = (size * 0.75f).sp, modifier = modifier.clearAndSetSemantics { })   // 10.0 dev.5: TalkBack doesn't read the emoji; the row's label says what it is
 }

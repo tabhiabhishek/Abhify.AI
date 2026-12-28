@@ -1496,6 +1496,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setCreativity(c: ai.abhify.android.settings.Personalization.Creativity) { g.prefs.edit().putString("creativity", c.name).apply(); creativity.value = c }
     val textSize = mutableStateOf(ai.abhify.android.settings.Personalization.TextSize.of(g.prefs.getString("text_size", null)))
     fun setTextSize(t: ai.abhify.android.settings.Personalization.TextSize) { g.prefs.edit().putString("text_size", t.name).apply(); textSize.value = t }
+    /** 10.0 dev.5 (approved plan 2.6): accessibility in the app itself (both also follow the phone's own settings). */
+    val reduceMotion = mutableStateOf(g.prefs.getBoolean("reduce_motion", false))
+    fun setReduceMotion(on: Boolean) { g.prefs.edit().putBoolean("reduce_motion", on).apply(); reduceMotion.value = on }
+    val highContrast = mutableStateOf(g.prefs.getBoolean("high_contrast", false))
+    fun setHighContrast(on: Boolean) { g.prefs.edit().putBoolean("high_contrast", on).apply(); highContrast.value = on }
 
     // ------------------------------------------------------------------ v4.4 prompt library
     val prompts = mutableStateListOf<ai.abhify.android.chat.SavedPrompt>()

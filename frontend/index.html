@@ -456,6 +456,7 @@
           <button type="button" data-v="s" role="radio">Small</button><button type="button" data-v="m" role="radio">Default</button><button type="button" data-v="l" role="radio">Large</button><button type="button" data-v="xl" role="radio">Largest</button></div></div>
         <div class="ap-preview" aria-hidden="true"><b>Preview</b><p>Abhi answers look like this, with <code>code</code> and a <a>link</a>.</p><span class="ap-chip">Accent</span></div>
         <label class="field check"><input type="checkbox" id="apMotion"><span>Reduce animations (also follows your system setting)</span></label>
+        <label class="field check"><input type="checkbox" id="apContrast"><span>High contrast: stronger text, borders and focus rings (also follows your system setting)</span></label>
         <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="apHome">Customize Home…</button></div>
       </div>
       <h3 class="set-h">AI &amp; models</h3>
@@ -543,6 +544,9 @@
         <button class="btn btn-ghost" id="openPrivacy">🔒 Privacy Center</button>
         <button class="btn btn-ghost personal" id="openKnowledge">📚 Knowledge folder</button>
       </div>
+      <div class="card hidden" id="webBackupBox"><p class="small"><b>Backup of this browser</b>: everything this app keeps in this browser, encrypted with your passphrase, in a file you save. Downloaded AI models are not included.</p>
+        <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="webBackupExport">Save a backup…</button><label class="btn btn-ghost btn-sm">Restore a backup…<input type="file" id="webBackupFile" accept=".json,application/json" class="sr-only"></label></div>
+        <p class="muted small">Restoring first saves a backup of what is in this browser now, then puts the backup's settings back and adds its chats and memories.</p></div>
       <h3 class="set-h">General</h3>
       <label class="field">Your name
         <input id="setName" maxlength="24" autocomplete="nickname">

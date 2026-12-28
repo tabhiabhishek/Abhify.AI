@@ -270,6 +270,21 @@ def _model_failure(model: str | None, e: Exception) -> dict:
     return {"message": msg}
 
 
+def _fallback_model(model: str | None, failure: dict) -> str | None:
+    """10.0 dev.5 (approved plan 2.6): the fallback chain. When a LOCAL model failed to load and another local model worked
+    last time (model_health's offer), that model answers this one message; otherwise None (the error is shown, as before).
+    Online models never stand in, and a model never stands in for itself."""
+    fb = failure.get("use_model")
+    if not fb or str(fb).startswith("@") or str(model or "").startswith("@") or fb == (model or system.active_models()["llm"]):
+        return None
+    return fb
+
+
+def _fallback_notice(model: str | None, fb: str) -> str:
+    return (f"{model or system.active_models()['llm']} couldn't load, so {fb} (the model that worked last time on this computer) "
+            "answered this message. The conversation keeps its model; choose another one in the model picker if this happens again.")
+
+
 def friendly_upstream(e: Exception) -> str:
     """8.13: Ollama's raw errors ("All connection attempts failed", "dial tcp 127.0.0.1:4146 … connectex") as a sentence that
     says what to do. Anything else keeps its own (redacted) message. Pure (tested)."""
@@ -567,6 +582,13 @@ async def chat(req: ChatRequest, request: Request):
         insights.note_provider_failure("chat", e)                 # 5.6: a count only (no content)
         if not guest:                                             # 9.6 dev.4 (D4): name the model that worked last time
             f = _model_failure(model, e)
+            fb = _fallback_model(model, f)                        # 10.0 dev.5: the fallback chain: the last good local model answers once
+            if fb:
+                try:
+                    result = await run_agent(req.message.strip(), req.thread_id, model=fb, **extra)
+                except Exception:                                 # noqa: BLE001 - the original error is the one to show
+                    raise HTTPException(status_code=503, detail=f["message"])
+                return {**result, "thread_id": result["conversation_id"], "model_notice": _fallback_notice(model, fb)}
             if f.get("use_model"):
                 raise HTTPException(status_code=503, detail=f["message"])
         raise _unavailable(e)
@@ -619,6 +641,7 @@ async def chat_stream(req: ChatRequest, request: Request):
         if route and route.get("command"):                     # 8.11: "switch to Groq and …": the page follows the switch first
             yield _json.dumps({"type": "model_command", **route["command"]}, ensure_ascii=False) + "\n"
         chat_files.FILES_TURN.set(file_ids)
+        started = False                                        # 10.0 dev.5: a fallback only before any text was shown
         try:
             async for ev in stream_agent(req.message.strip(), req.thread_id, model=model, project_id=req.project_id,
                                          **({"focus": req.focus} if req.focus != "auto" else {}),    # default: the call is unchanged
@@ -634,12 +657,30 @@ async def chat_stream(req: ChatRequest, request: Request):
                         ev["model_notice"] = f"{route['label']} answered this question only; the conversation keeps its model."
                     elif notice:
                         ev["model_notice"] = notice
+                if ev["type"] == "token":
+                    started = True
                 yield _json.dumps(ev, ensure_ascii=False) + "\n"
         except Exception as e:                                              # noqa: BLE001 - reported to the page, not hidden
             log.warning("Streamed chat failed: %s", type(e).__name__)
             import insights
             insights.note_provider_failure("chat_stream", e)            # 5.6: a count only (no content)
-            yield _json.dumps({"type": "error", **_model_failure(model, e)}) + "\n"     # 9.6 dev.4: + the model that worked last time
+            f = _model_failure(model, e)
+            fb = None if started else _fallback_model(model, f)        # 10.0 dev.5: the fallback chain (the conversation keeps its model)
+            if fb:
+                try:
+                    async for ev in stream_agent(req.message.strip(), req.thread_id, model=fb, project_id=req.project_id,
+                                                 **({"focus": req.focus} if req.focus != "auto" else {}),
+                                                 **({"refresh_live": True} if req.refresh_live else {})):
+                        if ev["type"] == "done":
+                            ev["thread_id"] = ev["conversation_id"]
+                            ev["model_notice"] = _fallback_notice(model, fb)
+                            if file_ids:
+                                chat_files.bind(file_ids, ev["conversation_id"])
+                        yield _json.dumps(ev, ensure_ascii=False) + "\n"
+                    return
+                except Exception:                                     # noqa: BLE001 - the original error is the one to show
+                    pass
+            yield _json.dumps({"type": "error", **f}) + "\n"     # 9.6 dev.4: + the model that worked last time
     return StreamingResponse(events(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 

@@ -678,6 +678,8 @@ fun SettingsScreen(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() }) {
         val sizes = ai.abhify.android.settings.Personalization.TextSize.entries
         ChoiceRow(sizes.map { it.label }, sizes.indexOf(vm.textSize.value)) { vm.setTextSize(sizes[it]) }
         Text("On top of your phone's own font size.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        SwitchRow("Reduce animations", "Also follows your phone's \"Remove animations\" setting", vm.reduceMotion.value) { vm.setReduceMotion(it) }   // 10.0 dev.5
+        SwitchRow("High contrast", "Stronger secondary text and lines", vm.highContrast.value) { vm.setHighContrast(it) }
         Text("Home", style = MaterialTheme.typography.labelLarge)                          // 8.12: choose what Home shows
         // 9.6 dev.3: every card can be shown or hidden and moved (Continue working and Suggestions keep their own switches below)
         val order = vm.homeOrder.value

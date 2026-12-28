@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             // v4.3: the branded launch screen, once per cold start (not after rotation or when returning to the app)
             var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(coldStart) }
-            AbhifyTheme(vm.theme.value, vm.accent.value) {
+            AbhifyTheme(vm.theme.value, vm.accent.value, vm.highContrast.value) { androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides vm.reduceMotion.value) {   // 10.0 dev.5
               // v4.4 in-app text size, on top of the phone's own font size (sp text only; layouts in dp are unchanged)
               val dens = androidx.compose.ui.platform.LocalDensity.current
               androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
                     // 4.5: the app's own theme (light or dark), so the reveal hands over to the app without a colour flash
                     BrandSplash(ready = { vm.startReady.value }, status = { vm.startStatus.value }, first = vm.firstOpening) { splash = false } }   // 8.13: shown while Abhi gets ready
               }
-            }
+            } }   // 10.0 dev.5: + the reduce-motion provider
         }
     }
 

@@ -3,6 +3,22 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 10.0.0-dev.5]: Personalization in one place, accessibility, a Web backup and the model fallback (source only)
+
+**Personalization in one place (plan 2.4).** Windows and Web Settings: one "Personalization" category holds Appearance, Answer style and AI personalization (they were three categories); Voice has its own. "Open personalization" in chat or the launcher goes straight there. The phone's Personalization was already one section of Settings; its page entry opens Settings.
+
+**Accessibility (plan 2.6).**
+- **High contrast:** Windows and Web (Appearance → High contrast, and automatically when the system asks for more contrast), stronger text, borders and focus rings; Windows' forced-colours mode keeps every control and chart outlined. Phone: Settings → Appearance → High contrast (secondary text and lines as strong as the main text).
+- **Reduce animations on the phone:** an in-app switch, as well as the phone's own setting (the Web app already had one).
+- **Real dialogs (Windows and Web):** every sheet is marked modal; focus moves into it when it opens, Tab stays inside the one on top, and focus returns to where you were when it closes.
+- **TalkBack:** emoji used as icons are no longer read out; each row's label says what it is.
+
+**A backup for the Web app (D11).** Settings → Privacy & data → Backup of this browser: everything the app keeps in this browser (its saved settings and data, and the in-browser AI's chats and memories), encrypted with your passphrase (PBKDF2-SHA-256 with 310,000 rounds, AES-256-GCM, the browser's own Web Crypto), saved as a file. Downloaded AI models are not included. Restoring first saves a backup of what is in the browser now, then puts the backup's settings back and adds its chats and memories, and reloads the page once. Nothing is sent anywhere.
+
+**The model fallback chain (plan 2.6), Windows.** When the chosen model on this computer fails to load and another local model worked last time, that model answers this one message and the chat says so ("big:70b couldn't load, so qwen2.5:7b … answered this message"). The conversation keeps its model. Online models never stand in; when Ollama itself isn't running, the error is shown as before. In a streamed answer the fallback is used only if no text had appeared yet.
+
+**Checks (automated only):** backend and Web 1,619 passed, 5 skipped and 1 failed in the full run (a guard that `app.js` reloads the page only after an app update: the restore's one reload moved into the backup module); then it and the backup tests pass. Android 964 tests, 0 failures, lint 0. New: `test_web_backup_100.py` (round trip, wrong passphrase, changed file, newer version, nothing readable in the file), `test_fallback_100.py`, `Access100Test`. SHELL_REV `ui1000.6`.
+
 ## [Unreleased: 10.0.0-dev.4]: Integrations, the remaining privacy switches, Related items, and every download through the firewall (source only)
 
 **Integrations (all three platforms; approved plan 2.5, D8).** One page lists every outside connection the app can make: whether it is on, when it was last used, what leaves the device, the Privacy Center switch that gates it, and how to turn it off. There are no plugins; nothing else can connect.

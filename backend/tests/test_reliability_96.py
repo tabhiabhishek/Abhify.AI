@@ -50,7 +50,7 @@ def test_answers_record_the_model_and_the_page_offers_one_tap():
     agent = (ROOT / "backend" / "agent.py").read_text(encoding="utf-8")
     assert 'model_health.record_ok(served_by or model or active_models()["llm"])' in agent
     main = (ROOT / "backend" / "main.py").read_text(encoding="utf-8")
-    assert 'yield _json.dumps({"type": "error", **_model_failure(model, e)})' in main
+    assert 'f = _model_failure(model, e)' in main and 'yield _json.dumps({"type": "error", **f})' in main   # 10.0 dev.5: via the fallback chain
     app = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
     assert "useModel: ev.use_model" in app and "data-use-model" in app and "pickChatModel(b.dataset.useModel)" in app
 

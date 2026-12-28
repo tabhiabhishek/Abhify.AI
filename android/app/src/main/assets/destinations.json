@@ -472,6 +472,24 @@
    "android": "route:STORAGE"
   },
   {
+   "id": "personalization",
+   "label": "Personalization",
+   "icon": "✨",
+   "group": "system",
+   "words": [
+    "personalization",
+    "personalise",
+    "personalize",
+    "appearance",
+    "answer style",
+    "high contrast",
+    "assistant name"
+   ],
+   "windows": "personalization",
+   "web": "personalization",
+   "android": "route:SETTINGS"
+  },
+  {
    "id": "settings",
    "label": "Settings",
    "icon": "⚙",

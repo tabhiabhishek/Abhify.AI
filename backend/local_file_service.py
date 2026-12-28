@@ -255,7 +255,20 @@ BACKUP_INCLUDE = ("config", "data/abhify.db", "data/chroma", "data/documents", "
                   "data/notebooks.json",                            # 7.7: research notebooks
                   "data/actions.json",                              # 7.8: Abhi actions switches and activity log (no content)
                   "data/priorities.json",                           # 8.3: today's top 3 priorities
-                  "data/routines.json")                             # 8.6: routines (saved AI tasks on a schedule)
+                  "data/routines.json",                             # 8.6: routines (saved AI tasks on a schedule)
+                  # 10.0 dev.1 (9.9.1 data safety): items the 10.0 audit found missing from backups
+                  "data/reminders.json",                            # reminders
+                  "data/workflows.json", "data/agent_runs.json",    # 9.7: agent workflows and their run history
+                  "data/transcripts")                               # 9.9: saved transcripts (text and times only)
+
+# 10.0 dev.1: the data inventory. Everything the app writes into data/ is either backed up (BACKUP_INCLUDE) or listed
+# here with the reason it is left out; tests/test_data_inventory_100.py fails when a writer is in neither list.
+BACKUP_EXCLUDED = {
+    "data/backups": "the backups themselves",
+    "data/voices": "downloaded natural voices: download them again in Settings → Voice",
+    "data/model_speed.json": "measured model speeds: measured again as you use the models",
+    "data/graph_corrections.json": "Knowledge Graph corrections hold only item ids and your notes; kept out of backups by design (9.2)",
+}
 
 
 def create_backup(label: str = "manual", dest_dir: Path | None = None, schema_version: int | None = None) -> Path:

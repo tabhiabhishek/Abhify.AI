@@ -16,6 +16,10 @@ The roadmap also asks for `docs/ABHIFY_10_0_RELEASE_READINESS.md`, and says 10.0
 
 **Scope:** 10.0 integrates what exists. No new AI capability, no new Android permission, no new external account integration, no large download.
 
+**Progress:**
+- 2026-12-28: the owner asked to start 10.0 while the other-session question is open. Work happens in a separate worktree (`D:\Abhify.AI-10.0`, branch `dev/10.0.0` from `34e6691`), so it can't mix with edits in the main folder. The backup fix (D1) is folded into dev.1.
+- **dev.1 committed locally:** full backups and the data inventory (Windows, phone), `destinations.json`, the intent rules with 38 shared cases, `connectors.json`, the content-free outbound gate for news (Windows), the tool log.
+
 ---
 
 ## 0. Found first: backups miss some data (fix before 10.0)

@@ -247,13 +247,14 @@ async def _fetch(client: httpx.AsyncClient, url: str) -> bytes:
 
 async def _run(key: str, feeds: list[tuple[str, str, str]], category: str, p: dict[str, Any], cache: bool = True) -> dict[str, Any]:
     now = int(time.time() * 1000)
-    async with httpx.AsyncClient(timeout=12) as client:
-        async def one(pub: str, url: str, prov: str):
-            try:
+    import privacy_firewall as pf
+    async def one(pub: str, url: str, prov: str):
+        try:                                                     # 10.0 dev.1 (D9): every feed request passes the firewall's gate
+            async with httpx.AsyncClient(timeout=12, event_hooks={"request": [pf.egress_hook("feeds")]}) as client:
                 return pub, parse_feed(await _fetch(client, url), pub, category, prov, now)
-            except Exception:                                    # noqa: BLE001 - reported as a failed source
-                return pub, None
-        results = await asyncio.gather(*(one(*f) for f in feeds))
+        except Exception:                                        # noqa: BLE001 - reported as a failed source (blocked included)
+            return pub, None
+    results = await asyncio.gather(*(one(*f) for f in feeds))
     ok = [r for _, r in results if r is not None]
     failed = sorted({pub for pub, r in results if r is None})
     if not ok:
@@ -423,9 +424,12 @@ async def read_article(article_id: str, model: str | None = None, summarize: boo
             fetch_note = "The article link isn't a public https address, so it wasn't fetched."
         else:
             try:
+                import privacy_firewall as pf
+
                 async def only_public(req):                              # every hop, including redirects
                     if not safe_public_url(str(req.url)):
                         raise httpx.RequestError("redirected to a non-public address", request=req)
+                    pf.record_egress("articles", (req.url.host or ""), True)   # 10.0 dev.1 (D9): logged like every outbound request
                 async with httpx.AsyncClient(timeout=10, event_hooks={"request": [only_public]}) as client:
                     paragraphs = extract_paragraphs(await _fetch(client, a["url"]))
                 if not paragraphs:

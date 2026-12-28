@@ -22,13 +22,14 @@ object Backup {
 
     /** Category → the tables it contains (parents before children, the restore order). */
     val CATEGORIES: Map<String, List<String>> = linkedMapOf(
-        "Personal memory" to listOf("memories"),
+        "Personal memory" to listOf("memories", "memory_dismissed"),          // 10.0 dev.1: + review findings you chose to keep
         "Conversations" to listOf("conversations", "messages"),
         "Notes and tasks" to listOf("workspaces", "notes", "tasks", "saved_prompts"),
         "Knowledge" to listOf("vault_items"),
         "Documents" to listOf("library_docs"),
-        "Study" to listOf("study_plans", "plan_items", "flashcards", "study_sessions"),
+        "Study" to listOf("study_plans", "plan_items", "flashcards", "study_sessions", "card_reviews", "quiz_answers", "interview_views"),   // 10.0 dev.1: + review history, quiz answers, viewed interview questions
         "Career" to listOf("job_descriptions", "resume_versions", "job_applications", "interview_attempts"),
+        "Project links" to listOf("workspace_links"),                          // 10.0 dev.1: chats, documents and memories linked to projects (after them)
         "Settings" to listOf("settings"),
         // JSON files of later features (no database change): AI tasks, project settings, career practice; see AppFiles
         "App files" to listOf("app_files"),
@@ -102,7 +103,24 @@ class BackupException(message: String) : Exception(message)
 object AppFiles {
     const val TABLE = "app_files"
     const val PROJECTS = "projects.json"
-    val NAMES = listOf("tasks.json", PROJECTS, "career_mcq.json", "career_questions.json", "calendar.json", "focus.json", "goals.json", "habits.json", "notebooks.json", "actions.json")
+    val NAMES = listOf("tasks.json", PROJECTS, "career_mcq.json", "career_questions.json", "calendar.json", "focus.json", "goals.json", "habits.json", "notebooks.json", "actions.json",
+        // 10.0 dev.1 (9.9.1 data safety): files the 10.0 audit found missing from backups
+        "study.json", "routines.json", "workflows.json", "agent_runs.json", "task_meta.json", "task_reminders.json", "knowledge_updates.json")
+
+    /**
+     * 10.0 dev.1: the data inventory. Every table and app file the phone writes is backed up (CATEGORIES, NAMES) or listed
+     * here with the reason it is left out; Backup100Test fails when a table or file is in neither list.
+     */
+    val EXCLUDED = mapOf(
+        "doc_chunks" to "the document search index: rebuilt from your documents", "chunk_vectors" to "the document search index: rebuilt",
+        "semantic_index.json" to "the search-by-meaning index: rebuilt", "agent_semantic_*.json" to "the agents' search index: rebuilt",
+        "news_cache.json" to "news already shown: fetched again", "speed_check.txt" to "the last Speed check report",
+        "agent_pending.json" to "an agent run waiting for your answer on this phone", "*.json.tmp" to "temporary files while saving", "state.json" to "the model store's download state on this phone",
+        "backups" to "the list of backups made on this phone", "drive_files" to "Google Drive upload state of this phone",
+        "devices" to "this phone's device record", "local_profiles" to "this phone's profile record", "linked_accounts" to "account links: sign in again",
+        "sync_metadata" to "sync state of this phone", "sync_conflicts" to "sync state of this phone", "user_preferences" to "the sync copy of preferences (Settings are backed up)",
+        "model_registry" to "models installed on this phone: download them again", "document_metadata" to "sync metadata of documents",
+    )
 
     fun export(dir: java.io.File, workspaceKey: (Long) -> String?): JSONArray = JSONArray().apply {
         for (n in NAMES) {
@@ -157,13 +175,19 @@ object BackupIo {
         "study_plans" to listOf("topic", "created_at"), "plan_items" to listOf("plan_id", "position"), "flashcards" to listOf("deck", "front", "created_at"),
         "study_sessions" to listOf("title", "created_at"), "job_descriptions" to listOf("title", "created_at"), "resume_versions" to listOf("doc_id", "kind", "created_at"),
         "job_applications" to listOf("company", "title", "created_at"), "interview_attempts" to listOf("question", "created_at"),
+        // 10.0 dev.1
+        "memory_dismissed" to listOf("pair_key"), "card_reviews" to listOf("card_id", "reviewed_at"), "quiz_answers" to listOf("category", "question", "created_at"),
+        "interview_views" to listOf("question"), "workspace_links" to listOf("workspace_id", "kind", "ref_id"),
     )
     /** child table → (column → parent table) */
     val PARENTS = mapOf(
         "messages" to mapOf("conversation_id" to "conversations"), "notes" to mapOf("workspace_id" to "workspaces"), "tasks" to mapOf("workspace_id" to "workspaces"),
         "library_docs" to mapOf("workspace_id" to "workspaces"), "plan_items" to mapOf("plan_id" to "study_plans"), "resume_versions" to mapOf("doc_id" to "library_docs"),
         "job_applications" to mapOf("jd_id" to "job_descriptions", "resume_doc_id" to "library_docs", "resume_version_id" to "resume_versions"),
+        "card_reviews" to mapOf("card_id" to "flashcards"), "workspace_links" to mapOf("workspace_id" to "workspaces"),   // 10.0 dev.1
     )
+    /** 10.0 dev.1: a project link's ref_id points at the table named by its kind. */
+    val LINK_TARGETS = mapOf("chat" to "conversations", "doc" to "library_docs", "memory" to "memories")
     /** Never exported (derived or device-specific). */
     private val SKIP_COLUMNS = setOf("dirty")
 
@@ -187,9 +211,11 @@ object BackupIo {
         if ("uid" in cols && row.has("uid") && !row.isNull("uid"))
             return db.query("SELECT id FROM $t WHERE uid = ?", listOf(row.getString("uid"))).firstOrNull()?.get("id")?.toString()?.toLong()
         val key = NATURAL_KEY[t] ?: return null
-        val values = key.map { k -> val v = val0(row, k); PARENTS[t]?.get(k)?.let { p -> (v as? Number)?.toLong()?.let { idMap[p]?.get(it) } } ?: v }
+        val values = key.map { k -> val v = val0(row, k)
+            if (t == "workspace_links" && k == "ref_id") LINK_TARGETS[row.optString("kind")]?.let { p -> (v as? Number)?.toLong()?.let { idMap[p]?.get(it) } } ?: v
+            else PARENTS[t]?.get(k)?.let { p -> (v as? Number)?.toLong()?.let { idMap[p]?.get(it) } } ?: v }
         if (values.any { it == null }) return null
-        return db.query("SELECT id FROM $t WHERE " + key.joinToString(" AND ") { "$it = ?" }, values).firstOrNull()?.get("id")?.toString()?.toLong()
+        return db.query("SELECT rowid AS id FROM $t WHERE " + key.joinToString(" AND ") { "$it = ?" }, values).firstOrNull()?.get("id")?.toString()?.toLong()   // rowid: also for tables keyed by text (10.0 dev.1)
     }
 
     /** What a restore would do, without changing anything. */
@@ -227,6 +253,14 @@ object BackupIo {
                     if (t == "plan_items" && v["plan_id"] == null) { s++; continue }
                     if ((t == "notes" || t == "tasks") && v["workspace_id"] == null) { s++; continue }
                     if (t == "resume_versions" && v["doc_id"] == null) { s++; continue }
+                    if (t == "card_reviews" && v["card_id"] == null) { s++; continue }              // 10.0 dev.1: a review needs its card
+                    if (t == "workspace_links") {                                                    // 10.0 dev.1: the linked chat, document or memory
+                        val target = LINK_TARGETS[v["kind"] as? String]; val old = (v["ref_id"] as? Number)?.toLong()
+                        val mapped = if (target == null || old == null) null else idMap[target]?.get(old)
+                            ?: if (target in tables) null else old.takeIf { db.query("SELECT id FROM $target WHERE id = ?", listOf(it)).isNotEmpty() }
+                        if (v["workspace_id"] == null || mapped == null) { s++; continue }
+                        v["ref_id"] = mapped
+                    }
                     if ("dirty" in cols) v["dirty"] = 1                                            // restored rows sync like new ones (if sync is on)
                     val newId = db.insert(t, v); oldId?.let { idMap.getOrPut(t) { HashMap() }[it] = newId }; n++
                 }

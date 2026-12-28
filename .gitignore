@@ -42,3 +42,5 @@ android/local.properties
 
 # Release packages (installers, APK/AAB, ZIPs): distributed as release assets, never committed
 release/
+# 10.0 dev.1: the release TOOLING is source and is committed (the rule above had hidden it since 9.2)
+!packaging/release/

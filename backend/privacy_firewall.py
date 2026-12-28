@@ -457,6 +457,106 @@ def activity(limit: int = 50) -> list[dict[str, Any]]:
         return []
 
 
+# --------------------------------------------------------------------------- 10.0 dev.1 (D9): content-free outbound requests
+# Requests that carry none of your text (news feeds, article pages you open, updates, downloads) pass this gate instead of
+# guard(): the host must be allowed for the purpose (connectors.json, plus the publishers in news_sources.json for feeds),
+# every hop of a redirect is checked, and each request is recorded in its own local log (no URLs, only hosts).
+EGRESS_PURPOSES = ("feeds", "articles", "updates", "downloads")
+EGRESS_LOG_MAX = 500
+_EGRESS_HOSTS: dict[str, set[str]] = {}
+
+
+def connectors() -> list[dict[str, Any]]:
+    from pathlib import Path
+    try:
+        return json.loads((Path(__file__).resolve().parent / "connectors.json").read_text(encoding="utf-8"))["connectors"]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def egress_hosts(purpose: str) -> set[str]:
+    """The fixed hosts allowed for a content-free purpose (cached)."""
+    if purpose not in _EGRESS_HOSTS:
+        hosts = {h for c in connectors() if c.get("purpose") == purpose for h in c.get("hosts") or []}
+        if purpose == "feeds":
+            import re
+            from pathlib import Path
+            try:
+                text = (Path(__file__).resolve().parent / "news_sources.json").read_text(encoding="utf-8")
+                hosts |= {h.lower() for h in re.findall(r"https://([^/\"\s]+)", text)}
+            except OSError:
+                pass
+        _EGRESS_HOSTS[purpose] = hosts
+    return _EGRESS_HOSTS[purpose]
+
+
+def _public_https(url: str) -> bool:
+    try:
+        import news_center
+        return bool(news_center.safe_public_url(url))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def egress_ok(purpose: str, url: str, first_hop: bool = True) -> bool:
+    """articles: any public https page (you opened it). Others: the first hop must be an allowed host; a redirect hop must
+    still be public https (publishers move feeds between their own hosts)."""
+    if purpose not in EGRESS_PURPOSES or not str(url).startswith("https://"):
+        return False
+    if purpose == "articles" or not first_hop:
+        return _public_https(url)
+    host = _host(url)
+    allowed = egress_hosts(purpose)
+    return bool(host) and (host in allowed or any(host.endswith("." + a) for a in allowed))
+
+
+def _egress_log_path():
+    import local_file_service as lfs
+    return lfs.logs_dir() / "egress_activity.jsonl"
+
+
+def record_egress(purpose: str, host: str, allowed: bool) -> None:
+    entry = {"ts": int(time.time()), "platform": "windows", "purpose": purpose, "destination": host or "?",
+             "decision": "ALLOWED" if allowed else "BLOCKED", "reasons": ["NO_USER_CONTENT"] if allowed else ["DESTINATION_NOT_ALLOWED"]}
+    try:
+        p = _egress_log_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with _LOG_LOCK:
+            lines = p.read_text(encoding="utf-8").splitlines()[-(EGRESS_LOG_MAX - 1):] if p.exists() else []
+            lines.append(json.dumps(entry))
+            p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        log.info("egress log not written (%s)", type(e).__name__)
+
+
+def egress(purpose: str, url: str, first_hop: bool = True) -> None:
+    """Check one content-free request (raises PrivacyBlocked) and record it."""
+    ok = egress_ok(purpose, url, first_hop)
+    record_egress(purpose, _host(url), ok)
+    if not ok:
+        d = Decision(False, PUBLIC, ["DESTINATION_NOT_ALLOWED"])
+        raise PrivacyBlocked(d, purpose, _host(url))
+
+
+def egress_hook(purpose: str):
+    """An httpx request hook: the first request of a client must pass egress(); every later hop (redirects) too."""
+    state = {"first": True}
+
+    async def hook(request) -> None:
+        first, state["first"] = state["first"], False
+        egress(purpose, str(request.url), first_hop=first)
+    return hook
+
+
+def egress_activity(limit: int = 50) -> list[dict[str, Any]]:
+    try:
+        p = _egress_log_path()
+        rows = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()] if p.exists() else []
+        return list(reversed(rows))[:limit]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 # --------------------------------------------------------------------------- self-test (synthetic data only)
 def self_test() -> dict[str, Any]:
     """Settings → AI Privacy Firewall → Test: runs the shared synthetic cases on this computer (no network, no real data)."""

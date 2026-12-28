@@ -3,6 +3,25 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 10.0.0-dev.1]: foundations, and backups that cover all your data (source only)
+
+**Backups cover everything (approved D1, the 9.9.1 data-safety fix, folded into dev.1 by the owner's request to start 10.0).**
+- **Windows** backups now include `data/transcripts/` (9.9), `workflows.json` and `agent_runs.json` (9.7) and `reminders.json`. Restore works as before: the current copy of each item is kept aside, never deleted.
+- **Phone** backups now include `study.json` (all Study courses), `routines.json`, `workflows.json`, `agent_runs.json`, `task_meta.json`, `task_reminders.json`, `knowledge_updates.json`, and the tables `card_reviews` (9.8 review history), `quiz_answers`, `interview_views`, `memory_dismissed` and `workspace_links` (project links, with each linked chat, document or memory remapped on restore). Restore stays additive: it never overwrites or deletes.
+- **A data inventory on each platform:** everything the app writes is either backed up or listed with the reason it is left out (search indexes, caches, downloaded models and voices, device and sync records, Graph corrections by design). A test fails when a new file or table is in neither list.
+- Found and fixed on the way: restoring a table keyed by text (viewed interview questions) failed; the duplicate check now uses SQLite's row id.
+
+**Foundations (approved plan, dev.1):**
+- **One list of pages** (`destinations.json`, identical on all three platforms): 34 pages with their group, icon, the words people use for them, and their key on each platform; tests check every key exists. Navigation is drawn from it in dev.2.
+- **Command center rules** (`intent_core.py` / `intent-core.js` / `IntentCore.kt`, 38 shared cases): open a page ("open my calendar", "calendar kholo"), search ("find documents about RAG", "where did I note …"), start an AI task, create a project, create a study plan. Questions ("how do I open settings?") are never commands. Wired into chat in dev.3; opening and searching will run at once, the rest will be proposals (D4).
+- **Connector registry** (`connectors.json`, identical on all three platforms): every existing outside connection with its hosts, Privacy Center switches, what leaves the device, its risk and how to disconnect. No new connection (D8).
+- **Outbound gate for requests without your content (D9), Windows:** news feeds pass the Privacy Firewall's new gate (only the listed publishers; every redirect hop public https) and article pages you open are logged too, in their own log (hosts only, never addresses or text). Updates and downloads follow in dev.4.
+- **Tool log, Windows:** the tools each local answer used (names only, never the question or results), for the Integrations page.
+
+**Repository:** the release scripts in `packaging/release/` had never been committed (the `release/` ignore rule also matched them since 9.2); they are now in git, so the tests that use them pass in a clean checkout.
+
+**Checks (automated only):** backend and Web 1,593 passed, 5 skipped, 3 failed in the full run, then 0 after the fix: two needed the release scripts now committed, one was a speed limit that failed while the phone suite ran at the same time and passes alone; Android 947 tests, 0 failures, lint 0. New: `test_data_inventory_100.py`, `test_foundations_100.py`, `test_egress_100.py`, `Backup100Test`, `Foundations100Test`.
+
 ## [9.9.0]: Multimodal 2.0 (2026-12-28)
 
 This is the release of the approved 9.9 plan (dev.1 to dev.5 below), built as a local release in `release/Abhify.AI-9.9.0`. It is not published and **not yet validated by the owner on a real phone or computer.**

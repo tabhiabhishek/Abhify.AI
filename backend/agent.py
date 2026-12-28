@@ -637,6 +637,8 @@ def _finish(message: str, new_msgs: list, prefs: dict, cid: str, doc_sources: li
         answer = f"{answer}\n\n_{note}_"
     import os_core                                            # 8.0: "Task created" with no tool run gets an honest note
     answer, _claimed = os_core.honest_answer(answer, tools_used)
+    import tool_log                                           # 10.0 dev.1: which tools this answer used (names only)
+    tool_log.record(tools_used, online=False)
     stats = record_inference(getattr(final, "response_metadata", None), model or active_models()["llm"])   # Ollama's own numbers
     served_by = (getattr(final, "response_metadata", None) or {}).get("model")    # 7.0: the model Ollama says wrote it
     try:                                                       # 9.6 dev.4 (D4): the last model that answered on this computer

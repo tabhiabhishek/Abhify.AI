@@ -180,6 +180,14 @@ The actions activity log stores no content: only the action, status, time and th
 | Abhi overview, monthly review | Today, goals, habits, focus, Study and career practice, research list, actions log | Nothing | None (your own records, shown only to you) | Never |
 | Habit reminders | Habits with a reminder time | Today's reminded keys (no content) | Android: the existing notification permission | Never |
 
+## 10.0 additions
+
+| Feature | Reads | Writes | Permission | Leaves the device |
+|---|---|---|---|---|
+| Outbound gate for content-free requests (Windows, dev.1) | The address of a news feed or an article you open | `logs/egress_activity.jsonl`: time, purpose, host, decision (no addresses, no text) | None (no user content is sent) | Only the request for a public feed or page, to an allowed host |
+| Tool log (Windows, dev.1) | The names of the tools an answer used | `logs/tool_calls.jsonl`: time, tool names, online or not | None | Never |
+| Backups (Windows, phone, dev.1) | Every file and table in the data inventory | A backup file you create | As before | Only if you choose an encrypted Drive backup, as before |
+
 ## 9.9 additions (Multimodal 2.0)
 
 | Feature | Reads | Writes | Permission | Leaves the device |

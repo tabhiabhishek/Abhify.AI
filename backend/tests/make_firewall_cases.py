@@ -63,6 +63,9 @@ CASES = [
     ("approved_setting_place", [U("What's the weather?"), {"source": "approved_setting", "text": "Pune", "approved": True}], [], True, P),
     ("unapproved_setting", [U("What's the weather?"), {"source": "approved_setting", "text": "Pune"}], [], False, N),
     ("system_personal", [U("Hi"), {"source": "system_personal", "text": "The user's name is Riya."}], [], False, X),
+    ("media_transcript", [U("Summarise this"), {"source": "transcript", "text": "[00:01:05] Riya: the budget is final."}], [], False, X),
+    ("media_image_text", [U("What does it say?"), {"source": "image", "text": "Invoice 42, total 1,200"}], [], False, X),
+    ("media_audio", [U("What did I say?"), {"source": "audio", "text": "Call the bank tomorrow."}], [], False, X),
     ("system_generic_with_name", [{"source": "system_generic", "text": "You are Abhi. The user is Riya Testwala."}, U("Hi")], TERMS, False, X),
 ]
 

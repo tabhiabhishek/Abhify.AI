@@ -68,7 +68,7 @@ export function classifyText(text, terms = []) {
 }
 
 export const OUTBOUND_SOURCES = new Set(['user_message', 'system_generic', 'public_live', 'approved_setting']);
-export const PRIVATE_SOURCES = new Set(['history', 'memory', 'document', 'attachment', 'knowledge', 'project', 'profile', 'system_personal', 'tool', 'note', 'task']);
+export const PRIVATE_SOURCES = new Set(['history', 'memory', 'document', 'attachment', 'knowledge', 'project', 'profile', 'system_personal', 'tool', 'note', 'task', 'transcript', 'image', 'audio']);   // 10.0: media text is private
 const worse = (a, b) => (RANK[b] > RANK[a] ? b : a);
 
 /** The decision for a whole payload: items [{source, text, approved}] (pure, fail closed). */

@@ -3,6 +3,17 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 10.0.0-dev.7]: gaps found by the 9.8 / 9.9 / 10.0 check: media in the privacy firewall, model downloads through the gate, the phone's Open button and Home review (source only)
+
+A check of every 9.8, 9.9 and 10.0 deliverable against the code found these gaps; this step closes the ones below. What is still open is listed in `docs/ABHIFY_10_0_RELEASE_READINESS.md`.
+
+- **Media in the privacy firewall (9.9 plan section 7), all three platforms.** Text from transcripts, images (text recognition and image answers) and audio is named as private in the firewall's source list on Windows, the Web and the phone (it was already refused as "unknown source"; now it is refused as private, with the reason shown). Three new shared firewall cases (51 in all) run on every platform.
+- **Model downloads through the outbound gate (D9), Windows.** The speech model (Whisper) download now passes the gate and is recorded in the outbound activity log before it starts; a refused host stops it with a plain error. Ollama model downloads (Ollama fetches them itself) are recorded in the same log, so Integrations shows them.
+- **"How do I ..." gets an Open button on the phone** (as on Windows and the Web): the answer comes as before, and a line under it offers "Open <page>" for the page the question is about.
+- **"Your review" on the phone's Home (D3)**, as on Windows and the Web: this month's highlights, study days, lessons, focus minutes and goals completed, from the same review as Abhi overview, built off the main thread. It can be hidden or moved like every Home card; a phone with a saved card order gets it after Learning progress.
+
+**Checks (automated only):** backend and Web 1,626 passed, 5 skipped, 0 failed; Android 967 tests, 0 failures, lint 0. New: `test_media_privacy_100.py`, `GuideOpen100Test`, `HomeReview100Test`.
+
 ## [Unreleased: 10.0.0-dev.6]: one user guide and release helpers (source only)
 
 **One user guide (plan 2.7).** The in-app guide (the text Abhi uses to answer "how do I ...", the same on Windows, Web and the phone) now covers 9.9 and 10.0: transcripts and their sections, search and exports; reading text in images, scanned PDFs, Hindi, the camera and Share to Abhify; Chart this; commands in chat; Running now; Integrations; Personalization and accessibility; the Web backup. `docs/ABHIFY_USER_GUIDE.md` is made from it by `packaging/release/make_user_guide.py`, and a test fails when the two differ.

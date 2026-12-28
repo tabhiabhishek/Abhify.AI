@@ -262,6 +262,7 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
             "today_plan" -> TodayCard(vm)                                 // today's plan from real to-dos + briefing
             "week_agenda" -> WeekAgendaCard(vm, data.week)
             "learning" -> data.learning?.let { LearningLineCard(vm, it) }
+            "review" -> ReviewHomeCard(vm)                                // 10.0 (D3): the review on Home, as on Windows and the Web
             "recent" -> RecentChangesCard(vm, data.changes)
             "continue" -> ContinueCard(vm)
             "suggestions" -> SuggestionsCard(vm)
@@ -270,6 +271,24 @@ fun HomeTab(vm: AppViewModel, onModels: () -> Unit) {
             "phone_ai" -> PhoneAiCard(vm, onModels)
             "shortcuts" -> HomeShortcuts(vm)                              // 8.2 shortcuts: pin any page to Home (Edit)
         }
+    }
+}
+
+/** 10.0 (D3): this month's review on Home, from the phone's own records (the same review as Abhi overview), built off the main thread. */
+@Suppress("UNCHECKED_CAST")
+@Composable
+private fun ReviewHomeCard(vm: AppViewModel) {
+    var m by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    LaunchedEffect(Unit) { m = runCatching { monthlyReview(vm) }.getOrNull() }
+    val r = m ?: return
+    val hi = (r["highlights"] as? List<String>).orEmpty().take(3)
+    fun num(map: Any?, vararg path: String): Any = path.fold(map) { acc, k -> (acc as? Map<String, Any?>)?.get(k) } ?: 0
+    BentoCard("📈", "Your review · ${r["from"]} – ${r["to"]}", action = "Open", accent = Accent.STUDY, onClick = { vm.go(AppViewModel.Route.OVERVIEW) }) {
+        if (hi.isEmpty()) Text("Nothing to review yet this month.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        hi.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+        Text("${num(r, "learning", "this", "active_days")} study days · ${num(r, "learning", "this", "lessons")} lessons · " +
+            "${num(r, "focus", "this", "minutes")} focus minutes · ${num(r, "goals", "done_recent")} goals completed",
+            style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
     }
 }
 

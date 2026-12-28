@@ -638,6 +638,54 @@
    "classification": "PRIVATE"
   },
   {
+   "name": "media_transcript",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "Summarise this"
+    },
+    {
+     "source": "transcript",
+     "text": "[00:01:05] Riya: the budget is final."
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "media_image_text",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "What does it say?"
+    },
+    {
+     "source": "image",
+     "text": "Invoice 42, total 1,200"
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
+   "name": "media_audio",
+   "items": [
+    {
+     "source": "user_message",
+     "text": "What did I say?"
+    },
+    {
+     "source": "audio",
+     "text": "Call the bank tomorrow."
+    }
+   ],
+   "terms": [],
+   "allowed": false,
+   "classification": "PRIVATE"
+  },
+  {
    "name": "system_generic_with_name",
    "items": [
     {

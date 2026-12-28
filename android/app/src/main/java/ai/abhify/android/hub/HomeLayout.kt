@@ -22,6 +22,7 @@ object HomeLayout {
         Card("today_plan", "Today's plan", "Your plan for today from open to-dos, with the briefing."),
         Card("week_agenda", "Next 7 days", "Events from the app's own calendar for the coming week (never your phone's calendar)."),
         Card("learning", "Learning progress", "Cards due, your study plan and quiz score in one line."),
+        Card("review", "Your review", "This month's highlights: study days, lessons, focus minutes and goals completed (10.0)."),
         Card("recent", "Recently changed", "Memories, documents, projects and study plans changed in the last 7 days."),
         Card("continue", "Continue working", "Your last chat, project, unfinished AI task and study plan in progress."),
         Card("suggestions", "Suggestions", "From your projects, to-dos, study and corrections on this phone."),

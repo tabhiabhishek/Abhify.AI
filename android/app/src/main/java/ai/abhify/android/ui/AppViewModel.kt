@@ -695,6 +695,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (text.isEmpty() || generating.value) return
         if (attachment.value == null && handleMusicText(text)) return                // 9.1: music control, on the phone only
         if (attachment.value == null && !skipActions && commandCenter(text)) return    // 10.0 dev.3: open a page, search, or a proposal
+        guideOpen.value = if (attachment.value == null) guidePage(text) else null      // 10.0: "how do I ..." also gets an Open button
         if (attachment.value == null && !skipActions && proposeAction(text)) return   // 7.8: Abhi actions (off unless you turned them on)
         if (attachment.value == null && !skipActions && offerWorkflow(text)) return   // 9.7: "ask the research agent to …" offers a workflow
         if (attachment.value == null) ai.abhify.android.chat.Identity.answer(text, g.assistantName)?.let { answerByApp(text, it); return }   // 7.1.0-dev.2
@@ -779,6 +780,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         return false
+    }
+
+    /** 10.0: the page a "how do I ..." question is about (shown as an Open button under the answer), when the phone has it. */
+    val guideOpen = mutableStateOf<String?>(null)
+    private fun guidePage(text: String): String? =
+        runCatching { ai.abhify.android.intel.IntentCore.guideTarget(text, pages.list) }.getOrNull()?.takeIf { pages.key(it) != null }
+    fun guideOpenLabel(): String? = guideOpen.value?.let { pages.label(it) }
+    fun openGuidePage() {
+        val id = guideOpen.value ?: return; guideOpen.value = null
+        val (kind, name) = (pages.key(id) ?: return).split(":")
+        if (kind == "tab") { home(); tab.value = Tab.valueOf(name) } else go(Route.valueOf(name))
     }
 
     private fun offerWorkflow(text: String): Boolean {

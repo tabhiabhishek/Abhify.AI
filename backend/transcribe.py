@@ -119,6 +119,8 @@ def status() -> dict:
 
 def _run_download(name: str) -> None:
     try:
+        import privacy_firewall as pf
+        pf.egress("downloads", f"https://huggingface.co/{_repo(name)}")      # 10.0 (D9): checked and logged before it starts
         from faster_whisper.utils import download_model
         download_model(name)
         _download.update(state="done", finished=time.time())

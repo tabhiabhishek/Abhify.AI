@@ -572,6 +572,11 @@ async def _pull_worker(model: str) -> None:
     st = PULLS[model]
     base = get_settings().ollama_base_url
     try:
+        import privacy_firewall as pf
+        pf.record_egress("downloads", "registry.ollama.ai", True)   # 10.0 (D9): Ollama downloads it; the activity log shows it
+    except Exception:  # noqa: BLE001 - logging never stops a download
+        pass
+    try:
         succeeded = False
         async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=600)) as client:
             async with client.stream("POST", f"{base}/api/pull", json={"model": model, "stream": True}) as r:

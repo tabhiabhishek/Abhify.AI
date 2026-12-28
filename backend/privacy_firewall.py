@@ -152,7 +152,9 @@ def classify_text(text: str, private_terms: Iterable[str] = ()) -> Verdict:
 
 # --------------------------------------------------------------------------- provenance + decision
 OUTBOUND_SOURCES = {"user_message", "system_generic", "public_live", "approved_setting"}
-PRIVATE_SOURCES = {"history", "memory", "document", "attachment", "knowledge", "project", "profile", "system_personal", "tool", "note", "task"}
+# 10.0 (9.9 plan section 7): text from your transcripts, images (OCR, image answers) and audio is private, named explicitly
+PRIVATE_SOURCES = {"history", "memory", "document", "attachment", "knowledge", "project", "profile", "system_personal", "tool", "note", "task",
+                   "transcript", "image", "audio"}
 
 
 @dataclass

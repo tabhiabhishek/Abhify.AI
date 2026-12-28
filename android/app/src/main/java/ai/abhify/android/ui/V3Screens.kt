@@ -90,6 +90,13 @@ fun StudioOverlays(vm: AppViewModel) {
 @Composable
 fun TaskStatus(vm: AppViewModel) {
     val s = vm.studio
+    vm.guideOpenLabel()?.let { label ->                                        // 10.0: "how do I ..." gets an Open button
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("This is on the $label page.", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = LocalExtra.current.muted)
+            TextButton({ vm.openGuidePage() }) { Text("Open $label") }
+            TextButton({ vm.guideOpen.value = null }) { Text("Dismiss") }
+        }
+    }
     vm.taskBusy.value?.let { label ->
         Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
             BusyBanner("Working: $label…", onCancel = vm::cancelTask)

@@ -90,7 +90,8 @@ object PrivacyFirewall {
     }
 
     val OUTBOUND = setOf("user_message", "system_generic", "public_live", "approved_setting")
-    val PRIVATE_SOURCES = setOf("history", "memory", "document", "attachment", "knowledge", "project", "profile", "system_personal", "tool", "note", "task")
+    val PRIVATE_SOURCES = setOf("history", "memory", "document", "attachment", "knowledge", "project", "profile", "system_personal", "tool", "note", "task",
+        "transcript", "image", "audio")   // 10.0: media text (transcripts, OCR, image answers, audio) is private
     private fun worse(a: String, b: String) = if ((RANK[b] ?: 1) > (RANK[a] ?: 1)) b else a
 
     /** The decision for a whole payload (pure, fail closed). */

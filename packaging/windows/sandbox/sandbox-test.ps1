@@ -167,9 +167,9 @@ try {
     # the previous version was a fresh install in the Sandbox, so its state is the new-install list. From 7.2.1 (no consent
     # yet) the upgraded install keeps its 7.2.1 behaviour, as before.
     $fromConsent = $cfg.upgrade_from -and ([version](($cfg.upgrade_from -split '-')[0]) -ge [version]"7.3.0")
-    $expectUp = if ($fromConsent) { "assistant.memories.local,providers.access.online,search.semantic.local,actions.propose.local,actions.suggest.local,media.ocr.local" } else { "search.semantic.local,actions.propose.local,actions.suggest.local,media.ocr.local" }
+    $expectUp = if ($fromConsent) { "assistant.memories.local,providers.access.online,search.semantic.local,actions.propose.local,actions.suggest.local,media.ocr.local,media.transcripts.local" } else { "search.semantic.local,actions.propose.local,actions.suggest.local,media.ocr.local,media.transcripts.local" }
     if ($cfg.previous_installer) { Step "consent_upgrade_keeps_previous_behaviour" ($cv.status -eq "ok" -and (@($cv.undecided) -join ',') -eq $expectUp) "from=$($cfg.upgrade_from) undecided=$(@($cv.undecided) -join ',')" }   # 7.4.0: only the new opt-in search cell
-    else { Step "consent_new_install_asks_about_memories" ($cv.status -eq "ok" -and (@($cv.undecided) -join ',') -eq "assistant.memories.local,providers.access.online,search.semantic.local,actions.propose.local,actions.suggest.local,media.ocr.local") "undecided=$(@($cv.undecided) -join ',')" }
+    else { Step "consent_new_install_asks_about_memories" ($cv.status -eq "ok" -and (@($cv.undecided) -join ',') -eq "assistant.memories.local,providers.access.online,search.semantic.local,actions.propose.local,actions.suggest.local,media.ocr.local,media.transcripts.local") "undecided=$(@($cv.undecided) -join ',')" }
 } catch { Step "consent_view" $false $_.Exception.Message }
 Step "remote_unpaired_health_minimal" ($hr -and $hr.authorized -eq $false -and $null -eq $hr.llm_model -and $null -eq $hr.knowledge_chunks) ($hr | ConvertTo-Json -Compress)
 $en = Invoke-RestMethod "http://127.0.0.1:8000/companion/enable" -Method Post

@@ -18,6 +18,7 @@ object MediaCore {
     const val TOPIC_OVERLAP = 0.1
     const val TITLE_MAX = 60
     const val SEARCH_LIMIT = 50
+    const val TRANSCRIPT_MAX_SEGMENTS = 20000
     const val CITE_TOLERANCE = 2.0
     const val CSV_MAX_ROWS = 500
     const val CHART_MAX_POINTS = 50
@@ -27,6 +28,7 @@ object MediaCore {
     const val RAM_COMFORT_GB = 4.0
 
     data class Segment(val start: Double, val end: Double, val text: String)
+    data class Transcript(val format: String, val timed: Boolean, val segments: List<Segment>)
     data class Section(val start: Double, val end: Double, val first: Int, val last: Int, val title: String, val time: String, val why: String)
     data class Match(val index: Int, val start: Double, val time: String, val text: String)
     data class Source(val name: String?, val kind: String? = null, val page: Int? = null, val start: Double? = null)
@@ -45,6 +47,8 @@ some such only own same too here hai hain kya aur bhi yeh woh nahi mein main toh
     private val TIME = Regex("^(?:(\\d+):)?(\\d{1,2}):(\\d{1,2})(?:[.,](\\d{1,3}))?$")
     private val CITED = Regex("(?<![\\d:])(?:(\\d{1,2}):)?(\\d{1,2}):(\\d{2})(?![\\d:])")
     private val SENT = Regex("[.?!।](?:\\s|$)")
+    private const val T_ = "(?:\\d+:)?\\d{1,2}:\\d{2}(?:[.,]\\d{1,3})?"
+    private val STAMP = Regex("^(?:\\[($T_)\\]\\s*[-–—:]?\\s*|($T_)(?:\\s*[-–—:]\\s*|\\s+|$))(.*)$")
     private val DATE = Regex("^(\\d{4}([-/.]\\d{1,2}([-/.]\\d{1,2})?)?|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}|q[1-4]( \\d{4})?|\\d{4} ?q[1-4])$")
     private val MONTH = Regex("^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?([ '-]?\\d{2,4})?$")
     private val GROUPED = Regex("^-?(\\d{1,3}(,\\d{3})+|\\d{1,2}(,\\d{2})+,\\d{3})(\\.\\d+)?$")
@@ -108,6 +112,32 @@ some such only own same too here hai hain kya aur bhi yeh woh nahi mein main toh
             out.add(Segment(start, maxOf(start, end), body))
         }
         return out.sortedBy { it.start }
+    }
+
+    /** A transcript from an imported .srt, .vtt or .txt (see media_core.parse_transcript). */
+    fun parseTranscript(text: String?): Transcript {
+        val t = (text ?: "").replace("\uFEFF", "").replace("\r\n", "\n").replace("\r", "\n")
+        if ("-->" in t) {
+            val subs = parseSubtitles(t)
+            if (subs.isNotEmpty()) return Transcript(if (t.trimStart().startsWith("WEBVTT")) "vtt" else "srt", true, subs.take(TRANSCRIPT_MAX_SEGMENTS))
+        }
+        val timed = ArrayList<Triple<Double, Double, StringBuilder>>()
+        for (line in t.split("\n")) {
+            val ln = line.trim()
+            if (ln.isEmpty()) continue
+            val m = STAMP.matchEntire(ln)
+            val start = m?.let { parseTime(it.groups[1]?.value ?: it.groups[2]?.value) }
+            if (m != null && start != null) timed.add(Triple(start, start, StringBuilder(clean(m.groupValues[3]))))
+            else if (timed.isNotEmpty()) timed.last().third.let { b -> val x = (b.toString() + " " + clean(ln)).trim(); b.setLength(0); b.append(x) }
+        }
+        val segs = timed.map { Segment(it.first, it.second, it.third.toString()) }.filter { it.text.isNotEmpty() }.sortedBy { it.start }
+        if (segs.size >= 2) {
+            val out = segs.mapIndexed { i, s -> if (i < segs.size - 1) s.copy(end = maxOf(s.start, segs[i + 1].start)) else s }
+            return Transcript("timed_text", true, out.take(TRANSCRIPT_MAX_SEGMENTS))
+        }
+        var paras = t.split(Regex("\n[ \t]*\n")).map { clean(it) }.filter { it.isNotEmpty() }
+        if (paras.size == 1) paras = t.split("\n").map { clean(it) }.filter { it.isNotEmpty() }
+        return Transcript("text", false, paras.take(TRANSCRIPT_MAX_SEGMENTS).map { Segment(0.0, 0.0, it) })
     }
 
     private fun usable(segments: List<Segment>) = segments.filter { flat(it.text).isNotEmpty() }

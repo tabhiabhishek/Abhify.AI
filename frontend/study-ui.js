@@ -822,6 +822,7 @@
       rec.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop()); MOCK.rec = null; btn.setAttribute('aria-pressed', 'false'); btn.textContent = 'Transcribing…';
         const form = new FormData(); form.append('file', new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), 'answer.webm');
+        if (speechLang().whisper) form.append('language', speechLang().whisper);   // 9.9: Settings → Voice → language
         try { const r = await api('/transcribe', { method: 'POST', form, timeout: 180000 }); if (r.text) box.value = `${box.value ? `${box.value} ` : ''}${r.text}`; else toast('No speech was recognised. Try again a little closer to the microphone.', 6000); }
         catch (e) { toast(`Transcription failed: ${e.message}`, 7000); }
         btn.textContent = '🎤 Answer by voice';
@@ -834,7 +835,7 @@
       if (!confirm("Speech recognition in the browser is done by the browser's maker (online). Your spoken answer is sent to them to be turned into text. Continue?")) return;
       store.set('abhify.study.srNotice', '1');
     }
-    const r = new SR(); r.lang = 'en-US'; r.continuous = true; r.interimResults = false;
+    const r = new SR(); r.lang = speechLang().browser; r.continuous = true; r.interimResults = false;
     MOCK.rec = r; btn.setAttribute('aria-pressed', 'true'); btn.textContent = '■ Stop';
     r.onresult = (e) => { for (let k = e.resultIndex; k < e.results.length; k++) if (e.results[k].isFinal) box.value = `${box.value ? `${box.value} ` : ''}${e.results[k][0].transcript.trim()}`; };
     r.onerror = (e) => toast(srErrorMessage ? srErrorMessage(e.error) : 'Speech recognition stopped.', 6000);

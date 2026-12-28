@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import media_core as mc  # noqa: E402
+import transcripts  # noqa: E402  (its .md layout is pinned for the phone, which saves transcripts as this text)
 
 OUT = pathlib.Path(__file__).parent / "data" / "media_cases.json"
 
@@ -36,6 +37,46 @@ assert mc.to_srt(v) == "1\n00:00:01,000 --> 00:00:03,000\nFirst line\n\n2\n00:00
 assert mc.to_vtt([]) == "WEBVTT\n\n" and mc.to_srt([]) == ""
 assert mc.to_vtt(v).endswith("Second &lt;b&gt; line wraps here\n")                    # WebVTT escapes < > &
 assert mc.parse_subtitles(mc.to_vtt(v)) == v and mc.parse_subtitles(mc.to_srt(s)) == s
+
+# ---------------------------------------------------------------- imported transcripts (.srt, .vtt, .txt)
+MD_EXPORT = "# Transcript: talk.mp3\n\n_Length 01:00 · language en · transcribed on this computer (Whisper)_\n\n[00:00] Hello there\n[00:12] Second part\nwraps on\n[01:02:03] Late"
+COPIED = "0:12\nWelcome to the course\n0:15\nToday: <b>RAG</b>\n\n10:30am is not a time stamp\n"
+DASHES = "00:05 – dash line\n00:01 - first\n[00:10]no space\n0:20: colon"
+TRANSCRIPTS = [MD_EXPORT, COPIED, DASHES, "Para one\nline two\n\nPara two", "just one\nline", "", "   \n\n",
+               "[00:05] only one timed line", SRT, VTT, "a --> b\nnot a cue", "﻿line\r\nnext\r\n"]
+r = mc.parse_transcript(MD_EXPORT)
+assert r["format"] == "timed_text" and [(x["start"], x["end"]) for x in r["segments"]] == [(0, 12), (12, 3723), (3723, 3723)]
+assert r["segments"][1]["text"] == "Second part wraps on"                                  # a line without a time joins the one before
+r = mc.parse_transcript(COPIED)
+assert [x["text"] for x in r["segments"]] == ["Welcome to the course", "Today: RAG 10:30am is not a time stamp"]
+assert [x["start"] for x in mc.parse_transcript(DASHES)["segments"]] == [1, 5, 10, 20]       # sorted by time
+assert [x["text"] for x in mc.parse_transcript(DASHES)["segments"]] == ["first", "dash line", "no space", "colon"]
+assert mc.parse_transcript("Para one\nline two\n\nPara two") == {"format": "text", "timed": False, "segments": [
+    {"start": 0.0, "end": 0.0, "text": "Para one line two"}, {"start": 0.0, "end": 0.0, "text": "Para two"}]}
+assert [x["text"] for x in mc.parse_transcript("just one\nline")["segments"]] == ["just one", "line"]   # one paragraph: per line
+assert mc.parse_transcript("")["segments"] == [] and mc.parse_transcript("   \n\n")["segments"] == []
+assert mc.parse_transcript("[00:05] only one timed line")["format"] == "text"             # one stamp is not a timed transcript
+assert mc.parse_transcript(SRT)["format"] == "srt" and mc.parse_transcript(VTT)["format"] == "vtt"
+assert mc.parse_transcript(SRT)["segments"] == mc.parse_subtitles(SRT)
+assert mc.parse_transcript("a --> b\nnot a cue")["format"] == "text"
+assert [x["text"] for x in mc.parse_transcript("﻿line\r\nnext\r\n")["segments"]] == ["line", "next"]
+
+MARKDOWNS = [
+    {"name": "talk", "timed": True, "language": None, "duration": 94.0, "scenes": [],
+     "segments": mc.parse_transcript(MD_EXPORT)["segments"]},
+    {"name": "notes", "timed": False, "language": None, "duration": 0.0, "scenes": [], "segments": [{"start": 0.0, "end": 0.0, "text": "First"}, {"start": 0.0, "end": 0.0, "text": "Second"}]},
+    {"name": "lecture.mp4", "timed": True, "language": "hi", "duration": 3725.0, "scenes": [{"start": 0.0, "end": 60.0, "text": "A title slide"}, {"start": 60.0, "end": 90.0}],
+     "segments": [{"start": i * 30.0, "end": i * 30.0 + 29.5, "text": (f"Retrieval augmented generation part {i}." if i < 4 else f"Cooking pasta needs salted water {i}.")} for i in range(8)]},
+    {"name": "short clip", "timed": True, "language": "en", "duration": 4.5, "scenes": [],
+     "segments": [{"start": 0.5, "end": 2.0, "text": "One"}, {"start": 2.5, "end": 4.5, "text": "Two & <three>"}]},
+]
+assert transcripts.markdown(MARKDOWNS[3]) == "# Transcript: short clip\n\n_Length 00:04 · language en_\n\n[00:00] One\n[00:02] Two & <three>\n"
+m = transcripts.markdown(MARKDOWNS[0])
+assert m == ("# Transcript: talk\n\n_Length 01:34 · language unknown_\n\n_Sections: 00:00 Hello there · 1:02:03 Late_\n\n"
+             "[00:00] Hello there\n[00:12] Second part wraps on\n[1:02:03] Late\n")
+assert transcripts.markdown(MARKDOWNS[1]) == "# Transcript: notes\n\nFirst\n\nSecond\n"
+assert "_Scenes: 00:00 A title slide · 01:00_" in transcripts.markdown(MARKDOWNS[2])
+assert [x["start"] for x in mc.parse_transcript(transcripts.markdown(MARKDOWNS[2]))["segments"]] == [i * 30.0 for i in range(8)]   # imports back
 
 # ---------------------------------------------------------------- sections and search
 RAG = "Retrieval augmented generation finds passages with vector search and embeddings"
@@ -116,6 +157,8 @@ cases = {
     "sub_time": [{"seconds": x, "srt": mc.sub_time(x), "vtt": mc.sub_time(x, True)} for x in SUBTIMES],
     "parse_time": [{"text": x, "seconds": mc.parse_time(x)} for x in TIMES],
     "subtitles": [{"text": x, "segments": mc.parse_subtitles(x)} for x in SUBS],
+    "transcripts": [{"text": x, "transcript": mc.parse_transcript(x)} for x in TRANSCRIPTS],
+    "markdown": [{"record": r, "markdown": transcripts.markdown(r)} for r in MARKDOWNS],
     "write": [{"segments": g, "srt": mc.to_srt(g), "vtt": mc.to_vtt(g)} for g in (s, v, [], [{"start": 0, "end": 1, "text": " "}])],
     "sections": [{"segments": g, "sections": mc.sections(g)} for g in SECTIONS],
     "search": [{"segments": c[0], "query": c[1], "limit": c[2] if len(c) > 2 else mc.SEARCH_LIMIT,

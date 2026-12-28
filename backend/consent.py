@@ -48,6 +48,7 @@ CELLS: dict[str, tuple[str, ...]] = {
     "actions.propose.local": ("windows", "android", "web"),  # 7.8: Abhi may propose actions (each one previewed and confirmed)
     "actions.suggest.local": ("windows", "android", "web"),  # 8.0: the local AI model may suggest one action (previewed, confirmed)
     "media.ocr.local": ("windows",),                       # 9.9: Windows OCR reads text in images and scanned PDF pages
+    "media.transcripts.local": ("windows", "android", "web"),  # 9.9 (D7): keep transcripts you save (text and times only, never audio)
 }
 
 # Plain-language text for the Privacy Center (what it allows, where it stays, how to turn it off)
@@ -74,6 +75,8 @@ LABELS: dict[str, dict[str, str]] = {
                               "detail": "Only for messages that start like a request (for example \"remind me to call the dentist tomorrow\") and only when no fixed phrase matched: Abhi's AI model on this device suggests one action from your switched-on action types, shown as a preview for you to confirm. The model never runs anything, never saves memories, and nothing is sent online. Needs \"Abhi may propose actions\" too. Off: only fixed phrases are used."},
     "media.ocr.local": {"module": "Images", "title": "Read text in images",
                         "detail": "Windows' own text recognition reads photos, screenshots and scanned PDF pages you choose (Ask about an image, Knowledge uploads, Chat attachments, and PDFs in a watched folder). Everything stays on this computer; nothing is downloaded. Off: images aren't read and scanned pages are skipped."},
+    "media.transcripts.local": {"module": "Audio and video", "title": "Keep transcripts you save",
+                                "detail": "Transcripts you save or import (text and times only, never the audio) stay in Transcripts on this computer, with sections, search and export. Off: a transcript is shown once and not kept; saved ones stay until you delete them."},
     "providers.access.online": {"module": "Online AI", "title": "Use online AI providers",
                                 "detail": "Lets chats use an online model you added (your own key). They receive only your question, earlier answers from online models and public live information; nothing personal. Off: only models on this computer answer."},
 }
@@ -121,7 +124,7 @@ def migrate(platform: str, existing: bool, legacy: dict[str, Any] | None = None)
             out[cell] = bool(existing)
         elif cell == "providers.access.online":
             out[cell] = bool(legacy.get("online_ai_allowed", False)) if platform == "android" else (True if existing else None)
-        elif cell in ("voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local"):
+        elif cell in ("voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local", "media.transcripts.local"):
             out[cell] = None                                   # always an explicit yes before first use
         elif cell == "backup.cloud.online":
             out[cell] = bool(legacy.get("drive_connected", False)) if existing else False

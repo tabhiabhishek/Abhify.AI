@@ -1493,7 +1493,15 @@ const CACHE_HINT = 'v9.8.0';                                      // 7.1.0: one 
 const voice = { rec: null, mediaRec: null, chunks: [], listening: false, starting: false, mode: 'command', stream: null, ctx: null, meter: 0, maxTimer: 0,
   status: null, statusAt: 0, poll: 0, conversation: false, pendingSpeak: false, discard: false };
 const VOICE_LS = { engine: 'abhify_voice_engine', mic: 'abhify_mic', speak: 'abhify_speak', ttsVoice: 'abhify_tts_voice', handsFree: 'abhify_handsfree',
-  srOk: 'abhify_sr_consent' };
+  srOk: 'abhify_sr_consent', speechLang: 'abhify_speech_lang' };
+/** 9.9 dev.3: the language you speak (Settings → Voice): 'auto' (the browser's language; this computer's Whisper detects it),
+ *  'en' or 'hi'. Used by the microphone in Chat, Voice-first mode and Study's mock interview, on Windows and the Web. */
+function speechLang() {
+  const c = store.get(VOICE_LS.speechLang) || 'auto', nav = navigator.language || 'en-US';
+  if (c === 'hi') return { choice: 'hi', browser: 'hi-IN', whisper: 'hi' };
+  if (c === 'en') return { choice: 'en', browser: /^en\b/i.test(nav) ? nav : 'en-IN', whisper: 'en' };
+  return { choice: 'auto', browser: nav, whisper: null };
+}
 /** 7.1.1: the browser's own recognition sends audio to its maker's service; it is used only after the user agreed once here. */
 const srConsented = () => store.get(VOICE_LS.srOk) === '1';
 /** 8.13: the one wording used wherever the browser's recognition can be turned on. */
@@ -1803,7 +1811,7 @@ async function startListening(mode) {
 
 function startWebSpeech() {
   voice.rec = new SR();
-  voice.rec.lang = navigator.language || 'en-US'; voice.rec.interimResults = true; voice.rec.maxAlternatives = 1;
+  voice.rec.lang = speechLang().browser; voice.rec.interimResults = true; voice.rec.maxAlternatives = 1;
   let finalText = '', failed = '';
   voice.rec.onresult = (e) => {
     const t = Array.from(e.results).map((r) => r[0].transcript).join('');
@@ -1951,7 +1959,8 @@ async function startRecorder() {
     $('#voiceText').textContent = 'Turning your words into text on this computer…';   // 8.13 (Whisper works after you stop talking)
     const blob = new Blob(voice.chunks, { type: voice.mediaRec?.mimeType || 'audio/webm' });
     const form = new FormData(); form.append('file', blob, 'speech.webm');
-    if (voice.lastLang) form.append('hint', voice.lastLang);             // 8.7: short clips stay in the language of earlier turns
+    if (speechLang().whisper) form.append('language', speechLang().whisper);   // 9.9: the language you chose
+    else if (voice.lastLang) form.append('hint', voice.lastLang);             // 8.7: short clips stay in the language of earlier turns
     try {
       const r = await api('/transcribe', { method: 'POST', form, timeout: 120000 });
       if (r.text && r.language && !r.hinted && (r.language_probability ?? 0) >= 0.8) voice.lastLang = r.language;   // a hinted result never confirms itself
@@ -2324,7 +2333,8 @@ async function finishBargeCapture(discard) {
   if (!r || discard) { showVoiceUI(false); return; }
   $('#voiceText').textContent = 'Turning your words into text on this computer…';
   const form = new FormData(); form.append('file', pcmToWav(r.pcm, r.rate), 'speech.wav');
-  if (voice.lastLang) form.append('hint', voice.lastLang);
+  if (speechLang().whisper) form.append('language', speechLang().whisper);
+  else if (voice.lastLang) form.append('hint', voice.lastLang);
   try {
     const res = await api('/transcribe', { method: 'POST', form, timeout: 120000 });
     if (res.text && res.language && !res.hinted && (res.language_probability ?? 0) >= 0.8) voice.lastLang = res.language;
@@ -2415,7 +2425,7 @@ function bindNaturalVoice() {
 
 async function renderVoiceSettings() {
   const box = $('#voiceSettings'); if (!box || $('#settingsSheet').classList.contains('hidden')) return;
-  $('#setVoiceEngine').value = state.voiceEngine; $('#setSpeak').value = state.speakMode; $('#setHandsFree').checked = state.handsFree; if ($('#setBargeIn')) $('#setBargeIn').checked = bargeOn();
+  $('#setVoiceEngine').value = state.voiceEngine; $('#setSpeak').value = state.speakMode; $('#setHandsFree').checked = state.handsFree; if ($('#setSpeechLang')) $('#setSpeechLang').value = speechLang().choice; if ($('#setBargeIn')) $('#setBargeIn').checked = bargeOn();
   const backend = transcriberReachable();
   const st = backend ? await voiceStatus() : null;
   const line = $('#voiceEngineStatus'), dl = $('#voiceSetDl');
@@ -2547,6 +2557,7 @@ function bindVoice() {
   $('#setSpeak').addEventListener('change', (e) => { state.speakMode = e.target.value; store.set(VOICE_LS.speak, state.speakMode); });
   $('#setTtsVoice').addEventListener('change', (e) => { saveVoiceProfile({ voiceURI: e.target.value }); renderVoiceProfile(); });
   $('#setBargeIn')?.addEventListener('change', (e) => { store.set(BARGE_LS, e.target.checked ? '1' : '0'); if (!e.target.checked) stopBargeIn(); });   // 8.11
+  $('#setSpeechLang')?.addEventListener('change', (e) => { store.set(VOICE_LS.speechLang, e.target.value); voice.lastLang = null; });   // 9.9
   $('#setHandsFree').addEventListener('change', (e) => { state.handsFree = e.target.checked; store.set(VOICE_LS.handsFree, state.handsFree ? '1' : '0'); if (!state.handsFree) voice.conversation = false; });
   $('#voiceTestTts').addEventListener('click', () => speak(previewText(), 'test'));
   navigator.mediaDevices?.addEventListener?.('devicechange', () => renderVoiceSettings());
@@ -3945,6 +3956,7 @@ const LAUNCH = {
   calendar: () => openCalendar(), focus: () => openFocus(), goals: () => openGoals(), skills: () => openSkills(), research: () => openResearch(), actions: () => openActions(),
   agents: () => openWorkspace(),   // 9.7 Agent Workspace
   overview: () => openOverview(), voicefirst: () => startVoiceFirst(), vision: () => openVision(),   // 8.0, 7.9 (7.4-7.8 entries above)
+  transcripts: () => openTranscripts(),   // 9.9 dev.3
   documents: () => { closePages(); $('#openKnowledge').click(); },   // 8.0 fix: this entry had been commented out by a trailing comment (Knowledge did nothing)
   memory: () => { closePages(); $('#openMemory').click(); }, models: () => openModelLib(),
   tools: () => openLauncher($('#brandLauncher')),
@@ -4212,6 +4224,9 @@ async function renderHome80() {
 window.launchTo = (k) => LAUNCH[k]?.();
 async function openOverview() { try { osModule ??= await import('./os-ui.js'); osModule.openOverview(); } catch (e) { toast(`Couldn't open the overview: ${e.message}`); } }
 async function openVision() { try { visionModule ??= await import('./vision-ui.js'); visionModule.openVision(); } catch (e) { toast(`Couldn't open Ask about an image: ${e.message}`); } }
+let mediaModule = null;   // 9.9 dev.3: Transcripts (Windows and Web)
+async function mediaUi() { mediaModule ??= await import('./media-ui.js'); return mediaModule; }
+async function openTranscripts(id = null) { try { (await mediaUi()).openTranscripts(id); } catch (e) { toast(`Couldn't open Transcripts: ${e.message}`); } }
 /** 8.0: habit reminders while the app is open (each one once a day). */
 async function startOsReminders() { try { osModule ??= await import('./os-ui.js'); osModule.startReminders(); } catch { /* reminders are optional */ } }
 
@@ -4453,16 +4468,21 @@ async function routineAct(e) {
 }
 /* ---------- 8.7 transcribe an audio or video file (Windows app: the local Whisper model; the file isn't kept) ---------- */
 let mediaResult = null;
+/** "12:40" or "1:02:03", as media-core.js clock() (whole seconds). */
+function fmtClock(sec) { const s = Math.max(0, Math.trunc(Number(sec) || 0)), p = (n) => String(n).padStart(2, '0'); return s >= 3600 ? `${Math.trunc(s / 3600)}:${p(Math.trunc((s % 3600) / 60))}:${p(s % 60)}` : `${p(Math.trunc(s / 60))}:${p(s % 60)}`; }
 async function transcribeMedia(file) {
   const out = $('#mediaOut'); if (!file) return;
   out.innerHTML = stateHtml('loading', `Transcribing "${file.name}" on this computer…`, 'Long recordings take a while: about a minute of work per 5–10 minutes of audio on a typical CPU.');
   const form = new FormData(); form.append('file', file, file.name);
+  if ($('#mediaLang')?.value) form.append('language', $('#mediaLang').value);                         // 9.9: language choice
+  if ($('#mediaScenes')?.checked) { form.append('scenes', 'true'); if ($('#mediaDescribe')?.checked) form.append('describe', 'true'); }   // 9.9 (D9)
   try {
     const r = await api('/media/transcribe', { method: 'POST', form, timeout: 3600000 });
     mediaResult = r;
     out.innerHTML = `<div class="card"><p class="small"><b>${esc(r.name)}</b> · ${r.segments.length} part${r.segments.length === 1 ? '' : 's'} · language ${esc(r.language || 'unknown')}</p>
       ${r.text ? `<pre class="media-text">${esc(r.markdown.split('\n').slice(4).join('\n').slice(0, 4000))}${r.markdown.length > 4000 ? '\n…' : ''}</pre>` : '<p class="small muted">No speech was recognised in this file.</p>'}
-      ${r.text ? `<div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-media="ask">Ask Abhi about it</button><button type="button" class="btn btn-ghost btn-sm" data-media="copy">Copy</button>
+      ${(r.scenes || []).length ? `<p class="small"><b>${r.scenes.length} scene${r.scenes.length === 1 ? '' : 's'}:</b> ${r.scenes.slice(0, 12).map((x) => `${esc(fmtClock(x.start))}${x.text ? ` ${esc(x.text)}` : ''}`).join(' · ')}${r.scenes.length > 12 ? ' …' : ''}</p>` : ''}${r.scene_note ? `<p class="muted small">${esc(r.scene_note)}</p>` : ''}
+      ${r.text ? `<div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-media="keep">Save to Transcripts</button><button type="button" class="btn btn-ghost btn-sm" data-media="ask">Ask Abhi about it</button><button type="button" class="btn btn-ghost btn-sm" data-media="copy">Copy</button>
         <button type="button" class="btn btn-ghost btn-sm" data-media="download">Download .md</button><button type="button" class="btn btn-ghost btn-sm" data-media="save">Save to Knowledge</button></div>` : ''}
       <p class="muted small">Speech recognition can mishear names and numbers: check anything important against the recording.</p></div>`;
   } catch (e) {
@@ -4474,6 +4494,7 @@ async function mediaAct(e) {
   const a = e.target.closest('[data-media]')?.dataset.media, r = mediaResult; if (!a || !r) return;
   const base = r.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'recording';
   if (a === 'copy') { await navigator.clipboard?.writeText(r.markdown); toast('Copied'); }
+  if (a === 'keep') { const s = await (await mediaUi()).saveResult(r); if (s) { e.target.closest('[data-media]').disabled = true; e.target.closest('[data-media]').textContent = 'Saved ✓'; } }   // 9.9 dev.3
   if (a === 'download') {
     const url = URL.createObjectURL(new Blob([r.markdown], { type: 'text/markdown' }));
     Object.assign(document.createElement('a'), { href: url, download: `${base} (transcript).md` }).click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
@@ -4502,6 +4523,8 @@ function bindTasks() {
   else {
     $('#mediaFile')?.addEventListener('change', (e) => { transcribeMedia(e.target.files[0]); e.target.value = ''; });
     $('#mediaOut')?.addEventListener('click', mediaAct);
+    $('#mediaOpenLib')?.addEventListener('click', () => openTranscripts());
+    $('#mediaScenes')?.addEventListener('change', (e) => { $('#mediaDescribe').disabled = !e.target.checked; if (!e.target.checked) $('#mediaDescribe').checked = false; });
   }
   $('#taskHistory').addEventListener('click', async (e) => {
     const row = e.target.closest('[data-tid]'); if (!row) return;
@@ -4556,7 +4579,7 @@ function palCommands(q) {
     ['Home', 'Go to', go('home')], ['Chat', 'Go to', go('chat')], ['Study · Discover', 'Go to', go('study')], ['News', 'Go to', go('news')], ['More', 'Go to', go('more')],
     ['Question Bank (interview practice)', 'Go to', go('interview')], ['MCQs (quiz)', 'Go to', go('mcq')], ['New chat', 'Command', () => { newChat(); switchTab('chat'); }],
     ['Knowledge (your documents)', 'Open', click('openKnowledge')], ['Memory (and chat history)', 'Open', click('openMemory')], ['System & data', 'Open', click('openSystem')],
-    ['Performance', 'Open', () => openPerf()], ['AI tasks', 'Open', () => openTasks()], ['Calendar (import .ics)', 'Open', () => openCalendar()], ['Focus (Pomodoro timer)', 'Open', () => openFocus()], ['Goals & habits', 'Open', () => openGoals()], ['Habits (check in)', 'Open', () => openGoals()], ['Skills & jobs', 'Open', () => openSkills()], ['Weekly learning report', 'Open', () => openSkills('week')], ['Saved jobs', 'Open', () => openSkills('jobs')], ['Research notebooks', 'Open', () => openResearch()], ['Abhi actions', 'Open', () => openActions()], ['Agents (workflows, approvals, reports)', 'Open', () => openWorkspace()], ['Agent approvals', 'Open', () => openWorkspace('approvals')], ['Abhi overview (monthly review)', 'Open', () => openOverview()], ['Monthly review', 'Open', () => openOverview()], ['Voice-first mode', 'Start', () => startVoiceFirst()], ...(PLATFORM === 'web' ? [] : [['Ask about an image', 'Open', () => openVision()], ['Transcribe audio or video', 'Open', () => { $('#openKnowledge').click(); setTimeout(() => $('#mediaBox')?.scrollIntoView({ block: 'center' }), 300); }], ['Routines (repeat an AI task on a schedule)', 'Open', () => openTasks().then(() => $('#routineList')?.scrollIntoView({ block: 'center' }))]]), ['Connections (related chats, notes and research)', 'Open', () => openOverview()], ['Projects (workspaces)', 'Open', () => openProjects()], ['AI models', 'Open', () => LAUNCH.models()],
+    ['Performance', 'Open', () => openPerf()], ['AI tasks', 'Open', () => openTasks()], ['Calendar (import .ics)', 'Open', () => openCalendar()], ['Focus (Pomodoro timer)', 'Open', () => openFocus()], ['Goals & habits', 'Open', () => openGoals()], ['Habits (check in)', 'Open', () => openGoals()], ['Skills & jobs', 'Open', () => openSkills()], ['Weekly learning report', 'Open', () => openSkills('week')], ['Saved jobs', 'Open', () => openSkills('jobs')], ['Research notebooks', 'Open', () => openResearch()], ['Transcripts (subtitles and saved transcriptions)', 'Open', () => openTranscripts()], ['Abhi actions', 'Open', () => openActions()], ['Agents (workflows, approvals, reports)', 'Open', () => openWorkspace()], ['Agent approvals', 'Open', () => openWorkspace('approvals')], ['Abhi overview (monthly review)', 'Open', () => openOverview()], ['Monthly review', 'Open', () => openOverview()], ['Voice-first mode', 'Start', () => startVoiceFirst()], ...(PLATFORM === 'web' ? [] : [['Ask about an image', 'Open', () => openVision()], ['Transcribe audio or video', 'Open', () => { $('#openKnowledge').click(); setTimeout(() => $('#mediaBox')?.scrollIntoView({ block: 'center' }), 300); }], ['Routines (repeat an AI task on a schedule)', 'Open', () => openTasks().then(() => $('#routineList')?.scrollIntoView({ block: 'center' }))]]), ['Connections (related chats, notes and research)', 'Open', () => openOverview()], ['Projects (workspaces)', 'Open', () => openProjects()], ['AI models', 'Open', () => LAUNCH.models()],
     ['Open the Abhify navigation', 'Command', () => openLauncher($('#brandLauncher').offsetParent ? $('#brandLauncher') : $('#brandLauncherMobile'))],
     ...tasks.templates.map((t) => [`New task: ${t.title}`, 'Task', () => openTasks().then(() => pickTemplate(t.id))]), ['Settings', 'Open', click('settingsBtn')], ['News sources', 'Open', () => { switchTab('news'); newsSources(); }],
     ['Customize Home', 'Command', () => openHomeLayout()], ['Switch theme (system → light → dark)', 'Command', click('themeBtn')],
@@ -5130,7 +5153,7 @@ function bindHome() {
    as a bottom sheet (CSS .as-page). The same elements and IDs; phones keep the sheet. The sidebar shows which is open. */
 function closePages() { $$('.sheet-backdrop.as-page').forEach((p) => p.classList.add('hidden')); }
 function watchPages() {
-  const map = { memorySheet: 'openMemory', systemSheet: 'openSystem', knowledgeSheet: 'openKnowledge', perfSheet: 'openPerf', tasksSheet: 'openTasks', projectsSheet: 'openProjects', calendarSheet: 'openCalendar', focusSheet: 'openFocus', hubSheet: 'openGoals', skillsSheet: 'openSkills', researchSheet: 'openResearch', actionsSheet: 'openActions', osSheet: 'openOverview', visionSheet: 'openVision' };   // 7.4, 7.5: full pages too
+  const map = { memorySheet: 'openMemory', systemSheet: 'openSystem', knowledgeSheet: 'openKnowledge', perfSheet: 'openPerf', tasksSheet: 'openTasks', projectsSheet: 'openProjects', calendarSheet: 'openCalendar', focusSheet: 'openFocus', hubSheet: 'openGoals', skillsSheet: 'openSkills', researchSheet: 'openResearch', actionsSheet: 'openActions', osSheet: 'openOverview', visionSheet: 'openVision', transcriptsSheet: 'openTranscripts' };   // 7.4, 7.5: full pages too
   const sync = () => {
     let any = false;
     for (const [sheet, btn] of Object.entries(map)) {

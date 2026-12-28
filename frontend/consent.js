@@ -27,9 +27,11 @@ export const CELLS = {
   'actions.propose.local': ['windows', 'android', 'web'],   // 7.8: Abhi may propose actions
   'actions.suggest.local': ['windows', 'android', 'web'],   // 8.0: the local AI may suggest one action
   'media.ocr.local': ['windows'],                           // 9.9: Windows OCR (text in images, scanned PDF pages)
+  'media.transcripts.local': ['windows', 'android', 'web'],  // 9.9 (D7): keep transcripts you save (text and times only)
 };
 
 export const LABELS = {
+  'media.transcripts.local': { module: 'Audio and video', title: 'Keep transcripts you save', detail: 'Transcripts you add from a subtitle or text file (text and times only) stay in Transcripts in this browser, with sections, search and export. Off: a transcript is shown once and not kept; saved ones stay until you delete them.' },
   'assistant.memories.local': { module: 'Assistant', title: 'Your saved memories', detail: 'Relevant memories are added to the Assistant\'s prompt in this browser.' },
   'assistant.preferences.local': { module: 'Assistant', title: 'Your name', detail: 'The Assistant may address you by the name in Settings.' },
   'study.memories.local': { module: 'Study', title: 'Memories you tick for a course', detail: 'Only the goals and notes you tick in a course\'s Personal context are used, for that course only.' },
@@ -61,7 +63,7 @@ export function migrate(platform, existing, legacy = {}) {
     else if (cell === 'assistant.chat_history.online') out[cell] = 'online_history' in legacy ? Boolean(legacy.online_history) : Boolean(existing);
     else if (cell === 'assistant.preferences.online') out[cell] = Boolean(existing);
     else if (cell === 'providers.access.online') out[cell] = platform === 'android' ? Boolean(legacy.online_ai_allowed) : (existing ? true : null);
-    else if (cell === 'voice.recognition.online' || cell === 'search.semantic.local' || cell === 'actions.propose.local' || cell === 'actions.suggest.local' || cell === 'media.ocr.local') out[cell] = null;
+    else if (cell === 'voice.recognition.online' || cell === 'search.semantic.local' || cell === 'actions.propose.local' || cell === 'actions.suggest.local' || cell === 'media.ocr.local' || cell === 'media.transcripts.local') out[cell] = null;
     else if (cell === 'backup.cloud.online') out[cell] = existing ? Boolean(legacy.drive_connected) : false;
     else out[cell] = true;
   }

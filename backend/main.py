@@ -93,6 +93,8 @@ import database as db
 import document_indexer
 import generators
 import knowledge
+import transcripts
+import video_scenes
 import local_file_service as lfs
 import log_redaction
 import membership
@@ -3038,7 +3040,8 @@ async def natural_speak(body: NaturalSpeakIn):
 
 # 8.7: transcribe an audio or video file with the local speech model (this computer only; the file is not kept).
 @app.post("/media/transcribe", dependencies=[Depends(local_only)])
-async def media_transcribe(file: UploadFile = File(...), language: str | None = Form(None, max_length=8)):
+async def media_transcribe(file: UploadFile = File(...), language: str | None = Form(None, max_length=8),
+                           scenes: bool = Form(False), describe: bool = Form(False)):
     import transcribe as tr
     name = Path(file.filename or "recording").name
     if language and not re.fullmatch(r"[a-z]{2,3}", language):
@@ -3059,7 +3062,10 @@ async def media_transcribe(file: UploadFile = File(...), language: str | None = 
         if not size:
             raise HTTPException(400, "The file is empty.")
         try:
-            return await asyncio.to_thread(tr.transcribe_media, str(tmp), name, language or None)
+            result = await asyncio.to_thread(tr.transcribe_media, str(tmp), name, language or None)
+            if scenes and Path(name).suffix.lower() in video_scenes.VIDEO_EXT:      # 9.9 (D9): off by default, per video
+                result["scenes"], result["scene_note"] = await _video_scenes(str(tmp), describe)
+            return result
         except tr.NotInstalled as e:
             raise HTTPException(409, str(e))
         except HTTPException:
@@ -3069,6 +3075,110 @@ async def media_transcribe(file: UploadFile = File(...), language: str | None = 
             raise HTTPException(422, f"This file couldn't be read as audio ({type(e).__name__}). Try another file or format.")
     finally:
         tmp.unlink(missing_ok=True)                             # only our own temporary copy
+
+
+async def _video_scenes(path: str, describe: bool) -> tuple[list[dict], str | None]:
+    """9.9 (D9): the video's scenes (keyframes only) and, when asked, one line per scene from the image model."""
+    try:
+        r = await asyncio.to_thread(video_scenes.scenes, path, video_scenes.DESCRIBE_MAX if describe else 0)
+    except Exception as e:                                       # the sound track was read; scenes are optional
+        log.warning("Video scenes failed: %s", type(e).__name__)
+        return [], f"Scenes couldn't be read from this video ({type(e).__name__})."
+    note = None
+    if describe and r["scenes"]:
+        note = (await video_scenes.describe(r))["note"]
+    return r["scenes"], note
+
+
+# 9.9 dev.3 (D7): the transcript library: text and times only, never audio; behind media.transcripts.local.
+class TranscriptIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=300)
+    segments: list[dict] = Field(..., min_length=1, max_length=20000)
+    language: str | None = Field(None, max_length=16)
+    duration: float | None = Field(None, ge=0, le=86400 * 2)
+    scenes: list[dict] | None = Field(None, max_length=500)
+
+
+class TranscriptRename(BaseModel):
+    name: str = Field(..., min_length=1, max_length=300)
+
+
+def _transcript_error(e: Exception) -> HTTPException:
+    if isinstance(e, transcripts.NotAllowed):
+        return HTTPException(403, str(e))
+    if isinstance(e, transcripts.NotFound):
+        return HTTPException(404, str(e))
+    return HTTPException(422, str(e))
+
+
+@app.get("/transcripts", dependencies=[Depends(local_only)])
+async def transcripts_list():
+    return {"allowed": transcripts.allowed(), "items": await asyncio.to_thread(transcripts.items)}
+
+
+@app.post("/transcripts", dependencies=[Depends(local_only)])
+async def transcripts_save(body: TranscriptIn):
+    try:
+        segs = [{"start": float(x.get("start") or 0), "end": float(x.get("end") or 0), "text": str(x.get("text") or "")[:5000]} for x in body.segments]
+        scenes = [{"start": float(x.get("start") or 0), "end": float(x.get("end") or 0), "text": str(x.get("text") or "")} for x in (body.scenes or [])]
+        return await asyncio.to_thread(transcripts.save, body.name, segs, source="whisper", fmt="whisper", language=body.language,
+                                       duration=body.duration, scenes=scenes)
+    except (transcripts.NotAllowed, ValueError, TypeError) as e:
+        raise _transcript_error(e)
+
+
+@app.post("/transcripts/import", dependencies=[Depends(local_only)])
+async def transcripts_import(file: UploadFile = File(...)):
+    data = await file.read(transcripts.MAX_IMPORT_BYTES + 1)
+    try:
+        return await asyncio.to_thread(transcripts.import_text, Path(file.filename or "transcript.txt").name, data)
+    except (transcripts.NotAllowed, ValueError) as e:
+        raise _transcript_error(e)
+
+
+@app.get("/transcripts/{tid}", dependencies=[Depends(local_only)])
+async def transcripts_get(tid: str):
+    try:
+        return await asyncio.to_thread(transcripts.get, tid)
+    except transcripts.NotFound as e:
+        raise _transcript_error(e)
+
+
+@app.get("/transcripts/{tid}/search", dependencies=[Depends(local_only)])
+async def transcripts_search(tid: str, q: str = Query(..., min_length=1, max_length=200)):
+    try:
+        return {"matches": await asyncio.to_thread(transcripts.search, tid, q)}
+    except transcripts.NotFound as e:
+        raise _transcript_error(e)
+
+
+@app.get("/transcripts/{tid}/export", dependencies=[Depends(local_only)])
+async def transcripts_export(tid: str, fmt: str = Query("md", pattern="^(srt|vtt|md)$")):
+    try:
+        name, mime, text = await asyncio.to_thread(transcripts.export, tid, fmt)
+    except (transcripts.NotFound, ValueError) as e:
+        raise _transcript_error(e)
+    from urllib.parse import quote
+    return Response(content=text.encode("utf-8"), media_type=f"{mime}; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "no-store"})
+
+
+@app.put("/transcripts/{tid}", dependencies=[Depends(local_only)])
+async def transcripts_rename(tid: str, body: TranscriptRename):
+    try:
+        return await asyncio.to_thread(transcripts.rename, tid, body.name)
+    except transcripts.NotFound as e:
+        raise _transcript_error(e)
+
+
+@app.delete("/transcripts/{tid}", dependencies=[Depends(local_only)])
+async def transcripts_delete(tid: str, confirm: bool = False):
+    if not confirm:
+        raise HTTPException(400, "Add confirm=true to delete this transcript.")
+    try:
+        return {"deleted": await asyncio.to_thread(transcripts.delete, tid)}
+    except transcripts.NotFound as e:
+        raise _transcript_error(e)
 
 
 @app.post("/voice")

@@ -5,7 +5,9 @@
 - the shared media rules `media_core.py` / `media-core.js` / `media/MediaCore.kt`, pinned by 138 shared cases;
 - on Windows, the image models' fit for this computer and one recommendation, the question choosing the installed image model, the disk check knowing their real sizes, and the Model Hub labelling qwen2.5vl and moondream as image models.
 
-**dev.2 done in source (not committed):**
+**dev.3 committed locally (owner's standing OK, 2026-12-28):** Transcripts on Windows, the Web and the phone (switch `media.transcripts.local`, D7); transcription on capable phones (D8 revised: on-device recognizer, Android 13+, auto-detected); video scenes on Windows (D9); the speech language choice on Windows and the Web.
+
+**dev.2 committed locally (`9325de0`, owner's OK, 2026-12-23):**
 - Windows: OCR with Windows' own text recognition (pywinrt, D2) for images (Read the text, paste or drop, save to Knowledge or a notebook) and for scanned PDF pages in Knowledge, Chat attachments and watched folders, behind the new switch `media.ocr.local`.
 - Phone: Share to Abhify, Hindi text in images (ML Kit Devanagari, D4) and Take a photo through the camera app (D5).
 - **Moved to dev.5:** charts and tables read from images, together with the chart screens ("Chart this").
@@ -284,6 +286,7 @@ The same approach as 9.8's learning core: `media_core.py`, `media-core.js` and `
 | D6 | Web OCR | **Not in 9.9** (Tesseract.js and its language data would be a new dependency of several MB). The Web gets transcript import, language choice and charts. | Add Tesseract.js |
 | D7 | Saved transcripts | Text and times only, only when you press Save; consent switch off by default; audio never kept | Do not keep transcripts |
 | D8 | Transcribing audio files on Android and the Web | **Not in 9.9** (whisper.cpp on Android and Whisper in the browser are new native or WASM dependencies). Both import `.srt`/`.vtt`/`.txt` instead. | Add whisper.cpp on Android |
+| D8 (revised 2026-12-23, owner) | Transcribing audio files on Android | **Auto-detect:** on Android 13+ when the phone's **on-device** recognizer accepts an audio file (`createOnDeviceSpeechRecognizer` + `EXTRA_AUDIO_SOURCE`; never the standard, possibly online recognizer), audio decoded with Android's own MediaExtractor/MediaCodec and split at pauses so each piece has an exact time. Checked each time the screen opens, so an Android update or a better phone turns it on with nothing to reinstall. No new permission, library or download. Otherwise import. Video on the phone: sound track only; scenes stay Windows-only. A slot is kept for whisper.cpp on high-memory phones later (separate approval). **Web: import only** (Chrome on-device Web Speech declined for 9.9). | Laptop only |
 | D9 | Video scene descriptions by the vision model | Off by default, per video, Windows only | Always on |
 | D10 | Speaker labels | Not in 9.9 (a large extra model); a known limit | Add a diarization model |
 | D11 | Knowledge search kinds | Transcripts, image text and video scenes, each behind its own consent, off by default | On by default |

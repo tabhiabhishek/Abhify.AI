@@ -746,6 +746,7 @@ fun SettingsTab(vm: AppViewModel) {
             NavRow("✨", "Abhi actions", "Let Abhi do simple things you ask for, after a preview — all off until you allow them") { vm.go(AppViewModel.Route.ACTIONS) }
             NavRow("📊", "Abhi overview", "Today, your monthly review, goals, skills, research and actions in one place; voice-first mode") { vm.go(AppViewModel.Route.OVERVIEW) }
             NavRow("🖼", "Text from an image", "Read the text in a photo on this phone, then ask about it, save it as a note or add it to research") { vm.go(AppViewModel.Route.IMAGE_TEXT) }
+            NavRow("📝", "Transcripts", "Subtitle and transcript files, and recordings transcribed on this phone when it can; sections, search and export") { vm.go(AppViewModel.Route.TRANSCRIPTS) }
             NavRow("🕘", "Conversation history & export", null) { vm.go(AppViewModel.Route.HISTORY) }
             NavRow("📋", "Saved prompts", "${vm.prompts.size} saved") { vm.loadPrompts(); promptsOpen = true }
             NavRow("🕶", "New private chat", "Not saved, not synced, no new memories") { vm.setPrivate(true); vm.tab.value = AppViewModel.Tab.CHAT }

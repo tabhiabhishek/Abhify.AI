@@ -23,6 +23,7 @@ TOPIC_WINDOW = 3             # segments compared on each side of a possible topi
 TOPIC_OVERLAP = 0.1          # below this word overlap the topic is taken to have changed
 TITLE_MAX = 60
 SEARCH_LIMIT = 50
+TRANSCRIPT_MAX_SEGMENTS = 20000   # an imported transcript keeps at most this many lines
 CITE_TOLERANCE = 2.0         # seconds around a segment that still count as "said there"
 CSV_MAX_ROWS = 500
 CHART_MAX_POINTS = 50
@@ -40,6 +41,8 @@ _TAG = re.compile(r"<[^>]*>|\{\\[^}]*\}")
 _TIME = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?$")
 _CITED = re.compile(r"(?<![\d:])(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?![\d:])")
 _SENT = re.compile(r"[.?!।](?:\s|$)")
+_T = r"(?:\d+:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?"
+_STAMP = re.compile(r"^(?:\[(" + _T + r")\]\s*[-–—:]?\s*|(" + _T + r")(?:\s*[-–—:]\s*|\s+|$))(.*)$")   # "[12:40] text", "0:12 - text", "0:12"
 _DATE = re.compile(r"^(\d{4}([-/.]\d{1,2}([-/.]\d{1,2})?)?|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|q[1-4]( \d{4})?|\d{4} ?q[1-4])$")
 _GROUPED = re.compile(r"^-?(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})+,\d{3})(\.\d+)?$")     # 1,234,567 or Indian 12,34,567
 _PLAIN = re.compile(r"^-?(\d+(\.\d*)?|\.\d+)$")
@@ -110,6 +113,41 @@ def parse_subtitles(text: str) -> list[dict[str, Any]]:
             continue
         out.append({"start": start, "end": max(start, end), "text": body})
     return sorted(out, key=lambda s: s["start"])
+
+
+def parse_transcript(text: str) -> dict[str, Any]:
+    """A transcript from an imported file: {"format", "timed", "segments"}.
+    - "srt" / "vtt": subtitle cues;
+    - "timed_text": lines that start with a time ("[12:40] text", "0:12 - text", or a time alone with the text on the
+      next lines), as Abhify's own .md export and copied video transcripts have; each line ends where the next starts;
+    - "text": no times: one segment per paragraph (per line when there is one paragraph), with start and end 0.
+    At most TRANSCRIPT_MAX_SEGMENTS segments are kept."""
+    t = str(text or "").replace("﻿", "").replace("\r\n", "\n").replace("\r", "\n")
+    if "-->" in t:
+        subs = parse_subtitles(t)
+        if subs:
+            return {"format": "vtt" if t.lstrip().startswith("WEBVTT") else "srt", "timed": True, "segments": subs[:TRANSCRIPT_MAX_SEGMENTS]}
+    timed: list[dict[str, Any]] = []
+    for line in t.split("\n"):
+        ln = line.strip()
+        if not ln:
+            continue
+        m = _STAMP.match(ln)
+        start = parse_time(m.group(1) or m.group(2)) if m else None
+        if start is not None:
+            timed.append({"start": start, "end": start, "text": _clean(m.group(3))})
+        elif timed:
+            timed[-1]["text"] = (timed[-1]["text"] + " " + _clean(ln)).strip()
+    timed = sorted((x for x in timed if x["text"]), key=lambda x: x["start"])
+    if len(timed) >= 2:
+        for i in range(len(timed) - 1):
+            timed[i]["end"] = max(timed[i]["start"], timed[i + 1]["start"])
+        return {"format": "timed_text", "timed": True, "segments": timed[:TRANSCRIPT_MAX_SEGMENTS]}
+    paras = [c for c in (_clean(b) for b in re.split(r"\n[ \t]*\n", t)) if c]
+    if len(paras) == 1:
+        paras = [c for c in (_clean(ln) for ln in t.split("\n")) if c]
+    return {"format": "text", "timed": False,
+            "segments": [{"start": 0.0, "end": 0.0, "text": c} for c in paras[:TRANSCRIPT_MAX_SEGMENTS]]}
 
 
 def to_srt(segments: list[dict[str, Any]]) -> str:

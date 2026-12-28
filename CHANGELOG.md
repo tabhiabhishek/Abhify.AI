@@ -3,6 +3,29 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.9.0-dev.3]: Transcripts on all three platforms, video scenes on Windows, transcription on capable phones, speech language (source only)
+
+**Transcripts (D7: text and times only, never audio).**
+- **New Privacy Center switch "Keep transcripts you save"** (`media.transcripts.local`, Audio and video) on Windows, Android and the Web, undecided until you choose. Without it a transcript is shown once and nothing is kept; saved ones stay until you delete them.
+- **Windows:** after "Transcribe audio or video", **Save to Transcripts**. The new Transcripts page lists saved and imported transcripts, each with sections (pauses and topic changes, no model), search with times, `.srt` / `.vtt` / `.md` export, "Ask about it in chat", "Add to Knowledge", rename and delete. Stored as one small JSON file per transcript in `data/transcripts/` (in every backup); no database change.
+- **Web:** the same Transcripts page, kept in this browser; you add `.srt`, `.vtt`, `.txt` or `.md` files (the Web app doesn't transcribe audio itself, owner decision).
+- **Phone:** Transcripts (launcher and More): add a subtitle or transcript file, see sections, search, share `.srt` / `.vtt` / `.md`, ask about it in chat. A saved transcript is a Library document of the new kind "Transcript" in the Windows app's `.md` layout, so "Ask your documents" can quote it with its times. Additive: a new value in the existing kind column, no new column or table.
+- **Import:** `.srt` and `.vtt` cues, timed text (`[12:40] text`, `0:12 - text`, or a time on its own line, as Abhify's own `.md` export and copied video transcripts have) and plain text (one line per paragraph, no times). One shared rule on all three platforms (`parse_transcript`, 12 new shared cases), and the same `.md` layout everywhere (3 shared cases).
+
+**Transcribing on the phone (D8, revised by the owner on 2026-12-23: auto-detect).**
+- On Android 13 and later, when the phone has an **on-device** speech recognizer that accepts audio files, "Transcribe a recording or video…" turns an audio file, or a video's sound track, into a transcript on the phone.
+- How: Android's own decoder reads the sound into 16 kHz mono in the app's cache (deleted afterwards); it is split at pauses into pieces of 4–20 s, and each piece goes to the on-device recognizer, so every line has its start time. The standard recognizer, which may send audio online, is never used for files. No new permission (the existing microphone permission, which the recognizer needs), no library, no download.
+- Checked each time the screen opens. Phones without it (older Android, no on-device recognizer) see why, and the file import. If a phone's recognizer refuses audio files, that is remembered until the next Android update, then tried again. Up to 2 hours per file; keep the screen open while it works.
+- **Not yet proven on a real phone:** support differs between phones and the emulator has no on-device recognizer, so this needs your phone test.
+
+**Windows: video scenes (D9, off by default, per video).** "Transcribe audio or video" gains "Videos: also find the scenes": only the keyframes are decoded (fast), and a new scene starts where the picture changes strongly; times are keyframe times (within a few seconds of the cut). Optionally the image model on this computer describes each scene in one line (slow; at most 40 scenes). Scenes are saved with the transcript and listed in its `.md` export. Frames are kept only in memory, and only for scenes being described.
+
+**Language you speak (Windows and Web).** Settings → Voice → Language you speak: Automatic, English or Hindi, for the microphone in Chat, Voice-first mode and Study's mock interview (Study's browser mic was fixed to US English). "Transcribe audio or video" has its own language choice.
+
+**Also:** `media-core.js` (dev.1) was missing from the Web app's offline files; it and the new `media-ui.js` are now cached (SHELL_REV `ui990.3`). The voice conversation mode already existed (Hands-free, Voice-first), so nothing was added there.
+
+**Checks (automated only; not yet tested on a real phone or in a browser by hand):** backend and Web 1,580 passed, 3 skipped, 0 failed (the full run found 2 failures in the shared-case runners, fixed, and those files re-ran clean); Android 942 tests, 0 failures, lint 0. New: `test_transcripts_99.py` (library, permission, export round trip, real video scenes from a generated clip), `test_media_ui_99.py` (Web page in Node: identical `.md` to Windows), `Transcripts99Test` (same `.md` on the phone, splitting at pauses, resampling, when the phone may transcribe).
+
 ## [Unreleased: 9.9.0-dev.2]: text in images and scanned PDFs on Windows; Share to Abhify, Hindi text and the camera on the phone (source only)
 
 **Windows: Windows' own text recognition (owner decision D2).**

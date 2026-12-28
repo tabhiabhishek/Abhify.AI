@@ -76,7 +76,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ navigation
     enum class Route { WELCOME, PROFILE, LOGIN, REGISTER, FORGOT, LINK, HOME, HISTORY, MEMORIES, MODELS, PROVIDERS, SETTINGS, ACCOUNT, SYNC, PRIVACY, ABOUT, SETUP, RESUME,
-        DRIVE, STORAGE, BACKUP, SEMANTIC, SEARCH, CONNECTION, TASKS, PROJECTS, CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT, AGENTS }   // AGENTS: 9.7; CALENDAR, FOCUS: 7.4; GOALS: 7.5; SKILLS, RESEARCH, ACTIONS: 7.6-7.8; OVERVIEW, IMAGE_TEXT: 8.0/7.9 (appended)
+        DRIVE, STORAGE, BACKUP, SEMANTIC, SEARCH, CONNECTION, TASKS, PROJECTS, CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT, AGENTS, TRANSCRIPTS }   // AGENTS: 9.7; CALENDAR, FOCUS: 7.4; GOALS: 7.5; SKILLS, RESEARCH, ACTIONS: 7.6-7.8; OVERVIEW, IMAGE_TEXT: 8.0/7.9 (appended)
     /** The five main areas (v3). News moved into Learn. */
     /** v3.2 main areas; Settings opens from the header ⚙ (not in the bottom bar). Work tools live in My Knowledge. */
     /** 4.6.2 navigation: Home · Chat · Study · News · More in the bar; Documents (moved from the bar), Career, Knowledge and Settings open from More/Home. */
@@ -92,6 +92,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val tab = mutableStateOf(Tab.HOME)
     /** Documents, Learn (tutor, plans, cards) and Work state; kept across tab switches. */
     val studio = StudioState(this)
+    val transcripts = TranscriptsState(this)          // 9.9 dev.3
     val resume = ResumeState(this)
     val life = LifeState(this)
     val career = CareerState(this)

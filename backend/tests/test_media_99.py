@@ -30,6 +30,8 @@ def test_python_reproduces_every_case():
         assert mc.parse_time(c["text"]) == c["seconds"]
     for c in CASES["subtitles"]:
         assert mc.parse_subtitles(c["text"]) == c["segments"]
+    for c in CASES["transcripts"]:
+        assert mc.parse_transcript(c["text"]) == c["transcript"]
     for c in CASES["write"]:
         assert (mc.to_srt(c["segments"]), mc.to_vtt(c["segments"])) == (c["srt"], c["vtt"])
     for c in CASES["sections"]:
@@ -52,6 +54,9 @@ def test_python_reproduces_every_case():
         assert mc.model_fit(c["model"], c["device"]) == c["fit"]
     for c in CASES["best"]:
         assert mc.best_fit(c["models"], c["device"]) == c["best"]
+    import transcripts
+    for c in CASES["markdown"]:
+        assert transcripts.markdown(c["record"]) == c["markdown"]
 
 
 def test_cases_cover_every_rule():
@@ -77,6 +82,7 @@ for (const c of C.clock) ok(m.clock(c.seconds) === c.clock, ['clock', c.seconds,
 for (const c of C.sub_time) ok(m.subTime(c.seconds) === c.srt && m.subTime(c.seconds, true) === c.vtt, ['sub_time', c.seconds]);
 for (const c of C.parse_time) ok(m.parseTime(c.text) === c.seconds, ['parse_time', c.text, m.parseTime(c.text)]);
 for (const c of C.subtitles) ok(same(m.parseSubtitles(c.text), c.segments), ['subtitles', m.parseSubtitles(c.text)]);
+for (const c of C.transcripts) ok(same(m.parseTranscript(c.text), c.transcript), ['transcripts', c.text, m.parseTranscript(c.text)]);
 for (const c of C.write) ok(m.toSrt(c.segments) === c.srt && m.toVtt(c.segments) === c.vtt, ['write', m.toSrt(c.segments), m.toVtt(c.segments)]);
 for (const c of C.sections) ok(same(m.sections(c.segments), c.sections), ['sections', m.sections(c.segments)]);
 for (const c of C.search) ok(same(m.search(c.segments, c.query, c.limit), c.matches), ['search', c.query, m.search(c.segments, c.query, c.limit)]);
@@ -88,9 +94,12 @@ for (const c of C.datelike) ok(m.datelike(c.label) === c.datelike, ['datelike', 
 for (const c of C.charts) ok(same(m.chartSeries(c.rows, c.kind, c.max_points), c.chart), ['chart', c.rows, m.chartSeries(c.rows, c.kind, c.max_points)]);
 for (const c of C.fit) ok(same(m.modelFit(c.model, c.device), c.fit), ['fit', c.model, c.device, m.modelFit(c.model, c.device)]);
 for (const c of C.best) ok(m.bestFit(c.models, c.device) === c.best, ['best', c.device, m.bestFit(c.models, c.device)]);
+const ui = await import(MEDIAUI);
+for (const c of C.markdown) ok(ui.markdown(c.record) === c.markdown, ['markdown', c.record.name, ui.markdown(c.record)]);
 console.log(JSON.stringify({ passed, failed }));
 """
     script = (script.replace("MEDIAMOD", json.dumps((ROOT / "frontend" / "media-core.js").resolve().as_uri()))
+              .replace("MEDIAUI", json.dumps((ROOT / "frontend" / "media-ui.js").resolve().as_uri()))
               .replace("MEDIACASES", json.dumps(str(HERE / "data" / "media_cases.json"))))
     out = subprocess.run([node, "--input-type=commonjs", "-e", f"(async () => {{ {script} }})().catch((e) => {{ console.error(e); process.exit(1); }})"],
                          capture_output=True, text=True, encoding="utf-8", timeout=120)

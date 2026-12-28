@@ -169,6 +169,364 @@
    "segments": []
   }
  ],
+ "transcripts": [
+  {
+   "text": "# Transcript: talk.mp3\n\n_Length 01:00 · language en · transcribed on this computer (Whisper)_\n\n[00:00] Hello there\n[00:12] Second part\nwraps on\n[01:02:03] Late",
+   "transcript": {
+    "format": "timed_text",
+    "timed": true,
+    "segments": [
+     {
+      "start": 0.0,
+      "end": 12.0,
+      "text": "Hello there"
+     },
+     {
+      "start": 12.0,
+      "end": 3723.0,
+      "text": "Second part wraps on"
+     },
+     {
+      "start": 3723.0,
+      "end": 3723.0,
+      "text": "Late"
+     }
+    ]
+   }
+  },
+  {
+   "text": "0:12\nWelcome to the course\n0:15\nToday: <b>RAG</b>\n\n10:30am is not a time stamp\n",
+   "transcript": {
+    "format": "timed_text",
+    "timed": true,
+    "segments": [
+     {
+      "start": 12.0,
+      "end": 15.0,
+      "text": "Welcome to the course"
+     },
+     {
+      "start": 15.0,
+      "end": 15.0,
+      "text": "Today: RAG 10:30am is not a time stamp"
+     }
+    ]
+   }
+  },
+  {
+   "text": "00:05 – dash line\n00:01 - first\n[00:10]no space\n0:20: colon",
+   "transcript": {
+    "format": "timed_text",
+    "timed": true,
+    "segments": [
+     {
+      "start": 1.0,
+      "end": 5.0,
+      "text": "first"
+     },
+     {
+      "start": 5.0,
+      "end": 10.0,
+      "text": "dash line"
+     },
+     {
+      "start": 10.0,
+      "end": 20.0,
+      "text": "no space"
+     },
+     {
+      "start": 20.0,
+      "end": 20.0,
+      "text": "colon"
+     }
+    ]
+   }
+  },
+  {
+   "text": "Para one\nline two\n\nPara two",
+   "transcript": {
+    "format": "text",
+    "timed": false,
+    "segments": [
+     {
+      "start": 0.0,
+      "end": 0.0,
+      "text": "Para one line two"
+     },
+     {
+      "start": 0.0,
+      "end": 0.0,
+      "text": "Para two"
+     }
+    ]
+   }
+  },
+  {
+   "text": "just one\nline",
+   "transcript": {
+    "format": "text",
+    "timed": false,
+    "segments": [
+     {
+      "start": 0.0,
+      "end": 0.0,
+      "text": "just one"
+     },
+     {
+      "start": 0.0,
+      "end": 0.0,
+      "text": "line"
+     }
+    ]
+   }
+  },
+  {
+   "text": "",
+   "transcript": {
+    "format": "text",
+    "timed": false,
+    "segments": []
+   }
+  },
+  {
+   "text": "   \n\n",
+   "transcript": {
+    "format": "text",
+    "timed": false,
+    "segments": []
+   }
+  },
+  {
+   "text": "[00:05] only one timed line",
+   "transcript": {
+    "format": "text",
+    "timed": false,
+    "segments": [
+     {
+      "start": 0.0,
+      "end": 0.0,
+      "text": "[00:05] only one timed line"
+     }
+    ]
+   }
+  },
+  {
+   "text": "﻿1\r\n00:00:01,000 --> 00:00:03,500\r\n<i>Hello</i> &amp; welcome\r\nto the course\r\n\r\n2\r\n00:00:04,000 --> 00:00:06,000\r\n{\\an8}RAG means retrieval augmented generation.\r\n\r\n3\r\n00:00:07,000 --> 00:00:07,500\r\n\r\n\r\n4\r\n00:00:02,000 --> 00:00:01,000\r\nOut of order\r\n",
+   "transcript": {
+    "format": "srt",
+    "timed": true,
+    "segments": [
+     {
+      "start": 1.0,
+      "end": 3.5,
+      "text": "Hello & welcome to the course"
+     },
+     {
+      "start": 2.0,
+      "end": 2.0,
+      "text": "Out of order"
+     },
+     {
+      "start": 4.0,
+      "end": 6.0,
+      "text": "RAG means retrieval augmented generation."
+     }
+    ]
+   }
+  },
+  {
+   "text": "WEBVTT - lecture\n\nNOTE written by hand\n\nSTYLE\n::cue { color: lime }\n\nintro\n00:01.000 --> 00:03.000 align:start position:10%\n<v Speaker>First line</v>\n\n00:00:10.250 --> 00:00:12.000\nSecond &lt;b&gt; line\nwraps here\n\n00:00:13.000 --> bad\nbroken cue\n",
+   "transcript": {
+    "format": "vtt",
+    "timed": true,
+    "segments": [
+     {
+      "start": 1.0,
+      "end": 3.0,
+      "text": "First line"
+     },
+     {
+      "start": 10.25,
+      "end": 12.0,
+      "text": "Second <b> line wraps here"
+     }
+    ]
+   }
+  },
+  {
+   "text": "a --> b\nnot a cue",
+   "transcript": {
+    "format": "text",
+    "timed": false,
+    "segments": [
+     {
+      "start": 0.0,
+      "end": 0.0,
+      "text": "a --> b"
+     },
+     {
+      "start": 0.0,
+      "end": 0.0,
+      "text": "not a cue"
+     }
+    ]
+   }
+  },
+  {
+   "text": "﻿line\r\nnext\r\n",
+   "transcript": {
+    "format": "text",
+    "timed": false,
+    "segments": [
+     {
+      "start": 0.0,
+      "end": 0.0,
+      "text": "line"
+     },
+     {
+      "start": 0.0,
+      "end": 0.0,
+      "text": "next"
+     }
+    ]
+   }
+  }
+ ],
+ "markdown": [
+  {
+   "record": {
+    "name": "talk",
+    "timed": true,
+    "language": null,
+    "duration": 94.0,
+    "scenes": [],
+    "segments": [
+     {
+      "start": 0.0,
+      "end": 12.0,
+      "text": "Hello there"
+     },
+     {
+      "start": 12.0,
+      "end": 3723.0,
+      "text": "Second part wraps on"
+     },
+     {
+      "start": 3723.0,
+      "end": 3723.0,
+      "text": "Late"
+     }
+    ]
+   },
+   "markdown": "# Transcript: talk\n\n_Length 01:34 · language unknown_\n\n_Sections: 00:00 Hello there · 1:02:03 Late_\n\n[00:00] Hello there\n[00:12] Second part wraps on\n[1:02:03] Late\n"
+  },
+  {
+   "record": {
+    "name": "notes",
+    "timed": false,
+    "language": null,
+    "duration": 0.0,
+    "scenes": [],
+    "segments": [
+     {
+      "start": 0.0,
+      "end": 0.0,
+      "text": "First"
+     },
+     {
+      "start": 0.0,
+      "end": 0.0,
+      "text": "Second"
+     }
+    ]
+   },
+   "markdown": "# Transcript: notes\n\nFirst\n\nSecond\n"
+  },
+  {
+   "record": {
+    "name": "lecture.mp4",
+    "timed": true,
+    "language": "hi",
+    "duration": 3725.0,
+    "scenes": [
+     {
+      "start": 0.0,
+      "end": 60.0,
+      "text": "A title slide"
+     },
+     {
+      "start": 60.0,
+      "end": 90.0
+     }
+    ],
+    "segments": [
+     {
+      "start": 0.0,
+      "end": 29.5,
+      "text": "Retrieval augmented generation part 0."
+     },
+     {
+      "start": 30.0,
+      "end": 59.5,
+      "text": "Retrieval augmented generation part 1."
+     },
+     {
+      "start": 60.0,
+      "end": 89.5,
+      "text": "Retrieval augmented generation part 2."
+     },
+     {
+      "start": 90.0,
+      "end": 119.5,
+      "text": "Retrieval augmented generation part 3."
+     },
+     {
+      "start": 120.0,
+      "end": 149.5,
+      "text": "Cooking pasta needs salted water 4."
+     },
+     {
+      "start": 150.0,
+      "end": 179.5,
+      "text": "Cooking pasta needs salted water 5."
+     },
+     {
+      "start": 180.0,
+      "end": 209.5,
+      "text": "Cooking pasta needs salted water 6."
+     },
+     {
+      "start": 210.0,
+      "end": 239.5,
+      "text": "Cooking pasta needs salted water 7."
+     }
+    ]
+   },
+   "markdown": "# Transcript: lecture.mp4\n\n_Length 1:02:05 · language hi_\n\n_Sections: 00:00 Retrieval augmented generation part 0. · 02:00 Cooking pasta needs salted water 4._\n\n_Scenes: 00:00 A title slide · 01:00_\n\n[00:00] Retrieval augmented generation part 0.\n[00:30] Retrieval augmented generation part 1.\n[01:00] Retrieval augmented generation part 2.\n[01:30] Retrieval augmented generation part 3.\n[02:00] Cooking pasta needs salted water 4.\n[02:30] Cooking pasta needs salted water 5.\n[03:00] Cooking pasta needs salted water 6.\n[03:30] Cooking pasta needs salted water 7.\n"
+  },
+  {
+   "record": {
+    "name": "short clip",
+    "timed": true,
+    "language": "en",
+    "duration": 4.5,
+    "scenes": [],
+    "segments": [
+     {
+      "start": 0.5,
+      "end": 2.0,
+      "text": "One"
+     },
+     {
+      "start": 2.5,
+      "end": 4.5,
+      "text": "Two & <three>"
+     }
+    ]
+   },
+   "markdown": "# Transcript: short clip\n\n_Length 00:04 · language en_\n\n[00:00] One\n[00:02] Two & <three>\n"
+  }
+ ],
  "write": [
   {
    "segments": [

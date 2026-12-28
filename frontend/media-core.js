@@ -4,7 +4,7 @@
    with a text summary; whether a model fits this device. Numbers are rounded half up, as in Python and Kotlin. */
 
 export const SECTION_PAUSE = 4.0, SECTION_MIN = 60.0, SECTION_MAX = 600.0, TOPIC_WINDOW = 3, TOPIC_OVERLAP = 0.1;
-export const TITLE_MAX = 60, SEARCH_LIMIT = 50, CITE_TOLERANCE = 2.0;
+export const TITLE_MAX = 60, SEARCH_LIMIT = 50, CITE_TOLERANCE = 2.0, TRANSCRIPT_MAX_SEGMENTS = 20000;
 export const CSV_MAX_ROWS = 500, CHART_MAX_POINTS = 50, CHART_MAX_SERIES = 4;
 export const DISK_HEADROOM_GB = 1.0, RAM_HEADROOM_GB = 2.0, RAM_COMFORT_GB = 4.0;
 
@@ -16,6 +16,8 @@ const TAG = /<[^>]*>|\{\\[^}]*\}/g;
 const TIME = /^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?$/;
 const CITED = /(?<![\d:])(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?![\d:])/g;
 const SENT = /[.?!।](?:\s|$)/;
+const T_ = String.raw`(?:\d+:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?`;
+const STAMP = new RegExp(String.raw`^(?:\[(${T_})\]\s*[-–—:]?\s*|(${T_})(?:\s*[-–—:]\s*|\s+|$))(.*)$`);
 const DATE = /^(\d{4}([-/.]\d{1,2}([-/.]\d{1,2})?)?|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|q[1-4]( \d{4})?|\d{4} ?q[1-4])$/;
 const MONTH = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?([ '-]?\d{2,4})?$/;
 const GROUPED = /^-?(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})+,\d{3})(\.\d+)?$/;
@@ -75,6 +77,32 @@ export function parseSubtitles(text) {
     out.push({ start, end: Math.max(start, end), text: body });
   }
   return out.sort((a, b) => a.start - b.start);
+}
+
+/* A transcript from an imported .srt, .vtt or .txt: { format, timed, segments } (see media_core.parse_transcript). */
+export function parseTranscript(text) {
+  const t = str(text).split('﻿').join('').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  if (t.includes('-->')) {
+    const subs = parseSubtitles(t);
+    if (subs.length) return { format: t.trimStart().startsWith('WEBVTT') ? 'vtt' : 'srt', timed: true, segments: subs.slice(0, TRANSCRIPT_MAX_SEGMENTS) };
+  }
+  let timed = [];
+  for (const line of t.split('\n')) {
+    const ln = line.trim();
+    if (!ln) continue;
+    const m = STAMP.exec(ln);
+    const start = m ? parseTime(m[1] || m[2]) : null;
+    if (start !== null) timed.push({ start, end: start, text: clean(m[3]) });
+    else if (timed.length) timed[timed.length - 1].text = `${timed[timed.length - 1].text} ${clean(ln)}`.trim();
+  }
+  timed = timed.filter((x) => x.text).sort((a, b) => a.start - b.start);
+  if (timed.length >= 2) {
+    for (let i = 0; i < timed.length - 1; i++) timed[i].end = Math.max(timed[i].start, timed[i + 1].start);
+    return { format: 'timed_text', timed: true, segments: timed.slice(0, TRANSCRIPT_MAX_SEGMENTS) };
+  }
+  let paras = t.split(/\n[ \t]*\n/).map(clean).filter(Boolean);
+  if (paras.length === 1) paras = t.split('\n').map(clean).filter(Boolean);
+  return { format: 'text', timed: false, segments: paras.slice(0, TRANSCRIPT_MAX_SEGMENTS).map((c) => ({ start: 0, end: 0, text: c })) };
 }
 
 const usable = (segments) => (segments || []).filter((s) => flat(s.text));

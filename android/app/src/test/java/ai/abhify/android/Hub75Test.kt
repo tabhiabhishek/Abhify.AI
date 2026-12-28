@@ -61,7 +61,7 @@ class Hub75Test {
 
     @Test fun wiringIsAdditive() {
         val vm = File("src/main/java/ai/abhify/android/ui/AppViewModel.kt").readText()
-        assertTrue(vm.contains("CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT, AGENTS }"))        // appended (9.7: AGENTS) (7.6-7.8 after GOALS; 8.0 after ACTIONS)
+        assertTrue(vm.contains("CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT, AGENTS, TRANSCRIPTS }"))        // appended (9.7: AGENTS) (7.6-7.8 after GOALS; 8.0 after ACTIONS)
         assertTrue(vm.contains("val hub by lazy { WorkspaceHub(this) }") && vm.contains("val personalHub by lazy"))   // the existing workspace hub is kept
         val more = File("src/main/java/ai/abhify/android/ui/V3Screens.kt").readText()
         val focus = more.indexOf("\"Focus\""); val goals = more.indexOf("\"Goals & habits\""); val hist = more.indexOf("\"Conversation history & export\"")

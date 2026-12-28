@@ -748,6 +748,7 @@ fun SettingsTab(vm: AppViewModel) {
             NavRow("🖼", "Text from an image", "Read the text in a photo on this phone, then ask about it, save it as a note or add it to research") { vm.go(AppViewModel.Route.IMAGE_TEXT) }
             NavRow("📝", "Transcripts", "Subtitle and transcript files, and recordings transcribed on this phone when it can; sections, search and export") { vm.go(AppViewModel.Route.TRANSCRIPTS) }
             NavRow("📊", "Chart this", "A CSV, Excel or pasted table, or text read from an image, as a bar, line or pie chart on this phone") { vm.go(AppViewModel.Route.CHART) }
+            NavRow("🔌", "Integrations", "Every outside connection: whether it is on, what leaves the phone and where to turn it off") { vm.go(AppViewModel.Route.INTEGRATIONS) }
             NavRow("⏳", "Running now", "Everything working in the background, with Cancel: agents, AI tasks, downloads, transcription") { vm.go(AppViewModel.Route.RUNNING) }
             NavRow("🕘", "Conversation history & export", null) { vm.go(AppViewModel.Route.HISTORY) }
             NavRow("📋", "Saved prompts", "${vm.prompts.size} saved") { vm.loadPrompts(); promptsOpen = true }

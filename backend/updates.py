@@ -162,7 +162,8 @@ async def check(force: bool = False) -> dict[str, Any]:
         return {**base, "update_available": False, "error": "Offline: can't check for updates. Everything else keeps working."}
     async with _lock:                                   # never two checks at once
         try:
-            async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
+            import privacy_firewall as pf                # 10.0 dev.4 (D9): the address you configured, logged by host
+            async with httpx.AsyncClient(timeout=10, follow_redirects=True, event_hooks={"request": [pf.egress_hook("updates", [pf._host(url)])]}) as client:
                 r = await client.get(url, headers={"Accept": "application/json"})
                 r.raise_for_status()
             m = verify_envelope(r.content, c["trusted_keys"])
@@ -200,7 +201,8 @@ def _verify_publisher(path: Path, expected: str) -> tuple[bool, str]:
 async def _fetch(url: str, part: Path, total: int) -> None:
     have = part.stat().st_size if part.exists() else 0
     headers = {"Range": f"bytes={have}-"} if have else {}
-    async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=120), follow_redirects=True) as client:
+    import privacy_firewall as pf                        # 10.0 dev.4 (D9): the package address in the signed manifest
+    async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=120), follow_redirects=True, event_hooks={"request": [pf.egress_hook("updates", [pf._host(url)])]}) as client:
         async with client.stream("GET", url, headers=headers) as r:
             if r.status_code == 416:
                 return

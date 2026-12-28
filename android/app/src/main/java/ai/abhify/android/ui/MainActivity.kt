@@ -177,6 +177,7 @@ internal fun Router(vm: AppViewModel, askNotifications: () -> Unit, withMic: (()
         AppViewModel.Route.TRANSCRIPTS -> TranscriptsScreen(vm)      // 9.9 dev.3
         AppViewModel.Route.CHART -> ChartScreen(vm)                  // 9.9 dev.5
         AppViewModel.Route.RUNNING -> RunningScreen(vm)              // 10.0 dev.2
+        AppViewModel.Route.INTEGRATIONS -> IntegrationsScreen(vm)    // 10.0 dev.4
         AppViewModel.Route.PROJECTS -> ProjectsScreen(vm)
         AppViewModel.Route.AGENTS -> AgentsScreen(vm)                // 9.7 Agent Workspace
     }

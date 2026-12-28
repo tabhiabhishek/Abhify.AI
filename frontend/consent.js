@@ -29,6 +29,7 @@ export const CELLS = {
   'media.ocr.local': ['windows'],                           // 9.9: Windows OCR (text in images, scanned PDF pages)
   'media.transcripts.local': ['windows', 'android', 'web'],  // 9.9 (D7): keep transcripts you save (text and times only)
   'search.transcripts.local': ['windows', 'android', 'web'],  // 9.9 dev.4 (D11)
+  'live.info.online': ['android'],   // 10.0 dev.4 (D10)
   'search.image_text.local': ['windows'],  // 9.9 dev.4 (D11)
   'search.video_scenes.local': ['windows'],  // 9.9 dev.4 (D11)
 };
@@ -68,6 +69,7 @@ export function migrate(platform, existing, legacy = {}) {
     else if (cell === 'assistant.preferences.online') out[cell] = Boolean(existing);
     else if (cell === 'providers.access.online') out[cell] = platform === 'android' ? Boolean(legacy.online_ai_allowed) : (existing ? true : null);
     else if (cell === 'voice.recognition.online' || cell === 'search.semantic.local' || cell === 'actions.propose.local' || cell === 'actions.suggest.local' || cell === 'media.ocr.local' || cell === 'media.transcripts.local' || cell === 'search.transcripts.local' || cell === 'search.image_text.local' || cell === 'search.video_scenes.local') out[cell] = null;
+    else if (cell === 'live.info.online') out[cell] = existing ? (legacy.rt_enabled ?? true) : null;   // 10.0 dev.4 (D10)
     else if (cell === 'backup.cloud.online') out[cell] = existing ? Boolean(legacy.drive_connected) : false;
     else out[cell] = true;
   }

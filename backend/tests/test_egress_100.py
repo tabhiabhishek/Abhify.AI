@@ -70,3 +70,29 @@ def test_tool_calls_are_logged_by_name_only(data_root):
     assert set(rows[0]) == {"ts", "platform", "source", "tools", "online"}
     src = (ROOT / "backend" / "agent.py").read_text(encoding="utf-8")
     assert "tool_log.record(tools_used" in src                              # every local answer records its tools
+
+
+def test_graph_study_and_research_follow_the_records_switch(migrated):
+    """10.0 dev.4 (D6): the Knowledge Graph's lessons, stories and research notebooks now need "Your projects and to-dos"."""
+    import consent
+    import graph_service
+    import study
+    sd = study.load(); sd.setdefault("lessons", {})["l1"] = {"title": "RAG basics", "markdown": "Retrieval then answer"}
+    study.save(sd)
+    assert any(x["kind"] == "lesson" for x in graph_service.items())                 # an existing install: on, as before
+    consent.set_grant("assistant.records.local", False)
+    assert not any(x["kind"] in ("lesson", "story", "research") for x in graph_service.items())
+
+
+def test_updates_and_downloads_pass_the_gate():
+    """10.0 dev.4 (D9): updates (only the addresses you configured) and downloads (the listed hosts) are checked and logged."""
+    import privacy_firewall as pf
+    assert not pf.egress_ok("updates", "https://updates.example.org/manifest.json")
+    assert pf.egress_ok("updates", "https://updates.example.org/manifest.json", extra=["updates.example.org"])
+    for url in ("https://ollama.com/download/OllamaSetup.exe", "https://huggingface.co/rhasspy/piper-voices/resolve/main/x.onnx",
+                "https://files.pythonhosted.org/packages/x/vosk.whl", "https://alphacephei.com/vosk/models/m.zip"):
+        assert pf.egress_ok("downloads", url), url
+    root = ROOT / "backend"
+    for f, needle in (("updates.py", 'pf.egress_hook("updates"'), ("setup_manager.py", 'pf.egress_hook("downloads")'),
+                      ("natural_voice.py", 'pf.egress("downloads", url)'), ("wake_vosk.py", 'pf.egress("downloads", url)')):
+        assert needle in (root / f).read_text(encoding="utf-8"), f

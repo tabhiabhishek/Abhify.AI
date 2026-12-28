@@ -501,6 +501,21 @@
    "label_android": "Privacy"
   },
   {
+   "id": "integrations",
+   "label": "Integrations",
+   "icon": "🔌",
+   "group": "system",
+   "words": [
+    "integrations",
+    "connections",
+    "connected services",
+    "what is connected"
+   ],
+   "windows": "integrations",
+   "web": "integrations",
+   "android": "route:INTEGRATIONS"
+  },
+  {
    "id": "providers",
    "label": "AI providers",
    "icon": "🔑",

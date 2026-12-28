@@ -214,7 +214,8 @@ async def _download(url: str, dest: Path, progress: Callable[[int, int], None]) 
     part = dest.with_suffix(dest.suffix + ".part")
     have = part.stat().st_size if part.exists() else 0
     headers = {"Range": f"bytes={have}-"} if have else {}
-    async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=120), follow_redirects=True) as client:
+    import privacy_firewall as pf                        # 10.0 dev.4 (D9): downloads pass the firewall's gate
+    async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=120), follow_redirects=True, event_hooks={"request": [pf.egress_hook("downloads")]}) as client:
         async with client.stream("GET", url, headers=headers) as r:
             if r.status_code == 416:                  # already complete
                 os.replace(part, dest); return

@@ -37,6 +37,7 @@ object ConsentPolicy {
         "media.ocr.local" to listOf("windows"),                         // 9.9: Windows OCR (the phone has its own OCR prompt)
         "media.transcripts.local" to listOf("windows", "android", "web"),  // 9.9 (D7): keep transcripts you save (text and times only)
         "search.transcripts.local" to listOf("windows", "android", "web"),  // 9.9 dev.4 (D11)
+        "live.info.online" to listOf("android"),                                   // 10.0 dev.4 (D10): weather and exchange rates
         "search.image_text.local" to listOf("windows"),  // 9.9 dev.4 (D11)
         "search.video_scenes.local" to listOf("windows"),  // 9.9 dev.4 (D11)
     )
@@ -62,6 +63,7 @@ object ConsentPolicy {
         "actions.suggest.local" to Label("Abhi actions", "Abhi's AI may suggest actions", "Only for messages that start like a request (for example \"remind me to call the dentist tomorrow\") and only when no fixed phrase matched: Abhi's AI model on this device suggests one action from your switched-on action types, shown as a preview for you to confirm. The model never runs anything, never saves memories, and nothing is sent online. Needs \"Abhi may propose actions\" too. Off: only fixed phrases are used."),
         "media.transcripts.local" to Label("Audio and video", "Keep transcripts you save", "Transcripts you import or transcribe on this phone (text and times only, never the audio) stay in Transcripts and your Library, with sections, search and export. Off: a transcript is shown once and not kept; saved ones stay until you delete them."),
         "search.transcripts.local" to Label("Search", "Search my transcripts", "Lets search find lines in your transcripts on this phone, with their times. Needs \"Local semantic search\" too. Off: transcripts aren't searched (they still appear as Library documents)."),
+        "live.info.online" to Label("Live information", "Weather and exchange rates", "Lets the phone ask Open-Meteo for the weather of the place you set and Frankfurter for exchange rates. Only the place or the currencies are sent, never your questions or anything personal. Off: no live information is fetched."),
         "backup.cloud.online" to Label("Backups", "Encrypted backups to Google Drive", "Lets you upload backups you start (or schedule) to your Google Drive, always encrypted with your passphrase. Off: backups stay on this phone or a folder you choose."),
     )
 
@@ -84,6 +86,7 @@ object ConsentPolicy {
             "providers.access.online" -> if (platform == "android") legacy["online_ai_allowed"] ?: false else (if (existing) true else null)
             "voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local", "media.transcripts.local",
             "search.transcripts.local", "search.image_text.local", "search.video_scenes.local" -> null       // always an explicit yes before first use
+            "live.info.online" -> if (existing) legacy["rt_enabled"] ?: true else null              // 10.0 dev.4 (D10): an existing phone keeps its setting
             "backup.cloud.online" -> if (existing) legacy["drive_connected"] ?: false else false
             else -> true
         }
@@ -140,7 +143,8 @@ class ConsentStore(private val prefs: SharedPreferences, private val memoryOn: (
         const val AUDIT_KEY = "consent_audit_v1"
         /** 7.2.1 preference that mirrors each online cell (kept in sync for rollback). */
         val LEGACY = mapOf("assistant.memories.online" to "online_ai_memories", "assistant.documents.online" to "knowledge_online",
-            "assistant.chat_history.online" to "online_history", "providers.access.online" to "online_ai_allowed")
+            "assistant.chat_history.online" to "online_history", "providers.access.online" to "online_ai_allowed",
+            "live.info.online" to "rt_enabled")   // 10.0 dev.4: the switch and the live-information setting stay the same
         /** Read for migration only (Drive connection state is not a consent and is never written from here). */
         val LEGACY_READ_ONLY = listOf("drive_connected")
     }

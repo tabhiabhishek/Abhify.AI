@@ -498,7 +498,7 @@ def _public_https(url: str) -> bool:
         return False
 
 
-def egress_ok(purpose: str, url: str, first_hop: bool = True) -> bool:
+def egress_ok(purpose: str, url: str, first_hop: bool = True, extra: Iterable[str] = ()) -> bool:
     """articles: any public https page (you opened it). Others: the first hop must be an allowed host; a redirect hop must
     still be public https (publishers move feeds between their own hosts)."""
     if purpose not in EGRESS_PURPOSES or not str(url).startswith("https://"):
@@ -506,7 +506,7 @@ def egress_ok(purpose: str, url: str, first_hop: bool = True) -> bool:
     if purpose == "articles" or not first_hop:
         return _public_https(url)
     host = _host(url)
-    allowed = egress_hosts(purpose)
+    allowed = egress_hosts(purpose) | {h.lower() for h in extra if h}       # extra: hosts from your own settings (updates)
     return bool(host) and (host in allowed or any(host.endswith("." + a) for a in allowed))
 
 
@@ -529,22 +529,23 @@ def record_egress(purpose: str, host: str, allowed: bool) -> None:
         log.info("egress log not written (%s)", type(e).__name__)
 
 
-def egress(purpose: str, url: str, first_hop: bool = True) -> None:
+def egress(purpose: str, url: str, first_hop: bool = True, extra: Iterable[str] = ()) -> None:
     """Check one content-free request (raises PrivacyBlocked) and record it."""
-    ok = egress_ok(purpose, url, first_hop)
+    ok = egress_ok(purpose, url, first_hop, extra)
     record_egress(purpose, _host(url), ok)
     if not ok:
         d = Decision(False, PUBLIC, ["DESTINATION_NOT_ALLOWED"])
         raise PrivacyBlocked(d, purpose, _host(url))
 
 
-def egress_hook(purpose: str):
+def egress_hook(purpose: str, extra: Iterable[str] = ()):
     """An httpx request hook: the first request of a client must pass egress(); every later hop (redirects) too."""
     state = {"first": True}
+    extra = tuple(extra)
 
     async def hook(request) -> None:
         first, state["first"] = state["first"], False
-        egress(purpose, str(request.url), first_hop=first)
+        egress(purpose, str(request.url), first_hop=first, extra=extra)
     return hook
 
 

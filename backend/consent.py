@@ -50,6 +50,7 @@ CELLS: dict[str, tuple[str, ...]] = {
     "media.ocr.local": ("windows",),                       # 9.9: Windows OCR reads text in images and scanned PDF pages
     "media.transcripts.local": ("windows", "android", "web"),  # 9.9 (D7): keep transcripts you save (text and times only, never audio)
     "search.transcripts.local": ("windows", "android", "web"),  # 9.9 dev.4 (D11): off until you turn it on
+    "live.info.online": ("android",),                              # 10.0 dev.4 (D10): the phone's weather and exchange rates
     "search.image_text.local": ("windows",),  # 9.9 dev.4 (D11): off until you turn it on
     "search.video_scenes.local": ("windows",),  # 9.9 dev.4 (D11): off until you turn it on
 }
@@ -136,6 +137,8 @@ def migrate(platform: str, existing: bool, legacy: dict[str, Any] | None = None)
         elif cell in ("voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local", "media.transcripts.local",
                       "search.transcripts.local", "search.image_text.local", "search.video_scenes.local"):
             out[cell] = None                                   # always an explicit yes before first use
+        elif cell == "live.info.online":                            # 10.0 dev.4 (D10): an existing phone keeps its live-information setting
+            out[cell] = bool(legacy.get("rt_enabled", True)) if existing else None
         elif cell == "backup.cloud.online":
             out[cell] = bool(legacy.get("drive_connected", False)) if existing else False
         else:

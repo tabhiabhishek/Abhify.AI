@@ -24,6 +24,6 @@ class Workspace100Test {
         }
         val hub = File("src/main/java/ai/abhify/android/ui/LifeScreens.kt").readText()
         for (r in listOf("SEMANTIC", "TRANSCRIPTS", "RESEARCH", "MEMORIES", "OVERVIEW")) assertTrue(r, "vm.go(AppViewModel.Route.$r)" in hub)
-        assertEquals(AppViewModel.Route.RUNNING, AppViewModel.Route.entries.last())                // appended
+        assertEquals(AppViewModel.Route.INTEGRATIONS, AppViewModel.Route.entries.last())                // appended
     }
 }

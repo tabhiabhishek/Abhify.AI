@@ -54,6 +54,9 @@ def status() -> dict[str, Any]:
 # --------------------------------------------------------------------------- download (on request only)
 def _fetch(url: str, sha: str, dest: Path, key: str, opener=None) -> None:
     import urllib.request
+    if opener is None:                                   # 10.0 dev.4 (D9): checked and logged before it starts
+        import privacy_firewall as pf
+        pf.egress("downloads", url)
     h = hashlib.sha256(); n = 0
     with (opener or urllib.request.urlopen)(url, timeout=60) as r, open(dest, "wb") as f:
         while True:

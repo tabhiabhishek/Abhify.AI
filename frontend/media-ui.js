@@ -155,6 +155,10 @@ async function show(id, at = null) {
     <div class="tr-lines">${segs.slice(0, SHOW_MAX).map((s, i) => `<p class="small" id="tr-seg-${i}">${r.timed ? `<b>${esc(mc.clock(s.start))}</b> ` : ''}${esc(s.text)}</p>`).join('')}
     ${segs.length > SHOW_MAX ? `<p class="muted small">Showing the first ${SHOW_MAX} lines; search and export cover all ${segs.length}.</p>` : ''}</div></div>`;
   view.scrollIntoView({ block: 'start' });
+  if (!web()) {                                                       // 10.0 dev.4: the Related panel (the Graph's links of this transcript)
+    view.querySelector('.card')?.insertAdjacentHTML('beforeend', '<h4 class="set-h">Related</h4><div id="trRelated"></div>');
+    import('./related-ui.js').then((m) => m.fill(document.getElementById('trRelated'), `transcript:${r.id}`)).catch(() => {});
+  }
   if (at !== null && at !== undefined && r.timed) {                 // opened from search or a citation: go to that time
     let i = 0; segs.forEach((sg, k) => { if (sg.start <= at + 0.01) i = k; }); jump(i);
   }

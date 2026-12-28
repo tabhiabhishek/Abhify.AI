@@ -3,6 +3,27 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 10.0.0-dev.4]: Integrations, the remaining privacy switches, Related items, and every download through the firewall (source only)
+
+**Integrations (all three platforms; approved plan 2.5, D8).** One page lists every outside connection the app can make: whether it is on, when it was last used, what leaves the device, the Privacy Center switch that gates it, and how to turn it off. There are no plugins; nothing else can connect.
+- **Windows** (`GET /integrations`, `GET /integrations/activity`): turning a connection off uses the feature's own existing setting (online AI, live information, Google Drive, phone companion), so nothing new can change your data. The activity log merges the firewall's decisions, requests without your content, the tools answers used and Privacy Center changes; it never records text, addresses or keys.
+- **Phone:** the phone's connections, each with "Open its settings", and the firewall's log (time, host, decision).
+- **Web:** the connections the Web app has (news feeds only).
+
+**Weather and exchange rates on the phone get a switch (D10).** Privacy Center → Live information → "Weather and exchange rates" (`live.info.online`, phone only). An existing phone keeps its current setting (on unless you had turned live information off); a new phone is asked. The switch and the live-information setting are one: changing either changes both.
+
+**Missing privacy checks added.**
+- **Windows Knowledge Graph (D6):** Study lessons, STAR stories and research notebooks now appear only with "Your projects and to-dos" on, like projects and goals (on for existing installs, so nothing changes today). I used this switch rather than the Study switches, because those also depend on the memory switch and would have hidden lessons whenever memory is off.
+- **Phone project agents:** reading a project now needs "Your projects and to-dos", and comparing documents needs "Your documents", like the Windows agents (both on for existing installs).
+
+**Every download goes through the firewall (D9, Windows).** App-update checks and packages (only the addresses you configured and the signed manifest names), automatic setup, natural-voice and wake-word downloads now pass the content-free gate and are logged by host. News feeds and article pages did since dev.1.
+
+**Related items (plan 2.3).** Windows projects and transcripts show a "Related" list: the same links the Knowledge Graph finds (recorded ones first), behind the same switches, each opening where it lives. **Phone Graph:** every kind of item now opens where it lives (documents, projects, to-dos, goals, lessons and stories were not clickable before).
+
+**Not done in this step:** career items in the phone's Graph (planned; the phone's career data has no stable ids for links yet).
+
+**Checks (automated only):** backend and Web 1,614 passed, 5 skipped and 1 failed in the full run (the new activity route was documented with a query string the route check doesn't read; reworded, it passes). Android 962 tests, 0 failures, lint 0. New: `test_integrations_100.py`, the D6, updates and downloads checks in `test_egress_100.py`, `Integrations100Test`. One older test (`test_setup_manager`'s resumable download against a local http server) now swaps in a pass-through gate: the gate rightly refuses plain http to this computer. SHELL_REV `ui1000.5`.
+
 ## [Unreleased: 10.0.0 study]: write or edit your own course, module tests, Course MCQs tab (source only, not built)
 - **Custom tab (Study, all three platforms):** write a course yourself (modules and lessons, no AI needed) or let the AI draft one from a topic, then edit it: rename, reorder, add or remove modules and lessons. Progress stays with the lessons you keep; removing a finished lesson asks first; removed ids are never reused. Ready-made courses stay read-only.
 - **Module tests:** 10 questions on one module, scored at the end; 70% passes and the best score is kept (shown on the Roadmap and in Course MCQs). Each answer also counts for mastery and review, like practice.

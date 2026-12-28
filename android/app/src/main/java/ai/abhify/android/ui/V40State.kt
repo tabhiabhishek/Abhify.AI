@@ -93,6 +93,12 @@ class WorkspaceHub(private val vm: AppViewModel) {
             "memory" -> vm.go(AppViewModel.Route.MEMORIES)
             "note" -> openWorkspace((ref as? Number)?.toLong())
             "research" -> vm.go(AppViewModel.Route.RESEARCH)
+            // 10.0 dev.4: every kind of Graph item opens where it lives (was 4 of 10)
+            "document" -> { vm.studio.docQuery.value = ""; vm.tab.value = AppViewModel.Tab.DOCS; vm.home() }
+            "project" -> (ref as? Number)?.toLong()?.let { id -> g.db.workspaces().firstOrNull { it.id == id }?.let { w -> vm.projects.openProject(w); vm.go(AppViewModel.Route.PROJECTS) } }
+            "task" -> openWorkspace((ref as? Number)?.toLong())
+            "goal" -> vm.go(AppViewModel.Route.GOALS)
+            "lesson", "story" -> { vm.tab.value = AppViewModel.Tab.STUDY; vm.home() }
         }
     }
 

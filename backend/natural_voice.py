@@ -98,6 +98,8 @@ def status() -> dict[str, Any]:
 def _open(url: str, headers: dict[str, str]):
     """8.11.1: urllib, which uses the Windows proxy settings (httpx ignored them, so downloads failed behind a proxy)."""
     import urllib.request
+    import privacy_firewall as pf
+    pf.egress("downloads", url)                          # 10.0 dev.4 (D9): checked and logged before it starts
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Abhify.AI", **headers}), timeout=60)
 
 

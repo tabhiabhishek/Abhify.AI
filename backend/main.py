@@ -94,6 +94,7 @@ import document_indexer
 import generators
 import knowledge
 import chart_files
+import integrations
 import running
 import transcripts
 import video_scenes
@@ -3118,6 +3119,17 @@ async def _video_scenes(path: str, describe: bool) -> tuple[list[dict], str | No
     if describe and r["scenes"]:
         note = (await video_scenes.describe(r))["note"]
     return r["scenes"], note
+
+
+# 10.0 dev.4: Integrations: every outside connection, its state, last use and how to turn it off (with its own route).
+@app.get("/integrations", dependencies=[Depends(local_only)])
+def integrations_status():
+    return integrations.status()
+
+
+@app.get("/integrations/activity", dependencies=[Depends(local_only)])
+def integrations_activity(limit: int = Query(100, ge=1, le=500)):
+    return {"items": integrations.activity(limit)}
 
 
 # 10.0 dev.2: Running now: everything working in the background, with how to cancel each (read-only).

@@ -70,6 +70,7 @@ class AgentState(private val vm: AppViewModel) {
         runId = java.util.UUID.randomUUID().toString().take(10); startedAt = System.currentTimeMillis()
         job = vm.viewModelScope.launch {
             try {
+                if (!g.consent.allows("assistant.records.local")) { finish(Phase.DONE, NEEDS_RECORDS); return@launch }   // 10.0 dev.4: the same switch as Windows agents
                 step("Read the project", "project.read", "running")
                 val ws = withContext(Dispatchers.IO) { call("project.read", mapOf("projectId" to "$id"), false) { g.db.workspaces().firstOrNull { it.id == id } ?: error("That project no longer exists.") } }
                 subject.value = ws.name; step("Read the project", "project.read", "done")
@@ -93,6 +94,7 @@ class AgentState(private val vm: AppViewModel) {
                         if (items.isEmpty()) finish(Phase.DONE, "No priority changes are suggested by the saved due dates or wording.") else { phase.value = Phase.AWAITING_APPROVAL; savePending() }
                     }
                     Workflow.DOCS -> {
+                        if (!g.consent.allows("assistant.documents.local")) { finish(Phase.DONE, NEEDS_DOCUMENTS); return@launch }   // 10.0 dev.4
                         step("Compare library documents with the project", "docs.related", "running")
                         val matches = withContext(Dispatchers.IO) { call("docs.related", mapOf("projectId" to "$id"), false) {
                             val text = listOf(ws.name, st.objective, st.current, st.next.joinToString(" "), st.decisions.joinToString(" ")).joinToString(" ")
@@ -158,6 +160,7 @@ class AgentState(private val vm: AppViewModel) {
         job = vm.viewModelScope.launch {
             try {
                 listOf("Read the project", "Read its notes and to-dos", "Find unfinished work", "Your approval", "Create approved to-dos", "Verify").forEach { step(it, null, "waiting") }
+                if (!g.consent.allows("assistant.records.local")) { finish(Phase.DONE, NEEDS_RECORDS); return@launch }   // 10.0 dev.4: the same switch as Windows agents
                 step("Read the project", "project.read", "running")
                 val (ws, st) = withContext(Dispatchers.IO) { call("project.read", mapOf("projectId" to "$id"), false) {
                     val w = g.db.workspaces().firstOrNull { it.id == id } ?: error("That project no longer exists.")
@@ -234,6 +237,10 @@ class AgentState(private val vm: AppViewModel) {
 
     fun close() { if (phase.value == Phase.RUNNING) cancel(); reset() }
 
+    private companion object {
+        const val NEEDS_RECORDS = "Project agents read your projects and to-dos only with \"Your projects and to-dos\" on (Privacy Center). Nothing was read or changed."
+        const val NEEDS_DOCUMENTS = "Comparing documents needs \"Your documents\" on (Privacy Center). Nothing was read or changed."
+    }
     private fun finish(p: Phase, msg: String) { phase.value = p; report.value = msg; save(msg); pendingStore.clear(); waiting.value = null }
 
     // ------------------------------------------------------------------ 9.7 dev.1 (C5): a run waiting for approval survives the app closing

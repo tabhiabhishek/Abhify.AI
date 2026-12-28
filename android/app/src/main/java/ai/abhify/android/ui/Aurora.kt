@@ -434,7 +434,7 @@ fun BrandLauncherSheet(vm: AppViewModel, onClose: () -> Unit) {
             LaunchItem("📈", "My skills", Accent.STUDY, route = AppViewModel.Route.SKILLS), LaunchItem("🔎", "Research", Accent.DOCS, route = AppViewModel.Route.RESEARCH),
             LaunchItem("🤖", "Agents", Accent.CHAT, route = AppViewModel.Route.AGENTS), LaunchItem("✨", "Abhi actions", Accent.CHAT, route = AppViewModel.Route.ACTIONS), LaunchItem("⏳", "Running now", Accent.CHAT, route = AppViewModel.Route.RUNNING), LaunchItem("🖼", "Text from an image", Accent.DOCS, route = AppViewModel.Route.IMAGE_TEXT), LaunchItem("📝", "Transcripts", Accent.DOCS, route = AppViewModel.Route.TRANSCRIPTS), LaunchItem("📊", "Chart this", Accent.DOCS, route = AppViewModel.Route.CHART)),
         "AI System" to listOf(LaunchItem("📦", "Model Hub", Accent.SYSTEM, route = AppViewModel.Route.MODELS),
-            LaunchItem("🔑", "AI providers", Accent.CHAT, route = AppViewModel.Route.PROVIDERS)),
+            LaunchItem("🔑", "AI providers", Accent.CHAT, route = AppViewModel.Route.PROVIDERS), LaunchItem("🔌", "Integrations", Accent.SYSTEM, route = AppViewModel.Route.INTEGRATIONS)),
         "Application" to listOf(LaunchItem("⚙", "Settings", Accent.SYSTEM, route = AppViewModel.Route.SETTINGS),
             LaunchItem("⋯", "More", Accent.SYSTEM, tab = AppViewModel.Tab.MORE),
             LaunchItem("👤", "Account", Accent.SYSTEM, route = AppViewModel.Route.ACCOUNT), LaunchItem("ⓘ", "About", Accent.CHAT, route = AppViewModel.Route.ABOUT)),

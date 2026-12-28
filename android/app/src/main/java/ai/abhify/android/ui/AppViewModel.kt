@@ -76,7 +76,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ navigation
     enum class Route { WELCOME, PROFILE, LOGIN, REGISTER, FORGOT, LINK, HOME, HISTORY, MEMORIES, MODELS, PROVIDERS, SETTINGS, ACCOUNT, SYNC, PRIVACY, ABOUT, SETUP, RESUME,
-        DRIVE, STORAGE, BACKUP, SEMANTIC, SEARCH, CONNECTION, TASKS, PROJECTS, CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT, AGENTS, TRANSCRIPTS, CHART, RUNNING }   // AGENTS: 9.7; CALENDAR, FOCUS: 7.4; GOALS: 7.5; SKILLS, RESEARCH, ACTIONS: 7.6-7.8; OVERVIEW, IMAGE_TEXT: 8.0/7.9 (appended)
+        DRIVE, STORAGE, BACKUP, SEMANTIC, SEARCH, CONNECTION, TASKS, PROJECTS, CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT, AGENTS, TRANSCRIPTS, CHART, RUNNING, INTEGRATIONS }   // AGENTS: 9.7; CALENDAR, FOCUS: 7.4; GOALS: 7.5; SKILLS, RESEARCH, ACTIONS: 7.6-7.8; OVERVIEW, IMAGE_TEXT: 8.0/7.9 (appended)
     /** The five main areas (v3). News moved into Learn. */
     /** v3.2 main areas; Settings opens from the header ⚙ (not in the bottom bar). Work tools live in My Knowledge. */
     /** 4.6.2 navigation: Home · Chat · Study · News · More in the bar; Documents (moved from the bar), Career, Knowledge and Settings open from More/Home. */
@@ -1006,10 +1006,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 6.2 live-information settings (Settings → Live information). News uses the existing news search; weather is on when
      *  asked (only the city name goes to Open-Meteo); exchange rates stay off until the user turns them on. */
-    fun realtimeSettings() = ai.abhify.android.intel.RealtimeEngine.Settings(g.prefs.getBoolean("rt_enabled", true),
+    fun realtimeSettings() = ai.abhify.android.intel.RealtimeEngine.Settings(g.prefs.getBoolean("rt_enabled", true) && g.consent.allows("live.info.online"),   // 10.0 dev.4 (D10)
         g.prefs.getBoolean("rt_weather", true), g.prefs.getBoolean("rt_fx", false), g.prefs.getString("rt_place", "").orEmpty(),
         g.prefs.getString("rt_home", "INR").orEmpty().ifBlank { "INR" })
-    fun setRealtime(key: String, value: Any) { g.prefs.edit { when (value) { is Boolean -> putBoolean(key, value); else -> putString(key, value.toString().take(80)) } }
+    fun setRealtime(key: String, value: Any) { if (key == "rt_enabled" && value is Boolean) runCatching { g.consent.set("live.info.online", value) }   // 10.0 dev.4 (D10): one switch
+        g.prefs.edit { when (value) { is Boolean -> putBoolean(key, value); else -> putString(key, value.toString().take(80)) } }
         realtimeVersion.intValue++ }
     val realtimeVersion = androidx.compose.runtime.mutableIntStateOf(0)
     val realtime by lazy { ai.abhify.android.intel.RealtimeEngine(http = ::realtimeHttp, news = { q ->

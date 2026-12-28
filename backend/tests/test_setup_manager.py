@@ -210,8 +210,12 @@ def test_setup_not_complete_until_validation_passes(env):
     assert lfs.load_settings()["setup_completed"] is False and sm.load_components() == {}
 
 
-def test_resumable_download_continues_a_partial_file(data_root, tmp_path):
+def test_resumable_download_continues_a_partial_file(data_root, tmp_path, monkeypatch):
     """The real _download against a local HTTP server that honours Range requests."""
+    import privacy_firewall as pf                       # 10.0: the gate refuses this local http server; its rules are tested in test_egress_100
+    async def _pass(request):
+        return None
+    monkeypatch.setattr(pf, "egress_hook", lambda purpose, extra=(): _pass)
     payload = bytes(range(256)) * 400
 
     class Files(BaseHTTPRequestHandler):

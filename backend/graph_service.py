@@ -71,6 +71,9 @@ def _memories() -> list[dict[str, Any]]:
 
 
 def _study() -> list[dict[str, Any]]:
+    import consent                                  # 10.0 dev.4 (D6): behind "Your projects and to-dos", like projects and goals
+    if not consent.allows("assistant.records.local"):
+        return []
     import study
     sd = study.load()
     out = [{"id": f"lesson:{k}", "kind": "lesson", "ref": k, "title": e.get("title") or "Lesson", "text": (e.get("markdown") or "")[:CHARS]}
@@ -96,6 +99,9 @@ def _projects() -> list[dict[str, Any]]:
 
 
 def _research() -> list[dict[str, Any]]:
+    import consent                                  # 10.0 dev.4 (D6): behind "Your projects and to-dos", like projects and goals
+    if not consent.allows("assistant.records.local"):
+        return []
     import research
     out = []
     for n in research._data()["notebooks"]:

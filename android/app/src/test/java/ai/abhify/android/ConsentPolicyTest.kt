@@ -98,7 +98,7 @@ class ConsentPolicyTest {
         val p = Prefs(); var memOn = true
         val s = ConsentStore(p, { memOn }, { 1000L })
         assertEquals("created", s.ensureInitialized(existing = false))
-        assertEquals(listOf("assistant.memories.local", "voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.transcripts.local", "search.transcripts.local"), s.undecided())     // 7.3.2: online speech asked too; 7.3.4: semantic search opt-in
+        assertEquals(listOf("assistant.memories.local", "voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.transcripts.local", "search.transcripts.local", "live.info.online"), s.undecided())     // 7.3.2: online speech asked too; 7.3.4: semantic search opt-in
         assertFalse(s.allows("assistant.memories.local"))
         assertFalse(s.allows("assistant.preferences.online"))                      // nothing personal online on a new phone
         assertFalse(s.allows("assistant.chat_history.online"))
@@ -128,7 +128,7 @@ class ConsentPolicyTest {
         val s = ConsentStore(p, { true })
         assertFalse(s.ok()); assertFalse(s.allows("assistant.preferences.local")); assertFalse(s.allows("assistant.memories.online"))
         assertTrue(runCatching { s.set("assistant.memories.local", true) }.isFailure)
-        s.reset(); assertTrue(s.ok()); assertEquals(listOf("assistant.memories.local", "voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.transcripts.local", "search.transcripts.local"), s.undecided())
+        s.reset(); assertTrue(s.ok()); assertEquals(listOf("assistant.memories.local", "voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.transcripts.local", "search.transcripts.local", "live.info.online"), s.undecided())
     }
 
     @Test fun restoreNeverTurnsOnlineSendingOn() {

@@ -185,6 +185,8 @@ The actions activity log stores no content: only the action, status, time and th
 | Feature | Reads | Writes | Permission | Leaves the device |
 |---|---|---|---|---|
 | Outbound gate for content-free requests (Windows, dev.1) | The address of a news feed or an article you open | `logs/egress_activity.jsonl`: time, purpose, host, decision (no addresses, no text) | None (no user content is sent) | Only the request for a public feed or page, to an allowed host |
+| Integrations (all three, dev.4) | The connection list and the firewall's logs | Nothing (turning off uses each feature's own setting) | None | Never |
+| Weather and exchange rates (phone, dev.4) | The place and currencies you set | Nothing new | **`live.info.online`** (existing phones keep their setting; new phones are asked) | The place or currencies only, to Open-Meteo / Frankfurter |
 | Tool log (Windows, dev.1) | The names of the tools an answer used | `logs/tool_calls.jsonl`: time, tool names, online or not | None | Never |
 | Backups (Windows, phone, dev.1) | Every file and table in the data inventory | A backup file you create | As before | Only if you choose an encrypted Drive backup, as before |
 

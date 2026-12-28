@@ -1,5 +1,5 @@
 {
-  "spec": "docs/ABHIFY_AI_7_3_ARCHITECTURE.md §2 (7.3 unified consent; 7.3.2 adds providers/voice/backup cells, extend, sensitive). Every port (Python backend/consent.py, JS frontend/consent.js, Kotlin brain/ConsentPolicy.kt) must pass every case; 7.8 adds actions.propose.local (always undecided until the user turns it on); 8.0 adds actions.suggest.local (always undecided until the user turns it on). 9.9 adds media.ocr.local (Windows only; always undecided until the user turns it on). 9.9 dev.3 adds media.transcripts.local (all three platforms; always undecided until the user turns it on). 9.9 dev.4 adds search.transcripts.local, search.image_text.local, search.video_scenes.local (D11: search kinds; always undecided until the user turns them on).",
+  "spec": "docs/ABHIFY_AI_7_3_ARCHITECTURE.md §2 (7.3 unified consent; 7.3.2 adds providers/voice/backup cells, extend, sensitive). Every port (Python backend/consent.py, JS frontend/consent.js, Kotlin brain/ConsentPolicy.kt) must pass every case; 7.8 adds actions.propose.local (always undecided until the user turns it on); 8.0 adds actions.suggest.local (always undecided until the user turns it on). 9.9 adds media.ocr.local (Windows only; always undecided until the user turns it on). 9.9 dev.3 adds media.transcripts.local (all three platforms; always undecided until the user turns it on). 9.9 dev.4 adds search.transcripts.local, search.image_text.local, search.video_scenes.local (D11: search kinds; always undecided until the user turns them on). 10.0 dev.4 adds live.info.online (Android only, D10): an existing phone keeps its live-information setting (rt_enabled, default on); a new phone is asked.",
   "cells": {
     "assistant.memories.local": [
       "windows",
@@ -81,6 +81,9 @@
       "windows",
       "android",
       "web"
+    ],
+    "live.info.online": [
+      "android"
     ],
     "search.image_text.local": [
       "windows"
@@ -199,7 +202,8 @@
         "actions.propose.local": null,
         "actions.suggest.local": null,
         "media.transcripts.local": null,
-        "search.transcripts.local": null
+        "search.transcripts.local": null,
+        "live.info.online": true
       }
     },
     {
@@ -230,7 +234,8 @@
         "actions.propose.local": null,
         "actions.suggest.local": null,
         "media.transcripts.local": null,
-        "search.transcripts.local": null
+        "search.transcripts.local": null,
+        "live.info.online": true
       }
     },
     {
@@ -259,7 +264,8 @@
         "actions.propose.local": null,
         "actions.suggest.local": null,
         "media.transcripts.local": null,
-        "search.transcripts.local": null
+        "search.transcripts.local": null,
+        "live.info.online": true
       }
     },
     {
@@ -286,7 +292,8 @@
         "actions.propose.local": null,
         "actions.suggest.local": null,
         "media.transcripts.local": null,
-        "search.transcripts.local": null
+        "search.transcripts.local": null,
+        "live.info.online": true
       }
     },
     {
@@ -313,7 +320,8 @@
         "actions.propose.local": null,
         "actions.suggest.local": null,
         "media.transcripts.local": null,
-        "search.transcripts.local": null
+        "search.transcripts.local": null,
+        "live.info.online": null
       }
     },
     {
@@ -344,7 +352,8 @@
         "actions.propose.local": null,
         "actions.suggest.local": null,
         "media.transcripts.local": null,
-        "search.transcripts.local": null
+        "search.transcripts.local": null,
+        "live.info.online": true
       }
     },
     {
@@ -373,7 +382,8 @@
         "actions.propose.local": null,
         "actions.suggest.local": null,
         "media.transcripts.local": null,
-        "search.transcripts.local": null
+        "search.transcripts.local": null,
+        "live.info.online": null
       }
     }
   ],
@@ -760,7 +770,8 @@
         "actions.propose.local": null,
         "actions.suggest.local": null,
         "media.transcripts.local": null,
-        "search.transcripts.local": null
+        "search.transcripts.local": null,
+        "live.info.online": true
       }
     },
     {

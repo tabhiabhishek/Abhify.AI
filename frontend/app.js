@@ -3960,6 +3960,7 @@ const LAUNCH = {
   transcripts: () => openTranscripts(),   // 9.9 dev.3
   chart: () => openChart(),   // 9.9 dev.5
   running: () => openRunning(),   // 10.0 dev.2
+  integrations: () => openIntegrations(),   // 10.0 dev.4
   documents: () => { closePages(); $('#openKnowledge').click(); },   // 8.0 fix: this entry had been commented out by a trailing comment (Knowledge did nothing)
   memory: () => { closePages(); $('#openMemory').click(); }, models: () => openModelLib(),
   tools: () => openLauncher($('#brandLauncher')),
@@ -4147,7 +4148,8 @@ function overviewHtml(o) {
 async function showProjectOverview(pid) {
   let o; try { o = await api(`/projects/${encodeURIComponent(pid)}/overview`); } catch (e) { toast(e.message); return; }
   $('#projList').classList.add('hidden'); $('#projView').classList.remove('hidden');
-  $('#projView').innerHTML = overviewHtml(o);
+  $('#projView').innerHTML = overviewHtml(o) + '<h3 class="set-h">Related</h3><div id="projRelated"></div>';   // 10.0 dev.4: the Related panel
+  import('./related-ui.js').then((m) => m.fill($('#projRelated'), `project:${pid}`)).catch(() => {});
 }
 /* 5.6 Desktop Agent 2.0: plan (read-only) -> tick proposals -> "Approve N" -> verified result -> Undo. */
 const agent = { run: null, applied: null };
@@ -4233,6 +4235,8 @@ document.getElementById('knowledgeHub')?.addEventListener('click', (e) => {
 });
 async function openOverview() { try { osModule ??= await import('./os-ui.js'); osModule.openOverview(); } catch (e) { toast(`Couldn't open the overview: ${e.message}`); } }
 async function openVision() { try { visionModule ??= await import('./vision-ui.js'); visionModule.openVision(); } catch (e) { toast(`Couldn't open Ask about an image: ${e.message}`); } }
+let intgModule = null;   // 10.0 dev.4: Integrations (Windows and Web)
+async function openIntegrations() { try { intgModule ??= await import('./integrations-ui.js'); intgModule.openIntegrations(); } catch (e) { toast(`Couldn't open Integrations: ${e.message}`); } }
 let runningModule = null;   // 10.0 dev.2: Running now (Windows and Web)
 async function openRunning() { try { runningModule ??= await import('./running-ui.js'); runningModule.openRunning(); } catch (e) { toast(`Couldn't open Running now: ${e.message}`); } }
 let chartModule = null;   // 9.9 dev.5: Chart this (Windows and Web)
@@ -5192,7 +5196,7 @@ function bindHome() {
    as a bottom sheet (CSS .as-page). The same elements and IDs; phones keep the sheet. The sidebar shows which is open. */
 function closePages() { $$('.sheet-backdrop.as-page').forEach((p) => p.classList.add('hidden')); }
 function watchPages() {
-  const map = { memorySheet: 'openMemory', systemSheet: 'openSystem', knowledgeSheet: 'openKnowledge', perfSheet: 'openPerf', tasksSheet: 'openTasks', projectsSheet: 'openProjects', calendarSheet: 'openCalendar', focusSheet: 'openFocus', hubSheet: 'openGoals', skillsSheet: 'openSkills', researchSheet: 'openResearch', actionsSheet: 'openActions', osSheet: 'openOverview', visionSheet: 'openVision', transcriptsSheet: 'openTranscripts', chartSheet: 'openChart', runningSheet: 'openRunning' };   // 7.4, 7.5: full pages too
+  const map = { memorySheet: 'openMemory', systemSheet: 'openSystem', knowledgeSheet: 'openKnowledge', perfSheet: 'openPerf', tasksSheet: 'openTasks', projectsSheet: 'openProjects', calendarSheet: 'openCalendar', focusSheet: 'openFocus', hubSheet: 'openGoals', skillsSheet: 'openSkills', researchSheet: 'openResearch', actionsSheet: 'openActions', osSheet: 'openOverview', visionSheet: 'openVision', transcriptsSheet: 'openTranscripts', chartSheet: 'openChart', runningSheet: 'openRunning', intgSheet: 'openIntegrations' };   // 7.4, 7.5: full pages too
   const sync = () => {
     let any = false;
     for (const [sheet, btn] of Object.entries(map)) {

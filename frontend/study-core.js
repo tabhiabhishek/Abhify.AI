@@ -266,3 +266,78 @@ export function qualityVerdict(probes) {
   const n = ['json_mcq', 'lesson_sections', 'fact'].filter((k) => probes[k]).length;
   return n === 3 ? 'good' : n === 2 ? 'weak' : 'poor';
 }
+
+/* ---------- Custom tab and module tests: port of backend/course_edit.py (cases: backend/tests/data/course_edit_cases.json) ---------- */
+export const MAX_MODULES = 30;
+export const MAX_LESSONS = 20;
+export const MAX_TITLE = 120;
+export const TEST_SIZE = 10;
+export const PASS_PERCENT = 70;
+const tidy = (s) => Array.from(String(s ?? '').replace(/\s+/g, ' ').trim()).slice(0, MAX_TITLE).join('').trim();
+const fail = (error) => ({ ok: false, error, title: null, modules: [], removed_lessons: [], renamed_lessons: [], removed_modules: [] });
+
+/** A course outline typed by the user (new, or an edit of a custom course): ids kept only when they were this course's. */
+export function cleanOutline(title, modules, oldModules = null, taxonomy = []) {
+  const old = oldModules || [];
+  const name = tidy(title);
+  if (Array.from(name).length < 2) return fail('Give the course a name (at least 2 characters).');
+  if (!Array.isArray(modules)) return fail('Add at least one module with at least one lesson.');
+  const oldMod = new Map(old.map((m) => [m.id, m]));
+  const oldLes = new Map();
+  for (const m of old) for (const l of m.lessons || []) oldLes.set(l.id, l);
+  const usedM = new Set(), usedL = new Set(), out = [];
+  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const idOf = (v) => (typeof v === 'string' && v ? v : null);
+  for (const m of modules) {
+    if (!isObj(m)) continue;
+    const mt = tidy(m.title);
+    const raw = Array.isArray(m.lessons) ? m.lessons : [];
+    const lessons = raw.map((l) => [isObj(l) ? l.id : null, tidy(isObj(l) ? l.title : l)]).filter(([, t]) => t);
+    if (!mt && !lessons.length) continue;
+    if (!mt) return fail('Every module needs a name.');
+    if (!lessons.length) return fail(`Module "${mt}" needs at least one lesson.`);
+    if (lessons.length > MAX_LESSONS) return fail(`Module "${mt}" has more than ${MAX_LESSONS} lessons. Split it into two modules.`);
+    let mid = idOf(m.id);
+    if (!oldMod.has(mid) || usedM.has(mid)) {
+      let n = 1;
+      while (oldMod.has(`m${n}`) || usedM.has(`m${n}`)) n++;
+      mid = `m${n}`;
+    }
+    usedM.add(mid);
+    const ls = [];
+    for (const [rawId, lt] of lessons) {
+      let lid = idOf(rawId);
+      if (!oldLes.has(lid) || usedL.has(lid)) {
+        let k = 1;
+        while (oldLes.has(`${mid}-${k}`) || usedL.has(`${mid}-${k}`)) k++;
+        lid = `${mid}-${k}`;
+      }
+      usedL.add(lid);
+      ls.push({ id: lid, title: lt });
+    }
+    const prev = oldMod.get(mid);
+    const skills = prev && prev.title === mt ? [...(prev.skills || [])] : findSkills(`${name} ${mt}`, taxonomy).slice(0, 4);
+    out.push({ id: mid, title: mt, skills, lessons: ls });
+  }
+  if (!out.length) return fail('Add at least one module with at least one lesson.');
+  if (out.length > MAX_MODULES) return fail(`A course can have up to ${MAX_MODULES} modules.`);
+  const newLes = new Map(out.flatMap((m) => m.lessons.map((l) => [l.id, l.title])));
+  const oldIds = [...oldLes.keys()];
+  return { ok: true, error: null, title: name, modules: out,
+    removed_lessons: oldIds.filter((i) => !newLes.has(i)),
+    renamed_lessons: oldIds.filter((i) => newLes.has(i) && newLes.get(i) !== oldLes.get(i).title),
+    removed_modules: [...oldMod.keys()].filter((i) => !usedM.has(i)) };
+}
+/** One module test's result from its answers (true = right). */
+export function moduleTest(answers) {
+  const total = answers.length, correct = answers.filter((a) => a === true).length;
+  const percent = total ? pyRound(100 * correct / total) : null;
+  return { total, correct, percent, passed: percent !== null && percent >= PASS_PERCENT };
+}
+/** The saved record for a module after a test: last and best score, times taken, passed once best >= 70%. */
+export function testRecord(prev, result, today) {
+  const p = prev || {};
+  const xs = [p.best, result.percent].filter((x) => x !== null && x !== undefined);
+  const best = xs.length ? Math.max(...xs) : null;
+  return { last: result.percent ?? null, best, taken: (Number(p.taken) || 0) + 1, passed: best !== null && best >= PASS_PERCENT, at: today };
+}

@@ -683,6 +683,9 @@ Total: 213 method+path entries in 35 groups.
 | GET | `/learn/courses/{cid}` | this computer only |  |
 | POST | `/learn/courses` | this computer only |  |
 | DELETE | `/learn/courses/{cid}` | this computer only |  |
+| POST | `/learn/courses/own` | this computer only | Custom tab: a course with the modules and lessons the user typed (no AI). |
+| PUT | `/learn/courses/{cid}/outline` | this computer only | Custom tab: save an edited outline of a custom course (ready-made courses are refused). |
+| POST | `/learn/courses/{cid}/test` | this computer only | MCQs: save a finished module test (10 questions; 70% passes; the best score is kept). |
 | POST | `/learn/lesson` | this computer only |  |
 | POST | `/learn/lesson/done` | this computer only |  |
 | POST | `/learn/mcq` | this computer only | One more batch for a course (the Study tab asks again as the list scrolls to the end). |

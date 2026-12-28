@@ -8,6 +8,7 @@ import ai.abhify.android.learn.StudyAi
 import ai.abhify.android.learn.StudyAndroid
 import ai.abhify.android.learn.StudyExtras
 import ai.abhify.android.learn.StudyReminderWorker
+import ai.abhify.android.learn.CourseEdit
 import ai.abhify.android.learn.StudyCore
 import ai.abhify.android.learn.StudyData
 import ai.abhify.android.learn.NoNewQuestions
@@ -35,10 +36,11 @@ import java.io.File
 class StudyState(private val vm: AppViewModel) {
     private val g = vm.g
 
-    enum class Section(val label: String, val glyph: String) { TODAY("Today", "☀"), COURSES("Courses", "📘"), PLAN("Interview plan", "🗓"), STORIES("STAR stories", "⭐"),
+    enum class Section(val label: String, val glyph: String) { TODAY("Today", "☀"), COURSES("Courses", "📘"), CUSTOM("Custom", "✏"), MCQS("Course MCQs", "✅"),
+        PLAN("Interview plan", "🗓"), STORIES("STAR stories", "⭐"),
         PROGRESS("Progress", "📈") }
-    enum class Screen { HOME, PREFS, COURSE, LESSON, REVISION, STORY, MOCK, TAILOR }
-    enum class CourseTab(val label: String) { ROADMAP("Roadmap"), PRACTICE("Practice"), INTERVIEW("Interview"), CARDS("Flashcards"), CAPSTONE("Capstone"), PROGRESS("Progress") }
+    enum class Screen { HOME, PREFS, COURSE, LESSON, REVISION, STORY, MOCK, TAILOR, EDITOR }
+    enum class CourseTab(val label: String) { ROADMAP("Roadmap"), PRACTICE("MCQs"), INTERVIEW("Interview"), CARDS("Flashcards"), CAPSTONE("Capstone"), PROGRESS("Progress") }
 
     /** One practice question on screen; [picked] once answered. */
     class PracticeQ(val q: StudyData.Question, val picked: Int? = null)
@@ -134,10 +136,10 @@ class StudyState(private val vm: AppViewModel) {
         }
     }
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
-    fun cancel() { job?.cancel(); job = null; busy.value = null; stopPractice() }
+    fun cancel() { job?.cancel(); job = null; busy.value = null; stopPractice(); stopTest() }
 
     // ------------------------------------------------------------------ navigation
-    fun open(s: Section) { cancel(); section.value = s; screen.value = Screen.HOME; error.value = null; refresh() }
+    fun open(s: Section) { cancel(); closeTest(); mcqMode.value = null; section.value = s; screen.value = Screen.HOME; error.value = null; refresh() }
     fun refresh() = task(null) {
         loading.value = true
         try {
@@ -148,6 +150,15 @@ class StudyState(private val vm: AppViewModel) {
             decksDue.intValue = io { runCatching { g.db.dueCards(null).size }.getOrDefault(0) }
             quality.value = io { service.qualityStatus(modelId()) }
             if (section.value == Section.STORIES) { stories.clear(); stories.addAll(io { service.stories() }) }
+            if (section.value == Section.MCQS && mcqMode.value == null) {               // Course MCQs: the chosen (or first) course's modules
+                val ids = st.value?.courses?.map { it.id }.orEmpty()
+                val pick = mcqCourse.value?.takeIf { it in ids } ?: ids.firstOrNull()
+                mcqCourse.value = pick
+                if (pick != null) {
+                    if (cid.value != pick) { practice.clear(); practiceModule.value = null; practiceWeak.value = false }
+                    cid.value = pick; detail.value = io { service.courseDetail(pick) }; dash.value = io { service.dashboard(pick) }
+                }
+            }
             if (section.value == Section.PROGRESS) {
                 val t0 = android.os.SystemClock.elapsedRealtime()
                 progress.value = io { service.progress() }
@@ -168,7 +179,8 @@ class StudyState(private val vm: AppViewModel) {
                 if (course != null) { mock.value = null; openCourse(course, CourseTab.INTERVIEW); loadCourseMocks() }
                 else if (mock.value != null) { mock.value = null; loadMocks() } else { screen.value = Screen.HOME; refresh() } }
             Screen.TAILOR -> { cancel(); screen.value = Screen.HOME; tailored.value = null; refresh() }
-            Screen.HOME -> return false
+            Screen.EDITOR -> { cancel(); draft.value = null; screen.value = Screen.HOME; section.value = Section.CUSTOM; refresh() }
+            Screen.HOME -> { if (section.value == Section.MCQS && mcqMode.value != null) { mcqMenu(); return true }; return false }
         }
         return true
     }
@@ -182,14 +194,14 @@ class StudyState(private val vm: AppViewModel) {
 
     fun openCourse(id: String, tab: CourseTab? = null) {
         cancel()
-        if (cid.value != id) { practice.clear(); practiceModule.value = null; practiceWeak.value = false; lesson.value = null }
+        if (cid.value != id) { practice.clear(); practiceModule.value = null; practiceWeak.value = false; lesson.value = null; closeTest() }
         cid.value = id; tab?.let { courseTab.value = it }
         task(null) {
             loading.value = true
             try {
                 detail.value = io { service.courseDetail(id) }; dash.value = io { service.dashboard(id) }
                 screen.value = if (dash.value?.prefs?.chosen == true) Screen.COURSE else Screen.PREFS
-                if (screen.value == Screen.COURSE && courseTab.value == CourseTab.PRACTICE && practice.isEmpty()) startPractice(practiceModule.value, practiceWeak.value)
+                if (screen.value == Screen.COURSE && courseTab.value == CourseTab.PRACTICE && practice.isEmpty() && testModule.value == null) startPractice(practiceModule.value, practiceWeak.value)
                 if (screen.value == Screen.COURSE && courseTab.value == CourseTab.INTERVIEW) courseMocks.apply { clear(); addAll(io { service.mockList(id) }) }
             } finally { loading.value = false }
         }
@@ -212,7 +224,7 @@ class StudyState(private val vm: AppViewModel) {
     fun buildOverview() { val id = cid.value ?: return; task("Building the course overview…") { io { service.buildOverview(id) }; reloadCourse() } }
 
     fun pickTab(t: CourseTab) {
-        if (t != CourseTab.PRACTICE) stopPractice()
+        if (t != CourseTab.PRACTICE) { stopPractice(); closeTest() }
         courseTab.value = t
         when (t) {
             CourseTab.PRACTICE -> if (practice.isEmpty()) startPractice(null, false)
@@ -285,7 +297,7 @@ class StudyState(private val vm: AppViewModel) {
     }
     fun practiseModule(moduleId: String?, weak: Boolean = false) {
         val id = cid.value ?: return
-        cancel(); courseTab.value = CourseTab.PRACTICE
+        cancel(); closeTest(); courseTab.value = CourseTab.PRACTICE
         if (screen.value == Screen.COURSE) { startPractice(moduleId, weak); return }
         practice.clear(); practiceModule.value = moduleId; practiceWeak.value = weak; practiceError.value = null
         openCourse(id, CourseTab.PRACTICE)                       // starts this practice once the course is open
@@ -329,6 +341,146 @@ class StudyState(private val vm: AppViewModel) {
             runCatching { io { service.answer(p.q, ok, p.q.skill.ifEmpty { detail.value?.course?.title ?: "General" }, p.q.courseId ?: cid.value) } }
                 .onFailure { message.value = "Your answer couldn't be saved." }
         }
+    }
+
+    // ------------------------------------------------------------------ Custom tab: write or edit your own course (CourseEdit rules)
+    data class DraftLesson(val id: String? = null, val title: String = "", val done: Boolean = false)
+    data class DraftModule(val id: String? = null, val title: String = "", val lessons: List<DraftLesson> = listOf(DraftLesson()))
+    /** The course being written ([cid] null) or edited, and its finished lessons (removing one asks first). */
+    class Draft(val cid: String?, val doneIds: List<String>)
+    val draft = mutableStateOf<Draft?>(null)
+    val draftTitle = mutableStateOf("")
+    val draftModules = mutableStateListOf<DraftModule>()
+    val draftFocus = mutableStateOf<Pair<Int, Int>?>(null)        // (module, lesson) to focus after adding a row
+
+    fun openEditor(courseId: String?) {
+        cancel(); section.value = Section.CUSTOM; error.value = null
+        if (courseId == null) {
+            draftTitle.value = ""; draftModules.clear(); draftModules += DraftModule(); draft.value = Draft(null, emptyList()); screen.value = Screen.EDITOR
+            return
+        }
+        task(null) {
+            val det = io { service.courseDetail(courseId) }
+            if (det.course.track != null) throw StudyError("Ready-made courses can't be edited. Write your own course in the Custom tab instead.")
+            draftModules.clear()
+            draftModules.addAll(det.modules.map { mv -> DraftModule(mv.module.id, mv.module.title, mv.lessons.map { DraftLesson(it.id, it.title, it.done) }) })
+            draftTitle.value = det.course.title
+            draft.value = Draft(courseId, det.modules.flatMap { m -> m.lessons.filter { it.done }.map { it.id } })
+            screen.value = Screen.EDITOR
+        }
+    }
+    fun setModuleTitle(mi: Int, t: String) { draftModules.getOrNull(mi)?.let { draftModules[mi] = it.copy(title = t.replace('\n', ' ').take(CourseEdit.MAX_TITLE)) } }
+    /** A pasted list (one lesson per line) becomes one lesson per line. */
+    fun setLessonTitle(mi: Int, li: Int, t: String) {
+        val m = draftModules.getOrNull(mi) ?: return
+        if (li !in m.lessons.indices) return
+        if ('\n' !in t) { draftModules[mi] = m.copy(lessons = m.lessons.toMutableList().also { it[li] = it[li].copy(title = t.take(CourseEdit.MAX_TITLE)) }); return }
+        val lines = t.split('\n').map { it.replace(LIST_MARK, "").trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return
+        val ls = m.lessons.toMutableList()
+        ls[li] = ls[li].copy(title = lines.first().take(CourseEdit.MAX_TITLE))
+        ls.addAll(li + 1, lines.drop(1).map { DraftLesson(title = it.take(CourseEdit.MAX_TITLE)) })
+        draftModules[mi] = m.copy(lessons = ls); draftFocus.value = mi to li + lines.size - 1
+    }
+    fun addModule() { draftModules += DraftModule(); draftFocus.value = draftModules.size - 1 to -1 }
+    fun addLesson(mi: Int, after: Int) {
+        val m = draftModules.getOrNull(mi) ?: return
+        draftModules[mi] = m.copy(lessons = m.lessons.toMutableList().also { it.add((after + 1).coerceIn(0, it.size), DraftLesson()) })
+        draftFocus.value = mi to (after + 1).coerceIn(0, m.lessons.size)
+    }
+    fun moveModule(mi: Int, by: Int) { val j = mi + by; if (mi in draftModules.indices && j in draftModules.indices) { val x = draftModules[mi]; draftModules[mi] = draftModules[j]; draftModules[j] = x } }
+    fun moveLesson(mi: Int, li: Int, by: Int) {
+        val m = draftModules.getOrNull(mi) ?: return; val j = li + by
+        if (li !in m.lessons.indices || j !in m.lessons.indices) return
+        draftModules[mi] = m.copy(lessons = m.lessons.toMutableList().also { val x = it[li]; it[li] = it[j]; it[j] = x })
+    }
+    fun removeModule(mi: Int) { if (mi in draftModules.indices) draftModules.removeAt(mi); if (draftModules.isEmpty()) draftModules += DraftModule() }
+    fun removeLesson(mi: Int, li: Int) {
+        val m = draftModules.getOrNull(mi) ?: return
+        val ls = m.lessons.toMutableList().also { if (li in it.indices) it.removeAt(li) }
+        draftModules[mi] = m.copy(lessons = ls.ifEmpty { listOf(DraftLesson()) })
+    }
+    /** Finished lessons this save would remove (their progress goes with them). */
+    fun lostOnSave(): Int {
+        val d = draft.value ?: return 0
+        val kept = draftModules.filter { it.title.isNotBlank() }.flatMap { m -> m.lessons.filter { it.title.isNotBlank() }.mapNotNull { it.id } }.toSet()
+        return d.doneIds.count { it !in kept }
+    }
+    fun saveDraft() {
+        val d = draft.value ?: return
+        val mods = draftModules.map { m -> CourseEdit.ModuleIn(m.id, m.title, m.lessons.map { CourseEdit.LessonIn(it.id, it.title) }) }
+        val title = draftTitle.value
+        task(if (d.cid == null) "Creating your course…" else "Saving your course…") {
+            val c = io { if (d.cid == null) service.ownCourse(title, mods) else service.editCourse(d.cid, title, mods) }
+            draft.value = null; message.value = if (d.cid == null) "Course created" else "Course saved"
+            openCourse(c.id, CourseTab.ROADMAP)
+        }
+    }
+
+    // ------------------------------------------------------------------ module test: 10 questions on one module, scored at the end
+    val testModule = mutableStateOf<String?>(null)
+    val testQs = mutableStateListOf<PracticeQ>()
+    val testBusy = mutableStateOf(false)
+    val testError = mutableStateOf<String?>(null)
+    val testDone = mutableStateOf(false)
+    val testResult = mutableStateOf<StudyService.TestOutcome?>(null)
+    private var testJob: Job? = null
+
+    fun startTest(moduleId: String) {
+        val id = cid.value ?: return
+        stopPractice(); stopTest()
+        testModule.value = moduleId; testQs.clear(); testError.value = null; testDone.value = false; testResult.value = null; testBusy.value = true
+        if (screen.value == Screen.COURSE) courseTab.value = CourseTab.PRACTICE
+        testJob = vm.viewModelScope.launch {
+            try {
+                val asked = ArrayList<String>()
+                var round = 0
+                while (round < 5 && testQs.size < CourseEdit.TEST_SIZE) {
+                    val b = try { io { service.courseMcq(id, round, asked.takeLast(40), moduleId, false) } } catch (e: NoNewQuestions) { null }
+                    round++
+                    b?.questions?.forEach { q -> if (testQs.size < CourseEdit.TEST_SIZE && asked.none { it.equals(q.q, ignoreCase = true) }) { asked += q.q; testQs += PracticeQ(q) } }
+                }
+                if (testQs.size < 5) { testQs.clear(); testError.value = "Couldn't write enough questions for a test. Try again, or pick another module." }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { if (testQs.size < 5) { testQs.clear(); testError.value = fail(e) } }
+            finally { testBusy.value = false }
+        }
+    }
+    fun testPick(i: Int, k: Int) { if (testDone.value) return; val p = testQs.getOrNull(i) ?: return; testQs[i] = PracticeQ(p.q, k) }
+    fun finishTest() {
+        val id = cid.value ?: return; val mid = testModule.value ?: return
+        if (testDone.value || testQs.isEmpty() || testQs.any { it.picked == null }) return
+        testDone.value = true
+        val qs = testQs.toList()
+        vm.viewModelScope.launch(NonCancellable) {
+            val answers = qs.map { it.picked == it.q.answer }
+            qs.forEachIndexed { i, p ->                                       // each answer counts for mastery and review, like practice
+                runCatching { io { service.answer(p.q, answers[i], p.q.skill.ifEmpty { detail.value?.course?.title ?: "General" }, id, mid) } }
+            }
+            runCatching { io { service.recordTest(id, mid, answers) } }
+                .onSuccess { r -> testResult.value = r; runCatching { dash.value = io { service.dashboard(id) } } }
+                .onFailure { testError.value = "Your test score couldn't be saved: ${fail(it)}" }
+        }
+    }
+    fun stopTest() { testJob?.cancel(); testJob = null; testBusy.value = false }
+    fun closeTest() { stopTest(); testModule.value = null; testQs.clear(); testResult.value = null; testDone.value = false; testError.value = null }
+
+    // ------------------------------------------------------------------ Course MCQs tab: any course, then a module's practice or test
+    val mcqCourse = mutableStateOf<String?>(null)
+    val mcqMode = mutableStateOf<String?>(null)                    // null = the module list, MODE_PRACTICE or MODE_TEST
+
+    fun openMcqCourse(id: String) {
+        cancel(); closeTest(); mcqMode.value = null; mcqCourse.value = id
+        if (cid.value != id) { practice.clear(); practiceModule.value = null; practiceWeak.value = false }
+        cid.value = id
+        task(null) { loading.value = true; try { detail.value = io { service.courseDetail(id) }; dash.value = io { service.dashboard(id) } } finally { loading.value = false } }
+    }
+    fun mcqPractice(moduleId: String?, weak: Boolean) { closeTest(); mcqMode.value = MODE_PRACTICE; startPractice(moduleId, weak) }
+    fun mcqTest(moduleId: String) { mcqMode.value = MODE_TEST; startTest(moduleId) }
+    fun mcqMenu() {
+        cancel(); closeTest(); mcqMode.value = null
+        val id = cid.value ?: return
+        task(null) { dash.value = io { service.dashboard(id) } }
     }
 
     // ------------------------------------------------------------------ revision (flashcards + missed questions)
@@ -536,6 +688,9 @@ class StudyState(private val vm: AppViewModel) {
 
     companion object {
         const val NO_NEW = "No new questions for this module right now. Try another module or come back later."
+        const val MODE_PRACTICE = "practice"
+        const val MODE_TEST = "test"
+        private val LIST_MARK = Regex("^\\s*(?:[-*•]|\\d+[.)])\\s+")   // "1. ", "- " before a pasted lesson
         const val SYSTEM = "You are a patient, accurate tutor helping someone prepare for job interviews."
         const val NO_MODEL = "No AI model is on this phone yet. Study writes lessons and questions with the model on this phone: download one in Model Hub (Study never downloads anything by itself)."
         val MINUTES = listOf(30, 45, 60, 90, 120)

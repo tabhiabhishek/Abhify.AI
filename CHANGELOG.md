@@ -3,6 +3,12 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 10.0.0 study]: write or edit your own course, module tests, Course MCQs tab (source only, not built)
+- **Custom tab (Study, all three platforms):** write a course yourself (modules and lessons, no AI needed) or let the AI draft one from a topic, then edit it: rename, reorder, add or remove modules and lessons. Progress stays with the lessons you keep; removing a finished lesson asks first; removed ids are never reused. Ready-made courses stay read-only.
+- **Module tests:** 10 questions on one module, scored at the end; 70% passes and the best score is kept (shown on the Roadmap and in Course MCQs). Each answer also counts for mastery and review, like practice.
+- **Course MCQs tab:** pick any course, then practise one module, all modules or weak topics first, or take a module test. The course's "Practice" tab is now called "MCQs", and every Roadmap module has "MCQs" and "Module test".
+- Shared rules in `backend/course_edit.py` (reference), `frontend/study-core.js` and Android `learn/CourseEdit.kt`, checked against `tests/data/course_edit_cases.json` on all three. New routes: `POST /learn/courses/own`, `PUT /learn/courses/{cid}/outline`, `POST /learn/courses/{cid}/test`. Test scores are stored in each course in the existing Study data (no schema change). Web shell revision ui1000.4.
+
 ## [Unreleased: 10.0.0-dev.3]: the command center: open pages, search and start things from chat (source only)
 
 **Say it in chat (all three platforms; approved plan 2.2, D4/D5).** The shared intent rules from dev.1 now run before anything else in the chat. Nothing is sent anywhere to decide; anything else you type is answered exactly as before.

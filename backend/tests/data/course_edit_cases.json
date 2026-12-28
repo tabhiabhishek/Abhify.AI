@@ -1,0 +1,1221 @@
+{
+ "limits": {
+  "max_modules": 30,
+  "max_lessons": 20,
+  "max_title": 120,
+  "test_size": 10,
+  "pass_percent": 70
+ },
+ "clean": [
+  {
+   "name": "new course",
+   "title": "  Kafka   for beginners ",
+   "modules": [
+    {
+     "title": "Basics",
+     "lessons": [
+      {
+       "title": "What is Kafka"
+      },
+      {
+       "title": " "
+      },
+      "Topics and partitions"
+     ]
+    },
+    {
+     "title": "",
+     "lessons": []
+    },
+    {
+     "title": "Python clients",
+     "lessons": [
+      "Producing with Python",
+      "Consuming with Python"
+     ]
+    }
+   ],
+   "old": null,
+   "expect": {
+    "ok": true,
+    "error": null,
+    "title": "Kafka for beginners",
+    "modules": [
+     {
+      "id": "m1",
+      "title": "Basics",
+      "skills": [
+       "Kafka"
+      ],
+      "lessons": [
+       {
+        "id": "m1-1",
+        "title": "What is Kafka"
+       },
+       {
+        "id": "m1-2",
+        "title": "Topics and partitions"
+       }
+      ]
+     },
+     {
+      "id": "m2",
+      "title": "Python clients",
+      "skills": [
+       "Kafka",
+       "Python"
+      ],
+      "lessons": [
+       {
+        "id": "m2-1",
+        "title": "Producing with Python"
+       },
+       {
+        "id": "m2-2",
+        "title": "Consuming with Python"
+       }
+      ]
+     }
+    ],
+    "removed_lessons": [],
+    "renamed_lessons": [],
+    "removed_modules": []
+   }
+  },
+  {
+   "name": "ids sent for a new course are not trusted",
+   "title": "Rust",
+   "modules": [
+    {
+     "id": "m9",
+     "title": "Ownership",
+     "lessons": [
+      {
+       "id": "x-1",
+       "title": "Moves"
+      }
+     ]
+    }
+   ],
+   "old": null,
+   "expect": {
+    "ok": true,
+    "error": null,
+    "title": "Rust",
+    "modules": [
+     {
+      "id": "m1",
+      "title": "Ownership",
+      "skills": [
+       "Rust"
+      ],
+      "lessons": [
+       {
+        "id": "m1-1",
+        "title": "Moves"
+       }
+      ]
+     }
+    ],
+    "removed_lessons": [],
+    "renamed_lessons": [],
+    "removed_modules": []
+   }
+  },
+  {
+   "name": "rename, reorder, remove, add",
+   "title": "Kafka",
+   "modules": [
+    {
+     "id": "m2",
+     "title": "Kafka in production",
+     "lessons": [
+      {
+       "id": "m2-2",
+       "title": "Monitoring"
+      },
+      {
+       "id": "m2-1",
+       "title": "Replication and ISR"
+      }
+     ]
+    },
+    {
+     "id": "m1",
+     "title": "Kafka basics",
+     "lessons": [
+      {
+       "id": "m1-1",
+       "title": "Topics and partitions"
+      },
+      {
+       "id": "m1-3",
+       "title": "Consumers"
+      },
+      {
+       "title": "Consumer groups"
+      }
+     ]
+    },
+    {
+     "title": "Kafka Streams",
+     "lessons": [
+      "KStreams and KTables"
+     ]
+    }
+   ],
+   "old": [
+    {
+     "id": "m1",
+     "title": "Kafka basics",
+     "skills": [
+      "Kafka"
+     ],
+     "lessons": [
+      {
+       "id": "m1-1",
+       "title": "Topics and partitions"
+      },
+      {
+       "id": "m1-2",
+       "title": "Producers"
+      },
+      {
+       "id": "m1-3",
+       "title": "Consumers"
+      }
+     ]
+    },
+    {
+     "id": "m2",
+     "title": "Kafka in production",
+     "skills": [
+      "Kafka",
+      "DevOps"
+     ],
+     "lessons": [
+      {
+       "id": "m2-1",
+       "title": "Replication"
+      },
+      {
+       "id": "m2-2",
+       "title": "Monitoring"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "error": null,
+    "title": "Kafka",
+    "modules": [
+     {
+      "id": "m2",
+      "title": "Kafka in production",
+      "skills": [
+       "Kafka",
+       "DevOps"
+      ],
+      "lessons": [
+       {
+        "id": "m2-2",
+        "title": "Monitoring"
+       },
+       {
+        "id": "m2-1",
+        "title": "Replication and ISR"
+       }
+      ]
+     },
+     {
+      "id": "m1",
+      "title": "Kafka basics",
+      "skills": [
+       "Kafka"
+      ],
+      "lessons": [
+       {
+        "id": "m1-1",
+        "title": "Topics and partitions"
+       },
+       {
+        "id": "m1-3",
+        "title": "Consumers"
+       },
+       {
+        "id": "m1-4",
+        "title": "Consumer groups"
+       }
+      ]
+     },
+     {
+      "id": "m3",
+      "title": "Kafka Streams",
+      "skills": [
+       "Kafka"
+      ],
+      "lessons": [
+       {
+        "id": "m3-1",
+        "title": "KStreams and KTables"
+       }
+      ]
+     }
+    ],
+    "removed_lessons": [
+     "m1-2"
+    ],
+    "renamed_lessons": [
+     "m2-1"
+    ],
+    "removed_modules": []
+   }
+  },
+  {
+   "name": "a removed module's id is not reused",
+   "title": "Kafka",
+   "modules": [
+    {
+     "id": "m2",
+     "title": "Kafka ops",
+     "lessons": [
+      {
+       "id": "m2-1",
+       "title": "Replication"
+      }
+     ]
+    },
+    {
+     "title": "New module",
+     "lessons": [
+      "One"
+     ]
+    }
+   ],
+   "old": [
+    {
+     "id": "m1",
+     "title": "Kafka basics",
+     "skills": [
+      "Kafka"
+     ],
+     "lessons": [
+      {
+       "id": "m1-1",
+       "title": "Topics and partitions"
+      },
+      {
+       "id": "m1-2",
+       "title": "Producers"
+      },
+      {
+       "id": "m1-3",
+       "title": "Consumers"
+      }
+     ]
+    },
+    {
+     "id": "m2",
+     "title": "Kafka in production",
+     "skills": [
+      "Kafka",
+      "DevOps"
+     ],
+     "lessons": [
+      {
+       "id": "m2-1",
+       "title": "Replication"
+      },
+      {
+       "id": "m2-2",
+       "title": "Monitoring"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "error": null,
+    "title": "Kafka",
+    "modules": [
+     {
+      "id": "m2",
+      "title": "Kafka ops",
+      "skills": [
+       "Kafka"
+      ],
+      "lessons": [
+       {
+        "id": "m2-1",
+        "title": "Replication"
+       }
+      ]
+     },
+     {
+      "id": "m3",
+      "title": "New module",
+      "skills": [
+       "Kafka"
+      ],
+      "lessons": [
+       {
+        "id": "m3-1",
+        "title": "One"
+       }
+      ]
+     }
+    ],
+    "removed_lessons": [
+     "m1-1",
+     "m1-2",
+     "m1-3",
+     "m2-2"
+    ],
+    "renamed_lessons": [],
+    "removed_modules": [
+     "m1"
+    ]
+   }
+  },
+  {
+   "name": "a lesson moved to another module keeps its id",
+   "title": "Kafka",
+   "modules": [
+    {
+     "id": "m1",
+     "title": "Kafka basics",
+     "lessons": [
+      {
+       "id": "m1-1",
+       "title": "Topics and partitions"
+      },
+      {
+       "id": "m2-1",
+       "title": "Replication"
+      }
+     ]
+    }
+   ],
+   "old": [
+    {
+     "id": "m1",
+     "title": "Kafka basics",
+     "skills": [
+      "Kafka"
+     ],
+     "lessons": [
+      {
+       "id": "m1-1",
+       "title": "Topics and partitions"
+      },
+      {
+       "id": "m1-2",
+       "title": "Producers"
+      },
+      {
+       "id": "m1-3",
+       "title": "Consumers"
+      }
+     ]
+    },
+    {
+     "id": "m2",
+     "title": "Kafka in production",
+     "skills": [
+      "Kafka",
+      "DevOps"
+     ],
+     "lessons": [
+      {
+       "id": "m2-1",
+       "title": "Replication"
+      },
+      {
+       "id": "m2-2",
+       "title": "Monitoring"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "error": null,
+    "title": "Kafka",
+    "modules": [
+     {
+      "id": "m1",
+      "title": "Kafka basics",
+      "skills": [
+       "Kafka"
+      ],
+      "lessons": [
+       {
+        "id": "m1-1",
+        "title": "Topics and partitions"
+       },
+       {
+        "id": "m2-1",
+        "title": "Replication"
+       }
+      ]
+     }
+    ],
+    "removed_lessons": [
+     "m1-2",
+     "m1-3",
+     "m2-2"
+    ],
+    "renamed_lessons": [],
+    "removed_modules": [
+     "m2"
+    ]
+   }
+  },
+  {
+   "name": "the same id twice gets a new one",
+   "title": "Kafka",
+   "modules": [
+    {
+     "id": "m1",
+     "title": "A",
+     "lessons": [
+      {
+       "id": "m1-1",
+       "title": "One"
+      },
+      {
+       "id": "m1-1",
+       "title": "Two"
+      }
+     ]
+    },
+    {
+     "id": "m1",
+     "title": "B",
+     "lessons": [
+      {
+       "id": "m1-2",
+       "title": "Three"
+      }
+     ]
+    }
+   ],
+   "old": [
+    {
+     "id": "m1",
+     "title": "Kafka basics",
+     "skills": [
+      "Kafka"
+     ],
+     "lessons": [
+      {
+       "id": "m1-1",
+       "title": "Topics and partitions"
+      },
+      {
+       "id": "m1-2",
+       "title": "Producers"
+      },
+      {
+       "id": "m1-3",
+       "title": "Consumers"
+      }
+     ]
+    },
+    {
+     "id": "m2",
+     "title": "Kafka in production",
+     "skills": [
+      "Kafka",
+      "DevOps"
+     ],
+     "lessons": [
+      {
+       "id": "m2-1",
+       "title": "Replication"
+      },
+      {
+       "id": "m2-2",
+       "title": "Monitoring"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "error": null,
+    "title": "Kafka",
+    "modules": [
+     {
+      "id": "m1",
+      "title": "A",
+      "skills": [
+       "Kafka"
+      ],
+      "lessons": [
+       {
+        "id": "m1-1",
+        "title": "One"
+       },
+       {
+        "id": "m1-4",
+        "title": "Two"
+       }
+      ]
+     },
+     {
+      "id": "m3",
+      "title": "B",
+      "skills": [
+       "Kafka"
+      ],
+      "lessons": [
+       {
+        "id": "m1-2",
+        "title": "Three"
+       }
+      ]
+     }
+    ],
+    "removed_lessons": [
+     "m1-3",
+     "m2-1",
+     "m2-2"
+    ],
+    "renamed_lessons": [
+     "m1-1",
+     "m1-2"
+    ],
+    "removed_modules": [
+     "m2"
+    ]
+   }
+  },
+  {
+   "name": "long titles are cut",
+   "title": "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK",
+   "modules": [
+    {
+     "title": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+     "lessons": [
+      "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+     ]
+    }
+   ],
+   "old": null,
+   "expect": {
+    "ok": true,
+    "error": null,
+    "title": "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK",
+    "modules": [
+     {
+      "id": "m1",
+      "title": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+      "skills": [],
+      "lessons": [
+       {
+        "id": "m1-1",
+        "title": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+       }
+      ]
+     }
+    ],
+    "removed_lessons": [],
+    "renamed_lessons": [],
+    "removed_modules": []
+   }
+  },
+  {
+   "name": "short name",
+   "title": " a ",
+   "modules": [
+    {
+     "title": "Basics",
+     "lessons": [
+      "One"
+     ]
+    }
+   ],
+   "old": null,
+   "expect": {
+    "ok": false,
+    "error": "Give the course a name (at least 2 characters).",
+    "title": null,
+    "modules": [],
+    "removed_lessons": [],
+    "renamed_lessons": [],
+    "removed_modules": []
+   }
+  },
+  {
+   "name": "no modules",
+   "title": "Kafka",
+   "modules": [],
+   "old": null,
+   "expect": {
+    "ok": false,
+    "error": "Add at least one module with at least one lesson.",
+    "title": null,
+    "modules": [],
+    "removed_lessons": [],
+    "renamed_lessons": [],
+    "removed_modules": []
+   }
+  },
+  {
+   "name": "only blank rows",
+   "title": "Kafka",
+   "modules": [
+    {
+     "title": " ",
+     "lessons": [
+      " ",
+      ""
+     ]
+    }
+   ],
+   "old": null,
+   "expect": {
+    "ok": false,
+    "error": "Add at least one module with at least one lesson.",
+    "title": null,
+    "modules": [],
+    "removed_lessons": [],
+    "renamed_lessons": [],
+    "removed_modules": []
+   }
+  },
+  {
+   "name": "module without lessons",
+   "title": "Kafka",
+   "modules": [
+    {
+     "title": "Basics",
+     "lessons": []
+    }
+   ],
+   "old": null,
+   "expect": {
+    "ok": false,
+    "error": "Module \"Basics\" needs at least one lesson.",
+    "title": null,
+    "modules": [],
+    "removed_lessons": [],
+    "renamed_lessons": [],
+    "removed_modules": []
+   }
+  },
+  {
+   "name": "lessons without a module name",
+   "title": "Kafka",
+   "modules": [
+    {
+     "title": "",
+     "lessons": [
+      "One"
+     ]
+    }
+   ],
+   "old": null,
+   "expect": {
+    "ok": false,
+    "error": "Every module needs a name.",
+    "title": null,
+    "modules": [],
+    "removed_lessons": [],
+    "renamed_lessons": [],
+    "removed_modules": []
+   }
+  },
+  {
+   "name": "too many lessons",
+   "title": "Kafka",
+   "modules": [
+    {
+     "title": "Big",
+     "lessons": [
+      "L0",
+      "L1",
+      "L2",
+      "L3",
+      "L4",
+      "L5",
+      "L6",
+      "L7",
+      "L8",
+      "L9",
+      "L10",
+      "L11",
+      "L12",
+      "L13",
+      "L14",
+      "L15",
+      "L16",
+      "L17",
+      "L18",
+      "L19",
+      "L20"
+     ]
+    }
+   ],
+   "old": null,
+   "expect": {
+    "ok": false,
+    "error": "Module \"Big\" has more than 20 lessons. Split it into two modules.",
+    "title": null,
+    "modules": [],
+    "removed_lessons": [],
+    "renamed_lessons": [],
+    "removed_modules": []
+   }
+  },
+  {
+   "name": "too many modules",
+   "title": "Kafka",
+   "modules": [
+    {
+     "title": "M0",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M1",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M2",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M3",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M4",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M5",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M6",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M7",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M8",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M9",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M10",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M11",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M12",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M13",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M14",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M15",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M16",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M17",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M18",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M19",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M20",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M21",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M22",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M23",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M24",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M25",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M26",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M27",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M28",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M29",
+     "lessons": [
+      "L"
+     ]
+    },
+    {
+     "title": "M30",
+     "lessons": [
+      "L"
+     ]
+    }
+   ],
+   "old": null,
+   "expect": {
+    "ok": false,
+    "error": "A course can have up to 30 modules.",
+    "title": null,
+    "modules": [],
+    "removed_lessons": [],
+    "renamed_lessons": [],
+    "removed_modules": []
+   }
+  },
+  {
+   "name": "not a list",
+   "title": "Kafka",
+   "modules": "nope",
+   "old": null,
+   "expect": {
+    "ok": false,
+    "error": "Add at least one module with at least one lesson.",
+    "title": null,
+    "modules": [],
+    "removed_lessons": [],
+    "renamed_lessons": [],
+    "removed_modules": []
+   }
+  }
+ ],
+ "test": [
+  {
+   "answers": [],
+   "expect": {
+    "total": 0,
+    "correct": 0,
+    "percent": null,
+    "passed": false
+   }
+  },
+  {
+   "answers": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "expect": {
+    "total": 10,
+    "correct": 10,
+    "percent": 100,
+    "passed": true
+   }
+  },
+  {
+   "answers": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false
+   ],
+   "expect": {
+    "total": 10,
+    "correct": 7,
+    "percent": 70,
+    "passed": true
+   }
+  },
+  {
+   "answers": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false
+   ],
+   "expect": {
+    "total": 10,
+    "correct": 6,
+    "percent": 60,
+    "passed": false
+   }
+  },
+  {
+   "answers": [
+    true,
+    false,
+    true,
+    false,
+    true,
+    false,
+    true,
+    false,
+    true,
+    false
+   ],
+   "expect": {
+    "total": 10,
+    "correct": 5,
+    "percent": 50,
+    "passed": false
+   }
+  },
+  {
+   "answers": [
+    true,
+    true,
+    false
+   ],
+   "expect": {
+    "total": 3,
+    "correct": 2,
+    "percent": 67,
+    "passed": false
+   }
+  },
+  {
+   "answers": [
+    true,
+    true,
+    false
+   ],
+   "expect": {
+    "total": 3,
+    "correct": 2,
+    "percent": 67,
+    "passed": false
+   }
+  },
+  {
+   "answers": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "expect": {
+    "total": 8,
+    "correct": 1,
+    "percent": 12,
+    "passed": false
+   }
+  }
+ ],
+ "record": [
+  {
+   "prev": null,
+   "answers": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false
+   ],
+   "today": "2026-12-05",
+   "expect": {
+    "last": 60,
+    "best": 60,
+    "taken": 1,
+    "passed": false,
+    "at": "2026-12-05"
+   }
+  },
+  {
+   "prev": {
+    "last": 60,
+    "best": 60,
+    "taken": 1,
+    "passed": false,
+    "at": "2026-12-01"
+   },
+   "answers": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "today": "2026-12-05",
+   "expect": {
+    "last": 90,
+    "best": 90,
+    "taken": 2,
+    "passed": true,
+    "at": "2026-12-05"
+   }
+  },
+  {
+   "prev": {
+    "last": 90,
+    "best": 90,
+    "taken": 2,
+    "passed": true,
+    "at": "2026-12-02"
+   },
+   "answers": [
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "today": "2026-12-05",
+   "expect": {
+    "last": 30,
+    "best": 90,
+    "taken": 3,
+    "passed": true,
+    "at": "2026-12-05"
+   }
+  },
+  {
+   "prev": null,
+   "answers": [],
+   "today": "2026-12-05",
+   "expect": {
+    "last": null,
+    "best": null,
+    "taken": 1,
+    "passed": false,
+    "at": "2026-12-05"
+   }
+  }
+ ]
+}

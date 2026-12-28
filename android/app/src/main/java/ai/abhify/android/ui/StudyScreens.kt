@@ -1,5 +1,14 @@
 package ai.abhify.android.ui
 
+import ai.abhify.android.learn.CourseEdit
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
 import ai.abhify.android.learn.StudyCore
 import ai.abhify.android.learn.StudyData
 import ai.abhify.android.learn.StudyService
@@ -79,7 +88,7 @@ fun StudyPrepView(vm: AppViewModel) {
     val s = vm.study
     LaunchedEffect(Unit) { if (s.st.value == null && s.screen.value == Screen.HOME) s.refresh() }
     DisposableEffect(Unit) { onDispose { s.cancel() } }                 // leaving Prepare stops any AI work it started
-    androidx.activity.compose.BackHandler(enabled = s.screen.value != Screen.HOME) { s.back() }
+    androidx.activity.compose.BackHandler(enabled = s.screen.value != Screen.HOME || (s.section.value == Section.MCQS && s.mcqMode.value != null)) { s.back() }
     Column(Modifier.fillMaxSize()) {
         if (s.screen.value == Screen.HOME)
             SectionChips(Section.entries.map { it.label }, s.section.value.ordinal, Modifier.padding(horizontal = Dimens.gutter, vertical = Dimens.tiny)) { s.open(Section.entries[it]) }
@@ -87,6 +96,7 @@ fun StudyPrepView(vm: AppViewModel) {
             when (s.screen.value) {
                 Screen.HOME -> when (s.section.value) {
                     Section.TODAY -> TodayView(vm); Section.COURSES -> CoursesView(vm); Section.PLAN -> PlanView(vm); Section.STORIES -> StoriesView(vm)
+                    Section.CUSTOM -> CustomView(vm); Section.MCQS -> CourseMcqsView(vm)
                     Section.PROGRESS -> ProgressView(vm)
                 }
                 Screen.PREFS -> PrefsView(vm)
@@ -96,6 +106,7 @@ fun StudyPrepView(vm: AppViewModel) {
                 Screen.STORY -> StoryEditor(vm)
                 Screen.MOCK -> MockView(vm)
                 Screen.TAILOR -> TailorView(vm)
+                Screen.EDITOR -> EditorView(vm)
             }
         }
     }
@@ -455,6 +466,7 @@ private fun CoursesView(vm: AppViewModel) {
             Muted("The AI on this phone writes a course outline for this topic; check it covers what you need.")
             GradientButton("Create course", { s.customCourse(topic) }, Modifier.fillMaxWidth(), enabled = topic.trim().length >= 2 && s.busy.value == null)
         }
+        TextButton({ s.open(Section.CUSTOM) }) { Text("Write your own modules and lessons, or edit a course you made: Custom") }
     }
 }
 
@@ -520,7 +532,7 @@ private fun CourseView(vm: AppViewModel) {
         // unlimited practice: when the last item (the loader) is visible, ask for the next batch (one at a time)
         LaunchedEffect(list, d.id) {
             snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == list.layoutInfo.totalItemsCount - 1 }.distinctUntilChanged()
-                .collect { atEnd -> if (atEnd && s.courseTab.value == CourseTab.PRACTICE) s.morePractice() }
+                .collect { atEnd -> if (atEnd && s.courseTab.value == CourseTab.PRACTICE && s.testModule.value == null) s.morePractice() }
         }
     }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = Dimens.gutter, vertical = Dimens.small),
@@ -557,6 +569,8 @@ private fun CourseView(vm: AppViewModel) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 OutlinedButton({ s.reportFile { f -> sharePdf(ctx, f) { s.error.value = it } } }, Modifier.fillMaxWidth().heightIn(min = Dimens.touch), enabled = s.busy.value == null) {
                     Text("Share progress report (PDF)") }
+                if (det.course.track == null) OutlinedButton({ s.openEditor(det.course.id) }, Modifier.fillMaxWidth().heightIn(min = Dimens.touch), enabled = s.busy.value == null) {
+                    Text("Edit course") }
             }
         }
         item { Column(w) { BrainCard(vm, det.course) } }
@@ -590,7 +604,8 @@ private fun CourseView(vm: AppViewModel) {
         item { Column(w) { SegmentedTabs(CourseTab.entries.map { it.label }, tab.ordinal, accent = Accent.STUDY) { s.pickTab(CourseTab.entries[it]) } } }
         when (tab) {
             CourseTab.ROADMAP -> roadmap(vm, d, det, w)
-            CourseTab.PRACTICE -> practice(vm, det, w)
+            CourseTab.PRACTICE -> if (s.testModule.value != null) moduleTest(vm, w, { s.closeTest(); s.startPractice(null, false) }) { mid -> s.practiseModule(mid) }
+                else practice(vm, det, w)
             CourseTab.INTERVIEW -> item { Column(w, verticalArrangement = Arrangement.spacedBy(Dimens.gap)) { CourseInterview(vm, det) } }
             CourseTab.CARDS -> item { Column(w, verticalArrangement = Arrangement.spacedBy(Dimens.gap)) { RevisionContent(vm) } }
             CourseTab.CAPSTONE -> item { Column(w) { CapstoneCard(vm, det.course.capstone) } }
@@ -607,6 +622,7 @@ private fun CourseView(vm: AppViewModel) {
         { s.deleteCourse(d.id) }) { confirmDelete = false }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.roadmap(vm: AppViewModel, d: StudyService.Dashboard, det: StudyService.CourseDetail, w: Modifier) {
     val s = vm.study
     val mastery = d.mastery.associateBy { it.mastery.module }
@@ -636,7 +652,11 @@ private fun LazyListScope.roadmap(vm: AppViewModel, d: StudyService.Dashboard, d
                     Text(l.title, style = MaterialTheme.typography.bodyMedium, color = if (l.done) LocalExtra.current.muted else MaterialTheme.colorScheme.onSurface)
                 }
             }
-            TextButton({ s.practiseModule(mv.module.id) }) { Text("Practise this module") }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+                TextButton({ s.practiseModule(mv.module.id) }) { Text("MCQs") }
+                TextButton({ s.startTest(mv.module.id) }) { Text("Module test") }
+                r?.test?.let { Box(Modifier.align(Alignment.CenterVertically)) { TestPill(it) } }
+            }
         }
     }
 }
@@ -1439,6 +1459,277 @@ private fun TailorView(vm: AppViewModel) {
                     TextButton({ clip.setText(androidx.compose.ui.text.AnnotatedString(b.rewritten)); s.message.value = "Copied" }, contentPadding = PaddingValues(0.dp)) { Text("Copy") }
                 } else Text(b.rejected.orEmpty(), color = LocalExtra.current.bad, style = MaterialTheme.typography.bodySmall)
                 if (b.skills.isNotEmpty()) Muted("Job skills named: " + b.skills.joinToString(", "))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------- Custom tab: courses you write yourself (or let the AI draft)
+@Composable
+private fun CustomView(vm: AppViewModel) {
+    val s = vm.study
+    var topic by rememberSaveable { mutableStateOf("") }
+    var del by remember { mutableStateOf<StudyService.CourseSummary?>(null) }
+    PageBody {
+        Notices(vm) { s.refresh() }
+        Glass {
+            Title("Create a course")
+            Muted("For any course or technology. Write the modules and lessons yourself, or let the AI draft them and edit afterwards. " +
+                "Lessons are written by the AI on this phone when you open them, and every course has MCQs and module tests.")
+            GradientButton("Write my own course", { s.openEditor(null) }, Modifier.fillMaxWidth(), enabled = s.busy.value == null)
+            OutlinedTextField(topic, { topic = it.replace('\n', ' ').take(120) }, Modifier.fillMaxWidth(), label = { Text("Or let the AI draft it from a topic") },
+                placeholder = { Text("e.g. Kafka, Spring AI, System design for fintech") }, singleLine = true)
+            OutlinedButton({ s.customCourse(topic) }, Modifier.fillMaxWidth().heightIn(min = Dimens.touch), enabled = topic.trim().length >= 2 && s.busy.value == null) {
+                Text("Draft with AI") }
+        }
+        val st = s.st.value
+        if (st == null) { if (s.loading.value) Busy("Loading your courses…"); return@PageBody }
+        SectionTitle("Your own courses")
+        val mine = st.courses.filter { it.track == null }
+        if (mine.isEmpty()) Muted("No courses of your own yet. Write one above, or let the AI draft one from a topic.")
+        else Glass {
+            mine.forEach { c ->
+                CourseRow(c) { s.openCourse(c.id) }
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                    TextButton({ s.openEditor(c.id) }) { Text("Edit") }
+                    TextButton({ del = c }) { Text("Delete", color = LocalExtra.current.bad) }
+                }
+            }
+        }
+    }
+    del?.let { c ->
+        StudyConfirm("Delete \"${c.title}\"?", "Its progress, written lessons and flashcards are deleted from this phone. This can't be undone.", "Delete",
+            { del = null; s.deleteCourse(c.id) }) { del = null }
+    }
+}
+
+/** Move up / move down / remove for one row, in a small menu so the name keeps the room on a phone. */
+@Composable
+private fun RowMenu(label: String, canUp: Boolean, canDown: Boolean, onUp: () -> Unit, onDown: () -> Unit, onRemove: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ open = true }, Modifier.semantics { contentDescription = "Options for $label" }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
+        DropdownMenu(open, { open = false }) {
+            if (canUp) DropdownMenuItem({ Text("Move up") }, { open = false; onUp() })
+            if (canDown) DropdownMenuItem({ Text("Move down") }, { open = false; onDown() })
+            DropdownMenuItem({ Text("Remove", color = LocalExtra.current.bad) }, { open = false; onRemove() })
+        }
+    }
+}
+
+@Composable
+private fun EditorView(vm: AppViewModel) {
+    val s = vm.study
+    val dr = s.draft.value
+    if (dr == null) { PageBody { BackLink("Custom") { s.back() }; Notices(vm) }; return }
+    var confirmLost by remember { mutableStateOf(0) }
+    val list = rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = Dimens.gutter, vertical = Dimens.small),
+        verticalArrangement = Arrangement.spacedBy(Dimens.gap), horizontalAlignment = Alignment.CenterHorizontally) {
+        val w = Modifier.widthIn(max = Dimens.maxWidth).fillMaxWidth()
+        item { Column(w) { BackLink("Custom") { s.back() } } }
+        item { Column(w, verticalArrangement = Arrangement.spacedBy(Dimens.gap)) { Notices(vm) } }
+        item {
+            Glass(w) {
+                Title(if (dr.cid == null) "Write your own course" else "Edit course")
+                OutlinedTextField(s.draftTitle.value, { s.draftTitle.value = it.replace('\n', ' ').take(CourseEdit.MAX_TITLE) }, Modifier.fillMaxWidth(),
+                    label = { Text("Course name") }, placeholder = { Text("e.g. Kafka for beginners") }, singleLine = true)
+                Muted("Tap Next on the keyboard to add the next lesson. Paste a list (one lesson per line) to add them all at once. " +
+                    "Up to ${CourseEdit.MAX_MODULES} modules, ${CourseEdit.MAX_LESSONS} lessons each.")
+            }
+        }
+        itemsIndexed(s.draftModules, key = { i, _ -> "dm-$i" }) { mi, m ->
+            Glass(w) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${mi + 1}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.width(24.dp))
+                    val fr = remember { FocusRequester() }
+                    LaunchedEffect(s.draftFocus.value) { if (s.draftFocus.value == (mi to -1)) { s.draftFocus.value = null; runCatching { fr.requestFocus() } } }
+                    OutlinedTextField(m.title, { s.setModuleTitle(mi, it) }, Modifier.weight(1f).focusRequester(fr), label = { Text("Module ${mi + 1} name") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
+                    RowMenu("module ${mi + 1}", mi > 0, mi < s.draftModules.size - 1, { s.moveModule(mi, -1) }, { s.moveModule(mi, 1) }) { s.removeModule(mi) }
+                }
+                m.lessons.forEachIndexed { li, l ->
+                    Row(Modifier.padding(start = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val fr = remember { FocusRequester() }
+                        LaunchedEffect(s.draftFocus.value) { if (s.draftFocus.value == (mi to li)) { s.draftFocus.value = null; runCatching { fr.requestFocus() } } }
+                        OutlinedTextField(l.title, { s.setLessonTitle(mi, li, it) }, Modifier.weight(1f).focusRequester(fr),
+                            placeholder = { Text("Lesson ${li + 1}") }, singleLine = true,
+                            supportingText = if (l.done) ({ Text("✓ You finished this lesson", color = LocalExtra.current.ok) }) else null,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), keyboardActions = KeyboardActions(onNext = { s.addLesson(mi, li) }))
+                        RowMenu("lesson ${li + 1} of module ${mi + 1}", li > 0, li < m.lessons.size - 1, { s.moveLesson(mi, li, -1) }, { s.moveLesson(mi, li, 1) }) { s.removeLesson(mi, li) }
+                    }
+                }
+                TextButton({ s.addLesson(mi, m.lessons.size - 1) }) { Text("+ Add lesson") }
+            }
+        }
+        item {
+            Column(w, verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                OutlinedButton({ s.addModule() }, Modifier.fillMaxWidth().heightIn(min = Dimens.touch)) { Text("+ Add module") }
+                val n = s.draftModules.sumOf { it.lessons.size }
+                Muted("${s.draftModules.size} module${if (s.draftModules.size == 1) "" else "s"} · $n lesson${if (n == 1) "" else "s"}")
+                GradientButton(if (dr.cid == null) "Create course" else "Save changes", { val lost = s.lostOnSave(); if (lost > 0) confirmLost = lost else s.saveDraft() },
+                    Modifier.fillMaxWidth(), enabled = s.busy.value == null)
+                OutlinedButton({ s.back() }, Modifier.fillMaxWidth().heightIn(min = Dimens.touch)) { Text("Cancel") }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+    if (confirmLost > 0) StudyConfirm("Remove finished lessons?",
+        "$confirmLost finished lesson${if (confirmLost == 1) "" else "s"} will be removed with ${if (confirmLost == 1) "its" else "their"} progress.", "Save anyway",
+        { confirmLost = 0; s.saveDraft() }) { confirmLost = 0 }
+}
+
+// ---------------------------------------------------------------------- module test (10 questions, scored at the end)
+@Composable
+private fun TestPill(t: CourseEdit.Record) =
+    Pill("Test: best ${t.best ?: 0}%${if (t.passed) " ✓ passed" else ""}", if (t.passed) LocalExtra.current.ok else LocalExtra.current.muted)
+
+/** Before the end: only the choice is marked. After: the right answer (and a wrong choice) are shown, like practice. */
+@Composable
+private fun TestOptions(options: List<String>, picked: Int?, answer: Int, done: Boolean, onPick: (Int) -> Unit) {
+    if (done) { Options(options, picked ?: -1, answer) {}; return }
+    val x = LocalExtra.current
+    options.forEachIndexed { i, o ->
+        val on = picked == i
+        val c = if (on) MaterialTheme.colorScheme.primary else x.line
+        Row(Modifier.fillMaxWidth().heightIn(min = Dimens.touch).clip(RoundedCornerShape(Dimens.fieldRadius))
+            .background(if (on) c.copy(alpha = 0.10f) else Color.Transparent)
+            .border(if (on) 2.dp else 1.dp, c, RoundedCornerShape(Dimens.fieldRadius))
+            .selectable(on, role = Role.RadioButton) { onPick(i) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(28.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = if (on) 0.30f else 0.14f), CircleShape), contentAlignment = Alignment.Center) {
+                Text("${'A' + i}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(o, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** The running module test: [onBack] leaves it, [onPractise] opens that module's practice. */
+private fun LazyListScope.moduleTest(vm: AppViewModel, w: Modifier, onBack: () -> Unit, onPractise: (String) -> Unit) {
+    val s = vm.study
+    val mid = s.testModule.value ?: return
+    val title = s.detail.value?.modules?.firstOrNull { it.module.id == mid }?.module?.title.orEmpty()
+    item(key = "test-head") {
+        Glass(w) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Title("Module test"); Muted(title) }
+                Pill("${s.testQs.count { it.picked != null }}/${s.testQs.size} answered")
+            }
+            Muted("Answer every question, then finish to see your score and the right answers. ${CourseEdit.PASS_PERCENT}% passes; your best score is kept. " +
+                "AI-generated: not independently verified.")
+            TextButton(onBack) { Text("Leave the test") }
+        }
+    }
+    if (s.testBusy.value) item(key = "test-busy") { Column(w) { Busy("Writing a ${CourseEdit.TEST_SIZE}-question test… on this phone this can take a few minutes.") } }
+    if (!s.testBusy.value && s.testQs.isEmpty() && s.testError.value != null) item(key = "test-err") {
+        Glass(w) {
+            Text(s.testError.value.orEmpty(), color = LocalExtra.current.bad, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                if (s.testError.value == StudyState.NO_MODEL) OutlinedButton({ vm.go(AppViewModel.Route.MODELS) }) { Text("Open Model Hub") }
+                OutlinedButton({ s.startTest(mid) }) { Text("Try again") }
+            }
+        }
+    }
+    itemsIndexed(s.testQs, key = { i, p -> "t-$i-" + p.q.key }) { i, p ->
+        Glass(w) {
+            Text("${i + 1}. ${p.q.q}", style = MaterialTheme.typography.titleSmall)
+            TestOptions(p.q.options, p.picked, p.q.answer, s.testDone.value) { k -> s.testPick(i, k) }
+            if (s.testDone.value) Feedback(p.picked == p.q.answer, p.q.answer, p.q.explanation)
+        }
+    }
+    if (s.testQs.isNotEmpty()) item(key = "test-end") {
+        Column(w, verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
+            val r = s.testResult.value
+            when {
+                !s.testDone.value -> GradientButton("Finish test", { s.finishTest() }, Modifier.fillMaxWidth(), enabled = s.testQs.all { it.picked != null })
+                r != null -> Glass(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                    Title("${r.result.percent}% · ${r.result.correct} of ${r.result.total} right")
+                    Text(if (r.result.passed) "Passed." else "Not passed yet: ${CourseEdit.PASS_PERCENT}% passes.", fontWeight = FontWeight.Bold,
+                        color = if (r.result.passed) LocalExtra.current.ok else LocalExtra.current.bad)
+                    Muted("Best so far: ${r.record.best ?: 0}% (${r.record.taken} test${if (r.record.taken == 1) "" else "s"}).")
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                        OutlinedButton({ s.startTest(mid) }) { Text("Take another test") }
+                        OutlinedButton({ onPractise(mid) }) { Text("Practise") }
+                    }
+                }
+                s.testError.value != null -> Text(s.testError.value.orEmpty(), color = LocalExtra.current.bad)
+                else -> Busy("Saving your score…")
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------- Course MCQs tab: pick any course, then practise a module or take its test
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CourseMcqsView(vm: AppViewModel) {
+    val s = vm.study
+    val st = s.st.value; val d = s.dash.value; val det = s.detail.value
+    val mode = s.mcqMode.value
+    val list = rememberLazyListState()
+    val ready = d != null && det != null && det.course.id == s.mcqCourse.value
+    if (ready && mode != null) StudyTimer(s, det!!.course.id)
+    if (ready && mode == StudyState.MODE_PRACTICE) {
+        LaunchedEffect(list, det!!.course.id) {
+            snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == list.layoutInfo.totalItemsCount - 1 }.distinctUntilChanged()
+                .collect { atEnd -> if (atEnd && s.mcqMode.value == StudyState.MODE_PRACTICE) s.morePractice() }
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = Dimens.gutter, vertical = Dimens.small),
+        verticalArrangement = Arrangement.spacedBy(Dimens.gap), horizontalAlignment = Alignment.CenterHorizontally) {
+        val w = Modifier.widthIn(max = Dimens.maxWidth).fillMaxWidth()
+        item { Column(w, verticalArrangement = Arrangement.spacedBy(Dimens.gap)) { Notices(vm) { s.refresh() } } }
+        if (st == null) { item { Column(w) { if (s.loading.value) Busy("Loading your courses…") } }; return@LazyColumn }
+        if (st.courses.isEmpty()) {
+            item {
+                Glass(w) {
+                    Title("No courses yet")
+                    Muted("Add a ready-made course or create your own; then practise its MCQs here.")
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                        OutlinedButton({ s.open(Section.COURSES) }) { Text("Courses") }
+                        OutlinedButton({ s.open(Section.CUSTOM) }) { Text("Custom") }
+                    }
+                }
+            }
+            return@LazyColumn
+        }
+        if (mode == null) item {
+            Glass(w) {
+                Title("Course")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    st.courses.forEach { c -> FilterChip(s.mcqCourse.value == c.id, { s.openMcqCourse(c.id) }, { Text(c.title) }) }
+                }
+                Muted("Practise as many questions as you like, or take a ${CourseEdit.TEST_SIZE}-question module test (${CourseEdit.PASS_PERCENT}% passes; " +
+                    "your best score is kept). AI-generated: not independently verified.")
+            }
+        }
+        if (!ready) { item { Column(w) { if (s.loading.value || s.busy.value != null) Busy("Opening the course…") } }; return@LazyColumn }
+        when (mode) {
+            StudyState.MODE_PRACTICE -> { item { Column(w) { BackLink("Modules") { s.mcqMenu() } } }; practice(vm, det!!, w) }
+            StudyState.MODE_TEST -> { item { Column(w) { BackLink("Modules") { s.mcqMenu() } } }; moduleTest(vm, w, { s.mcqMenu() }) { mid -> s.mcqPractice(mid, false) } }
+            else -> {
+                item {
+                    Column(w, verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                        GradientButton("MCQs from all modules", { s.mcqPractice(null, false) }, Modifier.fillMaxWidth())
+                        if (d!!.weak.isNotEmpty()) OutlinedButton({ s.mcqPractice(null, true) }, Modifier.fillMaxWidth().heightIn(min = Dimens.touch)) { Text("Weak topics first") }
+                    }
+                }
+                val mastery = d!!.mastery.associateBy { it.mastery.module }
+                itemsIndexed(det!!.modules, key = { _, m -> "mm-" + m.module.id }) { i, mv ->
+                    val r = mastery[mv.module.id]
+                    Glass(w) {
+                        Text("${i + 1}. ${mv.module.title}", style = MaterialTheme.typography.titleSmall)
+                        Muted(r?.mastery?.let { if (it.answered > 0) "${it.correct}/${it.answered} right in practice" else "Not practised yet" } ?: "Not practised yet")
+                        r?.test?.let { TestPill(it) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                            OutlinedButton({ s.mcqPractice(mv.module.id, false) }, Modifier.heightIn(min = Dimens.touch)) { Text("MCQs") }
+                            OutlinedButton({ s.mcqTest(mv.module.id) }, Modifier.heightIn(min = Dimens.touch)) { Text("Module test") }
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(24.dp)) }
             }
         }
     }

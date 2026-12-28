@@ -196,6 +196,75 @@ async def custom_course(topic: str, model: str | None = None) -> dict:
     return create_course(outline=validate_outline(o, topic))
 
 
+# --------------------------------------------------------------------------- Custom tab: courses you write or edit yourself
+def own_course(title: Any, modules: Any) -> dict:
+    """A course with the modules and lessons the user typed (no AI needed). Rules: course_edit.clean_outline."""
+    import course_edit as ce
+    r = ce.clean_outline(title, modules, None, taxonomy())
+    if not r["ok"]:
+        raise StudyError(r["error"])
+    return create_course(outline={"title": r["title"], "modules": r["modules"]})
+
+
+def edit_course(cid: str, title: Any, modules: Any) -> dict:
+    """Saves an edited outline of a custom course. Progress stays with lessons that are kept; a removed lesson's progress,
+    saved lesson text, flashcards and exercise tick go, and a renamed lesson's saved text is written again when opened.
+    Ready-made courses can't be edited (their outline is shared and fixed)."""
+    import course_edit as ce
+    with _lock:
+        d = load()
+        c = d["courses"].get(cid)
+        if not c:
+            raise StudyError("Unknown course.")
+        if c.get("track"):
+            raise StudyError("Ready-made courses can't be edited. Create your own course in the Custom tab instead.")
+        r = ce.clean_outline(title, modules, c.get("modules") or [], taxonomy())
+        if not r["ok"]:
+            raise StudyError(r["error"])
+        gone, stale, gone_m = set(r["removed_lessons"]), set(r["renamed_lessons"]), set(r["removed_modules"])
+        c["title"], c["modules"] = r["title"], r["modules"]
+        c["done"] = [x for x in c.get("done", []) if x not in gone]
+        if "exercises" in c:
+            c["exercises"] = [x for x in c["exercises"] if x not in gone]
+        for k in ("scores", "tests"):
+            if isinstance(c.get(k), dict):
+                c[k] = {m: v for m, v in c[k].items() if m not in gone_m}
+        ov = c.get("overview")
+        if isinstance(ov, dict):                                     # the overview may only name modules that still exist
+            ids = {m["id"] for m in r["modules"]}
+            ov["optional"] = [x for x in ov.get("optional", []) if x in ids]
+            ov["focus"] = {k: v for k, v in (ov.get("focus") or {}).items() if k in ids}
+        d["lessons"] = {k: v for k, v in d["lessons"].items() if not (k.startswith(cid + "/") and k.split("/", 1)[1] in gone | stale)}
+        d["cards"] = {k: v for k, v in d["cards"].items() if not (v.get("course") == cid and str(v.get("lesson", "")).split("/", 1)[-1] in gone)}
+        _history(d, cid, "edit", f"Outline edited: {len(r['modules'])} modules, {sum(len(m['lessons']) for m in r['modules'])} lessons")
+        save(d)
+        return c
+
+
+def record_test(cid: str, module_id: str, answers: list[bool], today: date | None = None) -> dict:
+    """Saves one module test (each answer was already counted for mastery by answer()): last and best score, passed at 70%."""
+    import course_edit as ce
+    today = today or date.today()
+    if not answers or len(answers) > 2 * ce.TEST_SIZE:
+        raise StudyError("Answer the test's questions first.")
+    with _lock:
+        d = load()
+        c = d["courses"].get(cid)
+        if not c:
+            raise StudyError("Unknown course.")
+        m = next((x for x in course_outline(c)["modules"] if x["id"] == module_id), None)
+        if not m:
+            raise StudyError("Unknown module.")
+        res = ce.module_test([a is True for a in answers])
+        rec = ce.test_record((c.get("tests") or {}).get(module_id), res, today.isoformat())
+        c.setdefault("tests", {})[module_id] = rec
+        c.setdefault("days", {}).setdefault(today.isoformat(), 0)
+        _history(d, cid, "test", f"{m['title']}: {res['percent']}%{' (passed)' if res['passed'] else ''}")
+        _touch(d)
+        save(d)
+        return {**res, "record": rec, "module": module_id, "module_title": m["title"]}
+
+
 def _find_lesson(c: dict, lesson_id: str) -> tuple[dict, dict]:
     for m in course_outline(c)["modules"]:
         for l in m["lessons"]:
@@ -691,7 +760,9 @@ def dashboard(cid: str, today: date | None = None) -> dict:
         "seconds": int(c.get("seconds", 0)), "seconds_week": sum(v for k, v in c.get("days", {}).items() if k >= week_ago),
         "assessment": {"answered": answered, "correct": correct, "percent": round(100 * correct / answered) if answered else None},
         "exercises_done": len(c.get("exercises", [])),
-        "mastery": [{**r, "title": titles[r["module"]], "optional": r["module"] in pr["optional"]} for r in rows],
+        "mastery": [{**r, "title": titles[r["module"]], "optional": r["module"] in pr["optional"], "test": (c.get("tests") or {}).get(r["module"])}
+                    for r in rows],
+        "editable": not c.get("track"),
         "weak": [{"id": m, "title": titles[m]} for m in weak_modules(c)],
         "revision": {"cards_due": len(cards_due), "questions_due": len(due_reviews(today, cid)),
                      "wrong_this_week": sum(1 for w in c.get("wrong", []) if w.get("at", "") >= week_ago)},

@@ -86,7 +86,7 @@ class StudyService(
     class LessonResult(val entry: LessonEntry, val cached: Boolean)
     class McqBatch(val questions: List<Question>, val module: String, val moduleId: String, val dropped: Int)
     class Assessment(val answered: Int, val correct: Int, val percent: Int?)
-    class MasteryRow(val mastery: StudyCore.Mastery, val title: String, val optional: Boolean)
+    class MasteryRow(val mastery: StudyCore.Mastery, val title: String, val optional: Boolean, val test: CourseEdit.Record? = null)   // test: best module test
     class Revision(val cardsDue: Int, val questionsDue: Int, val wrongThisWeek: Int)
     class NextLesson(val id: String, val title: String, val module: String)
     class CapstoneSummary(val title: String, val done: Int, val total: Int)
@@ -206,6 +206,55 @@ class StudyService(
         return edit { d -> Course(newId("c-"), null, title, mods, now()).also { d.courses[it.id] = it } }
     }
 
+    // ------------------------------------------------------------------ Custom tab: courses you write or edit yourself (CourseEdit rules)
+    /** A course with the modules and lessons the user typed (no AI needed). */
+    suspend fun ownCourse(title: String, modules: List<CourseEdit.ModuleIn>): Course {
+        val r = CourseEdit.cleanOutline(title, modules, null, taxonomy())
+        if (!r.ok) throw StudyError(r.error!!)
+        return edit { d -> Course(newId("c-"), null, r.title!!, r.modules, now()).also { d.courses[it.id] = it } }
+    }
+
+    /**
+     * Saves an edited outline of a custom course. Progress stays with lessons that are kept; a removed lesson's progress, saved
+     * lesson text, flashcards and exercise tick go, and a renamed lesson's saved text is written again when opened. Ready-made
+     * courses can't be edited (their outline is shared and fixed). A refused edit changes nothing.
+     */
+    suspend fun editCourse(cid: String, title: String, modules: List<CourseEdit.ModuleIn>): Course = edit { d ->
+        val c = course(d, cid)
+        if (c.track != null) throw StudyError("Ready-made courses can't be edited. Create your own course in the Custom tab instead.")
+        val r = CourseEdit.cleanOutline(title, modules, c.modules, taxonomy())
+        if (!r.ok) throw StudyError(r.error!!)
+        val gone = r.removedLessons.toSet(); val stale = r.renamedLessons.toSet(); val goneM = r.removedModules.toSet()
+        c.title = r.title!!; c.modules = r.modules
+        c.done = c.done.filter { it !in gone }.toMutableList()
+        c.exercises = c.exercises.filter { it !in gone }.toMutableList()
+        c.scores.keys.removeAll(goneM); c.tests.keys.removeAll(goneM)
+        c.overview?.let { ov ->                                              // the overview may only name modules that still exist
+            val ids = r.modules.map { it.id }.toSet()
+            c.overview = Overview(ov.summary, ov.objectives, ov.prerequisites, ov.completion, ov.optional.filter { it in ids }, ov.focus.filterKeys { it in ids }, ov.at)
+        }
+        d.lessons.keys.removeAll { it.startsWith("$cid/") && it.substringAfter('/') in (gone + stale) }
+        d.cards.values.removeAll { it.course == cid && it.lesson.substringAfter('/') in gone }
+        history(d, cid, "edit", "Outline edited: ${r.modules.size} modules, ${r.modules.sumOf { it.lessons.size }} lessons")
+        c
+    }
+
+    class TestOutcome(val result: CourseEdit.TestResult, val record: CourseEdit.Record, val moduleId: String, val moduleTitle: String)
+
+    /** Saves one module test (each answer was already counted for mastery by [answer]): last and best score, passed at 70%. */
+    suspend fun recordTest(cid: String, moduleId: String, answers: List<Boolean>): TestOutcome = edit { d ->
+        if (answers.isEmpty() || answers.size > 2 * CourseEdit.TEST_SIZE) throw StudyError("Answer the test's questions first.")
+        val c = course(d, cid)
+        val m = modulesOf(c).firstOrNull { it.id == moduleId } ?: throw StudyError("Unknown module.")
+        val res = CourseEdit.moduleTest(answers)
+        val rec = CourseEdit.testRecord(c.tests[moduleId], res, todayIso())
+        c.tests[moduleId] = rec
+        c.days.putIfAbsent(todayIso(), 0L)
+        history(d, cid, "test", "${m.title}: ${res.percent}%${if (res.passed) " (passed)" else ""}")
+        touch(d)
+        TestOutcome(res, rec, m.id, m.title)
+    }
+
     suspend fun deleteCourse(cid: String) = edit { d ->
         if (d.courses.remove(cid) == null) throw StudyError("Unknown course.")
         d.lessons.keys.removeAll { it.startsWith("$cid/") }
@@ -322,7 +371,7 @@ class StudyService(
             rows.count { it.lessonsDone == it.lessonsTotal }, mods.size,
             c.seconds, c.days.filterKeys { it >= weekAgo }.values.sum(),
             Assessment(answered, correct, if (answered > 0) StudyCore.pyRound(100.0 * correct / answered) else null),
-            c.exercises.size, rows.map { MasteryRow(it, titles[it.module].orEmpty(), it.module in pr.optional) },
+            c.exercises.size, rows.map { MasteryRow(it, titles[it.module].orEmpty(), it.module in pr.optional, c.tests[it.module]) },
             weakModules(c, mods).map { it to titles[it].orEmpty() },
             Revision(d.cards.values.count { it.course == cid && !it.done && (it.due ?: "") <= ts }, dueReviews(d, ts, cid).size,
                 c.wrong.count { it.at >= weekAgo }),

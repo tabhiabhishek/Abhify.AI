@@ -128,6 +128,45 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     if (mods.length < 3) throw new StudyError("The AI's course outline was too short. Try again, or choose one of the ready-made courses.");
     return createCourse({ outlineData: { title: (String(o.title || topic).trim() || topic).slice(0, 120), modules: mods } });
   }
+  /* ---- Custom tab: courses you write or edit yourself (rules: sc.cleanOutline, the same as backend/course_edit.py) ---- */
+  async function ownCourse(body) {
+    const r = sc.cleanOutline(body?.title, body?.modules, null, await taxonomy());
+    if (!r.ok) throw new StudyError(r.error);
+    return createCourse({ outlineData: { title: r.title, modules: r.modules } });
+  }
+  async function editCourse(cid, body) {
+    const tax = await taxonomy(), d = load(), c = course(d, cid);
+    if (c.track) throw new StudyError("Ready-made courses can't be edited. Create your own course in the Custom tab instead.");
+    const r = sc.cleanOutline(body?.title, body?.modules, c.modules || [], tax);
+    if (!r.ok) throw new StudyError(r.error);
+    const gone = new Set(r.removed_lessons), stale = new Set(r.renamed_lessons), goneM = new Set(r.removed_modules);
+    c.title = r.title; c.modules = r.modules;
+    c.done = (c.done || []).filter((x) => !gone.has(x));
+    if (c.exercises) c.exercises = c.exercises.filter((x) => !gone.has(x));
+    for (const k of ['scores', 'tests']) if (c[k]) for (const m of Object.keys(c[k])) if (goneM.has(m)) delete c[k][m];
+    if (c.overview) {                                                       // the overview may only name modules that still exist
+      const ids = new Set(r.modules.map((m) => m.id));
+      c.overview.optional = (c.overview.optional || []).filter((x) => ids.has(x));
+      c.overview.focus = Object.fromEntries(Object.entries(c.overview.focus || {}).filter(([k]) => ids.has(k)));
+    }
+    for (const k of Object.keys(d.lessons)) { const [kc, kl] = k.split(/\/(.*)/s); if (kc === cid && (gone.has(kl) || stale.has(kl))) delete d.lessons[k]; }
+    for (const [k, v] of Object.entries(d.cards)) if (v.course === cid && gone.has(String(v.lesson || '').split('/').slice(1).join('/'))) delete d.cards[k];
+    history(d, cid, 'edit', `Outline edited: ${r.modules.length} modules, ${r.modules.reduce((n, m) => n + m.lessons.length, 0)} lessons`);
+    save(d); return c;
+  }
+  async function recordTest(cid, body) {
+    const answers = Array.isArray(body?.answers) ? body.answers : [];
+    if (!answers.length || answers.length > 2 * sc.TEST_SIZE) throw new StudyError("Answer the test's questions first.");
+    const d = load(), c = course(d, cid), m = (await outline(c)).modules.find((x) => x.id === body.module_id);
+    if (!m) throw new StudyError('Unknown module.');
+    const res = sc.moduleTest(answers.map((a) => a === true)), t = today();
+    const rec = sc.testRecord((c.tests || {})[m.id], res, t);
+    (c.tests ??= {})[m.id] = rec;
+    (c.days ??= {})[t] ??= 0;
+    history(d, cid, 'test', `${m.title}: ${res.percent}%${res.passed ? ' (passed)' : ''}`);
+    touch(d); save(d);
+    return { ...res, record: rec, module: m.id, module_title: m.title };
+  }
   function deleteCourse(cid) {
     const d = load();
     if (!d.courses[cid]) throw new StudyError('Unknown course.', 404);
@@ -332,7 +371,8 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       seconds: c.seconds || 0, seconds_week: Object.entries(c.days || {}).filter(([k]) => k >= weekAgo).reduce((n, [, v]) => n + v, 0),
       assessment: { answered, correct, percent: answered ? sc.pyRound(100 * correct / answered) : null },
       exercises_done: (c.exercises || []).length,
-      mastery: rows.map((r) => ({ ...r, title: titles[r.module], optional: pr.optional.includes(r.module) })),
+      mastery: rows.map((r) => ({ ...r, title: titles[r.module], optional: pr.optional.includes(r.module), test: (c.tests || {})[r.module] || null })),
+      editable: !c.track,
       weak: weakModules(c, mods).map((m) => ({ id: m, title: titles[m] })),
       revision: { cards_due: Object.values(d.cards).filter((v) => v.course === cid && !v.done && (v.due || '') <= t).length,
         questions_due: dueReviews(d, t, cid).length, wrong_this_week: (c.wrong || []).filter((w) => (w.at || '') >= weekAgo).length },
@@ -653,6 +693,11 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       case 'GET /courses/:id': return courseDetail(arg);
       case 'POST /courses': return body.track ? createCourse({ trackId: body.track }) : customCourse(body.topic);
       case 'DELETE /courses/:id': return deleteCourse(arg);
+      case 'POST /courses/:id':                                                             // Custom tab: a course you typed
+        if (arg === 'own') return ownCourse(body);
+        throw new StudyError('Not available in this version.', 404);
+      case 'PUT /courses/:id/outline': return editCourse(arg, body);
+      case 'POST /courses/:id/test': return recordTest(arg, body);
       case 'PUT /courses/:id/prefs': return setPrefs(arg, body);
       case 'POST /courses/:id/overview': return buildOverview(arg);
       case 'GET /courses/:id/dashboard': return dashboard(arg);

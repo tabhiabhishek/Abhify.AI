@@ -51,6 +51,7 @@ class StudyData(
         val history: MutableList<HistoryItem> = ArrayList(),
         val prefsHistory: MutableList<JSONObject> = ArrayList(),            // earlier {prefs, overview, at}: a goal change keeps the old version
         var brain: Brain? = null,                                           // 7.2.0-dev.2: Personal AI Brain opt-in (off by default)
+        val tests: LinkedHashMap<String, CourseEdit.Record> = LinkedHashMap(),   // module tests {module id: last/best score} (CourseEdit)
     )
     /** What the learner chose to share with this course's prompts: ticked memory ids and project ids only. */
     class Brain(val enabled: Boolean, val memories: List<Long>, val projects: List<String>)
@@ -149,6 +150,7 @@ class StudyData(
             .put("history", JSONArray(history.map { JSONObject().put("at", it.at).put("kind", it.kind).put("detail", it.detail) }))
             .put("prefs_history", JSONArray(prefsHistory))
             .put("brain", brain?.let { b -> JSONObject().put("enabled", b.enabled).put("memories", JSONArray(b.memories)).put("projects", JSONArray(b.projects)) } ?: JSONObject.NULL)
+            .put("tests", JSONObject().apply { tests.forEach { (k, v) -> put(k, v.toJson()) } })
 
         private fun courseFrom(o: JSONObject): Course {
             val mods = o.optJSONArray("modules")?.let { a -> (0 until a.length()).map { StudyCore.moduleFrom(a.getJSONObject(it)) } } ?: emptyList()
@@ -176,6 +178,7 @@ class StudyData(
                 val ms = b.optJSONArray("memories") ?: JSONArray()
                 Brain(b.optBoolean("enabled"), (0 until ms.length()).mapNotNull { (ms.opt(it) as? Number)?.toLong() ?: ms.optString(it).toLongOrNull() }, strs(b.optJSONArray("projects")))
             }
+            o.optJSONObject("tests")?.let { ts -> ts.keys().forEach { k -> ts.optJSONObject(k)?.let { c.tests[k] = CourseEdit.Record.from(it) } } }
             return c
         }
 

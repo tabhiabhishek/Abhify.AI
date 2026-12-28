@@ -55,6 +55,7 @@
   function show(view) {
     if (view !== 'mock') stopMockTimer();
     if (view !== 'lesson' && !(view === 'course' && S.tab === 'practice')) stopTimer();
+    if (view !== S.view) { stopPractice(); S.test = null; }           // a practice or test belongs to the view it was started in
     S.view = view;
     document.querySelectorAll('#tab-study .study-view').forEach((v) => v.classList.toggle('hidden', v.id !== `sv-${view}`));
     const nav = { course: 'courses', lesson: 'courses', report: 'courses' }[view] || view;
@@ -68,6 +69,8 @@
     show(view);
     if (view === 'today') renderToday();
     if (view === 'courses') renderCourses();
+    if (view === 'custom') renderCustom();
+    if (view === 'mcqs') renderMcqs();
     if (view === 'progress') renderProgress();
     if (view === 'plan') renderPlan();
     if (view === 'stories') renderStories();
@@ -281,7 +284,8 @@
       <form class="card s-custom" id="s-custom-form"><label class="field"><span>Or any topic</span>
         <input class="input" id="s-custom-topic" maxlength="120" placeholder="e.g. Kafka, System design for fintech, Rust" required></label>
         <p class="muted small">The AI writes a course outline for this topic; check it covers what you need.</p>
-        <button class="btn btn-primary btn-sm" type="submit">Create course</button></form>`;
+        <button class="btn btn-primary btn-sm" type="submit">Create course</button></form>
+      <p class="muted small">To write your own modules and lessons, or edit a course you made, open the <button type="button" class="link-btn" data-sv="custom">Custom</button> tab.</p>`;
   }
 
   /* ---------- one course: preferences, overview, dashboard, roadmap, practice, flashcards, capstone, progress ---------- */
@@ -330,7 +334,7 @@
 
   function renderCourse() {
     const d = S.dash, el = $('#sv-course'), p = d.prefs, ov = d.overview;
-    const tabs = [['roadmap', 'Roadmap'], ['practice', 'Practice'], ['interview', 'Interview'], ['cards', 'Flashcards'], ['capstone', 'Capstone'], ['progress', 'Progress']];
+    const tabs = [['roadmap', 'Roadmap'], ['practice', 'MCQs'], ['interview', 'Interview'], ['cards', 'Flashcards'], ['capstone', 'Capstone'], ['progress', 'Progress']];
     el.innerHTML = `<button type="button" class="chip" data-s="courses">← Courses</button>
       <div class="card s-course-head">
         <div><h3>${esc(d.title)}</h3><p class="muted small">Goal: ${esc(p.target)} · ${esc(p.level)} · ${p.minutes} min a day
@@ -346,6 +350,7 @@
         ${d.next_lesson ? `<button type="button" class="btn btn-primary btn-sm" data-s="open-lesson" data-lid="${esc(d.next_lesson.id)}">Next: ${esc(d.next_lesson.title)}</button>` : '<span class="s-pill">All lessons done 🎉</span>'}
         ${d.weak.length ? `<button type="button" class="btn btn-sm" data-s="practice-weak">Revise weak topic: ${esc(d.weak[0].title)}</button>` : ''}
         <button type="button" class="btn btn-sm" data-s="report">Progress report</button>
+        ${d.editable ? '<button type="button" class="btn btn-sm" data-s="edit-course">Edit course</button>' : ''}
         <button type="button" class="btn btn-sm" data-s="brain" aria-pressed="${Boolean(S.detail.brain?.enabled)}">Personal context: ${S.detail.brain?.enabled ? 'on' : 'off'}</button>
       </div>
       <div id="s-brain"></div>
@@ -364,8 +369,9 @@
   }
 
   function renderCourseTab() {
-    stopPractice();
+    stopPractice(); S.test = null;
     if (S.tab !== 'practice') stopTimer();
+    if (S.noAuto) { S.noAuto = false; if (S.tab === 'practice') return; }   // the caller starts a module practice or test itself
     const body = $('#s-course-body');
     if (S.tab === 'roadmap') {
       body.innerHTML = roadmapHtml();
@@ -410,7 +416,8 @@
         <span class="muted small">${r.lessons_done}/${r.lessons_total} · ${esc(r.level)}</span></div>${bar(r.score, `${mod.title} mastery`)}
         <ul class="s-lessons">${mod.lessons.map((l) => `<li><button type="button" class="s-lesson ${l.done ? 'done' : ''}" data-s="open-lesson" data-lid="${esc(l.id)}">
           <span aria-hidden="true">${l.done ? '✓' : l.ready ? '●' : '○'}</span>${esc(l.title)}<span class="sr-only">${l.done ? ' (done)' : l.ready ? ' (written)' : ''}</span></button></li>`).join('')}</ul>
-        <button type="button" class="chip" data-s="practice-mod" data-mid="${esc(mod.id)}">Practise this module</button></li>`;
+        <div class="row-tight"><button type="button" class="chip" data-s="practice-mod" data-mid="${esc(mod.id)}">MCQs</button>
+          <button type="button" class="chip" data-s="mod-test" data-mid="${esc(mod.id)}">Module test</button>${testBadge(r.test)}</div></li>`;
     }).join('')}</ol>`;
   }
 
@@ -551,11 +558,12 @@
   }
 
   /* ---------- unlimited practice: the next batch loads as you scroll ---------- */
-  function startPractice({ moduleId = null, weak = false }) {
-    const body = $('#s-course-body');
-    S.practice = { cid: S.cid, round: 0, moduleId, weak, busy: false, failed: false, asked: [], n: 0, right: 0, answered: 0, obs: null, empty: 0, ended: false };
+  function startPractice({ moduleId = null, weak = false, el = null }) {
+    const body = el || $('#s-course-body');
+    S.test = null; clearOtherRunner(body);
+    S.practice = { cid: S.cid, round: 0, moduleId, weak, busy: false, failed: false, asked: [], n: 0, right: 0, answered: 0, obs: null, empty: 0, ended: false, el: body };
     const mods = S.detail.modules;
-    body.innerHTML = `<div class="card s-practice-head"><label class="field"><span>Practise</span><select class="select" id="s-prac-scope">
+    body.innerHTML = `${mcqBack(body)}<div class="card s-practice-head"><label class="field"><span>Practise</span><select class="select" id="s-prac-scope">
         <option value="">All modules (rotating)</option><option value="__weak" ${weak ? 'selected' : ''}>Weak topics first</option>
         ${mods.map((m) => `<option value="${esc(m.id)}" ${moduleId === m.id ? 'selected' : ''}>${esc(m.title)}</option>`).join('')}</select></label>
         <span class="s-pill" id="s-prac-score">0 answered</span></div>
@@ -655,10 +663,256 @@
     }
     if (confirm(`No ready-made course covers "${skill}". Create a course on it with the AI?`)) createCustom(skill);
   }
-  async function createCustom(topic) {
-    show('courses');
-    $('#sv-courses').innerHTML = busyHtml(`Writing a course outline for "${topic}"…`);
-    try { const c = await sApi('/learn/courses', { method: 'POST', body: { topic, ...model() } }); openCourse(c.id, 'roadmap'); } catch (e) { toast(e.message, 7000); renderCourses(); }
+  async function createCustom(topic, where = 'courses') {
+    show(where);
+    $(`#sv-${where}`).innerHTML = busyHtml(`Writing a course outline for "${topic}"…`);
+    try { const c = await sApi('/learn/courses', { method: 'POST', body: { topic, ...model() } }); openCourse(c.id, 'roadmap'); }
+    catch (e) { toast(e.message, 7000); if (where === 'custom') renderCustom(); else renderCourses(); }
+  }
+
+  /* ---------- Custom tab: courses you write yourself (or let the AI draft), editable any time ----------
+     The outline is checked by backend/course_edit.py (Windows) or study-core.js cleanOutline (Web): same rules. */
+  async function renderCustom() {
+    const el = $('#sv-custom');
+    S.edit = null;
+    el.innerHTML = skeleton(2);
+    let st;
+    try { st = await sApi('/learn/state'); } catch (e) { el.innerHTML = errHtml("Couldn't load your courses", e, 'custom'); return; }
+    if (S.view !== 'custom' || S.edit) return;
+    const mine = st.courses.filter((c) => !c.track);
+    el.innerHTML = `<div class="card"><h3>Create a course</h3>
+        <p class="muted small">For any course or technology. Write the modules and lessons yourself, or let the AI draft them and edit afterwards.
+          Lessons are written by the AI when you open them, and every course has MCQs and module tests.</p>
+        <button type="button" class="btn btn-primary btn-sm" data-s="custom-new">Write my own course</button>
+        <form class="s-custom" id="s-custom-ai-form"><label class="field"><span>Or let the AI draft it from a topic</span>
+          <input class="input" id="s-custom-ai-topic" maxlength="120" placeholder="e.g. Kafka, Spring AI, System design for fintech" required></label>
+          <button class="btn btn-sm" type="submit">Draft with AI</button></form></div>
+      <h3 class="set-h">Your own courses</h3>
+      ${mine.length ? mine.map((c) => `<div class="card s-row-flex"><button type="button" class="s-row" data-s="open-course" data-cid="${esc(c.id)}">
+          <b>${esc(c.title)}</b><span class="muted small">${c.done} of ${c.total} lessons</span></button>
+          <span class="row-tight"><button type="button" class="btn btn-sm" data-s="custom-edit" data-cid="${esc(c.id)}">Edit</button>
+            <button type="button" class="link-btn" data-s="custom-del" data-cid="${esc(c.id)}" data-title="${esc(c.title)}">Delete</button></span></div>`).join('')
+        : stateHtml('empty', 'No courses of your own yet', 'Write one above, or let the AI draft one from a topic.', true)}`;
+  }
+  const blankModule = () => ({ title: '', lessons: [{ title: '' }] });
+  async function editCourse(cid) {
+    show('custom');
+    const el = $('#sv-custom');
+    if (!cid) { S.edit = { cid: null, title: '', modules: [blankModule()], doneIds: [] }; renderEditor('[data-ce="title"]'); return; }
+    S.edit = { cid, loading: true };
+    el.innerHTML = skeleton(2);
+    try {
+      const c = await sApi(`/learn/courses/${encodeURIComponent(cid)}`);
+      if (c.track) { S.edit = null; toast("Ready-made courses can't be edited. Write your own course here instead."); renderCustom(); return; }
+      const modules = c.modules.map((m) => ({ id: m.id, title: m.title, lessons: m.lessons.map((l) => ({ id: l.id, title: l.title, done: Boolean(l.done) })) }));
+      S.edit = { cid, title: c.title, modules, doneIds: modules.flatMap((m) => m.lessons.filter((l) => l.done).map((l) => l.id)) };
+      renderEditor('[data-ce="title"]');
+    } catch (e) { S.edit = null; el.innerHTML = errHtml("Couldn't open the course", e, 'custom'); }
+  }
+  const moveBtns = (kind, mi, li, n, label) => {
+    const i = kind === 'mod' ? mi : li, ds = `data-kind="${kind}" data-mi="${mi}"${li == null ? '' : ` data-li="${li}"`}`;
+    return `<span class="s-ce-btns"><button type="button" class="icon-btn" data-s="ce-up" ${ds} ${i === 0 ? 'disabled' : ''} aria-label="Move ${label} up">↑</button>`
+      + `<button type="button" class="icon-btn" data-s="ce-down" ${ds} ${i === n - 1 ? 'disabled' : ''} aria-label="Move ${label} down">↓</button>`
+      + `<button type="button" class="icon-btn" data-s="ce-del" ${ds} aria-label="Remove ${label}">✕</button></span>`;
+  };
+  function renderEditor(focus = null) {
+    const E = S.edit, el = $('#sv-custom');
+    const total = E.modules.reduce((n, m) => n + m.lessons.length, 0);
+    el.innerHTML = `<button type="button" class="chip" data-s="custom">← Custom</button>
+      <form class="card s-ce" id="s-ce-form" novalidate><h3>${E.cid ? 'Edit course' : 'Write your own course'}</h3>
+        <label class="field"><span>Course name</span><input class="input" data-ce="title" maxlength="120" value="${esc(E.title)}" placeholder="e.g. Kafka for beginners"></label>
+        <p class="muted small">Press Enter in a lesson to add the next one. Paste a list (one lesson per line) to add them all at once. Up to 30 modules, 20 lessons each.</p>
+        ${E.modules.map((m, mi) => `<fieldset class="s-ce-mod"><legend class="sr-only">Module ${mi + 1}</legend>
+          <div class="s-ce-row"><span class="s-mod-n">${mi + 1}</span><input class="input" data-ce="mod" data-mi="${mi}" maxlength="120" value="${esc(m.title)}" placeholder="Module name" aria-label="Module ${mi + 1} name">
+            ${moveBtns('mod', mi, null, E.modules.length, `module ${mi + 1}`)}</div>
+          <ol class="s-ce-lessons">${m.lessons.map((l, li) => `<li class="s-ce-row"><input class="input" data-ce="les" data-mi="${mi}" data-li="${li}" maxlength="120" value="${esc(l.title)}" placeholder="Lesson name" aria-label="Module ${mi + 1}, lesson ${li + 1}">
+            ${l.done ? '<span class="s-tag s-tag-good" title="You finished this lesson">✓ done</span>' : ''}${moveBtns('les', mi, li, m.lessons.length, `lesson ${li + 1} of module ${mi + 1}`)}</li>`).join('')}</ol>
+          <button type="button" class="link-btn" data-s="ce-add-les" data-mi="${mi}">+ Add lesson</button></fieldset>`).join('')}
+        <button type="button" class="btn btn-sm" data-s="ce-add-mod">+ Add module</button>
+        <p class="muted small" aria-live="polite">${E.modules.length} module${E.modules.length === 1 ? '' : 's'} · ${total} lesson${total === 1 ? '' : 's'}</p>
+        <div class="row-tight"><button class="btn btn-primary btn-sm" type="submit">${E.cid ? 'Save changes' : 'Create course'}</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-s="custom">Cancel</button></div></form>`;
+    if (focus) el.querySelector(focus)?.focus();
+  }
+  function ceOp(a, b) {
+    const E = S.edit; if (!E?.modules) return;
+    const mi = +b.dataset.mi, isMod = b.dataset.kind === 'mod', li = b.dataset.li == null ? null : +b.dataset.li;
+    let focus = null;
+    if (a === 'ce-add-mod') { E.modules.push(blankModule()); focus = `[data-ce="mod"][data-mi="${E.modules.length - 1}"]`; }
+    else if (a === 'ce-add-les') { E.modules[mi].lessons.push({ title: '' }); focus = `[data-ce="les"][data-mi="${mi}"][data-li="${E.modules[mi].lessons.length - 1}"]`; }
+    else {
+      const list = isMod ? E.modules : E.modules[mi].lessons, i = isMod ? mi : li;
+      if (a === 'ce-up' || a === 'ce-down') {
+        const j = a === 'ce-up' ? i - 1 : i + 1;
+        if (j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        focus = isMod ? `[data-ce="mod"][data-mi="${j}"]` : `[data-ce="les"][data-mi="${mi}"][data-li="${j}"]`;
+      } else if (a === 'ce-del') {
+        list.splice(i, 1);
+        if (isMod && !E.modules.length) E.modules.push(blankModule());
+        if (!isMod && !list.length) list.push({ title: '' });
+        focus = isMod ? '[data-s="ce-add-mod"]' : `[data-s="ce-add-les"][data-mi="${mi}"]`;
+      }
+    }
+    renderEditor(focus);
+  }
+  async function saveEditor(btn) {
+    const E = S.edit; if (!E?.modules) return;
+    const modules = E.modules.map((m) => ({ ...(m.id ? { id: m.id } : {}), title: m.title,
+      lessons: m.lessons.map((l) => ({ ...(l.id ? { id: l.id } : {}), title: l.title })) }));
+    if (E.cid) {                                                   // finished lessons removed in this edit lose their progress: ask first
+      const kept = new Set(E.modules.flatMap((m) => (m.title.trim() ? m.lessons : []).filter((l) => l.title.trim() && l.id).map((l) => l.id)));
+      const lost = E.doneIds.filter((x) => !kept.has(x)).length;
+      if (lost && !confirm(`${lost} finished lesson${lost === 1 ? '' : 's'} will be removed with ${lost === 1 ? 'its' : 'their'} progress. Save anyway?`)) return;
+    }
+    btn.disabled = true;
+    try {
+      const c = E.cid ? await sApi(`/learn/courses/${encodeURIComponent(E.cid)}/outline`, { method: 'PUT', body: { title: E.title, modules } })
+        : await sApi('/learn/courses/own', { method: 'POST', body: { title: E.title, modules } });
+      S.edit = null; toast(E.cid ? 'Course saved' : 'Course created'); openCourse(c.id, 'roadmap');
+    } catch (err) { toast(err.message, 7000); btn.disabled = false; }
+  }
+  function onInput(e) {
+    const t = e.target, E = S.edit;
+    if (!E?.modules || !t.dataset?.ce) return;
+    if (t.dataset.ce === 'title') E.title = t.value;
+    else if (t.dataset.ce === 'mod') E.modules[+t.dataset.mi].title = t.value;
+    else if (t.dataset.ce === 'les') E.modules[+t.dataset.mi].lessons[+t.dataset.li].title = t.value;
+  }
+  function editorKey(e) {                                           // Enter adds the next lesson instead of submitting the form
+    const t = e.target, E = S.edit;
+    if (e.key !== 'Enter' || !E?.modules || !t.dataset?.ce || e.isComposing) return false;
+    e.preventDefault();
+    const mi = +t.dataset.mi;
+    if (t.dataset.ce === 'les') {
+      const li = +t.dataset.li;
+      E.modules[mi].lessons.splice(li + 1, 0, { title: '' });
+      renderEditor(`[data-ce="les"][data-mi="${mi}"][data-li="${li + 1}"]`);
+    } else if (t.dataset.ce === 'mod') $(`#sv-custom [data-ce="les"][data-mi="${mi}"][data-li="0"]`)?.focus();
+    else $('#sv-custom [data-ce="mod"][data-mi="0"]')?.focus();
+    return true;
+  }
+  function onPaste(e) {                                             // a pasted list becomes one lesson per line
+    const t = e.target, E = S.edit;
+    if (!E?.modules || t.dataset?.ce !== 'les') return;
+    const lines = (e.clipboardData?.getData('text') || '').split(/\r?\n/).map((s) => s.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+    if (lines.length < 2) return;
+    e.preventDefault();
+    const mi = +t.dataset.mi, li = +t.dataset.li, ls = E.modules[mi].lessons;
+    if (!ls[li].title.trim()) ls[li].title = lines.shift();
+    ls.splice(li + 1, 0, ...lines.map((title) => ({ title })));
+    renderEditor(`[data-ce="les"][data-mi="${mi}"][data-li="${li + lines.length}"]`);
+  }
+
+  /* ---------- module test: 10 questions on one module, scored at the end (70% passes; the best score is kept) ---------- */
+  const TEST_SIZE = 10;                                             // study-core.js TEST_SIZE / course_edit.py TEST_SIZE
+  const testBadge = (t) => (t ? `<span class="s-tag ${t.passed ? 's-tag-good' : ''}">Test: best ${t.best}%${t.passed ? ' ✓ passed' : ''}</span>` : '');
+  function clearOtherRunner(body) {                                 // one practice or test on screen at a time (its parts use fixed ids)
+    for (const sel of ['#s-course-body', '#s-mcq-body']) { const o = $(sel); if (o && o !== body && o.querySelector('#s-prac-list, #s-test')) o.innerHTML = ''; }
+  }
+  const mcqBack = (body) => (body.id === 's-mcq-body' ? '<button type="button" class="chip" data-s="mcq-menu">← Modules</button>' : '');
+  async function startTest(mid, el = null) {
+    const body = el || $('#s-course-body');
+    stopPractice(); clearOtherRunner(body);
+    const mod = S.detail.modules.find((m) => m.id === mid); if (!mod) return;
+    const T = S.test = { cid: S.cid, mid, title: mod.title, qs: [], picks: [], done: false, el: body };
+    const back = mcqBack(body), retry = `<button type="button" class="btn btn-sm" data-s="mod-test" data-mid="${esc(mid)}">Try again</button>`;
+    body.innerHTML = `${back}${busyHtml(`Writing a ${TEST_SIZE}-question test on "${mod.title}"…`)}`;
+    startTimer(S.cid);
+    const asked = [];
+    let err = null;
+    try {
+      for (let round = 0; round < 5 && T.qs.length < TEST_SIZE; round++) {
+        const b = await sApi('/learn/mcq', { method: 'POST', body: { course_id: T.cid, round, level: 'auto', count: 5, module_id: mid, avoid: asked.slice(-40), ...model() } });
+        if (S.test !== T) return;
+        for (const q of b.questions) if (T.qs.length < TEST_SIZE && !asked.some((a) => a.toLowerCase() === q.q.toLowerCase())) { asked.push(q.q); T.qs.push(q); }
+      }
+    } catch (e) { err = e; }
+    if (S.test !== T) return;
+    if (T.qs.length < 5) {
+      body.innerHTML = back + (err ? errHtml("Couldn't write the test", err) : stateHtml('empty', "Couldn't write enough questions", 'Try again, or pick another module.', true)) + retry;
+      return;
+    }
+    body.innerHTML = `${back}<div class="card s-practice-head"><b>Module test: ${esc(T.title)}</b><span class="s-pill" id="s-test-count">0/${T.qs.length} answered</span></div>
+      <p class="muted small">Answer every question, then finish to see your score and the right answers. 70% passes. AI-generated: not independently verified.</p>
+      <div id="s-test-result"></div>
+      <div id="s-test">${T.qs.map((q, i) => `<div class="card s-q" data-i="${i}"><p class="q-text">${i + 1}. ${esc(q.q)}</p>
+        <div class="options" role="radiogroup" aria-label="Question ${i + 1}">${q.options.map((o, k) => `<button type="button" class="option" role="radio" aria-checked="false" data-s="test-pick" data-i="${i}" data-k="${k}"><span class="letter">${'ABCD'[k]}</span>${esc(o)}</button>`).join('')}</div>
+        <div class="s-why"></div></div>`).join('')}</div>
+      <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-s="test-finish" disabled>Finish test</button></div>`;
+  }
+  function testPick(b) {
+    const T = S.test; if (!T || T.done) return;
+    const i = +b.dataset.i, k = +b.dataset.k;
+    T.picks[i] = k;
+    b.closest('.options').querySelectorAll('.option').forEach((o) => { const on = o === b; o.classList.toggle('selected', on); o.setAttribute('aria-checked', String(on)); });
+    const n = T.picks.filter((p) => p != null).length;
+    const c = $('#s-test-count'); if (c) c.textContent = `${n}/${T.qs.length} answered`;
+    const f = T.el.querySelector('[data-s="test-finish"]'); if (f) f.disabled = n < T.qs.length;
+  }
+  async function finishTest(btn) {
+    const T = S.test; if (!T || T.done) return;
+    T.done = true; btn.disabled = true;
+    const answers = T.qs.map((q, i) => T.picks[i] === q.answer);
+    T.el.querySelectorAll('#s-test .s-q').forEach((card, i) => {
+      const q = T.qs[i], k = T.picks[i];
+      card.querySelectorAll('.option').forEach((o, j) => { o.disabled = true; if (j === q.answer) o.classList.add('correct'); else if (j === k) o.classList.add('wrong'); });
+      card.querySelector('.s-why').innerHTML = `<p class="small"><b>${answers[i] ? '✅ Correct.' : `❌ The answer is ${'ABCD'[q.answer]}.`}</b> ${esc(q.explanation || '')}</p>`;
+    });
+    for (const [i, q] of T.qs.entries()) {                          // each answer counts for mastery and review, like practice
+      try { await sApi('/learn/mcq/answer', { method: 'POST', body: { skill: q.skill || S.detail?.title || 'General', question: q, correct: answers[i], course_id: T.cid, module_id: T.mid } }); } catch { /* the test score below still saves */ }
+    }
+    const out = $('#s-test-result');
+    let r;
+    try { r = await sApi(`/learn/courses/${encodeURIComponent(T.cid)}/test`, { method: 'POST', body: { module_id: T.mid, answers } }); }
+    catch (e) { if (out) out.innerHTML = errHtml("Your test score couldn't be saved", e); return; }
+    const row = S.dash?.mastery?.find((m) => m.module === T.mid); if (row && S.cid === T.cid) row.test = r.record;
+    const again = T.el.id === 's-mcq-body' ? `data-s="mcq-start" data-mid="${esc(T.mid)}"` : `data-s="practice-mod" data-mid="${esc(T.mid)}"`;
+    if (out && S.test === T) {
+      out.innerHTML = `<div class="card s-test-result" role="status"><h3>${r.percent}% · ${r.correct} of ${r.total} right</h3>
+        <p>${r.passed ? '✅ Passed.' : 'Not passed yet: 70% passes.'} Best so far: ${r.record.best}% (${r.record.taken} test${r.record.taken === 1 ? '' : 's'}).</p>
+        <div class="row-tight"><button type="button" class="btn btn-sm" data-s="mod-test" data-mid="${esc(T.mid)}">Take another test</button>
+          <button type="button" class="btn btn-sm" ${again}>Practise this module</button></div></div>`;
+      out.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+  }
+
+  /* ---------- Course MCQs tab: pick any course, then practise a module or take its test ---------- */
+  async function renderMcqs() {
+    const el = $('#sv-mcqs');
+    stopPractice(); S.test = null;
+    el.innerHTML = skeleton(2);
+    let st;
+    try { st = await sApi('/learn/state'); } catch (e) { el.innerHTML = errHtml("Couldn't load your courses", e, 'mcqs'); return; }
+    if (S.view !== 'mcqs') return;
+    if (!st.courses.length) {
+      el.innerHTML = `${stateHtml('empty', 'No courses yet', 'Add a ready-made course or create your own; then practise its MCQs here.', true)}
+        <div class="row-tight"><button type="button" class="btn btn-sm" data-sv="courses">Courses</button><button type="button" class="btn btn-sm" data-sv="custom">Custom</button></div>`;
+      return;
+    }
+    const cid = st.courses.some((c) => c.id === S.mcqCid) ? S.mcqCid : st.courses[0].id;
+    S.mcqCid = cid;
+    el.innerHTML = `<div class="card"><label class="field"><span>Course</span><select class="select" id="s-mcq-course">${st.courses.map((c) => `<option value="${esc(c.id)}" ${c.id === cid ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select></label>
+      <p class="muted small">Practise as many questions as you like, or take a ${TEST_SIZE}-question module test (70% passes; your best score is kept). AI-generated: not independently verified.</p></div>
+      <div id="s-mcq-body"></div>`;
+    loadMcqCourse(cid);
+  }
+  async function loadMcqCourse(cid) {
+    const body = $('#s-mcq-body'); if (!body) return;
+    stopPractice(); S.test = null;
+    body.innerHTML = skeleton(2);
+    let dash, detail;
+    try { [dash, detail] = await Promise.all([sApi(`/learn/courses/${encodeURIComponent(cid)}/dashboard`), sApi(`/learn/courses/${encodeURIComponent(cid)}`)]); }
+    catch (e) { body.innerHTML = errHtml("Couldn't open the course", e); return; }
+    if (S.view !== 'mcqs' || S.mcqCid !== cid) return;
+    S.cid = cid; S.dash = dash; S.detail = detail;
+    const m = Object.fromEntries(dash.mastery.map((x) => [x.module, x]));
+    body.innerHTML = `<div class="row-tight s-actions"><button type="button" class="btn btn-primary btn-sm" data-s="mcq-start">MCQs from all modules</button>
+        ${dash.weak.length ? '<button type="button" class="btn btn-sm" data-s="mcq-start" data-weak="1">Weak topics first</button>' : ''}</div>
+      <ol class="s-road">${detail.modules.map((mod, i) => { const r = m[mod.id]; return `<li class="card s-row-flex"><div><b>${i + 1}. ${esc(mod.title)}</b>
+        <span class="muted small">${r.answered ? `${r.correct}/${r.answered} right in practice` : 'Not practised yet'}</span> ${testBadge(r.test)}</div>
+        <span class="row-tight"><button type="button" class="btn btn-sm" data-s="mcq-start" data-mid="${esc(mod.id)}">MCQs</button>
+          <button type="button" class="btn btn-sm" data-s="mod-test" data-mid="${esc(mod.id)}">Module test</button></span></li>`; }).join('')}</ol>`;
   }
 
   /* ---------- interview plan from a job description ---------- */
@@ -870,7 +1124,24 @@
     if (b.tagName === 'INPUT') return;                         // checkboxes are handled on change
     try {
       switch (a) {
-        case 'today': case 'courses': case 'plan': case 'stories': case 'progress': go(a); break;
+        case 'today': case 'courses': case 'plan': case 'stories': case 'progress': case 'custom': case 'mcqs': go(a); break;
+        case 'custom-new': editCourse(null); break;
+        case 'custom-edit': editCourse(b.dataset.cid); break;
+        case 'edit-course': stopTimer(); editCourse(S.cid); break;
+        case 'custom-del':
+          if (confirm(`Delete "${b.dataset.title}" with all its progress, saved lessons and flashcards? This can't be undone.`)) {
+            await sApi(`/learn/courses/${encodeURIComponent(b.dataset.cid)}`, { method: 'DELETE' }); toast('Course deleted'); renderCustom();
+          }
+          break;
+        case 'ce-add-mod': case 'ce-add-les': case 'ce-up': case 'ce-down': case 'ce-del': ceOp(a, b); break;
+        case 'mcq-menu': loadMcqCourse(S.mcqCid); break;
+        case 'mcq-start': startPractice({ moduleId: b.dataset.mid || null, weak: Boolean(b.dataset.weak), el: $('#s-mcq-body') }); break;
+        case 'mod-test':
+          if (S.view === 'mcqs') { startTest(b.dataset.mid, $('#s-mcq-body')); break; }
+          if (S.view === 'lesson') { stopTimer(); await openCourse(S.cid); }
+          S.tab = 'practice'; S.noAuto = true; renderCourse(); startTest(b.dataset.mid); break;
+        case 'test-pick': testPick(b); break;
+        case 'test-finish': finishTest(b); break;
         case 'rev-daily': if (S.view !== 'today') show('today'); openRevision('daily'); break;
         case 'rev-weekly': openRevision('weekly'); break;
         case 'flip': { b.querySelector('.s-flash-back')?.classList.remove('hidden'); b.querySelector('.s-flash-front span:last-child')?.remove(); $('#s-grade')?.classList.remove('hidden'); break; }
@@ -1002,7 +1273,9 @@
         const r = await sApi('/learn/import', { method: 'POST', body });
         toast(`Imported ${r.courses} courses, ${r.stories} stories, ${r.cards} flashcards`); renderToday();
       } else if (t.id === 's-prac-scope') {
-        const v = t.value; stopPractice(); startPractice(v === '__weak' ? { weak: true } : v ? { moduleId: v } : {});
+        const v = t.value, el = S.practice?.el || null; stopPractice(); startPractice({ ...(v === '__weak' ? { weak: true } : v ? { moduleId: v } : {}), el });
+      } else if (t.id === 's-mcq-course') {
+        S.mcqCid = t.value; loadMcqCourse(t.value);
       } else if (t.name === 's-target' || t.name === 's-level') {
         const custom = $(t.name === 's-target' ? '#s-target-custom' : '#s-level-custom');
         if (t.value === '__custom') custom.focus();
@@ -1014,6 +1287,8 @@
     if (!$('#tab-study').contains(f) || !f.id?.startsWith('s-')) return;
     e.preventDefault();
     if (f.id === 's-custom-form') createCustom($('#s-custom-topic').value.trim());
+    if (f.id === 's-custom-ai-form') createCustom($('#s-custom-ai-topic').value.trim(), 'custom');
+    if (f.id === 's-ce-form') saveEditor(f.querySelector('button[type="submit"]'));
     if (f.id === 's-story-form') saveStory(false);
     if (f.id === 's-plan-form') {
       const btn = f.querySelector('button[type="submit"]'); btn.disabled = true;
@@ -1053,6 +1328,7 @@
     }
   }
   function onKey(e) {
+    if (editorKey(e)) return;
     const b = e.target.closest?.('[data-s="flip"]');
     if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); b.click(); }
   }
@@ -1063,6 +1339,8 @@
     root.addEventListener('change', onChange);
     root.addEventListener('submit', onSubmit);
     root.addEventListener('keydown', onKey);
+    root.addEventListener('input', onInput);                     // Custom tab: the course editor keeps what you type
+    root.addEventListener('paste', onPaste);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
   window.abhifyStudy = { sApi, remote, go };                  // for tests and the Home "Practise" shortcut

@@ -1167,6 +1167,34 @@ def study_delete_course(cid: str):
     return {"deleted": cid}
 
 
+class StudyOutlineIn(BaseModel):                                   # Custom tab: an outline typed by the user (course_edit.py checks it)
+    title: str = Field("", max_length=400)
+    modules: list[dict[str, Any]] = Field(default_factory=list, max_length=60)
+
+
+class StudyTestIn(BaseModel):                                      # a module test: one entry per question (True = right)
+    module_id: str = Field(..., max_length=40)
+    answers: list[bool] = Field(..., min_length=1, max_length=20)
+
+
+@app.post("/learn/courses/own", dependencies=[Depends(local_only)])
+def study_own_course(req: StudyOutlineIn):
+    """Custom tab: a course with the modules and lessons the user typed (no AI)."""
+    return _study_call(study.own_course, req.title, req.modules)
+
+
+@app.put("/learn/courses/{cid}/outline", dependencies=[Depends(local_only)])
+def study_edit_course(cid: str, req: StudyOutlineIn):
+    """Custom tab: save an edited outline of a custom course (ready-made courses are refused)."""
+    return _study_call(study.edit_course, cid, req.title, req.modules)
+
+
+@app.post("/learn/courses/{cid}/test", dependencies=[Depends(local_only)])
+def study_module_test(cid: str, req: StudyTestIn):
+    """MCQs: save a finished module test (10 questions; 70% passes; the best score is kept)."""
+    return _study_call(study.record_test, cid, req.module_id, req.answers)
+
+
 @app.post("/learn/lesson", dependencies=[Depends(local_only)])
 async def study_lesson(req: StudyLessonIn):
     try:

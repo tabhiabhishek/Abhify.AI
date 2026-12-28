@@ -74,6 +74,7 @@ class TranscriptsState(private val vm: AppViewModel) {
     val busy = mutableStateOf<String?>(null)
     val progress = mutableStateOf(0f)
     val message = mutableStateOf<String?>(null)
+    val from = mutableStateOf<Double?>(null)          // 9.9 dev.4: opened from search at this time
     private var job: Job? = null
 
     fun allowed() = g.consent.allows(TranscriptDoc.CELL)
@@ -93,7 +94,8 @@ class TranscriptsState(private val vm: AppViewModel) {
         items.clear(); items.addAll(l)
     }
 
-    fun show(d: LibraryDoc) = scope.launch {
+    fun show(d: LibraryDoc, at: Double? = null) = scope.launch {
+        from.value = at
         val text = withContext(Dispatchers.IO) { g.db.docText(d.id) } ?: return@launch
         val t = TranscriptDoc.read(text)
         open.value = Open(d.id, d.name, t, null, TranscriptDoc.duration(t.segments))
@@ -102,8 +104,18 @@ class TranscriptsState(private val vm: AppViewModel) {
     private fun nameOf(uri: Uri): String = g.context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
         ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Transcript"
 
+    /** 9.9 dev.4 (search, behind search.transcripts.local): matching lines of every saved transcript, with their times. */
+    fun search(q: String, limit: Int = 6): List<Pair<LibraryDoc, MediaCore.Match>> {
+        val out = ArrayList<Pair<LibraryDoc, MediaCore.Match>>()
+        for (d in g.db.allDocs().filter { it.kind == TranscriptDoc.KIND }) {
+            val t = TranscriptDoc.read(g.db.docText(d.id) ?: continue)
+            for (h in MediaCore.search(t.segments, q, limit)) { out += d to (if (t.timed) h else h.copy(time = "")); if (out.size >= limit) return out }
+        }
+        return out
+    }
+
     fun importFile(uri: Uri) = scope.launch {
-        message.value = null
+        message.value = null; from.value = null
         try {
             val name = nameOf(uri)
             if (name.substringAfterLast('.', "").lowercase() !in TranscriptDoc.IMPORT_EXT) { message.value = "Choose a subtitle or transcript file: .srt, .vtt, .txt or .md."; return@launch }
@@ -259,7 +271,15 @@ fun TranscriptsScreen(vm: AppViewModel) {
                 if (hits != null) {
                     Text(if (hits.isEmpty()) "No line has all those words." else "${hits.size} match${if (hits.size == 1) "" else "es"}", style = MaterialTheme.typography.bodySmall)
                     hits.forEach { h -> Text((if (t.timed) "${h.time}  " else "") + h.text, style = MaterialTheme.typography.bodyMedium) }
-                } else t.segments.take(SHOW_MAX).forEach { seg -> Text((if (t.timed) "${MediaCore.clock(seg.start)}  " else "") + seg.text, style = MaterialTheme.typography.bodyMedium) }
+                } else {
+                    val at = s.from.value
+                    val first = if (at != null && t.timed) (t.segments.indexOfLast { it.start <= at + 0.01 }.coerceAtLeast(0) - 2).coerceAtLeast(0) else 0
+                    if (first > 0) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("From ${MediaCore.clock(t.segments[first].start)}", style = MaterialTheme.typography.labelLarge)
+                        OutlinedButton({ s.from.value = null }) { Text("Show from the start") }
+                    }
+                    t.segments.drop(first).take(SHOW_MAX).forEach { seg -> Text((if (t.timed) "${MediaCore.clock(seg.start)}  " else "") + seg.text, style = MaterialTheme.typography.bodyMedium) }
+                }
                 if (hits == null && t.segments.size > SHOW_MAX) Text("Showing the first $SHOW_MAX lines; search and export cover all ${t.segments.size}.", style = MaterialTheme.typography.bodySmall)
             }
         }

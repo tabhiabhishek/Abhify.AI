@@ -135,6 +135,7 @@ def _search_documents(query: str) -> tuple[str, list[str]]:
         src = d.metadata.get("source", "unknown")
         page = d.metadata.get("page")
         where = (f"{src}, page {page + 1}" + (", OCR" if d.metadata.get("ocr") else "")) if isinstance(page, int) else src   # 9.9: read with OCR
+        where = transcript_label(src, d.page_content) or where                                # 9.9 dev.4: "talk (transcript).md, 12:40"
         parts.append(f"[{where}]\n{d.page_content.strip()}")
         sources.append(where)
     return "\n\n---\n\n".join(parts), sources
@@ -560,6 +561,41 @@ def _fallback_llm(model: str | None, prefs: dict) -> ChatOllama:
     return get_llm(temperature=temperature, model=model, num_predict=num_predict)
 
 
+_STAMP = re.compile(r"\[((?:\d+:)?\d{1,2}:\d{2})\]")
+TRANSCRIPT_MARK = "(transcript)"
+
+
+def transcript_label(src: str, text: str) -> str | None:
+    """9.9 dev.4: a Knowledge excerpt of a saved transcript is cited with the time its first line starts."""
+    if TRANSCRIPT_MARK not in str(src):
+        return None
+    m = _STAMP.search(text or "")
+    return f"{src}, {m.group(1)}" if m else None
+
+
+def check_transcript_times(answer: str, sources: list[str]) -> str | None:
+    """9.9 dev.4: the shared citation check. When an answer quoted a saved transcript, every time it mentions must be a
+    time in that transcript (within 2 s of a line). Returns a note naming the times that aren't, or None."""
+    import knowledge
+    import media_core as mc
+    names = list(dict.fromkeys(s.rsplit(", ", 1)[0] for s in sources if TRANSCRIPT_MARK in str(s)))
+    if not names or not mc.cited_times(answer):
+        return None
+    segs: list[dict] = []
+    for n in names[:4]:
+        try:
+            segs += mc.parse_transcript(knowledge.document_text(n, 2_000_000) or "")["segments"]
+        except Exception:                                    # noqa: BLE001 - the document was removed meanwhile
+            continue
+    if not segs:
+        return None
+    r = mc.check_times(answer, segs)
+    if r["ok"]:
+        return None
+    times = ", ".join(mc.clock(t) for t in r["missing"])
+    return f"Check: {times} {'is' if len(r['missing']) == 1 else 'are'} not a time in the transcript quoted, so that part may be wrong."
+
+
 def _finish(message: str, new_msgs: list, prefs: dict, cid: str, doc_sources: list, model: str | None, project: dict | None,
             focus_label: str | None = None) -> dict:
     """Everything after the model call: answer, tools, sources, speed, history (shared by the normal and the streamed chat)."""
@@ -593,6 +629,12 @@ def _finish(message: str, new_msgs: list, prefs: dict, cid: str, doc_sources: li
             prefs.setdefault("_ctx", {})["live"] = live
     sources += [e["url"] for e in (live or {}).get("sources") or [] if e.get("url") and e["id"].startswith("W")]   # kept in history
     tools_used, sources = list(dict.fromkeys(tools_used)), list(dict.fromkeys(sources))[:6]
+    try:                                                       # 9.9 dev.4: cited times must exist in the quoted transcript
+        note = check_transcript_times(answer, sources)
+    except Exception:                                          # noqa: BLE001 - a check never blocks the answer
+        note = None
+    if note:
+        answer = f"{answer}\n\n_{note}_"
     import os_core                                            # 8.0: "Task created" with no tool run gets an honest note
     answer, _claimed = os_core.honest_answer(answer, tools_used)
     stats = record_inference(getattr(final, "response_metadata", None), model or active_models()["llm"])   # Ollama's own numbers

@@ -36,6 +36,9 @@ object ConsentPolicy {
         "actions.suggest.local" to listOf("windows", "android", "web"),  // 8.0: the local AI may suggest one action (previewed, confirmed)
         "media.ocr.local" to listOf("windows"),                         // 9.9: Windows OCR (the phone has its own OCR prompt)
         "media.transcripts.local" to listOf("windows", "android", "web"),  // 9.9 (D7): keep transcripts you save (text and times only)
+        "search.transcripts.local" to listOf("windows", "android", "web"),  // 9.9 dev.4 (D11)
+        "search.image_text.local" to listOf("windows"),  // 9.9 dev.4 (D11)
+        "search.video_scenes.local" to listOf("windows"),  // 9.9 dev.4 (D11)
     )
 
     /** Plain-language text for the Privacy Center: module, title, what it allows. */
@@ -58,6 +61,7 @@ object ConsentPolicy {
         "actions.propose.local" to Label("Abhi actions", "Abhi may propose actions", "When your own words ask for it (for example \"add goal ...\" or \"start focus 25 min\"), Abhi shows a preview of one action for you to confirm. Each action type also has its own switch in Abhi actions; all start off. Every action can be undone. Off: nothing is ever proposed."),
         "actions.suggest.local" to Label("Abhi actions", "Abhi's AI may suggest actions", "Only for messages that start like a request (for example \"remind me to call the dentist tomorrow\") and only when no fixed phrase matched: Abhi's AI model on this device suggests one action from your switched-on action types, shown as a preview for you to confirm. The model never runs anything, never saves memories, and nothing is sent online. Needs \"Abhi may propose actions\" too. Off: only fixed phrases are used."),
         "media.transcripts.local" to Label("Audio and video", "Keep transcripts you save", "Transcripts you import or transcribe on this phone (text and times only, never the audio) stay in Transcripts and your Library, with sections, search and export. Off: a transcript is shown once and not kept; saved ones stay until you delete them."),
+        "search.transcripts.local" to Label("Search", "Search my transcripts", "Lets search find lines in your transcripts on this phone, with their times. Needs \"Local semantic search\" too. Off: transcripts aren't searched (they still appear as Library documents)."),
         "backup.cloud.online" to Label("Backups", "Encrypted backups to Google Drive", "Lets you upload backups you start (or schedule) to your Google Drive, always encrypted with your passphrase. Off: backups stay on this phone or a folder you choose."),
     )
 
@@ -78,7 +82,8 @@ object ConsentPolicy {
             "assistant.chat_history.online" -> legacy["online_history"] ?: existing
             "assistant.preferences.online" -> existing
             "providers.access.online" -> if (platform == "android") legacy["online_ai_allowed"] ?: false else (if (existing) true else null)
-            "voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local", "media.transcripts.local" -> null       // always an explicit yes before first use
+            "voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local", "media.transcripts.local",
+            "search.transcripts.local", "search.image_text.local", "search.video_scenes.local" -> null       // always an explicit yes before first use
             "backup.cloud.online" -> if (existing) legacy["drive_connected"] ?: false else false
             else -> true
         }

@@ -49,6 +49,9 @@ CELLS: dict[str, tuple[str, ...]] = {
     "actions.suggest.local": ("windows", "android", "web"),  # 8.0: the local AI model may suggest one action (previewed, confirmed)
     "media.ocr.local": ("windows",),                       # 9.9: Windows OCR reads text in images and scanned PDF pages
     "media.transcripts.local": ("windows", "android", "web"),  # 9.9 (D7): keep transcripts you save (text and times only, never audio)
+    "search.transcripts.local": ("windows", "android", "web"),  # 9.9 dev.4 (D11): off until you turn it on
+    "search.image_text.local": ("windows",),  # 9.9 dev.4 (D11): off until you turn it on
+    "search.video_scenes.local": ("windows",),  # 9.9 dev.4 (D11): off until you turn it on
 }
 
 # Plain-language text for the Privacy Center (what it allows, where it stays, how to turn it off)
@@ -77,6 +80,12 @@ LABELS: dict[str, dict[str, str]] = {
                         "detail": "Windows' own text recognition reads photos, screenshots and scanned PDF pages you choose (Ask about an image, Knowledge uploads, Chat attachments, and PDFs in a watched folder). Everything stays on this computer; nothing is downloaded. Off: images aren't read and scanned pages are skipped."},
     "media.transcripts.local": {"module": "Audio and video", "title": "Keep transcripts you save",
                                 "detail": "Transcripts you save or import (text and times only, never the audio) stay in Transcripts on this computer, with sections, search and export. Off: a transcript is shown once and not kept; saved ones stay until you delete them."},
+    "search.transcripts.local": {"module": "Search", "title": "Search my transcripts",
+        "detail": "Lets local search, research notebooks and the Knowledge Graph find lines in your saved transcripts, with their times. Nothing leaves this computer. Needs \"Local semantic search\" too. Off: transcripts aren't searched or indexed."},
+    "search.image_text.local": {"module": "Search", "title": "Search text read from images",
+        "detail": "Lets local search and research notebooks find text read from images that you saved to Knowledge (cited as \"image text\"). Needs \"Local semantic search\" and \"Your documents\" too. Off: that text isn't shown in search."},
+    "search.video_scenes.local": {"module": "Search", "title": "Search video scenes",
+        "detail": "Lets local search find the scene descriptions saved with your video transcripts, with their times. Needs \"Local semantic search\" too. Off: scenes aren't searched or indexed."},
     "providers.access.online": {"module": "Online AI", "title": "Use online AI providers",
                                 "detail": "Lets chats use an online model you added (your own key). They receive only your question, earlier answers from online models and public live information; nothing personal. Off: only models on this computer answer."},
 }
@@ -124,7 +133,8 @@ def migrate(platform: str, existing: bool, legacy: dict[str, Any] | None = None)
             out[cell] = bool(existing)
         elif cell == "providers.access.online":
             out[cell] = bool(legacy.get("online_ai_allowed", False)) if platform == "android" else (True if existing else None)
-        elif cell in ("voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local", "media.transcripts.local"):
+        elif cell in ("voice.recognition.online", "search.semantic.local", "actions.propose.local", "actions.suggest.local", "media.ocr.local", "media.transcripts.local",
+                      "search.transcripts.local", "search.image_text.local", "search.video_scenes.local"):
             out[cell] = None                                   # always an explicit yes before first use
         elif cell == "backup.cloud.online":
             out[cell] = bool(legacy.get("drive_connected", False)) if existing else False

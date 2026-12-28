@@ -118,6 +118,20 @@ def _documents() -> list[dict[str, Any]]:
     return out
 
 
+def _transcripts() -> list[dict[str, Any]]:
+    """9.9 dev.4: saved transcripts join the graph, behind "Search my transcripts" (search.transcripts.local)."""
+    import consent
+    import transcripts
+    if not consent.allows("search.transcripts.local"):
+        return []
+    out = []
+    for t in transcripts.items()[:MAX_DOCS]:
+        rec = transcripts.get(t["id"])
+        out.append({"id": f"transcript:{t['id']}", "kind": "transcript", "ref": t["id"], "title": f"Transcript: {t['name']}",
+                    "text": " ".join(s["text"] for s in rec["segments"])[:CHARS], "at": _ms(t.get("created"))})
+    return out
+
+
 def _goals() -> list[dict[str, Any]]:
     """9.2: your goals (behind the same Privacy Center switch as projects). A goal linked to a project's next action is a
     recorded link to that project."""
@@ -137,7 +151,7 @@ def _goals() -> list[dict[str, Any]]:
 
 
 SOURCES = {"conversation": _chats, "memory": _memories, "study": _study, "project": _projects, "research": _research, "document": _documents,
-           "goal": _goals}
+           "goal": _goals, "transcript": _transcripts}
 
 
 def items() -> list[dict[str, Any]]:

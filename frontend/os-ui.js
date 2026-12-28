@@ -220,7 +220,7 @@ function render(o) {
 }
 /* ---------- 8.5 connections, 9.2 Phase 3 knowledge graph explorer ---------- */
 const KIND = { conversation: 'Chat', memory: 'Memory', lesson: 'Lesson', story: 'Story', project: 'Project', document: 'Document', research: 'Research',
-  goal: 'Goal', note: 'Note', task: 'To-do' };
+  goal: 'Goal', note: 'Note', task: 'To-do', transcript: 'Transcript' };   // 9.9 dev.4
 const LINK_KIND = { yours: 'Added by you', recorded: 'Recorded', confirmed: 'Confirmed by you', suggested: 'Suggested' };
 /* 8.9 "Hide this link" lived here (browser storage); 9.2 corrections take over and move those hidden links in once */
 const HIDDEN_KEY = 'abhify.connections.hidden.v1';
@@ -350,7 +350,7 @@ function openItem(kind, ref) {
   closeSheet('osSheet');
   const go = { conversation: () => openConversation(web() ? null : ref), memory: () => openMemory(), lesson: () => switchTab('study'), story: () => switchTab('study'),
     project: async () => { await openProjects(); showProject(ref); }, document: () => $('#openKnowledge')?.click(), research: () => window.openResearch?.(),
-    goal: () => window.openGoals?.() }[kind];
+    goal: () => window.openGoals?.(), transcript: () => window.openTranscripts?.(ref) }[kind];
   go?.();
 }
 async function load() {

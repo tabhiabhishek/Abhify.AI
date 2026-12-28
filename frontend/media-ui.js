@@ -82,7 +82,7 @@ const lib = () => (web() ? local : remote);
 /* ---------- the page ---------- */
 let current = null, bound = false;
 
-export async function openTranscripts(id = null) {
+export async function openTranscripts(id = null, at = null) {
   if (!bound) bind();
   closePages(); openSheet('transcriptsSheet');
   $('#trIntro').textContent = web()
@@ -90,7 +90,20 @@ export async function openTranscripts(id = null) {
     : 'Transcripts you save after "Transcribe audio or video", or add from a subtitle or transcript file. Only text and times are kept on this computer, never the audio.';
   $('#trTranscribe')?.classList.toggle('hidden', web());
   await renderList();
-  if (id) show(id);
+  if (id) await show(id, at);
+}
+
+/** 9.9 dev.4 (Web search, behind search.transcripts.local): matching lines in this browser's transcripts, cited with their time. */
+export function searchLocal(q, limit = 6) {
+  const out = [];
+  for (const r of local.data().items) {
+    for (const h of mc.search(r.segments || [], q, limit)) {
+      out.push({ kind: 'transcript', ref: r.timed ? `${r.id}@${Math.trunc(h.start)}` : r.id, start: r.timed ? h.start : null,
+        title: mc.cite({ name: r.name, kind: 'transcript', start: r.timed ? h.start : null }), preview: h.text.slice(0, 160) });
+      if (out.length >= limit) return out;
+    }
+  }
+  return out;
 }
 
 /** Windows: called after a transcription ("Save to Transcripts"). Returns the saved summary, or null when not allowed. */
@@ -122,7 +135,7 @@ async function renderList() {
   } catch (e) { box.innerHTML = stateHtml('error', "Couldn't load transcripts", errText(e)); }
 }
 
-async function show(id) {
+async function show(id, at = null) {
   const view = $('#trView');
   try { current = await lib().get(id); } catch (e) { toast(errText(e)); return; }
   const r = current, segs = r.segments || [], secs = r.timed ? mc.sections(segs) : [];
@@ -142,6 +155,9 @@ async function show(id) {
     <div class="tr-lines">${segs.slice(0, SHOW_MAX).map((s, i) => `<p class="small" id="tr-seg-${i}">${r.timed ? `<b>${esc(mc.clock(s.start))}</b> ` : ''}${esc(s.text)}</p>`).join('')}
     ${segs.length > SHOW_MAX ? `<p class="muted small">Showing the first ${SHOW_MAX} lines; search and export cover all ${segs.length}.</p>` : ''}</div></div>`;
   view.scrollIntoView({ block: 'start' });
+  if (at !== null && at !== undefined && r.timed) {                 // opened from search or a citation: go to that time
+    let i = 0; segs.forEach((sg, k) => { if (sg.start <= at + 0.01) i = k; }); jump(i);
+  }
 }
 
 function jump(i) {

@@ -4226,7 +4226,7 @@ async function openOverview() { try { osModule ??= await import('./os-ui.js'); o
 async function openVision() { try { visionModule ??= await import('./vision-ui.js'); visionModule.openVision(); } catch (e) { toast(`Couldn't open Ask about an image: ${e.message}`); } }
 let mediaModule = null;   // 9.9 dev.3: Transcripts (Windows and Web)
 async function mediaUi() { mediaModule ??= await import('./media-ui.js'); return mediaModule; }
-async function openTranscripts(id = null) { try { (await mediaUi()).openTranscripts(id); } catch (e) { toast(`Couldn't open Transcripts: ${e.message}`); } }
+async function openTranscripts(id = null, at = null) { try { (await mediaUi()).openTranscripts(id, at); } catch (e) { toast(`Couldn't open Transcripts: ${e.message}`); } }
 /** 8.0: habit reminders while the app is open (each one once a day). */
 async function startOsReminders() { try { osModule ??= await import('./os-ui.js'); osModule.startReminders(); } catch { /* reminders are optional */ } }
 
@@ -4961,8 +4961,12 @@ function palRemember(q) {
 const SEM_OPEN = {
   conversation: (r) => openConversation(r.ref), memory: () => openMemory(), lesson: () => switchTab('study'), story: () => switchTab('study'),
   project: async (r) => { await openProjects(); showProject(r.ref); }, document: () => $('#openKnowledge').click(),
+  // 9.9 dev.4: a transcript line or video scene opens its transcript at that time; image text lives in Knowledge
+  transcript: (r) => openTranscripts(String(r.ref || '').split('@')[0], r.start), video_scene: (r) => openTranscripts(String(r.ref || '').split('@')[0], r.start),
+  image_text: () => $('#openKnowledge').click(),
 };
-const SEM_LABEL = { conversation: 'Chat', memory: 'Memory', lesson: 'Study lesson', story: 'STAR story', project: 'Project notes', document: 'Document' };
+const SEM_LABEL = { conversation: 'Chat', memory: 'Memory', lesson: 'Study lesson', story: 'STAR story', project: 'Project notes', document: 'Document',
+  transcript: 'Transcript', video_scene: 'Video scene', image_text: 'Image text' };
 let semSearch = null;
 function semItems(q) {
   if (!semSearch || semSearch.q !== q.trim() || !(semSearch.results || []).length) return [];
@@ -4989,6 +4993,9 @@ async function localPersonalSearch(q) {
     for (const [k, e] of Object.entries(sd.lessons || {})) { const s = score(`${e.title} ${e.markdown}`); if (s > 0) out.push({ kind: 'lesson', ref: k, title: e.title || 'Lesson', preview: prev(e.markdown), score: s }); }
     for (const st of sd.stories || []) { const body = `${st.title} ${st.situation} ${st.task} ${st.action} ${st.result}`; const s = score(body); if (s > 0) out.push({ kind: 'story', ref: st.id, title: st.title || 'Story', preview: prev(body), score: s }); }
   } catch { /* no Study data */ }
+  if (cm.allows('search.transcripts.local')) {                     // 9.9 dev.4 (D11): transcripts kept in this browser
+    try { for (const h of (await mediaUi()).searchLocal(q, 6)) out.push({ ...h, score: 1 }); } catch { /* no transcripts */ }
+  }
   return out.sort((a, b) => b.score - a.score).slice(0, 10);
 }
 function palSearchItems(q) {

@@ -3,6 +3,27 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.9.0-dev.4]: one knowledge search: transcripts, video scenes and image text in search, notebooks and the Graph, with times in citations (source only)
+
+**Three new Privacy Center switches (D11), all off until you turn them on:**
+- **Search my transcripts** (`search.transcripts.local`, Windows, Android, Web);
+- **Search text read from images** (`search.image_text.local`, Windows: readings saved to Knowledge from Ask about an image);
+- **Search video scenes** (`search.video_scenes.local`, Windows: scene descriptions saved with a video's transcript).
+Each also needs local search itself ("Local semantic search" / "Search my chats, memories and Study"); image text also needs "Your documents".
+
+**Windows.**
+- **Local search** finds lines in saved transcripts (indexed in windows of about a minute), described video scenes and image text, each with its shared citation: "talk.mp3, 12:40", "lecture.mp4, scene at 01:00", "Screenshot … (image text).md, image text". A transcript result opens Transcripts at that time.
+- **Research notebooks** can pin them (new source kinds transcript, video scene, image text on all three platforms' notebook rules).
+- **Knowledge Graph:** saved transcripts appear as items and link by shared words like everything else.
+- **Answers:** a Knowledge excerpt of a saved transcript is cited with its time ("talk (transcript).md, 01:30"), and every time an answer mentions is checked against that transcript (shared rule, 2 s tolerance). A time that isn't there gets a note under the answer: "Check: 05:00 is not a time in the transcript quoted, so that part may be wrong."
+- No new route, no database change: the existing search index gains the new kinds and drops them when a switch is turned off.
+
+**Phone.** Search shows matching transcript lines ("📝 Transcript · talk, 01:30") with both switches on; tapping one opens Transcripts from that time.
+
+**Web.** The search box finds lines in the transcripts kept in this browser, with their times, behind "Search my transcripts"; a result opens Transcripts at that time. SHELL_REV `ui990.4`.
+
+**Checks (automated only):** backend and Web 1,586 passed, 3 skipped, 0 failed; Android 942 tests, 0 failures, lint 0. New: `test_search_media_99.py` (each switch, timed windows, image text, notebooks, Graph, cited times and the check), Web search in Node, phone gating.
+
 ## [Unreleased: 9.9.0-dev.3]: Transcripts on all three platforms, video scenes on Windows, transcription on capable phones, speech language (source only)
 
 **Transcripts (D7: text and times only, never audio).**

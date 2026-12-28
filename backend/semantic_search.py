@@ -24,7 +24,8 @@ import textwords
 log = logging.getLogger("abhify.semantic")
 
 COLLECTION = "abhify_personal_v1"
-KINDS = ("conversation", "memory", "lesson", "story", "project", "document")
+KINDS = ("conversation", "memory", "lesson", "story", "project", "document", "transcript", "video_scene", "image_text")   # 9.9 dev.4 (D11): + media kinds
+WINDOW_CHARS, WINDOW_SECONDS, MAX_TRANSCRIPT_ITEMS = 600, 60.0, 3000
 MAX_MESSAGES = 4000
 _lock = threading.RLock()
 
@@ -45,7 +46,11 @@ def _allowed() -> dict[str, bool]:
             "memory": on and mem_on and consent.allows("assistant.memories.local"),
             "lesson": on, "story": on,
             "project": on and consent.allows("assistant.records.local"),
-            "document": on and consent.allows("assistant.documents.local")}
+            "document": on and consent.allows("assistant.documents.local"),
+            # 9.9 dev.4 (D11): each media kind has its own permission, off until you turn it on
+            "transcript": on and consent.allows("search.transcripts.local"),
+            "video_scene": on and consent.allows("search.video_scenes.local"),
+            "image_text": on and consent.allows("search.image_text.local") and consent.allows("assistant.documents.local")}
 
 
 def _items(allowed: dict[str, bool]) -> dict[str, dict[str, Any]]:
@@ -82,7 +87,53 @@ def _items(allowed: dict[str, bool]) -> dict[str, dict[str, Any]]:
             text = " ".join([p.get("instructions") or "", st.get("objective") or "", st.get("current") or "", " ".join(st.get("next") or [])])
             if text.strip():
                 out[f"project:{p['id']}"] = {"kind": "project", "ref": p["id"], "title": f"Project: {p['name']}", "text": text}
+    if allowed.get("transcript") or allowed.get("video_scene"):
+        out.update(_media_items(allowed))
     return {k: v for k, v in out.items() if v["text"].strip()}
+
+
+def _media_items(allowed: dict[str, bool]) -> dict[str, dict[str, Any]]:
+    """9.9 dev.4: saved transcripts as windows of lines (about a minute or 600 characters each, with the start time) and
+    the described scenes of saved videos. Titles are the shared citation ("lecture.mp4, 12:40")."""
+    import media_core as mc
+    import transcripts
+    out: dict[str, dict[str, Any]] = {}
+    for t in transcripts.items():
+        try:
+            rec = transcripts.get(t["id"])
+        except transcripts.NotFound:
+            continue
+        timed = bool(rec.get("timed"))
+        if allowed.get("transcript"):
+            win: list[dict[str, Any]] = []
+            for seg in rec["segments"] + [None]:
+                full = win and (seg is None or len(" ".join(x["text"] for x in win)) >= WINDOW_CHARS
+                                or (timed and seg["start"] - win[0]["start"] >= WINDOW_SECONDS))
+                if full:
+                    start = win[0]["start"] if timed else None
+                    ref = f"{rec['id']}@{int(start or 0)}" if timed else rec["id"]
+                    out[f"transcript:{ref}:{len(out)}"] = {"kind": "transcript", "ref": ref, "start": start,
+                        "title": mc.cite({"name": rec["name"], "kind": "transcript", "start": start}),
+                        "text": " ".join(x["text"] for x in win)}
+                    win = []
+                if seg is not None:
+                    win.append(seg)
+        if allowed.get("video_scene"):
+            for k, sc in enumerate(rec.get("scenes") or []):
+                if sc.get("text"):
+                    out[f"video_scene:{rec['id']}:{k}"] = {"kind": "video_scene", "ref": f"{rec['id']}@{int(sc['start'])}", "start": sc["start"],
+                        "title": mc.cite({"name": rec["name"], "kind": "video_scene", "start": sc["start"]}), "text": sc["text"]}
+        if len(out) >= MAX_TRANSCRIPT_ITEMS:
+            break
+    return out
+
+
+IMAGE_TEXT_MARK = "(image text)"                             # the name Ask about an image gives a saved reading
+
+
+def _when(item: dict[str, Any]) -> dict[str, Any]:
+    """A transcript line or scene carries its time, so the result can open there and be cited with it."""
+    return {"start": item["start"]} if item.get("start") is not None else {}
 
 
 def _hash(text: str) -> str:
@@ -227,19 +278,27 @@ def search(query: str, kinds: list[str] | None = None, k: int = 10) -> dict[str,
             if src not in items:                              # deleted or no longer permitted since: never shown
                 continue
             results.append({"id": src, "kind": md.get("kind"), "ref": md.get("ref"), "title": md.get("title"),
-                            "preview": _preview(items[src]["text"], query), "score": round(float(score), 3)})
+                            "preview": _preview(items[src]["text"], query), "score": round(float(score), 3), **_when(items[src])})
     except Exception as e:                                    # noqa: BLE001 - no embedding model: keyword ranking, said so
         log.info("semantic search unavailable (%s): keyword ranking", type(e).__name__)
         method = "keyword"
         pool = {i: it for i, it in items.items() if it["kind"] in want}
         results = [{"id": i, "kind": items[i]["kind"], "ref": items[i]["ref"], "title": items[i]["title"],
-                    "preview": _preview(items[i]["text"], query), "score": round(s, 3)} for i, s in _keyword(pool, query, k)]
-    if "document" in want:                                    # documents through the existing Knowledge index (not copied)
+                    "preview": _preview(items[i]["text"], query), "score": round(s, 3), **_when(items[i])} for i, s in _keyword(pool, query, k)]
+    if "document" in want or "image_text" in want:            # documents through the existing Knowledge index (not copied)
         try:
             import knowledge
+            import media_core as mc
             for d in knowledge.search(query, k=4):
                 src = d.metadata.get("source", "document")
                 page = d.metadata.get("page")
+                if IMAGE_TEXT_MARK in src:                     # 9.9 dev.4: text read from an image, saved to Knowledge
+                    if "image_text" in want:
+                        results.append({"id": f"image_text:{src}", "kind": "image_text", "ref": src, "title": mc.cite({"name": src, "kind": "image_text"}),
+                                        "preview": _preview(d.page_content, query), "score": None})
+                    continue
+                if "document" not in want:
+                    continue
                 results.append({"id": f"document:{src}:{page}", "kind": "document", "ref": src,
                                 "title": f"{src}" + (f", page {page + 1}" if isinstance(page, int) else ""),
                                 "preview": _preview(d.page_content, query), "score": None})

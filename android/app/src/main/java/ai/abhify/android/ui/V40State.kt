@@ -249,7 +249,11 @@ class WorkspaceHub(private val vm: AppViewModel) {
             vm.newsCenter.result.value?.articles.orEmpty().filter { hit(it.title + " " + it.summary) }.take(5).map { a ->
                 Extra("📰 News · ${a.publisher}", a.title, a.summary.take(160), a.publishedAt) { vm.tab.value = AppViewModel.Tab.NEWS; vm.newsCenter.openArticle(a) } } +
             vm.brain.brief.value?.sections.orEmpty().flatMap { s -> s.items.map { s.title to it } }.filter { hit(it.second.text) }.take(3).map { (t, i) ->
-                Extra("☀ Briefing · $t", i.text, i.source, 0) { vm.tab.value = AppViewModel.Tab.HOME } }
+                Extra("☀ Briefing · $t", i.text, i.source, 0) { vm.tab.value = AppViewModel.Tab.HOME } } +
+            // 9.9 dev.4 (D11): lines in your transcripts, with their times, only with "Search my transcripts" (and semantic search)
+            (if (g.consent.allows("search.semantic.local") && g.consent.allows("search.transcripts.local")) runCatching { vm.transcripts.search(q) }.getOrDefault(emptyList()) else emptyList()).map { (d, h) ->
+                Extra("📝 Transcript", if (h.time.isEmpty()) d.name else "${d.name}, ${h.time}", h.text.take(160), d.createdAt) {
+                    vm.transcripts.open.value = null; vm.transcripts.show(d, if (h.time.isEmpty()) null else h.start); vm.go(AppViewModel.Route.TRANSCRIPTS) } }
         }.filter { f.project == null && (it.at == 0L || it.at >= since) }.let { l -> if (f.sort == UnifiedSearch.Sort.RECENT) l.sortedByDescending { it.at } else l }
         lastMs.value = System.currentTimeMillis() - t0
         if (q == query.value) { results.clear(); results.addAll(r); extras.clear(); extras.addAll(ex); if (r.isNotEmpty() || ex.isNotEmpty()) remember(q) }

@@ -2,8 +2,9 @@
    workspace/ResearchCore.kt; shared cases in backend/tests/data/research_cases.json. */
 import { pct } from './hub-core.js';
 
-export const KINDS = ['document', 'memory', 'lesson', 'story', 'conversation', 'project', 'note'];
-export const KIND_TEXT = { document: 'document', memory: 'memory', lesson: 'lesson', story: 'STAR story', conversation: 'chat', project: 'project', note: 'note' };
+export const KINDS = ['document', 'memory', 'lesson', 'story', 'conversation', 'project', 'note', 'transcript', 'video_scene', 'image_text'];   // 9.9 dev.4
+export const KIND_TEXT = { document: 'document', memory: 'memory', lesson: 'lesson', story: 'STAR story', conversation: 'chat', project: 'project', note: 'note',
+  transcript: 'transcript', video_scene: 'video scene', image_text: 'image text' };   // 9.9 dev.4
 export const MAX_PINS = 30, MAX_EXCERPT = 1200, MAX_NOTES = 10000, MAX_NOTEBOOKS = 100, CLAIM_WORDS = 4;
 const CITE = /\[S(\d{1,3}(?:\s*,\s*S?\d{1,3})*)\]/g;
 const SPLIT = /(?<=[.!?])\s+|\n+/;

@@ -61,3 +61,15 @@ def test_the_speech_language_reaches_every_microphone():
     assert "voice.rec.lang = speechLang().browser" in app and app.count("form.append('language', speechLang().whisper)") == 2
     assert "r.lang = speechLang().browser" in study and "r.lang = 'en-US'" not in study                  # Study's mic was fixed to en-US
     assert "form.append('language', speechLang().whisper)" in study
+
+
+def test_web_search_finds_transcript_lines_with_times():
+    r = _node(f"""
+const rec = m.fromText('talk.srt', {json.dumps(SRT)}, 1000);
+globalThis.store = {{ json: () => ({{ schema: 1, items: [rec] }}) }};
+console.log(JSON.stringify({{ hits: m.searchLocal('salted water'), none: m.searchLocal('nothing here'), id: rec.id }}));""")
+    assert r["none"] == [] and len(r["hits"]) == 1
+    h = r["hits"][0]
+    assert h["kind"] == "transcript" and h["title"] == "talk, 01:30" and h["start"] == 90 and h["ref"] == f"{r['id']}@90"
+    app = (FRONT / "app.js").read_text(encoding="utf-8")
+    assert "cm.allows('search.transcripts.local')" in app and "transcript: 'Transcript'" in app      # behind its own permission

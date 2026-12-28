@@ -16,9 +16,9 @@ from typing import Any
 
 import hub_core as hc
 
-KINDS = ("document", "memory", "lesson", "story", "conversation", "project", "note")
+KINDS = ("document", "memory", "lesson", "story", "conversation", "project", "note", "transcript", "video_scene", "image_text")   # 9.9 dev.4
 KIND_TEXT = {"document": "document", "memory": "memory", "lesson": "lesson", "story": "STAR story", "conversation": "chat",
-             "project": "project", "note": "note"}
+             "project": "project", "note": "note", "transcript": "transcript", "video_scene": "video scene", "image_text": "image text"}
 MAX_PINS, MAX_EXCERPT, MAX_NOTES, MAX_NOTEBOOKS = 30, 1200, 10000, 100
 CLAIM_WORDS = 4
 CITE = re.compile(r"\[S(\d{1,3}(?:\s*,\s*S?\d{1,3})*)\]")

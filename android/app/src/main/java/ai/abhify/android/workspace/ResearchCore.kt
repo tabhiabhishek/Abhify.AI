@@ -8,9 +8,10 @@ import ai.abhify.android.hub.HubCore
  * the brief is drafted by the on-device model from the pinned sources only and every claim must cite [S#].
  */
 object ResearchCore {
-    val KINDS = listOf("document", "memory", "lesson", "story", "conversation", "project", "note")
+    val KINDS = listOf("document", "memory", "lesson", "story", "conversation", "project", "note", "transcript", "video_scene", "image_text")   // 9.9 dev.4
     val KIND_TEXT = mapOf("document" to "document", "memory" to "memory", "lesson" to "lesson", "story" to "STAR story",
-        "conversation" to "chat", "project" to "project", "note" to "note")
+        "conversation" to "chat", "project" to "project", "note" to "note",
+        "transcript" to "transcript", "video_scene" to "video scene", "image_text" to "image text")
     const val MAX_PINS = 30; const val MAX_EXCERPT = 1200; const val MAX_NOTES = 10000; const val MAX_NOTEBOOKS = 100; const val CLAIM_WORDS = 4
     private val CITE = Regex("\\[S(\\d{1,3}(?:\\s*,\\s*S?\\d{1,3})*)\\]")
     private val SPLIT = Regex("(?<=[.!?])\\s+|\\n+")

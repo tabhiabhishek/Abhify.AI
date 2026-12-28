@@ -48,7 +48,7 @@ function memStorage(init = {}) {
   // this browser's store
   globalThis.localStorage = memStorage();
   check('new browser: created', cm.ensureInitialized(false), 'created');
-  check('new browser: asked about memories', cm.view().undecided, ['assistant.memories.local', 'search.semantic.local', 'actions.propose.local', 'actions.suggest.local', 'media.transcripts.local']);   // 7.3.4: semantic search opt-in
+  check('new browser: asked about memories', cm.view().undecided, ['assistant.memories.local', 'search.semantic.local', 'actions.propose.local', 'actions.suggest.local', 'media.transcripts.local', 'search.transcripts.local']);   // 7.3.4: semantic search opt-in
   check('undecided memories denied', cm.allows('assistant.memories.local'), false);
   check('name allowed', cm.allows('assistant.preferences.local'), true);
   check('decided once', cm.ensureInitialized(true), 'kept');
@@ -77,7 +77,7 @@ function memStorage(init = {}) {
   globalThis.localStorage = memStorage({ abhify_name: 'Asha' });
   cm.ensureInitialized(true);
   check('upgraded browser keeps memories', cm.allows('assistant.memories.local'), true);
-  check('upgraded browser: only the new opt-in search is undecided', cm.view().undecided, ['search.semantic.local', 'actions.propose.local', 'actions.suggest.local', 'media.transcripts.local']);   // 7.3.4
+  check('upgraded browser: only the new opt-in search is undecided', cm.view().undecided, ['search.semantic.local', 'actions.propose.local', 'actions.suggest.local', 'media.transcripts.local', 'search.transcripts.local']);   // 7.3.4
 
   globalThis.localStorage = memStorage({ abhify_consent_v1: '{corrupt' });
   check('unreadable: status', cm.view().status, 'unavailable');
@@ -85,7 +85,7 @@ function memStorage(init = {}) {
   check('unreadable: name denied', cm.allows('assistant.preferences.local'), false);
   threw = false; try { cm.setGrant('assistant.memories.local', true); } catch { threw = true; }
   check('unreadable: no silent change', threw, true);
-  check('reset: safe defaults', cm.reset().undecided, ['assistant.memories.local', 'search.semantic.local', 'actions.propose.local', 'actions.suggest.local', 'media.transcripts.local']);
+  check('reset: safe defaults', cm.reset().undecided, ['assistant.memories.local', 'search.semantic.local', 'actions.propose.local', 'actions.suggest.local', 'media.transcripts.local', 'search.transcripts.local']);
 
   globalThis.localStorage = memStorage();
   check('missing state mirrors 7.2.1', cm.allows('assistant.memories.local'), true);

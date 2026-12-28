@@ -95,5 +95,10 @@ class Transcripts99Test {
         assertEquals(listOf("windows", "android", "web"), ConsentPolicy.CELLS[TranscriptDoc.CELL])
         val screen = File("src/main/java/ai/abhify/android/ui/TranscriptsScreen.kt").readText()
         assertTrue("if (!allowed()) { message.value" in screen)                                    // nothing is kept without the permission
+        val search = File("src/main/java/ai/abhify/android/ui/V40State.kt").readText()                 // 9.9 dev.4 (D11)
+        assertTrue("g.consent.allows(\"search.semantic.local\") && g.consent.allows(\"search.transcripts.local\")" in search)
+        assertEquals(listOf("windows", "android", "web"), ConsentPolicy.CELLS["search.transcripts.local"])
+        assertEquals(listOf("windows"), ConsentPolicy.CELLS["search.video_scenes.local"])
+        assertTrue("transcript" in ai.abhify.android.workspace.ResearchCore.KINDS)
     }
 }

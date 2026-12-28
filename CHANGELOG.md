@@ -3,6 +3,22 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 10.0.0-dev.3]: the command center: open pages, search and start things from chat (source only)
+
+**Say it in chat (all three platforms; approved plan 2.2, D4/D5).** The shared intent rules from dev.1 now run before anything else in the chat. Nothing is sent anywhere to decide; anything else you type is answered exactly as before.
+- **Open a page, at once:** "open my calendar", "show transcripts", "go to settings", "take me to my goals", and in Hinglish "calendar kholo", "mera goals dikhao". The chat says "Opened Calendar." A page the app doesn't have (for example the image page in the Web app) is answered normally instead.
+- **Search, at once:** "find documents about RAG", "search for vector databases", "where did I note the wifi password?". Windows and Web open the search panel with your words; the phone opens Search and runs it.
+- **Proposals, never done for you:**
+  - "start an AI task to summarise this week's news": Windows opens AI tasks with the request filled in; you choose what it reads and press Start. The Web app and the phone offer it as an agent plan;
+  - "create a project called Thesis": Projects opens with the name filled in; you press Create;
+  - "create a learning plan for MLOps for the next month": the Learning agent's plan is offered (Plan it, then Start).
+- **"How do I …?" (Windows and Web):** a question about a page ("how do I add a goal?", "where is the calendar?") gets the usual answer with an "Open Goals & habits" button first. The phone gets this in a later step.
+- Questions are never commands ("how do I open settings?" is answered, not acted on).
+
+**Shared rules:** `guide_target` added to `intent_core.py` / `intent-core.js` / `IntentCore.kt` (10 shared cases, with the 38 intent cases). The phone reads the page list through a small `Pages` loader.
+
+**Checks (automated only):** backend and Web 1,602 passed, 5 skipped, 0 failed; Android 952 tests, 0 failures, lint 0. New: `test_command_100.py` (the chat handler in Node on Windows and Web: what opens, what is filled in but not started, what is offered, what is answered as before), `Command100Test`. SHELL_REV `ui1000.3`.
+
 ## [Unreleased: 10.0.0-dev.2]: one workspace: Running now, one page list for navigation, Home with your review, the Knowledge hub (source only)
 
 **Running now (all three platforms; roadmap 7.7 "agents are inspectable and cancellable").** One page lists everything working in the background, each with Cancel and Open; work waiting for your answer comes first. It refreshes while open.

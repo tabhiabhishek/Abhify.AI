@@ -50,6 +50,8 @@ class ProjectState(private val vm: AppViewModel) {
         }
         if (open.value?.id == w.id) overview.value = o                     // 6.1: a slow load for project A never overwrites project B
     }
+    /** 10.0 dev.3: a name the command center filled in ("create a project called Thesis"); the list shows it, you tap Create. */
+    val nameDraft = androidx.compose.runtime.mutableStateOf("")
     fun create(name: String) = vm.viewModelScope.launch {
         if (name.isBlank()) return@launch
         val id = withContext(Dispatchers.IO) { g.db.addWorkspace(name.trim(), "project") }

@@ -72,4 +72,23 @@ object IntentCore {
         }
         return null
     }
+
+    private val GUIDE = Regex("^(?:how (?:do|can|should) i|how to|where (?:is|are|do i find|can i find)|where's|what is|what's|what does)\\b")
+    private fun plain(s: String) = s.replace(Regex("[^a-z0-9& ]+"), " ").split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+
+    /** The page a question about using the app is about (see intent_core.guide_target). */
+    fun guideTarget(text: String?, destinations: List<Destination>): String? {
+        val raw = text ?: ""
+        if (raw.isBlank() || raw.length > MAX_LEN) return null
+        val t = norm(raw)
+        if (!GUIDE.containsMatchIn(t)) return null
+        val padded = " ${plain(t)} "
+        var best: String? = null; var size = 0
+        for (d in destinations) for (x in listOf(d.label.lowercase()) + d.words.map { it.lowercase() }) {
+            val n = plain(x)
+            if (n.length >= 4 && " $n " in padded && n.length > size) { best = d.id; size = n.length }
+            else if (n.length >= 4 && n.endsWith("s") && " ${n.dropLast(1)} " in padded && n.length - 1 > size) { best = d.id; size = n.length - 1 }
+        }
+        return best
+    }
 }

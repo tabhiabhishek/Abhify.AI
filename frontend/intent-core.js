@@ -76,3 +76,23 @@ export function classify(text, destinations) {
   }
   return null;
 }
+
+const GUIDE = /^(?:how (?:do|can|should) i|how to|where (?:is|are|do i find|can i find)|where's|what is|what's|what does)\b/;
+const plain = (s) => String(s).replace(/[^a-z0-9& ]+/g, ' ').split(/\s+/).filter(Boolean).join(' ');
+/** The page a question about using the app is about (see intent_core.guide_target). */
+export function guideTarget(text, destinations) {
+  const raw = String(text ?? '');
+  if (!raw.trim() || raw.length > MAX_LEN) return null;
+  const t = norm(raw);
+  if (!GUIDE.test(t)) return null;
+  const padded = ` ${plain(t)} `;
+  let best = null, size = 0;
+  for (const d of destinations || []) {
+    for (const x of [String(d.label ?? '').toLowerCase(), ...(d.words || []).map((w) => String(w).toLowerCase())]) {
+      const n = plain(x);
+      if (n.length >= 4 && padded.includes(` ${n} `) && n.length > size) { best = d.id; size = n.length; }
+      else if (n.length >= 4 && n.endsWith('s') && padded.includes(` ${n.slice(0, -1)} `) && n.length - 1 > size) { best = d.id; size = n.length - 1; }
+    }
+  }
+  return best;
+}

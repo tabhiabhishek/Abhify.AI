@@ -100,6 +100,30 @@ def classify(text: str, destinations: list[dict[str, Any]]) -> dict[str, Any] | 
     return None
 
 
+_GUIDE = re.compile(r"^(?:how (?:do|can|should) i|how to|where (?:is|are|do i find|can i find)|where's|what is|what's|what does)\b")
+
+
+def guide_target(text: str, destinations: list[dict[str, Any]]) -> str | None:
+    """For a question about using the app ("how do I add a goal?", "where is the calendar?"): the page it is about, so the
+    answer can carry an Open button. The longest page word found as whole words wins; None when no page is named."""
+    raw = str(text or "")
+    if not raw.strip() or len(raw) > MAX_LEN:
+        return None
+    t = _norm(raw)
+    if not _GUIDE.match(t):
+        return None
+    padded = f" {re.sub(r'[^a-z0-9& ]+', ' ', t)} "
+    best, size = None, 0
+    for d in destinations:
+        for n in [str(d.get("label", "")).lower(), *[str(x).lower() for x in d.get("words") or []]]:
+            n = " ".join(re.sub(r"[^a-z0-9& ]+", " ", n).split())
+            if len(n) >= 4 and f" {n} " in padded and len(n) > size:
+                best, size = d["id"], len(n)
+            elif len(n) >= 4 and n.endswith("s") and f" {n[:-1]} " in padded and len(n) - 1 > size:   # "a goal" finds Goals
+                best, size = d["id"], len(n) - 1
+    return best
+
+
 def raw_case(raw: str, lowered: str) -> str:
     """The user's own capitals for a name ("Thesis", not "thesis"): the same characters found in the original text."""
     i = raw.lower().rfind(lowered)

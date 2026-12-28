@@ -985,6 +985,7 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
   const fileIds = state.engine === 'device' ? [] : chatFileIds();        // 8.11: files attached to this chat
   if (!reuse) addMsg('user', esc(text));
   if (!reuse && summary) [...$$('#chatLog .msg.user .bubble')].pop().innerHTML = `📎 ${esc(state.chatFiles.filter((f) => f.status === 'ready').map((f) => f.name).join(', '))}: summarise`;   // 8.11: short label
+  if (!reuse && !regenerate && await commandCenter(text, speakAnswer)) return;   // 10.0 dev.3: open a page, search, or a proposal
   if (!reuse && !regenerate && await abhiAction(text)) return;          // 7.8: Abhi actions (off unless you turned them on)
   if (!reuse && !regenerate && await agentOffer(text, speakAnswer)) return;   // 9.7: "ask the research agent to …" offers a workflow
   if (state.engine === 'device') return deviceChat(text, { speakAnswer });
@@ -4294,6 +4295,11 @@ async function agentOffer(text, speakAnswer) {
   return true;
 }
 
+let commandModule = null;
+/** 10.0 dev.3: the command center (command-ui.js); true when the message was a command. A failure never blocks the chat. */
+async function commandCenter(text, speakAnswer) {
+  try { commandModule ??= await import('./command-ui.js'); return await commandModule.handle(text, speakAnswer); } catch { return false; }
+}
 async function abhiAction(text) {
   try {
     actionsModule ??= await import('./actions-ui.js');

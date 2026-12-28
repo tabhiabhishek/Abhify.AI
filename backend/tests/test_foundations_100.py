@@ -43,6 +43,8 @@ def test_the_page_list_is_the_same_everywhere_and_every_key_exists():
 def test_python_reproduces_every_intent_case():
     for c in CASES["cases"]:
         assert ic.classify(c["text"], DEST["destinations"]) == c["intent"], c["text"]
+    for c in CASES["guide"]:
+        assert ic.guide_target(c["text"], DEST["destinations"]) == c["target"], c["text"]
     kinds = {c["intent"]["intent"] for c in CASES["cases"] if c["intent"]}
     assert kinds == {"open", "search", "task", "project", "study_plan"}
     assert sum(1 for c in CASES["cases"] if c["intent"] is None) >= 10          # what must never become a command
@@ -64,7 +66,8 @@ def test_js_reproduces_every_intent_case():
 const fs = await import('node:fs');
 const C = JSON.parse(fs.readFileSync({json.dumps(str(HERE / "data" / "intent_cases.json"))}, 'utf8'));
 const D = JSON.parse(fs.readFileSync({json.dumps(str(ROOT / "frontend" / "destinations.json"))}, 'utf8')).destinations;
-const bad = C.cases.filter((c) => JSON.stringify(m.classify(c.text, D)) !== JSON.stringify(c.intent)).map((c) => [c.text, m.classify(c.text, D)]);
+const bad = C.cases.filter((c) => JSON.stringify(m.classify(c.text, D)) !== JSON.stringify(c.intent)).map((c) => [c.text, m.classify(c.text, D)])
+  .concat(C.guide.filter((c) => m.guideTarget(c.text, D) !== c.target).map((c) => ['guide', c.text, m.guideTarget(c.text, D)]));
 console.log(JSON.stringify({{ n: C.cases.length, bad }}));"""
     out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, encoding="utf-8")
     assert out.returncode == 0, out.stderr

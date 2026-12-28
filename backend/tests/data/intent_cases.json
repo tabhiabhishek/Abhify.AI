@@ -237,5 +237,47 @@
    "text": "tell me about projects",
    "intent": null
   }
+ ],
+ "guide": [
+  {
+   "text": "How do I add a goal?",
+   "target": "goals"
+  },
+  {
+   "text": "where is the calendar?",
+   "target": "calendar"
+  },
+  {
+   "text": "How can I export my chat history",
+   "target": "history"
+  },
+  {
+   "text": "what is the model hub",
+   "target": "models"
+  },
+  {
+   "text": "how to use focus timer",
+   "target": "focus"
+  },
+  {
+   "text": "where do I find transcripts",
+   "target": "transcripts"
+  },
+  {
+   "text": "How do I bake bread?",
+   "target": null
+  },
+  {
+   "text": "open calendar",
+   "target": null
+  },
+  {
+   "text": "what is RAG?",
+   "target": null
+  },
+  {
+   "text": "where's the privacy center?",
+   "target": "privacy"
+  }
  ]
 }

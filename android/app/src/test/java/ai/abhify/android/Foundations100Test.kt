@@ -25,6 +25,8 @@ class Foundations100Test {
     @Test fun everyIntentCase() {
         val cases = (WorkflowCore.plain(JSONObject(File(root, "backend/tests/data/intent_cases.json").readText())) as Map<String, Any?>)["cases"] as List<Map<String, Any?>>
         assertTrue(cases.size >= 30)
+        val guide = (WorkflowCore.plain(JSONObject(File(root, "backend/tests/data/intent_cases.json").readText())) as Map<String, Any?>)["guide"] as List<Map<String, Any?>>
+        for (c in guide) assertEquals(c["text"].toString(), c["target"], IntentCore.guideTarget(c["text"] as String, destinations))
         for (c in cases) {
             val want = (c["intent"] as Map<String, Any?>?)?.mapValues { (k, v) -> if (k == "days") (v as Number).toInt() else v }
             assertEquals(c["text"].toString(), want, IntentCore.classify(c["text"] as String, destinations))

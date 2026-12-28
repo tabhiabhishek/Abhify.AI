@@ -60,6 +60,7 @@ private fun ProjectList(vm: AppViewModel) {
     val p = vm.projects
     var name by rememberSaveable { mutableStateOf("") }
     var showArchived by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(p.nameDraft.value) { if (p.nameDraft.value.isNotEmpty()) { name = p.nameDraft.value; p.nameDraft.value = "" } }   // 10.0 dev.3
     PageHeader("Projects", "Documents, chats, AI tasks and study, organised per project", Accent.KNOWLEDGE, "🗂")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Field(name, { name = it.take(60) }, "New project name", modifier = Modifier.weight(1f))

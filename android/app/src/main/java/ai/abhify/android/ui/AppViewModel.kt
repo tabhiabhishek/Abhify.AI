@@ -694,6 +694,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val text = textIn.trim()
         if (text.isEmpty() || generating.value) return
         if (attachment.value == null && handleMusicText(text)) return                // 9.1: music control, on the phone only
+        if (attachment.value == null && !skipActions && commandCenter(text)) return    // 10.0 dev.3: open a page, search, or a proposal
         if (attachment.value == null && !skipActions && proposeAction(text)) return   // 7.8: Abhi actions (off unless you turned them on)
         if (attachment.value == null && !skipActions && offerWorkflow(text)) return   // 9.7: "ask the research agent to …" offers a workflow
         if (attachment.value == null) ai.abhify.android.chat.Identity.answer(text, g.assistantName)?.let { answerByApp(text, it); return }   // 7.1.0-dev.2
@@ -741,6 +742,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 9.7 dev.4: the message asks for an agent in so many words: offer to plan it as a workflow (never started by itself). */
     val agentOffer = mutableStateOf<Pair<String, ai.abhify.android.agent.WorkflowCore.Offer>?>(null)
+    /**
+     * 10.0 dev.3: the command center (approved plan 2.2, D4/D5). The shared intent rules decide on the phone; nothing is
+     * sent anywhere to decide. Opening a page and searching only read, so they run at once and say so; starting an AI task,
+     * a project or a study plan are proposals: Projects opens with the name filled in (you tap Create), and tasks and
+     * study plans are offered as an agent plan (nothing runs until Plan it, then Start).
+     */
+    val pages by lazy { ai.abhify.android.intel.Pages.load(g.context) }
+    private fun commandCenter(text: String): Boolean {
+        val it = ai.abhify.android.intel.IntentCore.classify(text, pages.list) ?: return false
+        when (it["intent"]) {
+            "open" -> {
+                val id = it["target"] as String
+                val key = pages.key(id) ?: return false                                  // not a page of the phone app: answer normally
+                val (kind, name) = key.split(":")
+                answerByApp(text, "Opened ${pages.label(id)}.")
+                if (kind == "tab") { home(); tab.value = Tab.valueOf(name) } else go(Route.valueOf(name))
+                return true
+            }
+            "search" -> {
+                val q = it["query"] as String
+                answerByApp(text, "Searching for \u201c$q\u201d on this phone.")
+                hub.query.value = q; go(Route.SEARCH); hub.search()
+                return true
+            }
+            "project" -> {
+                val name = it["name"] as String
+                answerByApp(text, "Opened Projects with the name \u201c$name\u201d. Tap Create to make it.")
+                projects.nameDraft.value = name; projects.openList()
+                return true
+            }
+            "task", "study_plan" -> {
+                val ask = if (it["intent"] == "study_plan") "ask the learning agent to create a learning plan for ${it["topic"]} over ${it["days"]} days"
+                          else "ask the productivity agent to ${it["request"]}"
+                return offerWorkflow(ask)                                                   // the offer card: nothing runs until Plan it, then Start
+            }
+        }
+        return false
+    }
+
     private fun offerWorkflow(text: String): Boolean {
         val o = runCatching { ai.abhify.android.agent.WorkflowCore.workflowOffer(workspace.catalog, text, ai.abhify.android.agent.WorkflowEngine.PLATFORM) }.getOrNull() ?: return false
         agentOffer.value = text to o; return true

@@ -76,7 +76,11 @@ class StudyService(
     /** 9.8: assets/interview_bank.json, the written practice-interview questions (none: every course uses its lessons). */
     private val bankJson: () -> String = { "{\"courses\": {}}" },
 ) {
-    class Track(val id: String, val title: String, val summary: String, val icon: String, val modules: List<Module>)
+    /** 10.1.0-dev.3: [hidden] = a retired bundle (kept for courses already started, never offered); [group] = a heading in Courses. */
+    class Track(val id: String, val title: String, val summary: String, val icon: String, val modules: List<Module>, val hidden: Boolean = false, val group: String? = null,
+                val outlineByAbhify: Boolean = false, val catalogue: Catalogue? = null)
+    /** 10.1.0-dev.3: the course as listed in the catalogue screenshot the owner supplied (title exactly as shown; [cutOff] = shown with "…"). */
+    class Catalogue(val title: String, val cutOff: Boolean, val lessons: Int, val tag: String, val source: String)
     class Competency(val id: String, val title: String, val question: String)
     class Tracks(val tracks: List<Track>, val competencies: List<Competency>)
     class PrefsView(val target: String, val levelKey: String, val level: String, val minutes: Int, val optional: List<String>, val chosen: Boolean, val key: String)
@@ -158,7 +162,9 @@ class StudyService(
         val ta = o.getJSONArray("tracks"); val ca = o.optJSONArray("competencies") ?: JSONArray()
         Tracks((0 until ta.length()).map { ta.getJSONObject(it) }.map { t ->
             val ms = t.getJSONArray("modules")
-            Track(t.getString("id"), t.getString("title"), t.optString("summary"), t.optString("icon"), (0 until ms.length()).map { StudyCore.moduleFrom(ms.getJSONObject(it)) })
+            Track(t.getString("id"), t.getString("title"), t.optString("summary"), t.optString("icon"), (0 until ms.length()).map { StudyCore.moduleFrom(ms.getJSONObject(it)) },
+                t.optBoolean("hidden", false), t.optString("group").ifBlank { null }, t.optString("outline_by") == "abhify",
+                t.optJSONObject("catalogue")?.let { c -> Catalogue(c.getString("title"), c.optBoolean("cut_off"), c.optInt("lessons"), c.optString("tag"), c.optString("source")) })
         }, (0 until ca.length()).map { ca.getJSONObject(it) }.map { Competency(it.getString("id"), it.getString("title"), it.optString("question")) })
     }.also { tracksCache = it }
     fun taxonomy(): List<StudyCore.Term> = taxCache ?: StudyCore.parseTaxonomy(taxonomyJson()).also { taxCache = it }
@@ -193,7 +199,30 @@ class StudyService(
     // ------------------------------------------------------------------ courses
     suspend fun createCourse(trackId: String): Course = edit { d ->
         val t = track(trackId)
-        d.courses.values.firstOrNull { it.track == trackId } ?: Course("c-$trackId", trackId, t.title, emptyList(), now()).also { d.courses[it.id] = it }
+        d.courses.values.firstOrNull { it.track == trackId } ?: Course("c-$trackId", trackId, t.title, emptyList(), now()).also { carryOver(d, it); d.courses[it.id] = it }
+    }
+
+    /** 10.1.0-dev.3 (owner: "keep the progress"): a course made from a module of a retired bundle (a hidden track such as "AI Agents
+     *  in Practice") starts with what you did in that bundle's course: lessons done, exercises, module tests, practice scores
+     *  and the written lessons. The bundle's course is not changed (its flashcards stay with it). Same as study.py. */
+    private fun carryOver(d: StudyData, c: Course) {
+        val mods = track(c.track ?: return).modules
+        val mids = mods.map { it.id }.toSet(); val lids = mods.flatMap { m -> m.lessons.map { it.id } }.toSet()
+        for (t in tracks().tracks) {
+            if (!t.hidden || !t.modules.map { it.id }.toSet().containsAll(mids)) continue
+            val old = d.courses.values.firstOrNull { it.track == t.id } ?: continue
+            c.done = old.done.filter { it in lids }.toMutableList()
+            c.exercises = old.exercises.filter { it in lids }.toMutableList()
+            old.tests.filterKeys { it in mids }.forEach { (k, v) -> c.tests[k] = v }          // immutable records
+            old.scores.filterKeys { it in mids }.forEach { (k, v) -> c.scores[k] = v }
+            for (lid in lids) {
+                val src = d.lessons["${old.id}/$lid"] ?: continue
+                if (d.lessons["${c.id}/$lid"] == null)
+                    d.lessons["${c.id}/$lid"] = StudyData.LessonEntry(c.id, src.lesson, src.title, src.markdown, src.at, src.model, src.prefs, src.used)
+            }
+            if (c.done.isNotEmpty() || c.tests.isNotEmpty()) c.history += StudyData.HistoryItem(now(), "carried", "Progress carried over from ${t.title}")
+            return
+        }
     }
 
     suspend fun customCourse(topicIn: String): Course {
@@ -1022,7 +1051,8 @@ class StudyService(
             val heads = HEAD.findAll(text).joinToString(" ") { it.groupValues[1].lowercase() }
             return text.trim().length >= 400 && SECTIONS.count { it in heads } >= 4
         }
-        private val LANG = mapOf("cloud" to "Terraform, Bash or Python", "ds" to "Python (pandas) or SQL", "behav" to "no")
+        private val LANG = mapOf("cloud" to "Terraform, Bash or Python", "ds" to "Python (pandas) or SQL", "behav" to "no",
+            "agt-springai" to "Java (Spring Boot)", "agt-fullstack" to "Java (Spring Boot) or TypeScript (React)")
         private val DEPTH = mapOf("beginner" to "Keep 'Advanced' short; spend most words on the simple explanation and the example.",
             "intermediate" to "Balance all sections.",
             "advanced" to "Keep 'In simple words' to 2-3 sentences; spend most words on production trade-offs, scale and architecture.")

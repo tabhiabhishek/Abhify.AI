@@ -80,6 +80,9 @@ class StudyState(private val vm: AppViewModel) {
 
     val st = mutableStateOf<StudyService.State?>(null)
     val tracks = mutableStateOf<StudyService.Tracks?>(null)
+    /** 10.1.0-dev.3: the catalogue entry of a course (where its title and outline come from); null for a custom course. */
+    fun trackOf(id: String?): StudyService.Track? = id?.let { tid ->
+        (tracks.value ?: runCatching { service.tracks() }.getOrNull())?.tracks?.firstOrNull { it.id == tid } }
     val cid = mutableStateOf<String?>(null)
     val dash = mutableStateOf<StudyService.Dashboard?>(null)
     val detail = mutableStateOf<StudyService.CourseDetail?>(null)
@@ -538,6 +541,7 @@ class StudyState(private val vm: AppViewModel) {
     fun studySkill(skill: String, practise: Boolean = false): Boolean {
         val t = tracks.value ?: runCatching { service.tracks() }.getOrNull() ?: return false
         for (tr in t.tracks) {
+            if (tr.hidden) continue                                          // 10.1.0-dev.3: never send anyone to a retired bundle
             val mod = tr.modules.firstOrNull { skill in it.skills } ?: continue
             cancel(); section.value = Section.COURSES
             task(null) {

@@ -139,6 +139,34 @@ def course_outline(c: dict) -> dict:
     return {"title": c["title"], "modules": c["modules"]}
 
 
+def _carry_over(d: dict, c: dict) -> None:
+    """10.1.0-dev.3 (owner: "keep the progress"): a course made from a module of a retired bundle (a hidden track such as
+    "AI Agents in Practice") starts with what you did in that bundle's course: lessons done, exercises, module tests,
+    practice scores and the written lessons. The bundle's course is not changed (its flashcards stay with it)."""
+    mods = _track(c["track"])["modules"]
+    mids, lids = {m["id"] for m in mods}, {l["id"] for m in mods for l in m["lessons"]}
+    for t in tracks()["tracks"]:
+        if not t.get("hidden") or not mids <= {m["id"] for m in t["modules"]}:
+            continue
+        old = next((x for x in d["courses"].values() if x.get("track") == t["id"]), None)
+        if not old:
+            continue
+        c["done"] = [x for x in old.get("done", []) if x in lids]
+        if [x for x in old.get("exercises", []) if x in lids]:
+            c["exercises"] = [x for x in old["exercises"] if x in lids]
+        for key in ("tests", "scores"):
+            part = {k: json.loads(json.dumps(v)) for k, v in (old.get(key) or {}).items() if k in mids}
+            if part:
+                c[key] = part
+        for lid in lids:
+            src = d["lessons"].get(f"{old['id']}/{lid}")
+            if src and f"{c['id']}/{lid}" not in d["lessons"]:
+                d["lessons"][f"{c['id']}/{lid}"] = {**json.loads(json.dumps(src)), "course": c["id"]}
+        if c["done"] or c.get("tests"):
+            c["history"] = [{"at": int(time.time() * 1000), "kind": "carried", "detail": f"Progress carried over from {t['title']}"}]
+        return
+
+
 def create_course(track: str | None = None, outline: dict | None = None) -> dict:
     with _lock:
         d = load()
@@ -148,6 +176,7 @@ def create_course(track: str | None = None, outline: dict | None = None) -> dict
             if existing:
                 return existing
             c = {"id": f"c-{track}", "track": track, "title": _track(track)["title"], "created": int(time.time() * 1000), "done": []}
+            _carry_over(d, c)
         else:
             c = {"id": "c-" + uuid.uuid4().hex[:10], "track": None, "title": outline["title"], "modules": outline["modules"],
                  "created": int(time.time() * 1000), "done": []}
@@ -310,7 +339,7 @@ def lesson_ok(text: str) -> bool:
 
 
 def _lang(c: dict) -> str:
-    return {"cloud": "Terraform, Bash or Python", "ds": "Python (pandas) or SQL", "behav": "no"}.get(c.get("track") or "", "Python")
+    return {"cloud": "Terraform, Bash or Python", "ds": "Python (pandas) or SQL", "behav": "no", "agt-springai": "Java (Spring Boot)", "agt-fullstack": "Java (Spring Boot) or TypeScript (React)"}.get(c.get("track") or "", "Python")
 
 
 async def lesson(cid: str, lesson_id: str, refresh: bool = False, model: str | None = None) -> dict:

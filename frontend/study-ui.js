@@ -50,6 +50,11 @@
   const ring = (v, label) => `<div class="s-ring" style="--v:${Math.max(0, Math.min(100, v || 0))}" role="img" aria-label="${esc(label)}: ${Math.round(v || 0)}%"><b>${Math.round(v || 0)}%</b></div>`;
   const iso = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
   async function tracks() { return (S.tracks ??= await sApi('/learn/tracks')); }
+  /* 10.1.0-dev.3 (owner): a course taken from a catalogue screenshot keeps the catalogue's title exactly as shown (a cut-off
+     title is never completed); its lesson outline was written by Abhify, and says so wherever the course appears. */
+  const OUTLINE_NOTE = "Outline written by Abhify AI — not the original course's material.";
+  const sourceHtml = (tr) => (tr?.outline_by === 'abhify' ? `<span class="muted small s-outline-note">${esc(OUTLINE_NOTE)}</span>` : '')
+    + (tr?.catalogue ? `<span class="muted small s-cat-note">Title as listed in the course catalogue${tr.catalogue.cut_off ? ' (cut off there)' : ''} · ${tr.catalogue.lessons} lessons listed</span>` : '');
 
   /* ---------- navigation ---------- */
   function show(view) {
@@ -272,15 +277,21 @@
     let st, t;
     try { [st, t] = await Promise.all([sApi('/learn/state'), tracks()]); } catch (e) { el.innerHTML = errHtml("Couldn't load courses", e, 'courses'); return; }
     const mine = new Set(st.courses.map((c) => c.track).filter(Boolean));
+    /* 10.1.0-dev.3 (owner): a hidden track (a retired bundle) is never offered; grouped tracks are listed under their heading. */
+    const card = (x) => `
+        <button type="button" class="card card--interactive s-course" data-s="add-track" data-track="${esc(x.id)}">
+          <b>${esc(x.icon ? `${x.icon} ${x.title}` : x.title)}</b><span class="muted small">${esc(x.summary || '')}</span>
+          <span class="muted small">${x.modules.length > 1 ? `${x.modules.length} modules · ` : ''}${x.modules.reduce((n, m) => n + m.lessons.length, 0)} lessons</span>${sourceHtml(x)}</button>`;
+    const byId = Object.fromEntries(t.tracks.map((x) => [x.id, x]));
+    const offer = t.tracks.filter((x) => !x.hidden && !mine.has(x.id));
+    const groups = [...new Set(offer.map((x) => x.group).filter(Boolean))];
     el.innerHTML = `
       ${st.courses.length ? `<h3 class="set-h">My courses</h3><div class="s-grid">${st.courses.map((c) => `
         <button type="button" class="card card--interactive s-course" data-s="open-course" data-cid="${esc(c.id)}">
-          <b>${esc(c.title)}</b><span class="muted small">${c.done} of ${c.total} lessons</span>${bar(c.total ? 100 * c.done / c.total : 0, `${c.title} progress`)}</button>`).join('')}</div>` : ''}
+          <b>${esc(c.title)}</b><span class="muted small">${c.done} of ${c.total} lessons</span>${bar(c.total ? 100 * c.done / c.total : 0, `${c.title} progress`)}${c.track ? sourceHtml(byId[c.track]) : ''}</button>`).join('')}</div>` : ''}
       <h3 class="set-h">${st.courses.length ? 'Add a course' : 'Choose a course'}</h3>
-      <div class="s-grid">${t.tracks.filter((x) => !mine.has(x.id)).map((x) => `
-        <button type="button" class="card card--interactive s-course" data-s="add-track" data-track="${esc(x.id)}">
-          <b>${esc(x.title)}</b><span class="muted small">${esc(x.summary || '')}</span>
-          <span class="muted small">${x.modules.length} modules · ${x.modules.reduce((n, m) => n + m.lessons.length, 0)} lessons</span></button>`).join('')}</div>
+      <div class="s-grid">${offer.filter((x) => !x.group).map(card).join('')}</div>
+      ${groups.map((g) => `<h3 class="set-h s-group">${esc(g)}</h3><div class="s-grid">${offer.filter((x) => x.group === g).map(card).join('')}</div>`).join('')}
       <form class="card s-custom" id="s-custom-form"><label class="field"><span>Or any topic</span>
         <input class="input" id="s-custom-topic" maxlength="120" placeholder="e.g. Kafka, System design for fintech, Rust" required></label>
         <p class="muted small">The AI writes a course outline for this topic; check it covers what you need.</p>
@@ -294,7 +305,7 @@
     show('course');
     const el = $('#sv-course');
     el.innerHTML = skeleton(3);
-    try { [S.dash, S.detail] = await Promise.all([sApi(`/learn/courses/${encodeURIComponent(cid)}/dashboard`), sApi(`/learn/courses/${encodeURIComponent(cid)}`)]); } catch (e) { el.innerHTML = errHtml("Couldn't open the course", e); return; }
+    try { [S.dash, S.detail] = await Promise.all([sApi(`/learn/courses/${encodeURIComponent(cid)}/dashboard`), sApi(`/learn/courses/${encodeURIComponent(cid)}`), tracks()]); } catch (e) { el.innerHTML = errHtml("Couldn't open the course", e); return; }
     if (!S.dash.prefs.chosen) { renderPrefs(); return; }
     renderCourse();
   }
@@ -338,7 +349,7 @@
     el.innerHTML = `<button type="button" class="chip" data-s="courses">← Courses</button>
       <div class="card s-course-head">
         <div><h3>${esc(d.title)}</h3><p class="muted small">Goal: ${esc(p.target)} · ${esc(p.level)} · ${p.minutes} min a day
-          <button type="button" class="link-btn" data-s="edit-prefs">Change</button></p></div>
+          <button type="button" class="link-btn" data-s="edit-prefs">Change</button></p>${S.detail.track ? sourceHtml(S.tracks?.tracks.find((x) => x.id === S.detail.track)) : ''}</div>
         ${ring(d.progress, 'Course progress')}
       </div>
       <div class="s-tiles">${tile('Lessons', `${d.lessons_done}/${d.lessons_total}`)}${tile('Modules', `${d.modules_done}/${d.modules_total}`)}
@@ -650,6 +661,7 @@
   async function studySkill(skill, practise = false) {
     const t = await tracks();
     for (const tr of t.tracks) {
+      if (tr.hidden) continue;                                            // 10.1.0-dev.3: never send anyone to a retired bundle
       const mod = tr.modules.find((m) => m.skills.includes(skill));
       if (!mod) continue;
       const c = await sApi('/learn/courses', { method: 'POST', body: { track: tr.id } });

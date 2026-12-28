@@ -247,6 +247,8 @@ class MusicControl91Test {
         assertTrue(vm.indexOf("handleMusicText(text)) return") < vm.indexOf("proposeAction(text)) return"))   // before any AI
         assertFalse(ai.abhify.android.backup.Backup.SETTINGS_WHITELIST.any { it.startsWith("music") })      // not in backups
         val voice = File("src/main/java/ai/abhify/android/ui/VoiceState.kt").readText()
-        assertTrue(voice.indexOf("MusicIntent.parse(") in 0 until voice.indexOf("val m = AppActions.match(text)"))
+        assertTrue(voice.indexOf("MusicIntent.parse(") in 0 until voice.indexOf("val m = AppActions.match(text, vm.g.assistantName)"))
+        // 10.1.0-dev.3: typed app actions run after music and before any AI, too
+        assertTrue(vm.indexOf("handleMusicText(text)) return") in 0 until vm.indexOf("voiceState.handleTyped(text)) return"))
     }
 }

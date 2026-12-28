@@ -74,11 +74,21 @@ def test_jd_extraction_sanity():
 def test_tracks_file_is_valid_and_matches_android():
     t = json.loads((BACKEND / "study_tracks.json").read_text(encoding="utf-8"))
     assert t["format"] == "abhify-study-tracks-1"
-    assert {x["id"] for x in t["tracks"]} == {"aiml", "swe", "ds", "cloud", "behav", "genai", "agents"}   # 9.6: Generative & Agentic AI Engineer; AI Agents in Practice added
+    agt = ["agt-prompt", "agt-pydata", "agt-backend", "agt-pdf", "agt-rag", "agt-mcp", "agt-langgraph", "agt-crewai",
+           "agt-harness", "agt-prod", "agt-coach", "agt-springai", "agt-fullstack"]
+    # 9.6: Generative & Agentic AI Engineer; AI Agents in Practice added. 10.1.0-dev.3 (owner): its 13 modules are 13 courses, the bundle is hidden
+    assert [x["id"] for x in t["tracks"]] == ["aiml", "swe", "ds", "cloud", "behav", "genai", "agents"] + agt
     tax = {s["name"] for s in json.loads((BACKEND / "skills_taxonomy.json").read_text(encoding="utf-8"))["skills"]}
+    bundle = next(x for x in t["tracks"] if x["id"] == "agents")
+    assert bundle.get("hidden") is True and [m["id"] for m in bundle["modules"]] == agt
+    for tr in t["tracks"][7:]:                                          # each new course is exactly one module of the bundle
+        assert tr["modules"] == [next(m for m in bundle["modules"] if m["id"] == tr["id"])]
+        assert tr["group"] == "AI Agents in Practice" and tr["title"].strip() and tr["summary"].strip() and not tr.get("hidden")
     ids = set()
     for tr in t["tracks"]:
-        assert len(tr["modules"]) >= 3
+        if tr.get("hidden"):
+            continue
+        assert len(tr["modules"]) >= 3 or tr.get("group")
         for m in tr["modules"]:
             assert m["id"] not in ids and len(m["lessons"]) >= 2
             ids.add(m["id"])

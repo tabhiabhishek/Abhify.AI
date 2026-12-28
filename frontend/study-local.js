@@ -97,6 +97,30 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     .filter((x) => x && !KEYS.has(x.toLowerCase())).slice(0, n);
 
   /* ---- courses ---- */
+  /** 10.1.0-dev.3 (owner: "keep the progress"): a course made from a module of a retired bundle (a hidden track such as "AI Agents
+   *  in Practice") starts with what you did in that bundle's course: lessons done, exercises, module tests, practice scores
+   *  and the written lessons. The bundle's course is not changed (its flashcards stay with it). Same as study.py. */
+  async function carryOver(d, c) {
+    const mods = (await track(c.track)).modules;
+    const mids = new Set(mods.map((m) => m.id)), lids = new Set(mods.flatMap((m) => m.lessons.map((l) => l.id)));
+    for (const t of (await tracks()).tracks) {
+      if (!t.hidden || ![...mids].every((x) => t.modules.some((m) => m.id === x))) continue;
+      const old = Object.values(d.courses).find((x) => x.track === t.id);
+      if (!old) continue;
+      c.done = (old.done || []).filter((x) => lids.has(x));
+      if ((old.exercises || []).some((x) => lids.has(x))) c.exercises = old.exercises.filter((x) => lids.has(x));
+      for (const key of ['tests', 'scores']) {
+        const part = Object.fromEntries(Object.entries(old[key] || {}).filter(([k]) => mids.has(k)).map(([k, v]) => [k, JSON.parse(JSON.stringify(v))]));
+        if (Object.keys(part).length) c[key] = part;
+      }
+      for (const lid of lids) {
+        const src = d.lessons[`${old.id}/${lid}`];
+        if (src && !d.lessons[`${c.id}/${lid}`]) d.lessons[`${c.id}/${lid}`] = { ...JSON.parse(JSON.stringify(src)), ...(src.course ? { course: c.id } : {}) };
+      }
+      if (c.done.length || c.tests) c.history = [{ at: ms(), kind: 'carried', detail: `Progress carried over from ${t.title}` }];
+      return;
+    }
+  }
   async function createCourse({ trackId, outlineData }) {
     const d = load();
     let c;
@@ -105,6 +129,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       const existing = Object.values(d.courses).find((x) => x.track === trackId);
       if (existing) return existing;
       c = { id: `c-${trackId}`, track: trackId, title: t.title, created: ms(), done: [] };
+      await carryOver(d, c);
     } else c = { id: id('c-'), track: null, title: outlineData.title, modules: outlineData.modules, created: ms(), done: [] };
     d.courses[c.id] = c; save(d); return c;
   }
@@ -181,7 +206,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     return { ...c, modules: o.modules.map((m) => ({ ...m, lessons: m.lessons.map((l) => ({ ...l, done: c.done.includes(l.id), ready: cached.has(l.id) })) })) };
   }
 
-  const LANG = { cloud: 'Terraform, Bash or Python', ds: 'Python (pandas) or SQL', behav: 'no' };
+  const LANG = { cloud: 'Terraform, Bash or Python', ds: 'Python (pandas) or SQL', behav: 'no', 'agt-springai': 'Java (Spring Boot)', 'agt-fullstack': 'Java (Spring Boot) or TypeScript (React)' };
   const DEPTH = { beginner: "Keep 'Advanced' short; spend most words on the simple explanation and the example.",
     intermediate: 'Balance all sections.', advanced: "Keep 'In simple words' to 2-3 sentences; spend most words on production trade-offs, scale and architecture." };
   async function lesson(cid, lid, refresh) {

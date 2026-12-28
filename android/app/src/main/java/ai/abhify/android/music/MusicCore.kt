@@ -77,6 +77,8 @@ object KnownMusicApps {
     fun words(s: String): List<String> = s.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
 
     private val FILLER = setOf("the", "my", "app", "application", "player")
+    /** 10.1.0-dev.3 (owner: "open google" opened YouTube): vendor and platform parts of a package name are not the app's name. */
+    private val VENDOR = setOf("com", "org", "net", "in", "io", "co", "app", "apps", "android", "google", "mobile", "media")
 
     /**
      * 9.2 (owner's phone): the candidates whose label or package contain EVERY word the user said ("youtube revanced" matches
@@ -89,7 +91,7 @@ object KnownMusicApps {
         val said = all.filter { it.length > 2 }.ifEmpty { all }            // "re vanced": the stray "re" is dropped
         if (said.isEmpty()) return emptyList()
         return candidates.distinctBy { it.first }.filter { (pkg, label) ->
-            val have = words(label) + words(pkg)
+            val have = words(label) + words(pkg).filter { it !in VENDOR }
             said.all { w -> have.any { similar(w, it) } }
         }.sortedWith(compareBy({ if (words(it.second).filter { w -> w !in FILLER } == said) 0 else 1 }, { words(it.second).size }))
             .map { it.first }

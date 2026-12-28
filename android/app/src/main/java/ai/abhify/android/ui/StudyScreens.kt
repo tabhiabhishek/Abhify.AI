@@ -410,12 +410,23 @@ private fun ProgressView(vm: AppViewModel) {
 }
 
 @Composable
-private fun CourseRow(c: StudyService.CourseSummary, onClick: () -> Unit) {
+private fun CourseRow(c: StudyService.CourseSummary, track: StudyService.Track? = null, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dimens.fieldRadius)).clickable(onClickLabel = "Open ${c.title}", onClick = onClick).padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row { Text(c.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f)); Muted("${c.done}/${c.total} lessons") }
         Bar(if (c.total > 0) 100 * c.done / c.total else 0, "${c.title} progress")
+        CourseSource(track)
     }
+}
+
+/** 10.1.0-dev.3 (owner): the outline of a catalogue course was written by Abhify AI, and its title is the catalogue's, as shown. */
+const val OUTLINE_NOTE = "Outline written by Abhify AI — not the original course's material."
+@Composable
+private fun CourseSource(track: StudyService.Track?) {
+    if (track == null) return
+    if (track.outlineByAbhify) Text(OUTLINE_NOTE, style = MaterialTheme.typography.bodySmall.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+        color = LocalExtra.current.muted)
+    track.catalogue?.let { Muted("Title as listed in the course catalogue${if (it.cutOff) " (cut off there)" else ""} · ${it.lessons} lessons listed") }
 }
 
 /** A skill from the plan or weak areas: its ready-made course, else (after asking) a custom course on it. */
@@ -449,16 +460,24 @@ private fun CoursesView(vm: AppViewModel) {
         if (st == null || t == null) { if (s.loading.value) Busy("Loading courses…"); return@PageBody }
         if (st.courses.isNotEmpty()) {
             SectionTitle("My courses")
-            Glass { st.courses.forEach { c -> CourseRow(c) { s.openCourse(c.id) } } }
+            Glass { st.courses.forEach { c -> CourseRow(c, t.tracks.firstOrNull { it.id == c.track }) { s.openCourse(c.id) } } }
         }
         SectionTitle(if (st.courses.isEmpty()) "Choose a course" else "Add a course")
         val mine = st.courses.mapNotNull { it.track }.toSet()
-        t.tracks.filter { it.id !in mine }.forEach { tr ->
+        // 10.1.0-dev.3 (owner): a hidden track (a retired bundle) is never offered; grouped tracks are listed under their heading
+        val offer = t.tracks.filter { !it.hidden && it.id !in mine }
+        val trackCard: @Composable (StudyService.Track) -> Unit = { tr ->
             Glass(onClick = { s.addTrack(tr.id) }) {
                 Text("${tr.icon} ${tr.title}", style = MaterialTheme.typography.titleSmall)
                 Muted(tr.summary)
-                Muted("${tr.modules.size} modules · ${tr.modules.sumOf { it.lessons.size }} lessons")
+                Muted((if (tr.modules.size > 1) "${tr.modules.size} modules · " else "") + "${tr.modules.sumOf { it.lessons.size }} lessons")
+                CourseSource(tr)
             }
+        }
+        offer.filter { it.group == null }.forEach { trackCard(it) }
+        offer.mapNotNull { it.group }.distinct().forEach { g ->
+            SectionTitle(g)
+            offer.filter { it.group == g }.forEach { trackCard(it) }
         }
         Glass {
             Title("Or any topic")
@@ -546,6 +565,7 @@ private fun CourseView(vm: AppViewModel) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(d.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
                         Muted("Goal: ${d.prefs.target} · ${d.prefs.level} · ${d.prefs.minutes} min a day")
+                        CourseSource(s.trackOf(det.course.track))
                         TextButton({ s.editPrefs() }, contentPadding = PaddingValues(0.dp)) { Text("Change goal or level") }
                     }
                     Ring(d.progress, "Course progress")

@@ -63,7 +63,10 @@ class V711VoiceTest {
     @Test fun wakeMatcherUsesTheConfiguredNameAndAvoidsOrdinarySpeech() {
         fun m(t: String, n: String) = WakeMatcher.match(t, n)
         assertEquals("", m("Nova", "Nova")!!.command)
-        assertEquals("what time is it", m("hey Nova, what time is it?", "Nova")!!.command)
+        assertEquals("what time is it?", m("hey Nova, what time is it?", "Nova")!!.command)      // 10.1.0-dev.3: the user's words as spoken
+        assertEquals("what's the plan for today?", m("Nova, what's the plan for today?", "Nova")!!.command)
+        assertEquals("add a to-do: buy milk", m("hey nova - add a to-do: buy milk", "Nova")!!.command)
+        assertEquals("open news", m("heynova open news", "Nova")!!.command)
         assertEquals("open news", m("OK NOVA open news", "nova")!!.command)
         assertNotNull(m("heynova", "Nova")); assertNotNull(m("hi nova", "Nova"))
         assertNotNull(m("hey noba", "Nova"))                                                  // one letter misheard (4–6 letter name)

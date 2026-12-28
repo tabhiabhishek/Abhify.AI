@@ -694,6 +694,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val text = textIn.trim()
         if (text.isEmpty() || generating.value) return
         if (attachment.value == null && handleMusicText(text)) return                // 9.1: music control, on the phone only
+        if (attachment.value == null && !skipActions && voiceState.handleTyped(text)) return   // 10.1.0-dev.3: typed = spoken: the same app actions
         if (attachment.value == null && !skipActions && commandCenter(text)) return    // 10.0 dev.3: open a page, search, or a proposal
         guideOpen.value = if (attachment.value == null) guidePage(text) else null      // 10.0: "how do I ..." also gets an Open button
         if (attachment.value == null && !skipActions && proposeAction(text)) return   // 7.8: Abhi actions (off unless you turned them on)
@@ -755,7 +756,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (it["intent"]) {
             "open" -> {
                 val id = it["target"] as String
-                val key = pages.key(id) ?: return false                                  // not a page of the phone app: answer normally
+                val key = pages.key(id) ?: run {                                        // 10.1.0-dev.3: say so instead of an AI guess
+                    answerByApp(text, "${pages.label(id)} is in Abhify on Windows and the Web; this phone app doesn't have that page.")
+                    return true
+                }
                 val (kind, name) = key.split(":")
                 answerByApp(text, "Opened ${pages.label(id)}.")
                 if (kind == "tab") { home(); tab.value = Tab.valueOf(name) } else go(Route.valueOf(name))
@@ -763,6 +767,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             "search" -> {
                 val q = it["query"] as String
+                // 10.1.0-dev.3 (owner: wrong actions): "look up the capital of France" is a question, not a search of this phone.
+                // Only clearly personal searches ("find my notes about…", "search my chats for…", "where did I save…") search here.
+                if (it["scope"] == "all" && !ai.abhify.android.voice.AppActions.personalSearch(text)) return false
                 answerByApp(text, "Searching for \u201c$q\u201d on this phone.")
                 hub.query.value = q; go(Route.SEARCH); hub.search()
                 return true
@@ -994,6 +1001,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun confirmSwitch(name: String, id: String, before: String) {
         if (g.store.activeId() == id && engine.value is Engine.Ready) return
         appNote(modelPickError.value ?: "**$name** couldn't start. Still using **${activeModel()?.name ?: before}**.")
+    }
+
+    /** 10.1.0-dev.3: an app action's result as a chat reply. [question] null = a follow-up line for the same command; [toChat] false
+     *  keeps the page the action opened (navigation). Saved like every answered-by-the-app turn (not in a private chat). */
+    internal fun appReply(question: String?, reply: String, toChat: Boolean) {
+        if (question == null) {
+            messages += UiMsg(null, "assistant", reply, note = "Answered by the app")
+            conversationId.value?.let { c -> if (!privateChat.value) viewModelScope.launch(Dispatchers.IO) { g.db.addMessage(c, "assistant", reply) } }
+            if (toChat) tab.value = Tab.CHAT
+            if (g.readAloud) voice.speak(reply)
+            return
+        }
+        val keep = tab.value
+        answerByApp(question, reply)
+        if (!toChat) tab.value = keep
     }
 
     private fun answerByApp(question: String, reply: String) {

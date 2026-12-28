@@ -1,4 +1,4 @@
-# Abhify.AI 10.1.0-dev.2: user guide
+# Abhify.AI 10.1.0-dev.3: user guide
 
 This guide is made from the app's own help (`frontend/app-guide.md`), which Abhi also uses to answer "how do I ..." questions. Android, Windows and the Web are separate apps; where a part works only on one of them, the text says so.
 

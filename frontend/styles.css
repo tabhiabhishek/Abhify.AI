@@ -1446,6 +1446,8 @@ a.src-chip:hover { border-color: var(--cyan-2); }
 .s-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--brand-grad-h); }
 .s-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3); }
 .s-course { display: flex; flex-direction: column; gap: 4px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.s-outline-note, .s-cat-note { display: block; }                 /* 10.1.0-dev.3: where a course's title and outline come from */
+.s-outline-note { font-style: italic; }
 .s-row { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: var(--sp-3) 0; color: inherit; font: inherit; cursor: pointer; }
 button.card.s-row { border: 1px solid var(--line-soft); padding: var(--sp-3) var(--sp-4); }
 .s-empty { text-align: center; }

@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.CompositionLocalProvider(LocalAuraBoost provides
                     (if (vm.generating.value || vm.listening.value || vm.taskBusy.value != null) 1f else 0f)) {
                 BrandBackground {
-                    Box(Modifier.safeDrawingPadding()) { Router(vm, ::askNotifications, ::withMic, ::exportAll); StudioOverlays(vm); VoiceOverlay(vm); WakeIndicator(vm); AgentOverlay(vm); BriefingSheet(vm); NoticeHost(vm.notice); OnlineAskDialog(vm); MemoryConsentDialog(vm) }
+                    Box(Modifier.safeDrawingPadding()) { Router(vm, ::askNotifications, ::withMic, ::exportAll); StudioOverlays(vm); VoiceOverlay(vm); TypedActionHost(vm); WakeIndicator(vm); AgentOverlay(vm); BriefingSheet(vm); NoticeHost(vm.notice); OnlineAskDialog(vm); MemoryConsentDialog(vm) }
                     androidx.compose.runtime.LaunchedEffect(Unit) { if (intent?.getBooleanExtra(BriefingWorker.EXTRA, false) == true) vm.openBriefing(); handleReminder(intent); handleShare(intent) }
                 }
                 }

@@ -154,10 +154,12 @@ class StudyCoreTest {
         val o = JSONObject(File("src/main/assets/study_tracks.json").readText(Charsets.UTF_8))
         val names = TAX.map { it.name }.toSet()
         val tracks = o.getJSONArray("tracks")
-        assertEquals(7, tracks.length())                    // 9.6: Generative & Agentic AI Engineer; then AI Agents in Practice added
+        assertEquals(20, tracks.length())                   // 9.6: 7 tracks; 10.1.0-dev.3: AI Agents in Practice hidden, its 13 modules are 13 courses
+        assertTrue(tracks.getJSONObject(6).getBoolean("hidden"))
         val lessonIds = HashSet<String>()
         for (i in 0 until tracks.length()) {
             val t = tracks.getJSONObject(i)
+            if (t.optBoolean("hidden")) continue                         // its lessons are the 13 courses' lessons
             val ms = mods(t.getJSONArray("modules"))
             assertTrue(t.getString("id"), ms.isNotEmpty())
             for (m in ms) {

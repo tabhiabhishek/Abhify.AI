@@ -44,7 +44,7 @@ object AppActions {
     )
     fun spec(id: String) = SPECS.first { it.id == id }
 
-    private val LEAD = Regex("^(?:(?:hey|hi|ok|okay)\\s+)?(?:abhify[,.!]?\\s*)?(?:please\\s+|can you\\s+|could you\\s+)?", RegexOption.IGNORE_CASE)
+    private val LEAD = Regex("^(?:(?:hey|hi|ok|okay)[,.!]?\\s+)?(?:abhi(?:fy)?[,.!]?\\s*)?(?:please\\s+|can you\\s+|could you\\s+)?", RegexOption.IGNORE_CASE)
     private const val OPEN = "(?:open|go to|show(?: me)?|take me to|switch to)"
     private fun r(p: String) = Regex("^(?:$p)[.!?]?$", RegexOption.IGNORE_CASE)
 
@@ -105,8 +105,12 @@ object AppActions {
     private val NOTE = Regex("^(?:create|add|make|take) (?:a )?(?:new )?note(?: that| saying| about|:)? (.{2,500}?)[.!]?$", RegexOption.IGNORE_CASE)
 
     /** The registered action the user asked for, or null (then it's an ordinary question for the AI). */
-    fun match(utterance: String): Match? {
-        val t = utterance.trim().replace(Regex("\\s+"), " ").replace(LEAD, "").trim()
+    fun match(utterance: String, assistantName: String = "Abhi"): Match? {
+        // 10.1.0-dev.3: "Abhi, open study" / "<your assistant's name>, plan my day" (the name in front is not part of the command)
+        val name = assistantName.trim().takeIf { it.length in 2..40 && !it.equals("abhi", true) && !it.equals("abhify", true) }
+        val named = utterance.trim().replace(Regex("\\s+"), " ").let { u ->
+            if (name == null) u else u.replace(Regex("^(?:(?:hey|hi|ok|okay)[,.!]?\\s+)?" + Regex.escape(name) + "[,.!]?\\s+", RegexOption.IGNORE_CASE), "") }
+        val t = named.replace(LEAD, "").trim()
         if (t.isEmpty() || t.length > 600) return null
         TASK.matchEntire(t)?.let { return Match(spec("create_task"), clean(it.groupValues[1])) }
         NOTE.matchEntire(t)?.let { return Match(spec("create_note"), clean(it.groupValues[1])) }
@@ -128,6 +132,20 @@ object AppActions {
     }
 
     private fun clean(s: String) = s.trim().trimEnd('.', '!', '?').trim()
+
+    /** 10.1.0-dev.3: is a "find / look up …" about the user's own things (then it searches this phone), or a question for the AI? */
+    fun personalSearch(text: String) = PERSONAL.containsMatchIn(text)
+    private val PERSONAL = Regex("(?i)\\b(?:my|mine|i (?:saved|wrote|noted|kept|added)|saved|chats?|conversations?|notes?|documents?|files?|pdfs?|to-?dos?|projects?|memor(?:y|ies))\\b")
+
+    /**
+     * 10.1.0-dev.3: typed in the middle of a conversation, these usually mean the conversation ("what should I do?" about the problem
+     * just discussed, "explain this" about the last answer), so the AI answers them; in an empty chat they are app actions.
+     */
+    fun typedNeedsContext(m: Match, utterance: String, chatHasMessages: Boolean): Boolean = when (m.spec.id) {
+        "recommendations" -> chatHasMessages
+        "screen_help" -> chatHasMessages || !Regex("(?i)\\b(?:screen|page)\\b").containsMatchIn(utterance)
+        else -> false
+    }
 
     // ------------------------------------------------------------------ screen help (what "this screen" is, from the app itself)
     val SCREEN_HELP = mapOf(

@@ -3,6 +3,26 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [10.1.0-dev.3]: stabilization after the owner's physical test of dev.2 (development build)
+
+The owner tested 10.1.0-dev.2 on the Windows PC and the Android phone on 2026-12-28 and asked for a stabilization candidate. Audit and decisions: `docs/ABHIFY_10_1_DEV3_AUDIT.md`. **No database schema change, no new Android permission, no new dependency, nothing new sent online.** Windows voice accuracy (10.3), page-switch speed (10.2) and the UI/UX items (10.4) are not in this build.
+
+- **Study: the 13 catalogue courses are separate courses (all three platforms).**
+  - **Why they were missing:** in 9.9.0 they were added as modules of one catalogue entry, "AI Agents in Practice", so no course had the names you looked for. No screenshot was processed and nothing was lost.
+  - **Now:** 13 courses under the heading "AI Agents in Practice" in Study → Courses, each titled exactly as in the catalogue screenshot you supplied. Four titles are cut off there and are kept as shown, with "…": the missing part isn't guessed.
+  - **The outline is marked:** "Outline written by Abhify AI — not the original course's material." on the course card, in My courses and on the course page. The catalogue's lesson count is shown and matches the outline.
+  - **The old entry:** "AI Agents in Practice" is no longer offered, but if you added it, it stays in My courses unchanged.
+  - **Progress carries over once:** adding one of the 13 courses copies what you did in the old entry for that module (lessons done, exercises, module test, practice scores, written lessons). The old course isn't changed. Flashcards stay with the old course, so nothing is reviewed twice. Adding the course again copies nothing.
+  - "Study this skill" never points to the old entry. The two Spring courses suggest Java examples.
+- **Android assistant: typed and spoken commands do the same thing.**
+  - **Typed commands run the app's actions**, as speech already did: open a page, brief me, plan my day, a new chat, and a to-do or note after a **Confirm** dialog (with Undo). Deleting, exporting or restoring data still opens the confirmation screen. In the middle of a conversation, "what should I do?" and "explain this" still go to the AI.
+  - **"Abhi, …"** (or your assistant's name) in front of a command no longer stops it from being recognised.
+  - **After the wake word,** your words are kept as spoken ("what's", "to-do", punctuation), so commands match.
+  - **"Open google" no longer opens YouTube:** the "com", "google" and "android" parts of an app's package name don't count as its name.
+  - **Search:** "find / look up …" searches the phone only for your own things ("find my notes about…"). Other questions are answered.
+  - **Pages the phone doesn't have** get a clear answer instead of an AI guess.
+  - Every action still reports its real result. A failure says "Nothing was changed".
+
 ## [10.1.0-dev.2]: Security and Recovery, after the owner's first review (development build)
 
 The owner reviewed 10.1.0-dev.1 on 2026-12-28 and approved it with five decisions. Still **no database schema change** (v7, with the separate device-key table: decision 1), **no new Android permission, no new dependency.**

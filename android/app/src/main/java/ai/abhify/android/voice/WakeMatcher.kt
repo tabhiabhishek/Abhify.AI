@@ -33,12 +33,22 @@ object WakeMatcher {
         while (i < words.size && i < 2 && words[i] in GREETINGS) i++
         // the name as separate words
         if (i + nameWords.size <= words.size && nameWords.indices.all { close(words[i + it], nameWords[it]) })
-            return Hit(words.drop(i + nameWords.size).joinToString(" "))
+            return Hit(rest(transcript, i + nameWords.size))
         // the name written as one word ("heynova", "hinova") or a multi-word name run together
         val first = words.getOrNull(i) ?: return null
         for (g in GREETINGS + "") if (first.startsWith(g) && close(first.removePrefix(g), joinedName) && first.removePrefix(g).isNotEmpty())
-            return Hit(words.drop(i + 1).joinToString(" "))
+            return Hit(rest(transcript, i + 1))
         return null
+    }
+
+    private val WORD = Regex("[\\p{L}\\p{M}\\p{N}]+")
+    /** 10.1.0-dev.3: the user's own words after the first [skip] words, as spoken (punctuation, "what's", "to-do" kept), without the
+     *  comma or dash that separated them from the name. */
+    fun rest(transcript: String, skip: Int): String {
+        val t = Normalizer.normalize(transcript, Normalizer.Form.NFKC)
+        if (skip <= 0) return t.trim()
+        val w = WORD.findAll(t).drop(skip - 1).firstOrNull() ?: return ""
+        return t.substring(w.range.last + 1).trimStart { it.isWhitespace() || it in ",.!?:;-–—" }.trim()
     }
 
     /** Levenshtein distance (small strings only). */

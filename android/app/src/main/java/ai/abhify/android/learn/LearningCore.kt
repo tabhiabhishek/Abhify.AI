@@ -32,7 +32,8 @@ object LearningCore {
     data class LogEntry(val day: String, val grade: String, val interval: Double = 0.0)
     data class Stats(val today: Int, val last7: Int, val last30: Int, val retention30: Int?, val streak: Int)
     data class Module(val id: String, val title: String, val skills: List<String>)
-    data class Track(val id: String, val title: String, val modules: List<Module>)
+    /** 10.1.0-dev.3: [hidden] = a retired bundle (kept for courses already started, never offered); [group] = a heading in Courses. */
+    data class Track(val id: String, val title: String, val modules: List<Module>, val hidden: Boolean = false, val group: String? = null)
     data class Link(val track: String, val module: String, val trackTitle: String, val moduleTitle: String)
     data class Event(val day: String, val n: Int = 1)
     data class Day(val day: String, val n: Int, val level: Int = 0)
@@ -123,6 +124,7 @@ object LearningCore {
         val job = jobSkills.map { it.trim().lowercase() }.toSet()
         var best: Link? = null; var key: List<Int>? = null
         tracks.forEachIndexed { ti, tr ->
+            if (tr.hidden && tr.id !in started) return@forEachIndexed          // 10.1.0-dev.3: a retired bundle only for those who started it
             val covers = tr.modules.flatMap { m -> m.skills.map { it.lowercase() } }.toSet()
             val affinity = job.count { it in covers }
             tr.modules.forEachIndexed { mi, m ->
@@ -277,7 +279,7 @@ object LearningCore {
             Track(t.getString("id"), t.optString("title", t.getString("id")), (0 until ms.length()).map { ms.getJSONObject(it) }.map { m ->
                 val sk = m.optJSONArray("skills")
                 Module(m.getString("id"), m.optString("title", m.getString("id")), (0 until (sk?.length() ?: 0)).map { sk!!.getString(it) })
-            })
+            }, t.optBoolean("hidden", false), t.optString("group").ifBlank { null })
         }
     }
 }

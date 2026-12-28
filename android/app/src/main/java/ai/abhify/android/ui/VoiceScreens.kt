@@ -50,6 +50,25 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** 10.1.0-dev.3: Confirm for a typed to-do or note (the same rule as speech: nothing is created until Confirm), then its Undo. */
+@Composable
+fun BoxScope.TypedActionHost(vm: AppViewModel) {
+    val v = vm.voiceState
+    v.typedPending.value?.let { (_, m) ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { v.confirmTyped(false) }, title = { Text(if (m.spec.id == "create_task") "Add this to-do?" else "Save this note?") },
+            text = { DialogText(v.typedQuestion(m)) },
+            confirmButton = { TextButton({ v.confirmTyped(true) }) { Text("Confirm") } },
+            dismissButton = { TextButton({ v.confirmTyped(false) }) { Text("Cancel") } })
+    }
+    if (!v.active.value) v.undo.value?.let { (label, run) ->
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp).clip(RoundedCornerShape(16.dp)).background(LocalExtra.current.glassStrong).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            TextButton(run) { Text(label) }
+            TextButton({ v.undo.value = null }) { Text("Dismiss") }
+        }
+    }
+}
+
 /**
  * 5.4 voice conversation panel, shown over the app while a conversation is open (so "open Study" visibly opens Study
  * underneath). The core shows the real state; the waveform moves only with the microphone's real level while listening.

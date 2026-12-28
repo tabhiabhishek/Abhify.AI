@@ -140,6 +140,8 @@ def module_for_skill(skill: str, tracks: list[dict[str, Any]], job_skills: list[
     job = {str(x).strip().lower() for x in job_skills}
     best, key = None, None
     for ti, tr in enumerate(tracks):
+        if tr.get("hidden") and tr["id"] not in started:      # 10.1.0-dev.3: a retired bundle only for those who started it
+            continue
         covers = {k.lower() for m in tr["modules"] for k in m.get("skills", [])}
         affinity = len(job & covers)
         for mi, m in enumerate(tr["modules"]):

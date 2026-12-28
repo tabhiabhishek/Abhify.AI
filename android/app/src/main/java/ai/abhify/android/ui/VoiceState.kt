@@ -188,7 +188,7 @@ class VoiceState(private val vm: AppViewModel) {
             }
             return
         }
-        val m = AppActions.match(text)
+        val m = AppActions.match(text, vm.g.assistantName)
         if (m == null) {
             // 7.1.1: no AI set up (no model, no provider, offline…): say so, keep the words for later, don't loop the microphone
             vm.assistantProblem()?.let { why ->
@@ -229,6 +229,41 @@ class VoiceState(private val vm: AppViewModel) {
     fun confirm() {
         val m = pending.value ?: return
         pending.value = null
+        confirmWith(m) { say(it) }
+    }
+
+    /** 10.1.0-dev.3: a typed command waiting for Confirm (to-do, note): (the typed words, the action). Shown as a dialog over the chat. */
+    val typedPending = mutableStateOf<Pair<String, AppActions.Match>?>(null)
+
+    /**
+     * 10.1.0-dev.3 (owner: "my assistant doesn't follow what I tell it"): a typed message runs the same registered app actions as
+     * speech (open a page, brief me, plan my day, a new chat, a to-do or note after Confirm), matched from the user's own
+     * words only. The result is a chat reply marked "Answered by the app"; nothing is sent to any AI. False = not an action.
+     */
+    fun handleTyped(text: String): Boolean {
+        val m = AppActions.match(text, vm.g.assistantName) ?: return false
+        if (AppActions.typedNeedsContext(m, text, vm.messages.isNotEmpty())) return false   // the AI answers it in the conversation
+        if (m.spec.id == "new_chat") { vm.newChat(); return true }            // nothing to save: just the empty new chat
+        AppActions.validate(m)?.let { vm.appReply(text, it, toChat = true); return true }
+        when (m.spec.kind) {
+            AppActions.Kind.REVERSIBLE -> typedPending.value = text to m
+            AppActions.Kind.SENSITIVE -> { vm.appReply(text, "For your safety, deleting, exporting or restoring data and changing privacy settings need your confirmation on screen. I've opened Privacy and data for you.", toChat = false)
+                vm.go(AppViewModel.Route.PRIVACY) }
+            else -> { var first = true                  // navigation: reply first, then the page stays open on top
+                execute(m) { r -> vm.appReply(if (first) text else null, r, toChat = m.spec.kind != AppActions.Kind.NAVIGATION); first = false } }
+        }
+        return true
+    }
+    fun typedQuestion(m: AppActions.Match) = confirmQuestion(m).removeSuffix(" Tap Confirm or Cancel.")
+    fun confirmTyped(ok: Boolean) {
+        val (text, m) = typedPending.value ?: return
+        typedPending.value = null
+        if (!ok) { vm.appReply(text, "Cancelled. Nothing was changed.", toChat = true); return }
+        var first = true
+        confirmWith(m) { r -> vm.appReply(if (first) text else null, r, toChat = true); first = false }
+    }
+
+    private fun confirmWith(m: AppActions.Match, out: (String) -> Unit) {
         vm.viewModelScope.launch(guard) {
             val r = withContext(Dispatchers.IO) { runCatching {
                 val ws = vm.chatWorkspace.value ?: g.db.workspaces().firstOrNull() ?: ai.abhify.android.chat.Workspace(g.db.addWorkspace("Inbox", "project"), "Inbox", "project")
@@ -240,9 +275,10 @@ class VoiceState(private val vm: AppViewModel) {
                 }
             } }
             r.onSuccess { (msg, label, undoIt) ->
-                undo.value = label to { vm.viewModelScope.launch(guard) { withContext(Dispatchers.IO) { undoIt() }; undo.value = null; say("Undone.") } }
-                vm.studio.loadWork(); say(msg)
-            }.onFailure { say("That didn't work: ${it.message ?: "unknown error"}. Nothing was changed.") }
+                val undoRun = { vm.viewModelScope.launch(guard) { withContext(Dispatchers.IO) { undoIt() }; undo.value = null; out("Undone.") }; Unit }
+                undo.value = label to undoRun                              // typed: shown under the chat by TypedActionHost
+                vm.studio.loadWork(); out(msg)
+            }.onFailure { out("That didn't work: ${it.message ?: "unknown error"}. Nothing was changed.") }
         }
     }
     fun cancel() { pending.value = null; say("Cancelled. Nothing was changed.") }
@@ -250,57 +286,57 @@ class VoiceState(private val vm: AppViewModel) {
     private fun go(tab: AppViewModel.Tab) { vm.home(); vm.tab.value = tab }
 
     /** Runs a navigation or read-only action and says what actually happened. */
-    private fun execute(m: AppActions.Match) {
+    private fun execute(m: AppActions.Match, out: (String) -> Unit = { say(it) }) {
         when (m.spec.id) {
-            "open_home" -> { go(AppViewModel.Tab.HOME); say("Here's Home.") }
-            "open_assistant" -> { go(AppViewModel.Tab.CHAT); say("Here's the chat.") }
-            "open_study" -> { go(AppViewModel.Tab.STUDY); say("Opened Study.") }
-            "open_news" -> { go(AppViewModel.Tab.NEWS); say("Opened News.") }
-            "open_more" -> { go(AppViewModel.Tab.MORE); say("Opened More.") }
-            "open_documents" -> { go(AppViewModel.Tab.DOCS); say("Opened Documents.") }
-            "open_knowledge_center" -> { vm.go(AppViewModel.Route.SEMANTIC); say("Opened the Knowledge Center.") }
-            "open_projects" -> { vm.projects.openList(); say("Here are your projects.") }
-            "open_tasks" -> { vm.go(AppViewModel.Route.TASKS); say("Opened the AI Task Runner.") }
-            "open_settings" -> { vm.go(AppViewModel.Route.SETTINGS); say("Opened Settings.") }
-            "open_voice_settings" -> { vm.go(AppViewModel.Route.SETTINGS); say("Opened Settings. Voice and Conversation is in the list.") }
-            "open_history" -> { vm.go(AppViewModel.Route.HISTORY); say("Opened your conversation history.") }
-            "open_memory" -> { vm.go(AppViewModel.Route.MEMORIES); say("Opened Personal memory.") }
-            "open_models" -> { vm.go(AppViewModel.Route.MODELS); say("Opened Model Hub.") }
-            "new_chat" -> { vm.newChat(); say("Started a new chat. What would you like to talk about?") }
+            "open_home" -> { go(AppViewModel.Tab.HOME); out("Here's Home.") }
+            "open_assistant" -> { go(AppViewModel.Tab.CHAT); out("Here's the chat.") }
+            "open_study" -> { go(AppViewModel.Tab.STUDY); out("Opened Study.") }
+            "open_news" -> { go(AppViewModel.Tab.NEWS); out("Opened News.") }
+            "open_more" -> { go(AppViewModel.Tab.MORE); out("Opened More.") }
+            "open_documents" -> { go(AppViewModel.Tab.DOCS); out("Opened Documents.") }
+            "open_knowledge_center" -> { vm.go(AppViewModel.Route.SEMANTIC); out("Opened the Knowledge Center.") }
+            "open_projects" -> { vm.projects.openList(); out("Here are your projects.") }
+            "open_tasks" -> { vm.go(AppViewModel.Route.TASKS); out("Opened the AI Task Runner.") }
+            "open_settings" -> { vm.go(AppViewModel.Route.SETTINGS); out("Opened Settings.") }
+            "open_voice_settings" -> { vm.go(AppViewModel.Route.SETTINGS); out("Opened Settings. Voice and Conversation is in the list.") }
+            "open_history" -> { vm.go(AppViewModel.Route.HISTORY); out("Opened your conversation history.") }
+            "open_memory" -> { vm.go(AppViewModel.Route.MEMORIES); out("Opened Personal memory.") }
+            "open_models" -> { vm.go(AppViewModel.Route.MODELS); out("Opened Model Hub.") }
+            "new_chat" -> { vm.newChat(); out("Started a new chat. What would you like to talk about?") }
             "open_last_conversation" -> vm.viewModelScope.launch(guard) {
                 val c = withContext(Dispatchers.IO) { g.db.conversationPage(false, null, null, 1, 0).firstOrNull() }
-                if (c == null) say("You don't have any saved conversations yet.") else { vm.loadConversation(c.id); go(AppViewModel.Tab.CHAT); say("Opened \"${c.title}\".") }
+                if (c == null) out("You don't have any saved conversations yet.") else { vm.loadConversation(c.id); go(AppViewModel.Tab.CHAT); out("Opened \"${c.title}\".") }
             }
-            "search" -> { vm.hub.query.value = m.arg.orEmpty(); vm.hub.search(); vm.go(AppViewModel.Route.SEARCH); say("Searching for ${m.arg}.") }
-            "discover" -> { go(AppViewModel.Tab.STUDY); vm.learnMode.value = 7; vm.discover.search(m.arg.orEmpty()); say("Looking for courses and books on ${m.arg}.") }
+            "search" -> { vm.hub.query.value = m.arg.orEmpty(); vm.hub.search(); vm.go(AppViewModel.Route.SEARCH); out("Searching for ${m.arg}.") }
+            "discover" -> { go(AppViewModel.Tab.STUDY); vm.learnMode.value = 7; vm.discover.search(m.arg.orEmpty()); out("Looking for courses and books on ${m.arg}.") }
             "model_status" -> { val r = vm.routeExplanation(); val model = vm.activeModel()?.name
-                say("${r.route}. " + (if (model != null) "The phone model is $model." else "No AI model is downloaded on this phone.")) }
-            "screen_help" -> say(if (!vm.voiceSettings.value.screenHelp) "Screen help is turned off in Voice and Conversation settings."
+                out("${r.route}. " + (if (model != null) "The phone model is $model." else "No AI model is downloaded on this phone.")) }
+            "screen_help" -> out(if (!vm.voiceSettings.value.screenHelp) "Screen help is turned off in Voice and Conversation settings."
                 else screenHelp())
-            "project_status" -> vm.viewModelScope.launch(guard) { say(withContext(Dispatchers.IO) { projectStatus() }) }
-            "recommendations" -> { vm.companion.load(); vm.viewModelScope.launch(guard) { delay(600); say(recommendations()) } }
-            "study_progress" -> vm.viewModelScope.launch(guard) { say(withContext(Dispatchers.IO) { studyProgress() }) }
+            "project_status" -> vm.viewModelScope.launch(guard) { out(withContext(Dispatchers.IO) { projectStatus() }) }
+            "recommendations" -> { vm.companion.load(); vm.viewModelScope.launch(guard) { delay(600); out(recommendations()) } }
+            "study_progress" -> vm.viewModelScope.launch(guard) { out(withContext(Dispatchers.IO) { studyProgress() }) }
             "plan_day" -> vm.viewModelScope.launch(guard) { val p = vm.brain.planNow()
-                say(if (p == null || p.entries.isEmpty()) "There are no open to-dos or recorded next actions, so there's nothing to plan. You could add to-dos to a project."
+                out(if (p == null || p.entries.isEmpty()) "There are no open to-dos or recorded next actions, so there's nothing to plan. You could add to-dos to a project."
                     else "Here's a plan for about ${p.minutesPlanned} minutes. " + p.entries.take(4).joinToString(" ") { "${it.title}, because: ${it.reason.lowercase()}." } +
                         (if (p.blocked.isNotEmpty()) " ${p.blocked.size} to-do(s) are marked blocked." else "")) }
-            "briefing" -> vm.brain.makeBriefing(ai.abhify.android.intel.Briefing.Kind.ON_DEMAND) { b -> vm.openBriefing(); say(b.spoken()) }
+            "briefing" -> vm.brain.makeBriefing(ai.abhify.android.intel.Briefing.Kind.ON_DEMAND) { b -> vm.openBriefing(); out(b.spoken()) }
             "weekly_review" -> vm.viewModelScope.launch(guard) { val w = vm.brain.weekNow()
-                say(if (w == null) "I couldn't read your to-dos." else (if (w.completed.isEmpty()) "No to-dos were marked done in the last 7 days." else
+                out(if (w == null) "I couldn't read your to-dos." else (if (w.completed.isEmpty()) "No to-dos were marked done in the last 7 days." else
                     "This week you completed ${w.completed.size}: ${w.completed.take(3).joinToString()}.") + " ${w.stillOpen} are still open" +
                     (if (w.overdue > 0) ", ${w.overdue} past their due date." else ".")) }
             "review_project" -> vm.viewModelScope.launch(guard) {
                 val ws = withContext(Dispatchers.IO) { g.db.workspaces().filter { !vm.projects.isArchived(it.id) }.maxByOrNull { vm.projects.meta(it.id).status.updatedAt } }
-                if (ws == null) say("You don't have a project to review yet.")
-                else { vm.agent.reviewProject(ws.id); say("I'm reviewing \"${ws.name}\". I'll show the unfinished work I find; nothing is created until you approve it.") } }
+                if (ws == null) out("You don't have a project to review yet.")
+                else { vm.agent.reviewProject(ws.id); out("I'm reviewing \"${ws.name}\". I'll show the unfinished work I find; nothing is created until you approve it.") } }
             "project_summary" -> vm.viewModelScope.launch(guard) {
                 val ws = withContext(Dispatchers.IO) { g.db.workspaces().filter { !vm.projects.isArchived(it.id) }.maxByOrNull { vm.projects.meta(it.id).status.updatedAt } }
-                if (ws == null) say("You don't have a project yet.")
-                else { vm.agent.run(ws.id, AgentState.Workflow.STATUS); say("Here's the summary of \"${ws.name}\" from its saved records, with blockers and possible duplicates on screen.") } }
+                if (ws == null) out("You don't have a project yet.")
+                else { vm.agent.run(ws.id, AgentState.Workflow.STATUS); out("Here's the summary of \"${ws.name}\" from its saved records, with blockers and possible duplicates on screen.") } }
             "ask_knowledge" -> vm.viewModelScope.launch(guard) { val r = vm.brain.resolve(m.arg.orEmpty())
-                say(if (r.items.isEmpty()) "I found nothing about ${m.arg} in your records." else "From your records about ${m.arg}: " +
+                out(if (r.items.isEmpty()) "I found nothing about ${m.arg} in your records." else "From your records about ${m.arg}: " +
                     r.items.take(3).joinToString(" ") { "${it.record.source.label} \"${it.record.title}\", ${it.freshness.label}." }) }
-            else -> say("I can't do that yet.")
+            else -> out("I can't do that yet.")
         }
     }
 

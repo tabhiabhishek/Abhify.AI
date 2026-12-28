@@ -93,6 +93,7 @@ export function moduleForSkill(skill, tracks, jobSkills = [], started = []) {
   const job = new Set(jobSkills.map((x) => String(x).trim().toLowerCase()));
   let best = null, key = null;
   tracks.forEach((tr, ti) => {
+    if (tr.hidden && !started.includes(tr.id)) return;                   // 10.1.0-dev.3: a retired bundle only for those who started it
     const covers = new Set(tr.modules.flatMap((m) => (m.skills || []).map((k) => k.toLowerCase())));
     let affinity = 0; for (const j of job) if (covers.has(j)) affinity += 1;
     tr.modules.forEach((m, mi) => {

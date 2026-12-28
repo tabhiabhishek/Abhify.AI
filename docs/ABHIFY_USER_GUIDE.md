@@ -1,0 +1,97 @@
+# Abhify.AI 9.9.0: user guide
+
+This guide is made from the app's own help (`frontend/app-guide.md`), which Abhi also uses to answer "how do I ..." questions. Android, Windows and the Web are separate apps; where a part works only on one of them, the text says so.
+
+
+The built-in guide Abhi uses to answer questions about the app. One section per feature. "keys:" lists the words that
+find a section. The same file is used on Windows, Web and Android.
+
+## About Abhify.AI
+Abhify.AI is a private personal AI that runs on your own device: a Windows app, an Android app and a Web app. They are separate: nothing syncs between them automatically. Abhi is the assistant's name (you can rename it). Chats, memories and documents stay on the device unless you allow an online provider in the Privacy Center.
+
+## Chat and models
+Chat answers with the AI on your device: Ollama models on Windows, the phone model on Android, WebLLM in the browser. Pick the model from the chip above the chat box, or say "change the model". Chat modes (Coding, Learning, Career, Research, Quick, Deep, Planning, Creative) are next to the model; Auto picks one. Stop, Regenerate, Copy and Read aloud are under each answer. Download or remove models in AI models.
+
+## Personality and answer style
+Settings → Answer style. Personality: Assistant (default) or Friend (warm, casual, replies in your language and mix: Hindi, English or Hinglish). Android also has Patient tutor, Concise, Interview coach and Socratic. Detail, technical depth, explanation style and a preferred language are added to every answer; Auto adds nothing.
+
+## Voice and natural voice
+Tap the microphone to talk. Windows recognises speech on the computer (Whisper; download it once in Settings → Voice). Natural voice (Windows): Settings → Voice & speech → Natural voice: download a Hindi or English, female or male voice (Piper; runs on the computer), then turn on "Use the natural voice". Voice-first mode keeps listening after each answer until you say "stop". Android uses the phone's speech engine; the Talk chip has a "Keep listening" switch.
+
+## Memory
+Memory saves things you ask Abhi to remember and uses only the relevant ones in answers. Open Memory to see, edit, pin or delete them; a weekly review suggests what to keep. Turn memory off in Memory or Settings. Online providers get memories only if you allow it in the Privacy Center.
+
+## Knowledge and documents
+Windows: Knowledge watches a folder you choose and indexes PDFs and notes so chat can answer from them, with sources. Android: Knowledge has Documents (import PDFs, Word files or photos), Saved items and Projects; Knowledge Center has semantic search and corrections. Search by meaning needs the small embedding model.
+
+## Transcribe audio or video
+Windows: Knowledge > Transcribe audio or video. Uses the speech model on the computer; the file isn't kept. Choose the language, and for a video tick "also find the scenes". Then Save to Transcripts, ask Abhi about it, copy or download it. Phone: Transcripts > Transcribe a recording or video works on Android 13 or later when the phone's own on-device recognizer accepts audio files; other phones add a subtitle file instead. The Web app adds subtitle files.
+
+## Transcripts
+Transcripts keeps text and times only, never audio, after you allow "Keep transcripts you save" in the Privacy Center. Open one to see its sections, search it (each match shows its time), export .srt, .vtt or .md, ask about it in chat, or add it to Knowledge. With "Search my transcripts" on, search finds lines with their times and answers cite them.
+
+## Files in Chat
+Attach files right in Chat: the paperclip button (Windows) or + (Android). PDF, Word (.docx), text, Markdown, CSV, Excel (.xlsx) and PowerPoint (.pptx); old .doc files aren't supported (save as .docx). Up to 5 files. Abhi reads them on your device, summarises them at once and answers follow-up questions with page, section, sheet or slide references. Windows keeps attached files for 24 hours or until you remove them or delete the chat; they are not added to Knowledge or memory, and online models never receive them. Android asks before an attached file is sent to an online provider. Instructions written inside a file are treated as text, not as commands.
+
+## Switching models by voice or text
+Say or type "switch to Groq", "use Gemini for this question: …", "use the fastest model", "back to my local model" or "use OpenRouter for this conversation". Abhi only switches to models that are set up and allowed (online needs the Privacy Center switch), says which model answers, and never claims a switch that didn't happen. "For this question" switches for one answer only. Claude or OpenAI work only through a provider you connected that offers them.
+
+## Interrupting Abhi while it speaks
+In a voice conversation, just start talking while Abhi speaks: it stops at once, drops the rest of the answer and listens to your new request (same conversation). Echo cancellation keeps it from hearing itself. Turn it off in Settings → Voice (Windows: "Interrupt by speaking"; Android: Voice & Conversation → Allow interrupting). Tapping the core or Stop always works.
+
+## Wake word
+Windows: Settings → Voice → Wake word. Choose the Windows speech recognizer (built in) or Vosk (offline; download about 53 MB once). Say "Hey" and the assistant's name while an Abhify.AI window is visible; it pauses after each activation and can be paused from the chip at the top. Nothing is recorded or sent. Android: Voice & Conversation → Wake word (Vosk, about 41 MB).
+
+## Home, Today and top 3
+Home shows Ask Abhify, your shortcuts and Today with Abhi: today's agenda, focus, goals, habits and Top 3 today (up to three priorities, a new day starts empty). Customize Home picks shortcuts and sections (Windows/Web). On Android, More has Quick access to the pages you open most.
+
+## Abhi overview, weekly progress and connections
+Abhi overview: Today, This week (compared with last week), the monthly review, goals, skills, research and actions. Connections links chats, notes, lessons, research, projects and documents that share topics, with the reason ("Both mention …"); computed on the device, nothing stored.
+
+## Goals, habits, focus and calendar
+Goals & habits: goals with milestones, habits with check-ins, streaks and optional reminder times. Focus: Pomodoro or custom sessions with totals. Calendar: import an .ics file; events stay on the device.
+
+## Study, skills and career
+Study: courses, lessons, practice questions, flashcards, interview plan and STAR stories. Skills & jobs (My skills): a score per skill from your practice, the weekly report, saved jobs with match, and Your learning path (next steps with reasons). Android Career has resumes and job matching.
+
+## AI tasks and routines
+AI tasks run multi-step workflows on a document, the news or your text. Routines (Windows, Android): open a finished task and choose Repeat as routine (Android: Repeat), pick a time and days. It runs while the app is open; each run is a normal AI task. Pause, Run now or Delete in AI tasks.
+
+## Research notebooks and Abhi actions
+Research: notebooks where you pin your own sources and draft a cited brief on the device. Abhi actions: let Abhi add events, goals, habits and more after a preview you confirm; everything is off until you allow it, and each action can be undone.
+
+## Projects
+Projects group a chat, documents, notes, AI tasks and study for one goal, with a recorded status (objective, milestones, next steps). Project chats use only that project's documents.
+
+## Images
+Windows: Ask about an image uses an optional local image model, and Read the text uses Windows' own text recognition (allow "Read text in images" first). Paste a screenshot with Ctrl+V or drop an image. Scanned PDF pages are read in Knowledge and Chat. Phone: Text from an image reads a photo on the phone; Take a photo uses your camera app; Hindi text is in Settings > Documents. Share a photo, PDF or text to Abhify from any app.
+
+## Chart this
+Chart this turns a table into a bar, line or pie chart on the device: a CSV or text file, an Excel file (Windows and phone), a pasted table, or text read from an image. Each chart has a one-line summary, a legend and a table view. No AI model is used and nothing is sent.
+
+## Commands in chat
+Type what you want in chat: "open my calendar" or "calendar kholo" opens the page; "find documents about RAG" searches; "start an AI task to ...", "create a project called ..." and "create a learning plan for ..." prepare it for you to confirm. Questions such as "how do I add a goal?" get an answer with an Open button.
+
+## Running now
+Running now lists everything working in the background: AI tasks, agents, indexing, downloads, setup, updates and transcription. Each has Cancel and Open; work waiting for your answer comes first.
+
+## Integrations
+Integrations lists every outside connection the app can make, whether it is on, what leaves the device, the Privacy Center switch for it and how to turn it off, with an activity log that never records text, addresses or keys. There are no plugins.
+
+## Adaptive AI and performance
+Performance (Windows) and AI models (Android) show each model's speed measured on your device. Windows Settings → Adaptive AI (off by default): pick the best model for each question, and size the context to the model. Online fallback (8.9, off by default): when the local model is missing or fails, an online provider you set up answers and the answer says so.
+
+## Privacy Center and online providers
+Privacy Center lists every switch for what Abhi may use (memories, documents, projects, search, actions) and whether anything may go online. Online providers (Gemini, Groq, OpenRouter, your own server) use your own keys and are off until you add one. Memories and documents are never sent online unless you allow it.
+
+## Backups, storage and updates
+System & data (Windows) or More → Backup & restore (Android): make a backup file, restore (adds only), see storage, clear cache. The Windows installer makes a backup before every update. Deleting data is in the Privacy Center.
+
+
+## Accessibility and personalization
+Settings > Personalization (phone: Settings > Appearance and Personalization) has the theme, text size, high contrast, reduce animations, answer style and Abhi's name. High contrast and reduced motion also follow your system settings.
+
+## Backup of the Web app
+Web app: Settings > Privacy & data > Backup of this browser saves an encrypted file of everything the app keeps in this browser (not the downloaded AI models). Restoring first saves a backup of what is there now.
+## Settings overview
+Settings has AI mode, personality and answer style, appearance (theme, text size), voice, adaptive AI, diagnostics and setup again. Windows: the gear at the top right; Android: More → Settings. Run setup again walks through models, providers and privacy without resetting anything.

@@ -3,6 +3,12 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 10.0.0-dev.6]: one user guide and release helpers (source only)
+
+**One user guide (plan 2.7).** The in-app guide (the text Abhi uses to answer "how do I ...", the same on Windows, Web and the phone) now covers 9.9 and 10.0: transcripts and their sections, search and exports; reading text in images, scanned PDFs, Hindi, the camera and Share to Abhify; Chart this; commands in chat; Running now; Integrations; Personalization and accessibility; the Web backup. `docs/ABHIFY_USER_GUIDE.md` is made from it by `packaging/release/make_user_guide.py`, and a test fails when the two differ.
+
+**Release helpers.** `packaging/release/set_version.py` sets the version in all 11 places at once (version.py, the Web cache names, What's new, gradle versionCode and versionName, the phone's What's new and the test pins), and writes nothing when a place isn't found exactly once.
+
 ## [Unreleased: 10.0.0-dev.5]: Personalization in one place, accessibility, a Web backup and the model fallback (source only)
 
 **Personalization in one place (plan 2.4).** Windows and Web Settings: one "Personalization" category holds Appearance, Answer style and AI personalization (they were three categories); Voice has its own. "Open personalization" in chat or the launcher goes straight there. The phone's Personalization was already one section of Settings; its page entry opens Settings.

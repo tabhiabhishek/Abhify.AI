@@ -28,8 +28,12 @@ keys: knowledge, documents, document, pdf, files, folder, upload, search, semant
 Windows: Knowledge watches a folder you choose and indexes PDFs and notes so chat can answer from them, with sources. Android: Knowledge has Documents (import PDFs, Word files or photos), Saved items and Projects; Knowledge Center has semantic search and corrections. Search by meaning needs the small embedding model.
 
 ## Transcribe audio or video
-keys: transcribe, transcript, audio, video, recording, mp3, mp4, subtitles
-Windows: Knowledge → Transcribe audio or video (or Ctrl+K). Uses the speech model on the computer; the file isn't kept. You get a transcript with timestamps: ask Abhi about it, copy, download or save it to Knowledge.
+keys: transcribe, transcript, audio, video, recording, mp3, mp4, subtitles, scenes
+Windows: Knowledge > Transcribe audio or video. Uses the speech model on the computer; the file isn't kept. Choose the language, and for a video tick "also find the scenes". Then Save to Transcripts, ask Abhi about it, copy or download it. Phone: Transcripts > Transcribe a recording or video works on Android 13 or later when the phone's own on-device recognizer accepts audio files; other phones add a subtitle file instead. The Web app adds subtitle files.
+
+## Transcripts
+keys: transcripts, subtitles, srt, vtt, sections, timestamps, keep transcripts
+Transcripts keeps text and times only, never audio, after you allow "Keep transcripts you save" in the Privacy Center. Open one to see its sections, search it (each match shows its time), export .srt, .vtt or .md, ask about it in chat, or add it to Knowledge. With "Search my transcripts" on, search finds lines with their times and answers cite them.
 
 ## Files in Chat
 keys: attach, attachment, attached, paperclip, docx, xlsx, pptx, csv, excel, powerpoint, word file, spreadsheet, summarise file, summarize file
@@ -76,8 +80,24 @@ keys: project, projects, workspace, milestones, notes
 Projects group a chat, documents, notes, AI tasks and study for one goal, with a recorded status (objective, milestones, next steps). Project chats use only that project's documents.
 
 ## Images
-keys: image, photo, picture, ocr, vision, text from image
-Windows: Ask about an image uses an optional local image model (download it first). Android: Text from an image reads the text in a photo on the phone (ML Kit); Settings → Documents and text recognition controls it.
+keys: image, photo, picture, ocr, vision, text from image, screenshot, scanned, hindi, camera, share
+Windows: Ask about an image uses an optional local image model, and Read the text uses Windows' own text recognition (allow "Read text in images" first). Paste a screenshot with Ctrl+V or drop an image. Scanned PDF pages are read in Knowledge and Chat. Phone: Text from an image reads a photo on the phone; Take a photo uses your camera app; Hindi text is in Settings > Documents. Share a photo, PDF or text to Abhify from any app.
+
+## Chart this
+keys: chart, charts, graph, table, csv, excel, bar, line, pie
+Chart this turns a table into a bar, line or pie chart on the device: a CSV or text file, an Excel file (Windows and phone), a pasted table, or text read from an image. Each chart has a one-line summary, a legend and a table view. No AI model is used and nothing is sent.
+
+## Commands in chat
+keys: command, commands, open page, open, go to, find, search, kholo, dikhao, create project, learning plan
+Type what you want in chat: "open my calendar" or "calendar kholo" opens the page; "find documents about RAG" searches; "start an AI task to ...", "create a project called ..." and "create a learning plan for ..." prepare it for you to confirm. Questions such as "how do I add a goal?" get an answer with an Open button.
+
+## Running now
+keys: running, background, cancel, downloads, agents running, stop
+Running now lists everything working in the background: AI tasks, agents, indexing, downloads, setup, updates and transcription. Each has Cancel and Open; work waiting for your answer comes first.
+
+## Integrations
+keys: integrations, connections, connected, disconnect, google drive, providers, what is sent, activity log
+Integrations lists every outside connection the app can make, whether it is on, what leaves the device, the Privacy Center switch for it and how to turn it off, with an activity log that never records text, addresses or keys. There are no plugins.
 
 ## Adaptive AI and performance
 keys: adaptive, speed, performance, fastest, context, tokens per second, best model, fallback, online
@@ -91,6 +111,14 @@ Privacy Center lists every switch for what Abhi may use (memories, documents, pr
 keys: backup, restore, export, storage, delete, data, update, install, upgrade
 System & data (Windows) or More → Backup & restore (Android): make a backup file, restore (adds only), see storage, clear cache. The Windows installer makes a backup before every update. Deleting data is in the Privacy Center.
 
+
+## Accessibility and personalization
+keys: accessibility, high contrast, contrast, reduce animations, motion, text size, personalization, appearance, talkback, screen reader
+Settings > Personalization (phone: Settings > Appearance and Personalization) has the theme, text size, high contrast, reduce animations, answer style and Abhi's name. High contrast and reduced motion also follow your system settings.
+
+## Backup of the Web app
+keys: web backup, browser backup, export, restore, passphrase
+Web app: Settings > Privacy & data > Backup of this browser saves an encrypted file of everything the app keeps in this browser (not the downloaded AI models). Restoring first saves a backup of what is there now.
 ## Settings overview
 keys: settings, setup, appearance, theme, dark, light, text size, diagnostics, run setup
 Settings has AI mode, personality and answer style, appearance (theme, text size), voice, adaptive AI, diagnostics and setup again. Windows: the gear at the top right; Android: More → Settings. Run setup again walks through models, providers and privacy without resetting anything.

@@ -5,6 +5,8 @@
 - the shared media rules `media_core.py` / `media-core.js` / `media/MediaCore.kt`, pinned by 138 shared cases;
 - on Windows, the image models' fit for this computer and one recommendation, the question choosing the installed image model, the disk check knowing their real sizes, and the Model Hub labelling qwen2.5vl and moondream as image models.
 
+**dev.5 committed locally (owner's standing OK, 2026-12-28):** Chart this on all three platforms (CSV, Excel, pasted tables, text read from images), the phone Speed check's text-in-images timing, the Sandbox transcripts step. Next: the 9.9.0 build, its measurements and readiness document.
+
 **dev.4 committed locally (owner's standing OK, 2026-12-28):** transcripts, video scenes and image text in search (Windows, Android, Web), research notebooks and the Knowledge Graph (Windows), each behind its own switch (D11); times in citations and the citation check.
 
 **dev.3 committed locally (owner's standing OK, 2026-12-28):** Transcripts on Windows, the Web and the phone (switch `media.transcripts.local`, D7); transcription on capable phones (D8 revised: on-device recognizer, Android 13+, auto-detected); video scenes on Windows (D9); the speech language choice on Windows and the Web.

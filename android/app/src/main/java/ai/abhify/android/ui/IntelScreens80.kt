@@ -281,6 +281,7 @@ fun ImageTextScreen(vm: AppViewModel) {
                     }, enabled = text.isNotBlank()) { Text("Save as a note") }
                     OutlinedButton({ picking = true }, enabled = text.isNotBlank()) { Text("Add to research") }
                     OutlinedButton({ clipboard.setText(AnnotatedString(text)); note = "Copied." }, enabled = text.isNotBlank()) { Text("Copy") }
+                    OutlinedButton({ vm.chartInput.value = "$name (table read from the image)" to text; vm.go(AppViewModel.Route.CHART) }, enabled = text.isNotBlank()) { Text("Chart this") }   // 9.9 dev.5
                 }
             }
         }

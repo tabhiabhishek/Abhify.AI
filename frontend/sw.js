@@ -13,7 +13,7 @@
 const CACHE_VERSION = 'abhify-v9.8.0';
 // 5.6 Neural UI (7.0: Synapse, fonts bundled): the shell changed within the same app version, so the cache name carries a shell revision too
 // (installed browsers drop the old cache and fetch the new shell). Bump SHELL_REV whenever shell files change.
-const SHELL_REV = 'ui990.4';
+const SHELL_REV = 'ui990.5';
 const CACHE_NAME = `${CACHE_VERSION}+${SHELL_REV}`;
 const SHELL = [
   './',
@@ -57,6 +57,7 @@ const SHELL = [
   './vision-ui.js',         // 7.9: Ask about an image (Windows app, local image model)
   './media-core.js',        // 9.9: shared media rules (subtitles, sections, search, citations, charts)
   './media-ui.js',          // 9.9 dev.3: Transcripts
+  './chart-ui.js',          // 9.9 dev.5: Chart this
   './study-local.js',       // Study without a backend (Web app / on-device): this browser's storage only
   './study-tracks.json',
   './skills-taxonomy.json',

@@ -33,9 +33,10 @@ object OcrSamples {
 
 /** OCR self-test: recognizes a synthetic resume image on this phone and reports the character error rate and time. */
 object OcrSelfTest {
-    suspend fun run(g: AppGraph): String = g.withOcr {
+    /** 9.9 dev.5: [devanagari] times the Hindi-and-English model (the setting in Settings → Documents) instead. */
+    suspend fun run(g: AppGraph, devanagari: Boolean = false): String = g.withOcr {
         val img = OcrSamples.render(OcrSamples.RESUME)
-        val engine = MlKitOcr()
+        val engine = MlKitOcr(devanagari)
         try {
             val t0 = System.nanoTime()
             val r = engine.recognize(img)

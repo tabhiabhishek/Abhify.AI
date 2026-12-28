@@ -46,6 +46,9 @@ _STAMP = re.compile(r"^(?:\[(" + _T + r")\]\s*[-–—:]?\s*|(" + _T + r")(?:\s*
 _DATE = re.compile(r"^(\d{4}([-/.]\d{1,2}([-/.]\d{1,2})?)?|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|q[1-4]( \d{4})?|\d{4} ?q[1-4])$")
 _GROUPED = re.compile(r"^-?(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})+,\d{3})(\.\d+)?$")     # 1,234,567 or Indian 12,34,567
 _PLAIN = re.compile(r"^-?(\d+(\.\d*)?|\.\d+)$")
+_CELL_GAP = re.compile(r"\t| {2,}")
+_OCR_COMMA = re.compile(r"(\d) ,(\d)")
+_CELL_REF = re.compile(r"^([A-Z]{1,3})\d+=(.*)$", re.S)
 
 
 def _num_text(x: float) -> str:
@@ -346,6 +349,71 @@ def number(cell: Any) -> float | None:
         return None
     v = float(s)
     return -v if neg else v
+
+
+def rows_from_lines(text: str, max_rows: int = CSV_MAX_ROWS) -> list[list[str]]:
+    """Table rows from text read out of an image or pasted: cells split at tabs or runs of 2+ spaces; a line in one piece
+    is split into its label and the numbers at its end ("Jan 1,250 980" -> ["Jan", "1,250", "980"]); a first line
+    without numbers is a header split at spaces. OCR's "1 ,250" is joined back to "1,250"."""
+    rows: list[list[str]] = []
+    for line in str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        ln = _OCR_COMMA.sub(r"\1,\2", line.strip())
+        if not ln:
+            continue
+        cells = [c.strip() for c in _CELL_GAP.split(ln) if c.strip()]
+        if len(cells) < 2:
+            toks = ln.split()
+            k = len(toks)
+            while k > 0 and number(toks[k - 1]) is not None:
+                k -= 1
+            if k < len(toks):
+                cells = ([" ".join(toks[:k])] if k else []) + toks[k:]
+            elif not rows and len(toks) > 1:
+                cells = toks
+            else:
+                cells = [ln]
+        rows.append(cells)
+        if len(rows) >= max_rows:
+            break
+    return rows
+
+
+def rows_from_cells(text: str, max_rows: int = CSV_MAX_ROWS) -> list[list[str]]:
+    """Table rows from a workbook as Abhify reads it ("A1=Month | B1=Sales" per row; a "[Sheet: name]" line starts a
+    sheet): the first sheet only, each value in its column (empty cells kept as "")."""
+    rows: list[list[str]] = []
+    sheets = 0
+    for line in str(text or "").replace("\r\n", "\n").split("\n"):
+        if line.startswith("[Sheet:"):
+            sheets += 1
+            if sheets > 1:
+                break
+            continue
+        cells: dict[int, str] = {}
+        for part in line.split(" | "):
+            m = _CELL_REF.match(part.strip())
+            if m:
+                col = 0
+                for ch in m.group(1):
+                    col = col * 26 + ord(ch) - 64
+                cells[col - 1] = m.group(2).strip()
+        if cells:
+            rows.append([cells.get(i, "") for i in range(max(cells) + 1)])
+            if len(rows) >= max_rows:
+                break
+    return rows
+
+
+def rows_from_text(text: str, max_rows: int = CSV_MAX_ROWS) -> list[list[str]]:
+    """Pasted text or a .txt file: CSV only when the first line has no digits (a header) and every row then has the same
+    number of columns (2 or more); otherwise rows_from_lines, so "Jan 1,250" stays one number."""
+    t = str(text or "")
+    lines = [ln for ln in t.replace("\r\n", "\n").replace("\r", "\n").split("\n") if ln.strip()]
+    if lines and "\t" not in t and not re.search(r"\d", lines[0]):
+        rows = parse_csv(t, max_rows)
+        if len(rows) >= 2 and len(rows[0]) >= 2 and all(len(r) == len(rows[0]) for r in rows):
+            return rows
+    return rows_from_lines(t, max_rows)
 
 
 def _datelike(label: str) -> bool:

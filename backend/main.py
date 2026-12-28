@@ -93,6 +93,7 @@ import database as db
 import document_indexer
 import generators
 import knowledge
+import chart_files
 import transcripts
 import video_scenes
 import local_file_service as lfs
@@ -3088,6 +3089,16 @@ async def _video_scenes(path: str, describe: bool) -> tuple[list[dict], str | No
     if describe and r["scenes"]:
         note = (await video_scenes.describe(r))["note"]
     return r["scenes"], note
+
+
+# 9.9 dev.5: "Chart this": a CSV, TSV, text or Excel file into table rows (the page draws the chart); nothing is stored.
+@app.post("/media/chart", dependencies=[Depends(local_only)])
+async def media_chart(file: UploadFile = File(...)):
+    data = await file.read(chart_files.MAX_BYTES + 1)
+    try:
+        return await asyncio.to_thread(chart_files.read, Path(file.filename or "table.csv").name, data)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
 
 
 # 9.9 dev.3 (D7): the transcript library: text and times only, never audio; behind media.transcripts.local.

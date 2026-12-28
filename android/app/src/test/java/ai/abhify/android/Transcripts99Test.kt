@@ -84,6 +84,18 @@ class Transcripts99Test {
         assertEquals("en-IN", PhoneSupport.languageTag("en", "hi-IN")); assertEquals("hi-IN", PhoneSupport.languageTag("auto", "hi-IN"))
     }
 
+    @Test fun chartThisFoldsSmallPieSlicesAndReadsFiles() {                                   // 9.9 dev.5
+        val rows = MediaCore.rowsFromText("Item,Amount\nRent,12000\nFood,6000\nTravel,3000\nFees,2500\nBooks,800\nPhone,600\nGym,500\nGifts,400\nMisc,300\nTea,100")
+        val pie = MediaCore.chartSeries(rows, "pie")!!
+        val sl = ai.abhify.android.ui.ChartKit.pieSlices(pie)
+        assertEquals(8, sl.size); assertEquals("Other (3)", sl.last().label); assertEquals(800.0, sl.last().value, 0.0); assertEquals(8, sl.last().slot)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7), sl.dropLast(1).map { it.slot })                // fixed order, never cycled
+        assertEquals(5.0, ai.abhify.android.ui.ChartKit.niceStep(17.0), 0.0); assertEquals(500.0, ai.abhify.android.ui.ChartKit.niceStep(2000.0), 0.0)
+        assertEquals(listOf(listOf("Month", "Sales"), listOf("Jan", "10")), ai.abhify.android.ui.ChartKit.rows("t.csv", "Month,Sales\nJan,10".toByteArray()))
+        assertEquals(listOf(listOf("Jan", "1,250")), ai.abhify.android.ui.ChartKit.rows("t.txt", "Jan 1,250".toByteArray()))
+        assertEquals(8, ai.abhify.android.ui.ChartKit.LIGHT.size); assertEquals(8, ai.abhify.android.ui.ChartKit.DARK.size)
+    }
+
     @Test fun onlyTheOnDeviceRecognizerAndNoNewPermission() {
         val src = File("src/main/java/ai/abhify/android/media/PhoneTranscriber.kt").readText()
         assertTrue("createOnDeviceSpeechRecognizer" in src && "EXTRA_AUDIO_SOURCE" in src)

@@ -171,6 +171,25 @@ try {
     if ($cfg.previous_installer) { Step "consent_upgrade_keeps_previous_behaviour" ($cv.status -eq "ok" -and (@($cv.undecided) -join ',') -eq $expectUp) "from=$($cfg.upgrade_from) undecided=$(@($cv.undecided) -join ',')" }   # 7.4.0: only the new opt-in search cell
     else { Step "consent_new_install_asks_about_memories" ($cv.status -eq "ok" -and (@($cv.undecided) -join ',') -eq "assistant.memories.local,providers.access.online,search.semantic.local,actions.propose.local,actions.suggest.local,media.ocr.local,media.transcripts.local,search.transcripts.local,search.image_text.local,search.video_scenes.local") "undecided=$(@($cv.undecided) -join ',')" }
 } catch { Step "consent_view" $false $_.Exception.Message }
+# 9.9 dev.3: a saved transcript keeps text and times only (after the consent checks above, which expect it undecided)
+try {
+    Invoke-RestMethod "http://127.0.0.1:8000/privacy/consent" -Method Put -ContentType "application/json" -Body '{"cell":"media.transcripts.local","value":true}' | Out-Null
+    $trPy = @'
+import json, urllib.request, uuid
+srt = "1\n00:00:01,000 --> 00:00:03,000\nSandbox transcript check\n\n2\n00:01:30,000 --> 00:01:33,000\nsecond line\n".encode()
+b = uuid.uuid4().hex
+body = (f"--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"sandbox.srt\"\r\nContent-Type: text/plain\r\n\r\n").encode() + srt + f"\r\n--{b}--\r\n".encode()
+req = urllib.request.Request("http://127.0.0.1:8000/transcripts/import", data=body, headers={"Content-Type": f"multipart/form-data; boundary={b}"})
+s = json.load(urllib.request.urlopen(req, timeout=30))
+vtt = urllib.request.urlopen(f"http://127.0.0.1:8000/transcripts/{s['id']}/export?fmt=vtt", timeout=30).read().decode()
+print("transcript ok" if s["segments"] == 2 and s["timed"] and vtt.startswith("WEBVTT") and "00:01:30.000" in vtt else "transcript wrong", s["id"])
+'@
+    Set-Content -Path "$env:TEMP\abhify_transcript_check.py" -Value $trPy -Encoding utf8
+    $tr = & $py -I "$env:TEMP\abhify_transcript_check.py" 2>&1
+    $files = @(Get-ChildItem "$env:LOCALAPPDATA\AbhifyAI\data\transcripts" -File -ErrorAction SilentlyContinue)
+    $onlyJson = ($files.Count -eq 1) -and (@($files | Where-Object { $_.Extension -ne ".json" }).Count -eq 0)
+    Step "transcripts_keep_text_only" (($LASTEXITCODE -eq 0) -and (($tr | Out-String) -match "transcript ok") -and $onlyJson) ((($tr | Out-String).Trim()) + " files=" + (($files | ForEach-Object Name) -join ","))
+} catch { Step "transcripts_keep_text_only" $false $_.Exception.Message }
 Step "remote_unpaired_health_minimal" ($hr -and $hr.authorized -eq $false -and $null -eq $hr.llm_model -and $null -eq $hr.knowledge_chunks) ($hr | ConvertTo-Json -Compress)
 $en = Invoke-RestMethod "http://127.0.0.1:8000/companion/enable" -Method Post
 $auth = @{ "X-Forwarded-For" = "100.64.0.7"; "Authorization" = "Bearer $($en.token)" }

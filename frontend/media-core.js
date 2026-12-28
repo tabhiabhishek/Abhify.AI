@@ -255,6 +255,57 @@ export function number(cell) {
   return neg ? -v : v;
 }
 
+/* Table rows from text read out of an image or pasted (see media_core.rows_from_lines). */
+export function rowsFromLines(text, maxRows = CSV_MAX_ROWS) {
+  const rows = [];
+  for (const line of str(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')) {
+    const ln = line.trim().replace(/(\d) ,(\d)/g, '$1,$2');
+    if (!ln) continue;
+    let cells = ln.split(/\t| {2,}/).map((c) => c.trim()).filter(Boolean);
+    if (cells.length < 2) {
+      const toks = ln.split(/\s+/);
+      let k = toks.length;
+      while (k > 0 && number(toks[k - 1]) !== null) k--;
+      if (k < toks.length) cells = (k ? [toks.slice(0, k).join(' ')] : []).concat(toks.slice(k));
+      else if (!rows.length && toks.length > 1) cells = toks;
+      else cells = [ln];
+    }
+    rows.push(cells);
+    if (rows.length >= maxRows) break;
+  }
+  return rows;
+}
+
+/* Table rows from a workbook as Abhify reads it (see media_core.rows_from_cells). */
+export function rowsFromCells(text, maxRows = CSV_MAX_ROWS) {
+  const rows = []; let sheets = 0;
+  for (const line of str(text).replace(/\r\n/g, '\n').split('\n')) {
+    if (line.startsWith('[Sheet:')) { sheets++; if (sheets > 1) break; continue; }
+    const cells = new Map();
+    for (const part of line.split(' | ')) {
+      const m = /^([A-Z]{1,3})\d+=([\s\S]*)$/.exec(part.trim());
+      if (m) { let col = 0; for (const ch of m[1]) col = col * 26 + ch.charCodeAt(0) - 64; cells.set(col - 1, m[2].trim()); }
+    }
+    if (cells.size) {
+      const n = Math.max(...cells.keys()) + 1;
+      rows.push(Array.from({ length: n }, (_, i) => cells.get(i) ?? ''));
+      if (rows.length >= maxRows) break;
+    }
+  }
+  return rows;
+}
+
+/* Pasted text or a .txt file (see media_core.rows_from_text). */
+export function rowsFromText(text, maxRows = CSV_MAX_ROWS) {
+  const t = str(text);
+  const lines = t.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter((ln) => ln.trim());
+  if (lines.length && !t.includes('\t') && !/\d/.test(lines[0])) {
+    const rows = parseCsv(t, maxRows);
+    if (rows.length >= 2 && rows[0].length >= 2 && rows.every((r) => r.length === rows[0].length)) return rows;
+  }
+  return rowsFromLines(t, maxRows);
+}
+
 export function datelike(label) {
   const s = str(label).trim().toLowerCase();
   return DATE.test(s) || MONTH.test(s);

@@ -32,6 +32,12 @@ def test_python_reproduces_every_case():
         assert mc.parse_subtitles(c["text"]) == c["segments"]
     for c in CASES["transcripts"]:
         assert mc.parse_transcript(c["text"]) == c["transcript"]
+    for c in CASES["lines"]:
+        assert mc.rows_from_lines(c["text"]) == c["rows"]
+    for c in CASES["cells"]:
+        assert mc.rows_from_cells(c["text"]) == c["rows"]
+    for c in CASES["texts"]:
+        assert mc.rows_from_text(c["text"]) == c["rows"]
     for c in CASES["write"]:
         assert (mc.to_srt(c["segments"]), mc.to_vtt(c["segments"])) == (c["srt"], c["vtt"])
     for c in CASES["sections"]:
@@ -83,6 +89,9 @@ for (const c of C.sub_time) ok(m.subTime(c.seconds) === c.srt && m.subTime(c.sec
 for (const c of C.parse_time) ok(m.parseTime(c.text) === c.seconds, ['parse_time', c.text, m.parseTime(c.text)]);
 for (const c of C.subtitles) ok(same(m.parseSubtitles(c.text), c.segments), ['subtitles', m.parseSubtitles(c.text)]);
 for (const c of C.transcripts) ok(same(m.parseTranscript(c.text), c.transcript), ['transcripts', c.text, m.parseTranscript(c.text)]);
+for (const c of C.lines) ok(same(m.rowsFromLines(c.text), c.rows), ['lines', c.text, m.rowsFromLines(c.text)]);
+for (const c of C.cells) ok(same(m.rowsFromCells(c.text), c.rows), ['cells', c.text, m.rowsFromCells(c.text)]);
+for (const c of C.texts) ok(same(m.rowsFromText(c.text), c.rows), ['texts', c.text, m.rowsFromText(c.text)]);
 for (const c of C.write) ok(m.toSrt(c.segments) === c.srt && m.toVtt(c.segments) === c.vtt, ['write', m.toSrt(c.segments), m.toVtt(c.segments)]);
 for (const c of C.sections) ok(same(m.sections(c.segments), c.sections), ['sections', m.sections(c.segments)]);
 for (const c of C.search) ok(same(m.search(c.segments, c.query, c.limit), c.matches), ['search', c.query, m.search(c.segments, c.query, c.limit)]);

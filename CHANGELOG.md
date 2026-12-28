@@ -3,6 +3,20 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 9.9.0-dev.5]: Chart this on all three platforms, media timings in the phone's Speed check, Sandbox step for transcripts (source only)
+
+**Chart this (all three platforms; no model, nothing stored or sent).**
+- Turn a table into a bar, line or pie chart on the device: a CSV, TSV or text file, an Excel file (Windows and the phone: the first sheet; the Web asks you to save it as CSV), a pasted table, or the text read from an image ("Chart this" next to "Read the text" on Windows and in "Text from an image" on the phone).
+- One shared rule decides the chart: dates or months make a line, otherwise bars; a pie only when you ask and the numbers allow it. Three new shared rules read the table: `rows_from_lines` (text read from an image: "Jan 1,250 980", OCR's "1 ,250" joined back), `rows_from_cells` (Excel as Abhify reads it, the first sheet) and `rows_from_text` (CSV only when it really is CSV, so "1,250" stays one number); 21 new shared cases (171 in all).
+- Drawing: one y-axis from zero, thin bars with a surface gap, 2 px lines with markers, a recessive grid, up to 7 pie slices with the rest in "Other", and a fixed colour order checked for colour-blind separation on the light and dark themes (`--chart-*` tokens). Every chart has the summary sentence, a legend for 2+ series (values and percentages for a pie), a hover title on each mark, and a table view; Copy the summary, Download .svg (Windows/Web), Ask about it in chat.
+- Windows: `POST /media/chart` reads a CSV, TSV, text or Excel file into rows (10 MB limit); nothing is kept.
+
+**Measurements.** The phone's Speed check also times text recognition on one page (the synthetic sample, with the Hindi-and-English model when that setting is on). Windows timings (OCR per page, transcription per minute of audio, video scenes per minute) are measured for the 9.9.0 readiness document.
+
+**Windows Sandbox:** new step `transcripts_keep_text_only`: an imported subtitle file is kept as one JSON file of text and times, and exports as WebVTT.
+
+**Checks (automated only):** backend and Web 1,588 passed, 3 skipped, 0 failed; Android 943 tests, 0 failures, lint 0; charts rendered in headless Chrome on both themes and looked at (bars were first flattened by the app's own `.bar` style, fixed). SHELL_REV `ui990.5`.
+
 ## [Unreleased: 9.9.0-dev.4]: one knowledge search: transcripts, video scenes and image text in search, notebooks and the Graph, with times in citations (source only)
 
 **Three new Privacy Center switches (D11), all off until you turn them on:**

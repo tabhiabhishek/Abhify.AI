@@ -22,6 +22,8 @@
   --bg-0: #060A14;                 /* deep navy: app background */
   --bg-1: #08101E;                 /* navigation, wells, inputs */
   --surface: #0B1222;              /* card base (the card gradient sits on it) */
+  /* 9.9 dev.5 chart series (categorical, fixed order; validated for colour-blind separation on #0B1222; 8th = Other) */
+  --chart-1: #3987e5; --chart-2: #d95926; --chart-3: #199e70; --chart-4: #c98500; --chart-5: #d55181; --chart-6: #008300; --chart-7: #9085e9; --chart-other: #6b7280;
   --raised: #101A30;               /* popovers, sheets, toasts */
   --raised-2: #17223F;             /* raised on raised: hovered rows, menus */
   --line: #233256;                 /* hairlines and tracks that must stay visible */
@@ -104,6 +106,7 @@
    white on violet 6.0:1. The logo green #7ED957 is only 1.8:1 on white, so light mode uses a deepened green. */
 :root[data-theme="light"] {
   --bg-0: #F5F7FC; --bg-1: #EDF1FA; --surface: #FFFFFF; --raised: #FFFFFF; --raised-2: #EEF2FB;
+  --chart-1: #2a78d6; --chart-2: #eb6834; --chart-3: #1baf7a; --chart-4: #eda100; --chart-5: #e87ba4; --chart-6: #008300; --chart-7: #6250d6; --chart-other: #9ca3af;
   --line: #D8DFEE; --line-soft: rgba(36, 86, 224, .16);
   --text: #10152B; --muted: #475070; --text-3: #57617F;
   --violet: #2456E0; --violet-2: #2456E0;
@@ -129,6 +132,7 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     --bg-0: #F5F7FC; --bg-1: #EDF1FA; --surface: #FFFFFF; --raised: #FFFFFF; --raised-2: #EEF2FB;
+    --chart-1: #2a78d6; --chart-2: #eb6834; --chart-3: #1baf7a; --chart-4: #eda100; --chart-5: #e87ba4; --chart-6: #008300; --chart-7: #6250d6; --chart-other: #9ca3af;
     --line: #D8DFEE; --line-soft: rgba(36, 86, 224, .16);
     --text: #10152B; --muted: #475070; --text-3: #57617F;
     --violet: #2456E0; --violet-2: #2456E0;
@@ -2100,3 +2104,24 @@ html.intro-short .launch-bar i { animation-duration: 2.6s; animation-delay: 0ms;
 .s-heat-3 { background: var(--violet-2); opacity: .75; }
 .s-heat-4 { background: var(--violet-2); }
 .gap-row > div:first-child { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+
+/* 9.9 dev.5: Chart this. Thin marks, recessive grid, text in text colours (never the series colour). */
+.chart-fig { margin: var(--sp-3) 0; }
+.chart-svg { width: 100%; height: auto; display: block; color: var(--text); }
+.chart-svg .grid { stroke: var(--line); stroke-width: 1; }
+.chart-svg .axis { fill: var(--muted); font-size: 11px; }
+.chart-svg .lbl { fill: var(--text); font-size: 11px; }
+.chart-svg .s1 { fill: var(--chart-1); stroke: var(--chart-1); } .chart-svg .s2 { fill: var(--chart-2); stroke: var(--chart-2); }
+.chart-svg .s3 { fill: var(--chart-3); stroke: var(--chart-3); } .chart-svg .s4 { fill: var(--chart-4); stroke: var(--chart-4); }
+.chart-svg .s5 { fill: var(--chart-5); stroke: var(--chart-5); } .chart-svg .s6 { fill: var(--chart-6); stroke: var(--chart-6); }
+.chart-svg .s7 { fill: var(--chart-7); stroke: var(--chart-7); } .chart-svg .s8 { fill: var(--chart-other); stroke: var(--chart-other); }
+.chart-svg rect.cbar, .chart-svg path.slice { stroke: var(--surface); stroke-width: 2; }
+.chart-svg polyline { fill: none; stroke-width: 2; }
+.chart-svg circle.pt { stroke: var(--surface); stroke-width: 2; }
+.chart-svg .hit:hover, .chart-svg .hit:focus { opacity: .8; outline: none; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); color: var(--text); margin: 0; padding: 0; list-style: none; }
+.chart-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.chart-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.chart-table th, .chart-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.chart-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.tr-lines .hl { background: var(--line-soft); }

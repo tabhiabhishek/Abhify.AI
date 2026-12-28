@@ -129,7 +129,7 @@ async function readText() {
     out.innerHTML = r.text
       ? `<div class="card"><p class="small muted">Read by Windows on this computer (${esc(r.language)}, ${r.lines.length} line${r.lines.length === 1 ? '' : 's'}, ${r.seconds} s) · the image wasn't stored. Check it: text recognition can misread.</p>
         <label class="field">Text (you can correct it)<textarea class="input" id="visionText" rows="8">${esc(r.text)}</textarea></label>
-        <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="visionCopy">Copy</button><button type="button" class="btn btn-ghost btn-sm" id="visionTextChat">Ask about it in chat</button></div>${saveRow()}</div>`
+        <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="visionCopy">Copy</button><button type="button" class="btn btn-ghost btn-sm" id="visionTextChat">Ask about it in chat</button><button type="button" class="btn btn-ghost btn-sm" id="visionChart">Chart this</button></div>${saveRow()}</div>`
       : stateHtml('empty', 'No text found', 'Windows found no text in this image. Try a sharper image, or choose the text language.');
   } catch (e) { out.innerHTML = stateHtml('error', 'Couldn\'t read the text', errText(e)); }
   $('#visionRead').disabled = false;
@@ -200,6 +200,7 @@ function click(ev) {
   if (b.id === 'visionSaveKb') saveToKnowledge();
   if (b.id === 'visionSaveNb') saveToNotebook();
   if (b.id === 'visionCopy') navigator.clipboard?.writeText(currentText()).then(() => toast('Copied.'), () => toast("Couldn't copy."));
+  if (b.id === 'visionChart') { closeSheet('visionSheet'); window.openChart?.({ text: currentText(), name: `${result?.name || 'Image'} (table read from the image)` }); return; }   // 9.9 dev.5
   if (b.id === 'visionTextChat') {
     const t = currentText(); if (!t) return;
     closeSheet('visionSheet'); switchTab('chat');

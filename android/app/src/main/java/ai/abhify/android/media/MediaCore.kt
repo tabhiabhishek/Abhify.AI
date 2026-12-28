@@ -291,6 +291,61 @@ some such only own same too here hai hain kya aur bhi yeh woh nahi mein main toh
         return if (neg) -v else v
     }
 
+    /** Table rows from text read out of an image or pasted (see media_core.rows_from_lines). */
+    fun rowsFromLines(text: String?, maxRows: Int = CSV_MAX_ROWS): List<List<String>> {
+        val rows = ArrayList<List<String>>()
+        for (line in (text ?: "").replace("\r\n", "\n").replace("\r", "\n").split("\n")) {
+            val ln = Regex("(\\d) ,(\\d)").replace(line.trim(), "$1,$2")
+            if (ln.isEmpty()) continue
+            var cells = ln.split(Regex("\t| {2,}")).map { it.trim() }.filter { it.isNotEmpty() }
+            if (cells.size < 2) {
+                val toks = ln.split(Regex("\\s+"))
+                var k = toks.size
+                while (k > 0 && number(toks[k - 1]) != null) k--
+                cells = when {
+                    k < toks.size -> (if (k > 0) listOf(toks.take(k).joinToString(" ")) else emptyList()) + toks.drop(k)
+                    rows.isEmpty() && toks.size > 1 -> toks
+                    else -> listOf(ln)
+                }
+            }
+            rows.add(cells)
+            if (rows.size >= maxRows) break
+        }
+        return rows
+    }
+
+    /** Table rows from a workbook as Abhify reads it (see media_core.rows_from_cells). */
+    fun rowsFromCells(text: String?, maxRows: Int = CSV_MAX_ROWS): List<List<String>> {
+        val rows = ArrayList<List<String>>(); var sheets = 0
+        val ref = Regex("^([A-Z]{1,3})\\d+=([\\s\\S]*)$")
+        for (line in (text ?: "").replace("\r\n", "\n").split("\n")) {
+            if (line.startsWith("[Sheet:")) { sheets++; if (sheets > 1) break; continue }
+            val cells = HashMap<Int, String>()
+            for (part in line.split(" | ")) {
+                val m = ref.matchEntire(part.trim()) ?: continue
+                var col = 0
+                for (ch in m.groupValues[1]) col = col * 26 + (ch.code - 64)
+                cells[col - 1] = m.groupValues[2].trim()
+            }
+            if (cells.isNotEmpty()) {
+                rows.add(List(cells.keys.max() + 1) { cells[it] ?: "" })
+                if (rows.size >= maxRows) break
+            }
+        }
+        return rows
+    }
+
+    /** Pasted text or a .txt file (see media_core.rows_from_text). */
+    fun rowsFromText(text: String?, maxRows: Int = CSV_MAX_ROWS): List<List<String>> {
+        val t = text ?: ""
+        val lines = t.replace("\r\n", "\n").replace("\r", "\n").split("\n").filter { it.isNotBlank() }
+        if (lines.isNotEmpty() && '\t' !in t && !Regex("\\d").containsMatchIn(lines[0])) {
+            val rows = parseCsv(t, maxRows)
+            if (rows.size >= 2 && rows[0].size >= 2 && rows.all { it.size == rows[0].size }) return rows
+        }
+        return rowsFromLines(t, maxRows)
+    }
+
     fun datelike(label: String?): Boolean {
         val s = (label ?: "").trim().lowercase()
         return DATE.matches(s) || MONTH.matches(s)

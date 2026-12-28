@@ -38,6 +38,31 @@ assert mc.to_vtt([]) == "WEBVTT\n\n" and mc.to_srt([]) == ""
 assert mc.to_vtt(v).endswith("Second &lt;b&gt; line wraps here\n")                    # WebVTT escapes < > &
 assert mc.parse_subtitles(mc.to_vtt(v)) == v and mc.parse_subtitles(mc.to_srt(s)) == s
 
+# ---------------------------------------------------------------- tables read from images or pasted
+LINES = ["Month Sales Cost\nJan 1,250 980\nFeb 1 ,400 1,020\nMar 1,600 1,100", "Region\tTarget\tActual\nNorth\t40\t38\nSouth  55  61",
+         "Total revenue for the year 12,34,567", "", "just words here\nno numbers at all", "2024 120\n2025 150\n2026 175",
+         "  \n\nQ1 10%  \nQ2 12.5%"]
+assert mc.rows_from_lines(LINES[0]) == [["Month", "Sales", "Cost"], ["Jan", "1,250", "980"], ["Feb", "1,400", "1,020"], ["Mar", "1,600", "1,100"]]
+assert mc.rows_from_lines(LINES[1]) == [["Region", "Target", "Actual"], ["North", "40", "38"], ["South", "55", "61"]]
+assert mc.rows_from_lines(LINES[2]) == [["Total revenue for the year", "12,34,567"]]
+assert mc.rows_from_lines(LINES[4]) == [["just", "words", "here"], ["no numbers at all"]]
+assert mc.rows_from_lines(LINES[5]) == [["2024", "120"], ["2025", "150"], ["2026", "175"]]                     # a year is a label
+assert mc.chart_series(mc.rows_from_lines(LINES[0]))["kind"] == "line"                                          # months: a line
+assert mc.chart_series(mc.rows_from_lines(LINES[1]))["kind"] == "bar"
+
+SHEETS = ["[Sheet: Sales]\nA1=Month | B1=Sales | C1=Cost\nA2=Jan | B2=1250 | C2=980\nA3=Feb | C3=1020\n[Sheet: Other]\nA1=x | B1=1",
+          "A1=Region | B1=Q1\nA2=North | B2=40 | AA2=far", "", "[Sheet: Empty]\n"]
+assert mc.rows_from_cells(SHEETS[0]) == [["Month", "Sales", "Cost"], ["Jan", "1250", "980"], ["Feb", "", "1020"]]   # first sheet only
+assert mc.rows_from_cells(SHEETS[1])[1][26] == "far" and len(mc.rows_from_cells(SHEETS[1])[1]) == 27
+assert mc.rows_from_cells("") == [] and mc.rows_from_cells(SHEETS[3]) == []
+
+TEXTS = ["Month,Sales\nJan,10\nFeb,12", "Jan 1,250\nFeb 1 ,400", "Region\tTarget\nNorth\t40", "Name;Score\nAsha;81\nRavi;77",
+         "Item,Price\nTea,10\nCoffee", ""]
+assert mc.rows_from_text(TEXTS[0]) == [["Month", "Sales"], ["Jan", "10"], ["Feb", "12"]]
+assert mc.rows_from_text(TEXTS[1]) == [["Jan", "1,250"], ["Feb", "1,400"]]                                       # not split at the comma
+assert mc.rows_from_text(TEXTS[3]) == [["Name", "Score"], ["Asha", "81"], ["Ravi", "77"]]
+assert mc.rows_from_text(TEXTS[4]) == mc.rows_from_lines(TEXTS[4])                                              # ragged: not CSV
+
 # ---------------------------------------------------------------- imported transcripts (.srt, .vtt, .txt)
 MD_EXPORT = "# Transcript: talk.mp3\n\n_Length 01:00 · language en · transcribed on this computer (Whisper)_\n\n[00:00] Hello there\n[00:12] Second part\nwraps on\n[01:02:03] Late"
 COPIED = "0:12\nWelcome to the course\n0:15\nToday: <b>RAG</b>\n\n10:30am is not a time stamp\n"
@@ -159,6 +184,9 @@ cases = {
     "subtitles": [{"text": x, "segments": mc.parse_subtitles(x)} for x in SUBS],
     "transcripts": [{"text": x, "transcript": mc.parse_transcript(x)} for x in TRANSCRIPTS],
     "markdown": [{"record": r, "markdown": transcripts.markdown(r)} for r in MARKDOWNS],
+    "lines": [{"text": x, "rows": mc.rows_from_lines(x)} for x in LINES],
+    "cells": [{"text": x, "rows": mc.rows_from_cells(x)} for x in SHEETS],
+    "texts": [{"text": x, "rows": mc.rows_from_text(x)} for x in TEXTS],
     "write": [{"segments": g, "srt": mc.to_srt(g), "vtt": mc.to_vtt(g)} for g in (s, v, [], [{"start": 0, "end": 1, "text": " "}])],
     "sections": [{"segments": g, "sections": mc.sections(g)} for g in SECTIONS],
     "search": [{"segments": c[0], "query": c[1], "limit": c[2] if len(c) > 2 else mc.SEARCH_LIMIT,

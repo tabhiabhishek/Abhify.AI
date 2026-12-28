@@ -527,6 +527,257 @@
    "markdown": "# Transcript: short clip\n\n_Length 00:04 · language en_\n\n[00:00] One\n[00:02] Two & <three>\n"
   }
  ],
+ "lines": [
+  {
+   "text": "Month Sales Cost\nJan 1,250 980\nFeb 1 ,400 1,020\nMar 1,600 1,100",
+   "rows": [
+    [
+     "Month",
+     "Sales",
+     "Cost"
+    ],
+    [
+     "Jan",
+     "1,250",
+     "980"
+    ],
+    [
+     "Feb",
+     "1,400",
+     "1,020"
+    ],
+    [
+     "Mar",
+     "1,600",
+     "1,100"
+    ]
+   ]
+  },
+  {
+   "text": "Region\tTarget\tActual\nNorth\t40\t38\nSouth  55  61",
+   "rows": [
+    [
+     "Region",
+     "Target",
+     "Actual"
+    ],
+    [
+     "North",
+     "40",
+     "38"
+    ],
+    [
+     "South",
+     "55",
+     "61"
+    ]
+   ]
+  },
+  {
+   "text": "Total revenue for the year 12,34,567",
+   "rows": [
+    [
+     "Total revenue for the year",
+     "12,34,567"
+    ]
+   ]
+  },
+  {
+   "text": "",
+   "rows": []
+  },
+  {
+   "text": "just words here\nno numbers at all",
+   "rows": [
+    [
+     "just",
+     "words",
+     "here"
+    ],
+    [
+     "no numbers at all"
+    ]
+   ]
+  },
+  {
+   "text": "2024 120\n2025 150\n2026 175",
+   "rows": [
+    [
+     "2024",
+     "120"
+    ],
+    [
+     "2025",
+     "150"
+    ],
+    [
+     "2026",
+     "175"
+    ]
+   ]
+  },
+  {
+   "text": "  \n\nQ1 10%  \nQ2 12.5%",
+   "rows": [
+    [
+     "Q1",
+     "10%"
+    ],
+    [
+     "Q2",
+     "12.5%"
+    ]
+   ]
+  }
+ ],
+ "cells": [
+  {
+   "text": "[Sheet: Sales]\nA1=Month | B1=Sales | C1=Cost\nA2=Jan | B2=1250 | C2=980\nA3=Feb | C3=1020\n[Sheet: Other]\nA1=x | B1=1",
+   "rows": [
+    [
+     "Month",
+     "Sales",
+     "Cost"
+    ],
+    [
+     "Jan",
+     "1250",
+     "980"
+    ],
+    [
+     "Feb",
+     "",
+     "1020"
+    ]
+   ]
+  },
+  {
+   "text": "A1=Region | B1=Q1\nA2=North | B2=40 | AA2=far",
+   "rows": [
+    [
+     "Region",
+     "Q1"
+    ],
+    [
+     "North",
+     "40",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "far"
+    ]
+   ]
+  },
+  {
+   "text": "",
+   "rows": []
+  },
+  {
+   "text": "[Sheet: Empty]\n",
+   "rows": []
+  }
+ ],
+ "texts": [
+  {
+   "text": "Month,Sales\nJan,10\nFeb,12",
+   "rows": [
+    [
+     "Month",
+     "Sales"
+    ],
+    [
+     "Jan",
+     "10"
+    ],
+    [
+     "Feb",
+     "12"
+    ]
+   ]
+  },
+  {
+   "text": "Jan 1,250\nFeb 1 ,400",
+   "rows": [
+    [
+     "Jan",
+     "1,250"
+    ],
+    [
+     "Feb",
+     "1,400"
+    ]
+   ]
+  },
+  {
+   "text": "Region\tTarget\nNorth\t40",
+   "rows": [
+    [
+     "Region",
+     "Target"
+    ],
+    [
+     "North",
+     "40"
+    ]
+   ]
+  },
+  {
+   "text": "Name;Score\nAsha;81\nRavi;77",
+   "rows": [
+    [
+     "Name",
+     "Score"
+    ],
+    [
+     "Asha",
+     "81"
+    ],
+    [
+     "Ravi",
+     "77"
+    ]
+   ]
+  },
+  {
+   "text": "Item,Price\nTea,10\nCoffee",
+   "rows": [
+    [
+     "Item,Price"
+    ],
+    [
+     "Tea,10"
+    ],
+    [
+     "Coffee"
+    ]
+   ]
+  },
+  {
+   "text": "",
+   "rows": []
+  }
+ ],
  "write": [
   {
    "segments": [

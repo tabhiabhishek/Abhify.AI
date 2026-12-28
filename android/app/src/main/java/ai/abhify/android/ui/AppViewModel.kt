@@ -76,7 +76,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ navigation
     enum class Route { WELCOME, PROFILE, LOGIN, REGISTER, FORGOT, LINK, HOME, HISTORY, MEMORIES, MODELS, PROVIDERS, SETTINGS, ACCOUNT, SYNC, PRIVACY, ABOUT, SETUP, RESUME,
-        DRIVE, STORAGE, BACKUP, SEMANTIC, SEARCH, CONNECTION, TASKS, PROJECTS, CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT, AGENTS, TRANSCRIPTS }   // AGENTS: 9.7; CALENDAR, FOCUS: 7.4; GOALS: 7.5; SKILLS, RESEARCH, ACTIONS: 7.6-7.8; OVERVIEW, IMAGE_TEXT: 8.0/7.9 (appended)
+        DRIVE, STORAGE, BACKUP, SEMANTIC, SEARCH, CONNECTION, TASKS, PROJECTS, CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT, AGENTS, TRANSCRIPTS, CHART }   // AGENTS: 9.7; CALENDAR, FOCUS: 7.4; GOALS: 7.5; SKILLS, RESEARCH, ACTIONS: 7.6-7.8; OVERVIEW, IMAGE_TEXT: 8.0/7.9 (appended)
     /** The five main areas (v3). News moved into Learn. */
     /** v3.2 main areas; Settings opens from the header ⚙ (not in the bottom bar). Work tools live in My Knowledge. */
     /** 4.6.2 navigation: Home · Chat · Study · News · More in the bar; Documents (moved from the bar), Career, Knowledge and Settings open from More/Home. */
@@ -93,6 +93,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Documents, Learn (tutor, plans, cards) and Work state; kept across tab switches. */
     val studio = StudioState(this)
     val transcripts = TranscriptsState(this)          // 9.9 dev.3
+    /** 9.9 dev.5: text handed to Chart this (name, text), e.g. from Text from an image. */
+    val chartInput = mutableStateOf<Pair<String, String>?>(null)
     val resume = ResumeState(this)
     val life = LifeState(this)
     val career = CareerState(this)
@@ -2523,7 +2525,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             g.engine.unload(); engine.value = Engine.NotLoaded
         }
         val at = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
-        val text = ai.abhify.android.ai.SpeedCheck.report(benchText, bench, steps, at)
+        val ocr = runCatching { ai.abhify.android.ocr.OcrSelfTest.run(g, g.ocrHindi) }.getOrElse { "not run (${it.message})" }   // 9.9 dev.5: time per page
+        val text = ai.abhify.android.ai.SpeedCheck.report(benchText, bench, steps, at) + "\nText in images, one page on this phone (9.9): $ocr\n"
         runCatching { java.io.File(getApplication<Application>().filesDir, "speed_check.txt").writeText(text) }
         text + "\n\nSaved on this phone as speed_check.txt (nothing was sent). Copy this text to share it."
     }

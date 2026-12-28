@@ -36,6 +36,9 @@ class MediaCore99Test {
 
     @Test fun subtitleCases() {
         for (c in list("subtitles")) assertEquals(c.toString(), segMaps(segs(c["segments"])), segMaps(MediaCore.parseSubtitles(c["text"] as String)))
+        for (c in list("texts")) assertEquals(c.toString(), c["rows"], MediaCore.rowsFromText(c["text"] as String))
+        for (c in list("cells")) assertEquals(c.toString(), c["rows"], MediaCore.rowsFromCells(c["text"] as String))
+        for (c in list("lines")) assertEquals(c.toString(), c["rows"], MediaCore.rowsFromLines(c["text"] as String))
         for (c in list("transcripts")) {
             val want = c["transcript"] as Map<String, Any?>; val got = MediaCore.parseTranscript(c["text"] as String)
             assertEquals(c.toString(), listOf(want["format"], want["timed"], segMaps(segs(want["segments"]))), listOf(got.format, got.timed, segMaps(got.segments)))

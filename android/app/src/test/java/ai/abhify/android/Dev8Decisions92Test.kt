@@ -89,7 +89,7 @@ class Dev8Decisions92Test {
         assertFalse(src("device/Setup.kt").contains("Model Hub (Settings)"))
         assertFalse(src("ui/OnboardingScreens.kt").contains("unless you later turn on cloud sync"))
         assertTrue(src("ui/V34Screens.kt").contains("if (m.items.size == 1) \"memory\" else \"memories\""))
-        assertTrue(ai.abhify.android.ui.WhatsNew.ITEMS.any { it.first == "Learning progress" })     // 9.6: the card lists 9.6's news
+        assertTrue(ai.abhify.android.ui.WhatsNew.ITEMS.any { it.first == "Transcripts" })     // 9.6: the card lists 9.6's news
         // (5) download progress at most twice a second
         assertEquals(500L, ai.abhify.android.DownloadService.PROGRESS_EVERY_MS)
     }

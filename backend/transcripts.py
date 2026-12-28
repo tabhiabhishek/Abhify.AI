@@ -4,7 +4,8 @@ A finished transcription (or an imported .srt / .vtt / .txt) can be saved. Only 
 only while the Privacy Center switch "Keep transcripts you save" (media.transcripts.local) is on. Each saved transcript
 offers sections (media_core.sections), search with times, .srt / .vtt / .md export and "Add to Knowledge".
 
-Storage: one JSON file per transcript in data/transcripts/ (in every backup, like the rest of data/). No database change,
+Storage: one JSON file per transcript in data/transcripts/. NOT yet in the Windows backup (BACKUP_INCLUDE; found in the 10.0 audit,
+2026-12-28; fix proposed as 9.9.1). No database change,
 no network. Deleting a transcript deletes its file; Knowledge copies made with "Add to Knowledge" stay until removed there.
 """
 from __future__ import annotations

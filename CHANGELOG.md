@@ -3,7 +3,16 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
-## [Unreleased: 9.9.0-dev.5]: Chart this on all three platforms, media timings in the phone's Speed check, Sandbox step for transcripts (source only)
+## [9.9.0]: Multimodal 2.0 (2026-12-28)
+
+This is the release of the approved 9.9 plan (dev.1 to dev.5 below), built as a local release in `release/Abhify.AI-9.9.0`. It is not published and **not yet validated by the owner on a real phone or computer.**
+- Text in images (Windows OCR, Hindi on the phone), Share to Abhify and Take a photo on the phone, Transcripts on all three platforms (with transcription on capable phones and video scenes on Windows), one knowledge search with times in citations, and Chart this on all three platforms.
+- Android versionCode `9090099`.
+- No new Android permission and no database schema change (Android stays v17, Windows v7). New dependencies: pywinrt on Windows (about 0.5 MB), ML Kit's Devanagari text model on Android (about 2 MB).
+- Same package and signing key, so it installs over 9.8.0 and keeps all data.
+- Details: `docs/ABHIFY_9_9_0_RELEASE_NOTES.md`. Checks and open items: `docs/ABHIFY_9_9_RELEASE_READINESS.md`.
+
+## [Unreleased: 9.9.0-dev.5]: Chart this on all three platforms, media timings in the phone's Speed check, Sandbox step for transcripts (source only, built as 9.9.0)
 
 **Chart this (all three platforms; no model, nothing stored or sent).**
 - Turn a table into a bar, line or pie chart on the device: a CSV, TSV or text file, an Excel file (Windows and the phone: the first sheet; the Web asks you to save it as CSV), a pasted table, or the text read from an image ("Chart this" next to "Read the text" on Windows and in "Text from an image" on the phone).
@@ -17,7 +26,7 @@ The database schema version is listed separately, because not every release chan
 
 **Checks (automated only):** backend and Web 1,588 passed, 3 skipped, 0 failed; Android 943 tests, 0 failures, lint 0; charts rendered in headless Chrome on both themes and looked at (bars were first flattened by the app's own `.bar` style, fixed). SHELL_REV `ui990.5`.
 
-## [Unreleased: 9.9.0-dev.4]: one knowledge search: transcripts, video scenes and image text in search, notebooks and the Graph, with times in citations (source only)
+## [Unreleased: 9.9.0-dev.4]: one knowledge search: transcripts, video scenes and image text in search, notebooks and the Graph, with times in citations (source only, built as 9.9.0)
 
 **Three new Privacy Center switches (D11), all off until you turn them on:**
 - **Search my transcripts** (`search.transcripts.local`, Windows, Android, Web);
@@ -38,11 +47,11 @@ Each also needs local search itself ("Local semantic search" / "Search my chats,
 
 **Checks (automated only):** backend and Web 1,586 passed, 3 skipped, 0 failed; Android 942 tests, 0 failures, lint 0. New: `test_search_media_99.py` (each switch, timed windows, image text, notebooks, Graph, cited times and the check), Web search in Node, phone gating.
 
-## [Unreleased: 9.9.0-dev.3]: Transcripts on all three platforms, video scenes on Windows, transcription on capable phones, speech language (source only)
+## [Unreleased: 9.9.0-dev.3]: Transcripts on all three platforms, video scenes on Windows, transcription on capable phones, speech language (source only, built as 9.9.0)
 
 **Transcripts (D7: text and times only, never audio).**
 - **New Privacy Center switch "Keep transcripts you save"** (`media.transcripts.local`, Audio and video) on Windows, Android and the Web, undecided until you choose. Without it a transcript is shown once and nothing is kept; saved ones stay until you delete them.
-- **Windows:** after "Transcribe audio or video", **Save to Transcripts**. The new Transcripts page lists saved and imported transcripts, each with sections (pauses and topic changes, no model), search with times, `.srt` / `.vtt` / `.md` export, "Ask about it in chat", "Add to Knowledge", rename and delete. Stored as one small JSON file per transcript in `data/transcripts/` (in every backup); no database change.
+- **Windows:** after "Transcribe audio or video", **Save to Transcripts**. The new Transcripts page lists saved and imported transcripts, each with sections (pauses and topic changes, no model), search with times, `.srt` / `.vtt` / `.md` export, "Ask about it in chat", "Add to Knowledge", rename and delete. Stored as one small JSON file per transcript in `data/transcripts/`; no database change. **Correction (2026-12-28): that folder is not yet in Windows backups; fix proposed as 9.9.1.**
 - **Web:** the same Transcripts page, kept in this browser; you add `.srt`, `.vtt`, `.txt` or `.md` files (the Web app doesn't transcribe audio itself, owner decision).
 - **Phone:** Transcripts (launcher and More): add a subtitle or transcript file, see sections, search, share `.srt` / `.vtt` / `.md`, ask about it in chat. A saved transcript is a Library document of the new kind "Transcript" in the Windows app's `.md` layout, so "Ask your documents" can quote it with its times. Additive: a new value in the existing kind column, no new column or table.
 - **Import:** `.srt` and `.vtt` cues, timed text (`[12:40] text`, `0:12 - text`, or a time on its own line, as Abhify's own `.md` export and copied video transcripts have) and plain text (one line per paragraph, no times). One shared rule on all three platforms (`parse_transcript`, 12 new shared cases), and the same `.md` layout everywhere (3 shared cases).
@@ -61,7 +70,7 @@ Each also needs local search itself ("Local semantic search" / "Search my chats,
 
 **Checks (automated only; not yet tested on a real phone or in a browser by hand):** backend and Web 1,580 passed, 3 skipped, 0 failed (the full run found 2 failures in the shared-case runners, fixed, and those files re-ran clean); Android 942 tests, 0 failures, lint 0. New: `test_transcripts_99.py` (library, permission, export round trip, real video scenes from a generated clip), `test_media_ui_99.py` (Web page in Node: identical `.md` to Windows), `Transcripts99Test` (same `.md` on the phone, splitting at pauses, resampling, when the phone may transcribe).
 
-## [Unreleased: 9.9.0-dev.2]: text in images and scanned PDFs on Windows; Share to Abhify, Hindi text and the camera on the phone (source only)
+## [Unreleased: 9.9.0-dev.2]: text in images and scanned PDFs on Windows; Share to Abhify, Hindi text and the camera on the phone (source only, built as 9.9.0)
 
 **Windows: Windows' own text recognition (owner decision D2).**
 - **What it reads:**
@@ -88,7 +97,7 @@ Each also needs local search itself ("Local semantic search" / "Search my chats,
 
 **No new permission** on any platform (no camera or media permission). No database change. Nothing leaves the device. SHELL_REV `ui990.2`.
 
-## [Unreleased: 9.9.0-dev.1]: the shared media rules, and image models that fit this computer (source only)
+## [Unreleased: 9.9.0-dev.1]: the shared media rules, and image models that fit this computer (source only, built as 9.9.0)
 
 The first step of the approved 9.9 plan, Multimodal 2.0 (`docs/ABHIFY_9_9_IMPLEMENTATION_PLAN.md`), on the branch `dev/9.9.0` from 9.8.0 final.
 

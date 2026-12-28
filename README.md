@@ -6,13 +6,14 @@
 
 There's nothing to install. The AI runs inside your browser on your own device, and your data never leaves it. Use a recent Chrome or Edge with WebGPU. The first chat asks before a one-time model download (about 869 MB).
 
-**Current state (2026-12-23):** `9.8.0` is the current final release, built as a local release in `release/Abhify.AI-9.8.0` (not published) and **validated by the owner on the phone and the computer (2026-12-23)**. It adds **Learning & Career** on all three platforms:
-- spaced-repetition review with four buttons (Again / Hard / Good / Easy) and one Due today list of at most 50 a day;
-- a practice interview on any course or module, with 61 written GenAI questions and a model answer outline for each;
-- "What do I still need for this job?": every gap links to the lesson that teaches it, a practice interview or your interview plan;
-- a Learning progress page with charts, from your own records only.
+**Current state (2026-12-28):** `9.9.0` is built as a local release in `release/Abhify.AI-9.9.0` (not published) and **awaits the owner's check on the phone and the computer**. It adds **Multimodal 2.0**:
+- text in images on Windows (Windows' own text recognition: photos, screenshots, scanned PDF pages) and Hindi text in images on the phone;
+- "Share to Abhify" and Take a photo (through the camera app, no camera permission) on the phone;
+- Transcripts on all three platforms (text and times only): save a transcription, add subtitle files, sections, search, export; video scenes on Windows; transcription on capable phones (on-device only);
+- one knowledge search: transcripts, video scenes and image text in search, research notebooks and the Graph, each behind its own switch, with times in citations;
+- Chart this: a table as a bar, line or pie chart on every platform.
 
-See the [CHANGELOG](CHANGELOG.md) and `docs/ABHIFY_9_8_0_RELEASE_NOTES.md`. `9.7.0` (the Agent Workspace) is the latest validated release.
+See the [CHANGELOG](CHANGELOG.md) and `docs/ABHIFY_9_9_0_RELEASE_NOTES.md`. `9.8.0` (Learning & Career) is the latest validated release.
 
 **Release `8.2.0`** is the stable baseline: validated by the owner on a real Android phone and Windows laptop (2026-12-02), tagged `v8.2.0` (see [Release status](#release-status) and the [8.2.0 stable baseline](ABHIFY_UPDATE_HISTORY.md)). It brings the Abhify logo look (logo blue and green, a particle-halo orb with the A-mark), a calmer Home with pinnable shortcuts, one name per thing, every page one tap away, "change the model" that opens the model picker, and a short first-run tour, on top of 8.0 (Abhi overview, voice-first mode, multi-step plans, AI-suggested actions, habit reminders, image questions). Next build: `9.0.0` stable (an instant model picker; voice that starts speaking while it writes and stops when you talk; a choice of a more accurate speech model on Windows; a compact layout on Android; a "What's new" card), built on `8.12.0` (a premium look and feel on every platform: Today as tiles, Settings in categories, accent colours, text size and layout, starred voices, a Jarvis-like voice, clear success/error notices), built on `8.11.1` (8.11.0 with the laptop fixes from physical validation: silent-microphone recovery and natural-voice downloads through the system proxy with an Import fallback; 8.11.0 = 8.10.0 plus files in Chat with automatic summaries, switching models by voice or text, interrupting Abhi by speaking, an offline Vosk wake word on Windows and weather answered from live data), Android passed the owner's phone validation; Windows awaits re-validation, together with `8.10.0` (tablet layout, calmer Home, microphone inside Chat, premium polish). It is one cumulative build of 8.2.1 (foundation) and 8.3–8.8: weekly progress and today's top 3, a learning path, Connections between your items, Routines (repeat an AI task on a schedule), transcripts of audio and video files (Windows), and speed by model with optional adaptive model choice. The previous public release was `7.2.1`; the 8.2.0 packages are development-signed (Android) and unsigned (Windows) and are not yet published on GitHub Releases.
 

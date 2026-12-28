@@ -3958,6 +3958,7 @@ const LAUNCH = {
   overview: () => openOverview(), voicefirst: () => startVoiceFirst(), vision: () => openVision(),   // 8.0, 7.9 (7.4-7.8 entries above)
   transcripts: () => openTranscripts(),   // 9.9 dev.3
   chart: () => openChart(),   // 9.9 dev.5
+  running: () => openRunning(),   // 10.0 dev.2
   documents: () => { closePages(); $('#openKnowledge').click(); },   // 8.0 fix: this entry had been commented out by a trailing comment (Knowledge did nothing)
   memory: () => { closePages(); $('#openMemory').click(); }, models: () => openModelLib(),
   tools: () => openLauncher($('#brandLauncher')),
@@ -4219,12 +4220,20 @@ async function renderHome80() {
   try {
     osModule ??= await import('./os-ui.js');
     osModule.renderShortcuts();
+    osModule.renderHomeReview?.();                                     // 10.0 dev.2 (D3): Home's Review section
     if (Date.now() - recCheckedAt > 600000) { recCheckedAt = Date.now(); osModule.renderModelRec(); }
   } catch { /* optional sections */ }
 }
 window.launchTo = (k) => LAUNCH[k]?.();
+// 10.0 dev.2 (D3): one Knowledge hub: the parts you keep, one tap from the Knowledge page (each page stays as it is)
+document.getElementById('knowledgeHub')?.addEventListener('click', (e) => {
+  const k = e.target.closest('[data-hub]')?.dataset.hub; if (!k || !LAUNCH[k]) return;
+  closeSheet('knowledgeSheet'); LAUNCH[k]();
+});
 async function openOverview() { try { osModule ??= await import('./os-ui.js'); osModule.openOverview(); } catch (e) { toast(`Couldn't open the overview: ${e.message}`); } }
 async function openVision() { try { visionModule ??= await import('./vision-ui.js'); visionModule.openVision(); } catch (e) { toast(`Couldn't open Ask about an image: ${e.message}`); } }
+let runningModule = null;   // 10.0 dev.2: Running now (Windows and Web)
+async function openRunning() { try { runningModule ??= await import('./running-ui.js'); runningModule.openRunning(); } catch (e) { toast(`Couldn't open Running now: ${e.message}`); } }
 let chartModule = null;   // 9.9 dev.5: Chart this (Windows and Web)
 async function openChart(opts = {}) { try { chartModule ??= await import('./chart-ui.js'); chartModule.openChart(opts); } catch (e) { toast(`Couldn't open Chart this: ${e.message}`); } }
 let mediaModule = null;   // 9.9 dev.3: Transcripts (Windows and Web)
@@ -4576,15 +4585,29 @@ function bindTasks() {
    Ctrl+K / Cmd+K anywhere: pages, commands, models (the real /models list), news categories, news search, a question
    for the AI, and past conversations whose title matches (from /conversations). Nothing runs until you choose it. */
 let palItems = [], palSel = 0, palConvs = null, palProjects = [], palTasks = [];
+/* 10.0 dev.2: the one list of pages (destinations.json, the same on all three platforms). The palette lists every page from
+   it, so labels can't drift; a page is found by its label or the words people use for it ("agenda" finds Calendar). */
+let PAGES = [];
+const PAGE_WORDS = new Map();
+fetch('./destinations.json').then((r) => r.json()).then((d) => { PAGES = d.destinations || []; }).catch(() => { /* the palette keeps its commands */ });
+function pageKey(d) { return PLATFORM === 'web' ? d.web : d.windows; }
+function pageCommands() {
+  const seen = new Set();
+  return PAGES.filter((d) => { const k = pageKey(d); if (!k || !LAUNCH[k] || seen.has(d.label)) return false; seen.add(d.label); return true; })
+    .map((d) => { PAGE_WORDS.set(d.label, (d.words || []).join(' ')); return [d.label, 'Open', () => LAUNCH[pageKey(d)]()]; });
+}
 function palCommands(q) {
   const go = (t) => () => switchTab(t), click = (id) => () => $('#' + id)?.click();
+  // 10.0 dev.2: every page comes from destinations.json (one list on all three platforms); below are only commands and
+  // deep links that aren't pages of their own
   const base = [
-    ['Home', 'Go to', go('home')], ['Chat', 'Go to', go('chat')], ['Study · Discover', 'Go to', go('study')], ['News', 'Go to', go('news')], ['More', 'Go to', go('more')],
-    ['Question Bank (interview practice)', 'Go to', go('interview')], ['MCQs (quiz)', 'Go to', go('mcq')], ['New chat', 'Command', () => { newChat(); switchTab('chat'); }],
-    ['Knowledge (your documents)', 'Open', click('openKnowledge')], ['Memory (and chat history)', 'Open', click('openMemory')], ['System & data', 'Open', click('openSystem')],
-    ['Performance', 'Open', () => openPerf()], ['AI tasks', 'Open', () => openTasks()], ['Calendar (import .ics)', 'Open', () => openCalendar()], ['Focus (Pomodoro timer)', 'Open', () => openFocus()], ['Goals & habits', 'Open', () => openGoals()], ['Habits (check in)', 'Open', () => openGoals()], ['Skills & jobs', 'Open', () => openSkills()], ['Weekly learning report', 'Open', () => openSkills('week')], ['Saved jobs', 'Open', () => openSkills('jobs')], ['Research notebooks', 'Open', () => openResearch()], ['Transcripts (subtitles and saved transcriptions)', 'Open', () => openTranscripts()], ['Chart this (a table as a bar, line or pie chart)', 'Open', () => openChart()], ['Abhi actions', 'Open', () => openActions()], ['Agents (workflows, approvals, reports)', 'Open', () => openWorkspace()], ['Agent approvals', 'Open', () => openWorkspace('approvals')], ['Abhi overview (monthly review)', 'Open', () => openOverview()], ['Monthly review', 'Open', () => openOverview()], ['Voice-first mode', 'Start', () => startVoiceFirst()], ...(PLATFORM === 'web' ? [] : [['Ask about an image', 'Open', () => openVision()], ['Transcribe audio or video', 'Open', () => { $('#openKnowledge').click(); setTimeout(() => $('#mediaBox')?.scrollIntoView({ block: 'center' }), 300); }], ['Routines (repeat an AI task on a schedule)', 'Open', () => openTasks().then(() => $('#routineList')?.scrollIntoView({ block: 'center' }))]]), ['Connections (related chats, notes and research)', 'Open', () => openOverview()], ['Projects (workspaces)', 'Open', () => openProjects()], ['AI models', 'Open', () => LAUNCH.models()],
+    ...pageCommands(),
+    ['More', 'Go to', go('more')], ['New chat', 'Command', () => { newChat(); switchTab('chat'); }],
+    ['Weekly learning report', 'Open', () => openSkills('week')], ['Saved jobs', 'Open', () => openSkills('jobs')],
+    ['Agent approvals', 'Open', () => openWorkspace('approvals')],
+    ...(PLATFORM === 'web' ? [] : [['Transcribe audio or video', 'Open', () => { $('#openKnowledge').click(); setTimeout(() => $('#mediaBox')?.scrollIntoView({ block: 'center' }), 300); }], ['Routines (repeat an AI task on a schedule)', 'Open', () => openTasks().then(() => $('#routineList')?.scrollIntoView({ block: 'center' }))]]),
     ['Open the Abhify navigation', 'Command', () => openLauncher($('#brandLauncher').offsetParent ? $('#brandLauncher') : $('#brandLauncherMobile'))],
-    ...tasks.templates.map((t) => [`New task: ${t.title}`, 'Task', () => openTasks().then(() => pickTemplate(t.id))]), ['Settings', 'Open', click('settingsBtn')], ['News sources', 'Open', () => { switchTab('news'); newsSources(); }],
+    ...tasks.templates.map((t) => [`New task: ${t.title}`, 'Task', () => openTasks().then(() => pickTemplate(t.id))]), ['News sources', 'Open', () => { switchTab('news'); newsSources(); }],
     ['Customize Home', 'Command', () => openHomeLayout()], ['Switch theme (system → light → dark)', 'Command', click('themeBtn')],
     ['Collapse or expand the sidebar', 'Command', click('sideCollapse')],
     ...state.models.list.map((m) => [`Use ${m.name} in this chat`, 'Model', () => { switchTab('chat'); pickChatModel(m.name); }]),
@@ -4592,7 +4615,7 @@ function palCommands(q) {
   ];
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (t) => words.every((w) => t.toLowerCase().includes(w));
-  const out = base.filter(([t, k]) => !words.length || hit(`${t} ${k}`));
+  const out = base.filter(([t, k]) => !words.length || hit(`${t} ${k} ${PAGE_WORDS.get(t) || ''}`));   // 10.0: a page also matches its words
   // local matches: skipped when the grouped search already lists them, or when a type filter excludes their type
   const found = new Set(palSearch && palSearch.q === q.trim() ? palSearch.groups.flatMap((g) => g.results.map((r) => `${r.type_key}:${r.ref}`)) : []);
   const keep = (key, id) => !found.has(`${key}:${id}`) && (!palFilter.type || palFilter.type === key);
@@ -4701,7 +4724,7 @@ async function updateCheckpoint() {
 
 // 8.2: whole Home sections can be hidden too, and the cards that only repeated a shortcut (Quiz, Your documents, Interview
 // practice) start hidden for a calmer Home. Everything can be shown again here; a saved layout is always kept as it is.
-const HOME_SECTIONS = [['homeShortcuts', 'Shortcuts'], ['homeHub', 'Today with Abhi'], ['homeDash', 'Cards'], ['homeBriefing', 'Your briefing']];
+const HOME_SECTIONS = [['homeShortcuts', 'Shortcuts'], ['homeHub', 'Today with Abhi'], ['homeReview', 'Your review'], ['homeDash', 'Cards'], ['homeBriefing', 'Your briefing']];   // 10.0 dev.2: + review
 const HOME_DEFAULT_HIDDEN = ['homeQuiz', 'homeKnowledge', 'homeInterview'];
 function homeLayout() {
   const saved = store.json('abhify_home_layout', null);
@@ -5163,7 +5186,7 @@ function bindHome() {
    as a bottom sheet (CSS .as-page). The same elements and IDs; phones keep the sheet. The sidebar shows which is open. */
 function closePages() { $$('.sheet-backdrop.as-page').forEach((p) => p.classList.add('hidden')); }
 function watchPages() {
-  const map = { memorySheet: 'openMemory', systemSheet: 'openSystem', knowledgeSheet: 'openKnowledge', perfSheet: 'openPerf', tasksSheet: 'openTasks', projectsSheet: 'openProjects', calendarSheet: 'openCalendar', focusSheet: 'openFocus', hubSheet: 'openGoals', skillsSheet: 'openSkills', researchSheet: 'openResearch', actionsSheet: 'openActions', osSheet: 'openOverview', visionSheet: 'openVision', transcriptsSheet: 'openTranscripts', chartSheet: 'openChart' };   // 7.4, 7.5: full pages too
+  const map = { memorySheet: 'openMemory', systemSheet: 'openSystem', knowledgeSheet: 'openKnowledge', perfSheet: 'openPerf', tasksSheet: 'openTasks', projectsSheet: 'openProjects', calendarSheet: 'openCalendar', focusSheet: 'openFocus', hubSheet: 'openGoals', skillsSheet: 'openSkills', researchSheet: 'openResearch', actionsSheet: 'openActions', osSheet: 'openOverview', visionSheet: 'openVision', transcriptsSheet: 'openTranscripts', chartSheet: 'openChart', runningSheet: 'openRunning' };   // 7.4, 7.5: full pages too
   const sync = () => {
     let any = false;
     for (const [sheet, btn] of Object.entries(map)) {

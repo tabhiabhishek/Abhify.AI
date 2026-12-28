@@ -415,7 +415,14 @@ fun KnowledgeTab(vm: AppViewModel) {
     val section = vm.knowledgeSection.intValue
     Column(Modifier.fillMaxSize()) {
         Sections(listOf("Saved", "Projects", "Documents"), section, listOf("🔖", "🗂", "📚")) { vm.knowledgeSection.intValue = it }   // 8.2: one Knowledge home
-        TextButton({ vm.go(AppViewModel.Route.SEMANTIC) }, Modifier.padding(horizontal = Dimens.gutter)) { Text("🧩 Knowledge Center: semantic search, knowledge chat, corrections ›") }
+        // 10.0 dev.2 (D3): one Knowledge hub: everything you keep is one tap from here (each page stays as it is)
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.gutter)) {
+            TextButton({ vm.go(AppViewModel.Route.SEMANTIC) }) { Text("🧩 Knowledge Center ›") }
+            TextButton({ vm.go(AppViewModel.Route.TRANSCRIPTS) }) { Text("📝 Transcripts") }
+            TextButton({ vm.go(AppViewModel.Route.RESEARCH) }) { Text("🔎 Research") }
+            TextButton({ vm.go(AppViewModel.Route.MEMORIES) }) { Text("🧠 Memory") }
+            TextButton({ vm.go(AppViewModel.Route.OVERVIEW) }) { Text("📊 Connections") }
+        }
         Box(Modifier.weight(1f)) { when (section) { 0 -> VaultView(vm); 1 -> WorkTab(vm); else -> DocumentsTab(vm) } }
     }
 }

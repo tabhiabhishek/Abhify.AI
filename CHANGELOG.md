@@ -3,6 +3,26 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [Unreleased: 10.0.0-dev.2]: one workspace: Running now, one page list for navigation, Home with your review, the Knowledge hub (source only)
+
+**Running now (all three platforms; roadmap 7.7 "agents are inspectable and cancellable").** One page lists everything working in the background, each with Cancel and Open; work waiting for your answer comes first. It refreshes while open.
+- **Windows** (`GET /running`): AI tasks, agent workflows (running, paused or waiting for your answer), Knowledge documents being indexed, model downloads, automatic setup and an update download. Each Cancel uses the feature's own cancel, so work done so far is kept as before.
+- **Phone:** agent workflows, AI tasks, other AI jobs, model downloads, a transcription and a document import.
+- **Web:** this browser's active agent workflows.
+- Launcher, More, the palette and quick access; it is also in the page list.
+
+**One list of pages draws the navigation (D3, plan 2.1).**
+- **Windows and Web:** the command palette now lists every page from `destinations.json`, and finds a page by the words people use for it ("agenda" finds Calendar). The duplicates the audit found are gone ("Monthly review", "Connections" and "Habits (check in)" were three more ways to the same two pages). Commands and deep links that aren't pages stay as they were.
+- **Every launcher, sidebar and phone quick-access entry is checked against the list** (labels and icons). Fixed on the way: the phone launcher showed Goals with ✅ (the AI tasks icon), Research was 🔍 in one list and 🔎 in another, Settings 🎛 and ⚙; the Windows sidebar said "System" where the launcher says "System & data". The phone keeps its own wording where it differs ("My skills", "Model Hub", "Privacy"), recorded in the list.
+
+**Home with your review (D3).** Windows and Web Home has a "Your review" section: this month's highlights and numbers (study days, lessons, focus minutes, goals completed) with "Open the full review". It can be hidden or reordered in Customize Home like the other sections. The full overview stays where it was.
+
+**One Knowledge hub (D3).** The Knowledge page (Windows and Web) and the phone's Knowledge tab now link everything you keep from one row: Transcripts, Research, Memory, Projects and Connections (Graph); on the phone also Knowledge Center. Every page stays as it is; nothing was removed.
+
+**Not done in this step, on purpose:** the phone keeps its two search pages (Search and Knowledge Center) until the command center's search arrives in dev.3, so nothing you use today disappears before its replacement exists.
+
+**Checks (automated only):** backend and Web 1,595 passed, 5 skipped and 4 failed in the full run, all four older tests pinning the exact palette entries or Home sections that this step deliberately changed; updated to check the page list instead, they pass (31). Android 950 tests, 0 failures, lint 0. New: `test_running_100.py`, page-list checks for the launcher and sidebar (Windows/Web) and for the launcher and quick access (phone), `Workspace100Test`.
+
 ## [Unreleased: 10.0.0-dev.1]: foundations, and backups that cover all your data (source only)
 
 **Backups cover everything (approved D1, the 9.9.1 data-safety fix, folded into dev.1 by the owner's request to start 10.0).**

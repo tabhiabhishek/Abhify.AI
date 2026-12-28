@@ -51,9 +51,11 @@ def test_desktop_and_web_wiring_is_additive():
     app = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
     assert "skills: () => openSkills(), research: () => openResearch(), actions: () => openActions()," in app
     assert "goals: () => openGoals()," in app and "calendar: () => openCalendar(), focus: () => openFocus()" in app
-    for entry in ("['Skills & jobs', 'Open', () => openSkills()]", "['Research notebooks', 'Open', () => openResearch()]", "['Abhi actions', 'Open', () => openActions()]",
-                  "['Goals & habits', 'Open', () => openGoals()]"):
-        assert entry in app
+    import json as _json   # 10.0 dev.2: the palette lists every page from destinations.json
+    _pages = {d["id"]: d for d in _json.loads((ROOT / "frontend" / "destinations.json").read_text(encoding="utf-8"))["destinations"]}
+    assert "...pageCommands()," in app
+    for k in ("skills", "research", "actions", "goals"):
+        assert _pages[k]["windows"] == k and _pages[k]["web"] == k, k
     assert "skillsSheet: 'openSkills', researchSheet: 'openResearch', actionsSheet: 'openActions'" in app
     sw = (ROOT / "frontend" / "sw.js").read_text(encoding="utf-8")
     for f in ("career-ui.js", "skills-core.js", "research-ui.js", "research-core.js", "actions-ui.js", "actions-core.js", "hub-ui.js", "hub-core.js"):

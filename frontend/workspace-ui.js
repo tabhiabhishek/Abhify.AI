@@ -205,6 +205,17 @@ const W = {
   async actions() { try { return (await (await import('./actions-ui.js')).activityLog()).log || []; } catch { return []; } },
 };
 
+/* ---------- 10.0 dev.2: Running now on the Web app (this browser's active agent workflows) ---------- */
+export async function runningNow() {
+  const { workflows } = await W.list();
+  return workflows.filter((w) => ['running', 'paused', 'waiting_approval'].includes(w.status)).map((w) => {
+    const steps = w.steps || [], done = steps.filter((s) => s.status === 'done' || s.status === 'skipped').length;
+    return { kind: 'workflow', id: w.id, title: w.title || String(w.request || '').slice(0, 80) || 'Agent workflow', status: w.status,
+      progress: steps.length ? Math.round((100 * done) / steps.length) : null, started: w.started_at || null, cancel: { web: true }, open: 'agents' };
+  });
+}
+export async function cancelWorkflow(id) { return W.act(id, 'cancel'); }
+
 /* ---------- the screen ---------- */
 let TAB = 'agents', OPEN = null, DATA = { workflows: [], full: false, limit: 200 }, DIR = null, POLL = null, pending = false;
 

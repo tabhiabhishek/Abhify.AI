@@ -181,7 +181,7 @@ class NavigationSettingsTest {
     @Test fun launcherFollowsTheNewHomeOfSystemAndKeepsMore() {
         val sheet = src("ui/Aurora.kt").substringAfter("fun BrandLauncherSheet(").substringBefore("\n}\n")
         // 8.2: Settings once (the duplicate "System (in Settings)" item is gone); every launcher destination appears once
-        assertTrue(sheet.contains("LaunchItem(\"🎛\", \"Settings\", Accent.SYSTEM, route = AppViewModel.Route.SETTINGS)") && !sheet.contains("System (in Settings)"))
+        assertTrue(sheet.contains("LaunchItem(\"⚙\", \"Settings\", Accent.SYSTEM, route = AppViewModel.Route.SETTINGS)")   /* 10.0: the shared icon */ && !sheet.contains("System (in Settings)"))
         val dests = Regex("(?:tab|route) = AppViewModel[.](?:Tab|Route)[.]([A-Z_]+)").findAll(sheet).map { it.value }.toList()
         assertEquals(dests.size, dests.toSet().size)
         assertTrue(sheet.contains("tab = AppViewModel.Tab.MORE") && sheet.contains("route = AppViewModel.Route.PROJECTS"))

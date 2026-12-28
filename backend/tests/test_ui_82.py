@@ -41,7 +41,7 @@ def test_home_has_one_launch_row_and_customize_covers_sections_and_shortcuts():
     css, app, os_ui = _r("styles.css"), _r("app.js"), _r("os-ui.js")
     assert ".home-tools #openTasks, .home-tools #openProjects { display: none; }" in css and "#homeHero .home-actions { display: none; }" in css
     assert "#chatAgentBtn { display: none; }" in css
-    assert "const HOME_SECTIONS = [['homeShortcuts', 'Shortcuts'], ['homeHub', 'Today with Abhi'], ['homeDash', 'Cards'], ['homeBriefing', 'Your briefing']];" in app
+    assert "const HOME_SECTIONS = [['homeShortcuts', 'Shortcuts'], ['homeHub', 'Today with Abhi'], ['homeReview', 'Your review'], ['homeDash', 'Cards'], ['homeBriefing', 'Your briefing']];" in app
     assert "hidden: saved ? (saved.hidden || []) : HOME_DEFAULT_HIDDEN.slice()" in app          # a saved layout is kept exactly
     assert "export const DEFAULT_SHORTCUTS = ['chat', 'study', 'documents', 'tasks', 'focus', 'calendar', 'news', 'voicefirst'];" in os_ui
     assert "export function setPinnedShortcuts(keys)" in os_ui and "osModule.setPinnedShortcuts(" in app

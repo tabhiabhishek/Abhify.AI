@@ -369,6 +369,28 @@ async function click(ev) {
   go?.();
 }
 let wired = false;
+/** 10.0 dev.2 (D3): Home's Review section: the monthly review's highlights and numbers, with the full overview one tap away.
+ *  Pure (tested): the HTML for an overview object. */
+export function homeReviewHtml(o) {
+  const m = o?.monthly; if (!m) return '';
+  const lt = m.learning?.this || {}, hi = (m.highlights || []).slice(0, 3);
+  return `<div class="card-head"><h3 class="set-h">Your review <span class="muted small">${esc(m.from)} – ${esc(m.to)}</span></h3></div>
+    ${hi.length ? `<ul>${hi.map((h) => `<li class="small">${esc(h)}</li>`).join('')}</ul>` : '<p class="small muted">Nothing to review yet this month.</p>'}
+    <p class="small">${n(lt.active_days)} study days · ${n(lt.lessons)} lessons · ${n(m.focus?.this?.minutes)} focus minutes · ${n(m.goals?.done_recent)} goals completed</p>
+    <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" data-review="open">Open the full review</button></div>`;
+}
+let reviewAt = 0;
+export async function renderHomeReview(force = false) {
+  const box = document.getElementById('homeReview'); if (!box || box.classList.contains('user-hidden')) return;
+  if (!force && Date.now() - reviewAt < 300000 && box.innerHTML) return;          // at most every 5 minutes
+  reviewAt = Date.now();
+  try {
+    const html = homeReviewHtml(await O.overview());
+    box.innerHTML = html; box.classList.toggle('hidden', !html);
+    if (!box.dataset.wired) { box.dataset.wired = '1'; box.addEventListener('click', (e) => { if (e.target.closest('[data-review=open]')) openOverview(); }); }
+  } catch { box.classList.add('hidden'); }
+}
+
 export async function openOverview() {
   closePages(); openSheet('osSheet');
   if (!wired) {

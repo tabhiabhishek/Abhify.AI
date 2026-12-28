@@ -94,6 +94,7 @@ import document_indexer
 import generators
 import knowledge
 import chart_files
+import running
 import transcripts
 import video_scenes
 import local_file_service as lfs
@@ -3089,6 +3090,12 @@ async def _video_scenes(path: str, describe: bool) -> tuple[list[dict], str | No
     if describe and r["scenes"]:
         note = (await video_scenes.describe(r))["note"]
     return r["scenes"], note
+
+
+# 10.0 dev.2: Running now: everything working in the background, with how to cancel each (read-only).
+@app.get("/running", dependencies=[Depends(local_only)])
+def running_now():
+    return running.summary()
 
 
 # 9.9 dev.5: "Chart this": a CSV, TSV, text or Excel file into table rows (the page draws the chart); nothing is stored.

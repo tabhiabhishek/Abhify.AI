@@ -50,7 +50,11 @@ def test_desktop_and_web_wiring_is_additive():
         assert f'id="{card}"' in home                                       # existing Home cards kept
     assert 'id="hubSheet"' in html and 'id="hubBody"' in html and 'id="hubClose"' in html
     app = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
-    assert "goals: () => openGoals()" in app and "['Goals & habits', 'Open', () => openGoals()]" in app
+    assert "goals: () => openGoals()" in app
+    import json as _json   # 10.0 dev.2: the palette lists every page from destinations.json
+    _pages = {d["id"]: d for d in _json.loads((ROOT / "frontend" / "destinations.json").read_text(encoding="utf-8"))["destinations"]}
+    assert "...pageCommands()," in app
+    assert _pages["goals"]["windows"] == "goals" and _pages["goals"]["label"] == "Goals & habits"
     assert "calendar: () => openCalendar(), focus: () => openFocus()" in app                         # 7.4 kept
     assert "if (PLATFORM === 'web') renderWebBriefing();" in app
     assert "else $('#briefingOut').innerHTML = stateHtml('empty', 'Not available offline', note, true);" in app   # desktop offline unchanged

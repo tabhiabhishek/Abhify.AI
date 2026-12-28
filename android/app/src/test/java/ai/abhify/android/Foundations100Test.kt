@@ -40,4 +40,18 @@ class Foundations100Test {
         }
         assertTrue(list.count { !it.isNull("android") } >= 25)
     }
+
+    /** 10.0 dev.2: the launcher and quick-access lists use the page list's icon and label (no more drift between them). */
+    @Test fun launcherAndQuickAccessMatchThePageList() {
+        val byKey = list.filter { !it.isNull("android") }.associateBy { it.getString("android") }
+        fun want(key: String) = byKey[key]?.let { it.getString("icon") to (it.optString("label_android").ifEmpty { it.getString("label") }) }
+        val ui = "src/main/java/ai/abhify/android/ui/"
+        val launcher = Regex("LaunchItem\\(\"([^\"]*)\", \"([^\"]*)\", Accent\\.\\w+, (route|tab) = AppViewModel\\.\\w+\\.(\\w+)")
+            .findAll(File(ui + "Aurora.kt").readText()).map { m -> "${m.groupValues[3]}:${m.groupValues[4]}" to (m.groupValues[1] to m.groupValues[2]) }.toList()
+        val quick = Regex("Route\\.(\\w+) to \\(\"([^\"]*)\" to \"([^\"]*)\"\\)")
+            .findAll(File(ui + "QuickAccess.kt").readText()).map { m -> "route:${m.groupValues[1]}" to (m.groupValues[2] to m.groupValues[3]) }.toList()
+        assertTrue(launcher.size >= 25 && quick.size >= 15)
+        val wrong = (launcher + quick).filter { (k, v) -> k != "tab:MORE" && want(k) != v }
+        assertEquals(emptyList<Pair<String, Pair<String, String>>>(), wrong)
+    }
 }

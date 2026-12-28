@@ -70,3 +70,16 @@ console.log(JSON.stringify({{ n: C.cases.length, bad }}));"""
     assert out.returncode == 0, out.stderr
     r = json.loads(out.stdout)
     assert r["bad"] == [] and r["n"] == len(CASES["cases"])
+
+
+def test_the_launcher_and_sidebar_match_the_page_list():
+    """10.0 dev.2: the Windows/Web launcher and sidebar keep the list's label for every page (the palette is built from it)."""
+    html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    by_key: dict[str, set[str]] = {}
+    for d in DEST["destinations"]:
+        for k in {d["windows"], d["web"]} - {None}:
+            by_key.setdefault(k, set()).add(d["label"])
+    found = re.findall(r'<button type="button" class="(?:launch-item|side-btn side-go side-only)" data-go="([a-z]+)"[^>]*>(?:<svg.*?</svg>)?<span>([^<]+)</span>', html)
+    assert len(found) >= 40
+    wrong = sorted({(k, label.replace("&amp;", "&")) for k, label in found if label.replace("&amp;", "&") not in by_key.get(k, set())})
+    assert wrong == [], wrong

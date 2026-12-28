@@ -49,9 +49,12 @@ def test_desktop_and_web_wiring_is_additive():
     assert 'id="voiceFirstBar"' in html and 'id="chatImage"' in html and 'id="chatMic"' in html
     app = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
     assert "overview: () => openOverview(), voicefirst: () => startVoiceFirst(), vision: () => openVision()," in app
-    for entry in ("['Abhi overview (monthly review)', 'Open', () => openOverview()]", "['Voice-first mode', 'Start', () => startVoiceFirst()]",
-                  "['Ask about an image', 'Open', () => openVision()]", "['Abhi actions', 'Open', () => openActions()]"):
-        assert entry in app
+    import json as _json   # 10.0 dev.2: the palette lists every page from destinations.json
+    _pages = {d["id"]: d for d in _json.loads((ROOT / "frontend" / "destinations.json").read_text(encoding="utf-8"))["destinations"]}
+    assert "...pageCommands()," in app
+    for k in ("overview", "voicefirst", "vision", "actions"):
+        assert _pages[k]["windows"] == k, k
+    assert "monthly review" in _pages["overview"]["words"]                                # still found by "monthly review"
     assert "osSheet: 'openOverview', visionSheet: 'openVision'" in app
     # voice-first extends the existing hands-free conversation; the Hands-free setting keeps working as before
     assert "if (state.handsFree || voice.first) voice.conversation = true;" in app

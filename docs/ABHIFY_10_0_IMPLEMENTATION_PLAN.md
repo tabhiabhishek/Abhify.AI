@@ -18,6 +18,7 @@ The roadmap also asks for `docs/ABHIFY_10_0_RELEASE_READINESS.md`, and says 10.0
 
 **Progress:**
 - 2026-12-28: the owner asked to start 10.0 while the other-session question is open. Work happens in a separate worktree (`D:\Abhify.AI-10.0`, branch `dev/10.0.0` from `34e6691`), so it can't mix with edits in the main folder. The backup fix (D1) is folded into dev.1.
+- **dev.2 committed locally:** Running now on all three platforms; the palette drawn from the page list, every launcher/sidebar/quick-access entry checked against it (drift fixed); Home's Review section; the Knowledge hub row. The phone's second search page stays until dev.3's search.
 - **dev.1 committed locally:** full backups and the data inventory (Windows, phone), `destinations.json`, the intent rules with 38 shared cases, `connectors.json`, the content-free outbound gate for news (Windows), the tool log.
 
 ---

@@ -46,8 +46,11 @@ def test_desktop_and_web_wiring_is_additive():
     assert 'id="calendarSheet"' in html and 'id="focusSheet"' in html and 'id="calFile"' in html
     app = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
     assert "calendar: () => openCalendar(), focus: () => openFocus()" in app
-    assert "['Calendar (import .ics)', 'Open', () => openCalendar()]" in app and "['Focus (Pomodoro timer)', 'Open', () => openFocus()]" in app
-    assert "['AI tasks', 'Open', () => openTasks()]" in app and "['Projects (workspaces)', 'Open', () => openProjects()]" in app
+    # 10.0 dev.2: the palette lists every page from destinations.json (Calendar, Focus, AI tasks, Projects included)
+    import json as _json
+    pages = {d["id"]: d for d in _json.loads((ROOT / "frontend" / "destinations.json").read_text(encoding="utf-8"))["destinations"]}
+    assert all(pages[k]["windows"] == k and pages[k]["web"] == k for k in ("calendar", "focus", "tasks", "projects"))
+    assert "...pageCommands()," in app and "return [d.label, 'Open', () => LAUNCH[pageKey(d)]()]" in app
     sw = (ROOT / "frontend" / "sw.js").read_text(encoding="utf-8")
     for f in ("productivity-ui.js", "ics-core.js", "focus-core.js", "memory-core.js", "consent.js"):
         assert f"'./{f}'" in sw

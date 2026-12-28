@@ -83,17 +83,21 @@ def test_model_pull_requires_confirm(client):
 
 
 def test_backup_and_bad_restore(client):
-    assert client.post("/backup").status_code == 200
+    # 10.1: a backup is encrypted (a passphrase is needed); restoring starts with a preview
+    assert client.post("/backup").status_code == 400
+    assert client.post("/backup", json={"passphrase": "a long enough passphrase"}).status_code == 200
     assert len(client.get("/backup").json()["backups"]) == 1
     junk = io.BytesIO()
     with zipfile.ZipFile(junk, "w") as z:
         z.writestr("hello.txt", "not a backup")
-    r = client.post("/backup/restore", files={"file": ("x.zip", junk.getvalue(), "application/zip")})
+    r = client.post("/backup/restore/preview", files={"file": ("x.zip", junk.getvalue(), "application/zip")})
     assert r.status_code == 400
 
 
 def test_export_backup_downloads_zip(client):
-    r = client.get("/backup/export")
+    # 10.1: a plain zip only after the explicit choice; the old GET can't make one any more
+    assert client.get("/backup/export").status_code == 410
+    r = client.post("/backup/export", json={"plaintext": True, "confirm_plaintext": True})
     assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
     assert "backup-manifest.json" in zipfile.ZipFile(io.BytesIO(r.content)).namelist()
 

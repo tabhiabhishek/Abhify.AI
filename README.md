@@ -6,6 +6,8 @@
 
 There's nothing to install. The AI runs inside your browser on your own device, and your data never leaves it. Use a recent Chrome or Edge with WebGPU. The first chat asks before a one-time model download (about 869 MB).
 
+**Development (2026-12-28):** `10.1.0-dev.2` (Security and Recovery: encrypted backups and encrypted safety copies by default, safer phone pairing, HTTPS on the local network, security headers, every chat reachable on Windows) is a development build for the owner's review, made separately from 10.0.0. See CHANGELOG.
+
 **Current state (2026-12-28):** `9.9.0` is built as a local release in `release/Abhify.AI-9.9.0` (not published) and **awaits the owner's check on the phone and the computer**. It adds **Multimodal 2.0**:
 - text in images on Windows (Windows' own text recognition: photos, screenshots, scanned PDF pages) and Hindi text in images on the phone;
 - "Share to Abhify" and Take a photo (through the camera app, no camera permission) on the phone;

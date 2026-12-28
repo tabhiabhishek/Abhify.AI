@@ -273,14 +273,16 @@ def migrate() -> dict[str, Any]:
                                "Install the newer Abhify.AI version or restore a backup.")
         backup = None
         if start < SCHEMA_VERSION and existed and start > 0:
-            backup = lfs.backups_dir() / f"abhify-pre-schema-v{SCHEMA_VERSION}-{datetime.now():%Y%m%d-%H%M%S}.db"
-            lfs.backups_dir().mkdir(parents=True, exist_ok=True)
-            b = sqlite3.connect(backup)
+            # 10.1 (owner decision): the copy before a database upgrade is encrypted for this Windows account and
+            # verified. If it can't be made, the upgrade doesn't run (no unencrypted fallback); the data stays as it is.
+            import safety_copy
             try:
-                conn.backup(b)
-            finally:
-                b.close()
-            log.info("Backed up database before migration: %s", backup)
+                backup = safety_copy.create_database(f"pre-schema-v{SCHEMA_VERSION}", source=conn, schema_version=start)
+            except Exception as e:
+                raise RuntimeError(f"The database was not upgraded (v{start} to v{SCHEMA_VERSION}) because Abhify.AI "
+                                   f"couldn't make an encrypted safety copy of it first ({type(e).__name__}). "
+                                   "Nothing was changed.") from e
+            log.info("Backed up database before migration (encrypted): %s", backup.name)
 
         conn.execute("""CREATE TABLE IF NOT EXISTS schema_migrations (
                             version INTEGER PRIMARY KEY, name TEXT NOT NULL,

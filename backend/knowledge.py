@@ -51,9 +51,12 @@ DEFAULT_COLLECTION = "knowledge_base"          # name kept from v1.0.0 so existi
 INDEX_LOCK = threading.RLock()                 # serialises writes from uploads, the watcher and rebuilds
 splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)
 
+# 10.1 (E2): an embedding call that gets no answer for 10 minutes stops (connect 10 s); no cap on a long but working call.
+EMBED_TIMEOUT = {"connect": 10.0, "read": 600.0, "write": 120.0, "pool": 10.0}
+
 # Tests swap this for deterministic fake embeddings (no Ollama needed).
 embeddings_factory: Callable[[str], Any] = lambda model: OllamaEmbeddings(
-    model=model, base_url=get_settings().ollama_base_url)
+    model=model, base_url=get_settings().ollama_base_url, client_kwargs={"timeout": __import__("httpx").Timeout(**EMBED_TIMEOUT)})
 
 
 # --------------------------------------------------------------------------- collection / model bookkeeping

@@ -49,7 +49,7 @@ Key rotation: add the new public key under a new `key_id`, sign with it, and rem
 |---|---|
 | A download failed or was corrupted | It's deleted automatically; press Download again (a partial file resumes) |
 | The installer failed or was cancelled | The old version is still installed (the installer replaces program files only after its pre-upgrade backup); start Abhify.AI normally |
-| The new version misbehaves | Run the **previous** installer from `<data>\updates\archive` (or your saved copy). Your data stays. If the new version had migrated the database, restore `data\backups\abhify-pre-schema-v*.db` or the `abhify-backup-pre-upgrade-*.zip` (Settings → System & data → Restore) |
+| The new version misbehaves | Run the **previous** installer from `<data>\updates\archive` (or your saved copy). Your data stays. If the new version had migrated the database, first restore the `abhify-pre-schema-v*` or `abhify-backup-pre-upgrade-*` safety copy in the new version (Settings → System & data → Check & restore…; since 10.1 they are encrypted for your Windows account and need no passphrase). 10.1 changes no database schema, so going back to 10.0 needs no restore |
 | A model update is worse | Its predecessor is kept as `<name>-abhify-backup`: `ollama cp <name>-abhify-backup <name>` |
 
 Limitations:

@@ -10,6 +10,14 @@ import database as db
 import local_file_service as lfs
 import memory_service as mem
 
+def _enable_and_pair(client):
+    """10.1 (C2): turning companion access on gives a one-time pairing code (no key); a phone redeems it for its own key."""
+    import main
+    from fastapi.testclient import TestClient as _TC
+    code = client.post("/companion/enable").json()["pair_code"]
+    return _TC(main.app, client=("192.168.1.42", 50000)).post("/companion/redeem", json={"code": code, "device_name": "Phone"}).json()["token"]
+
+
 
 @pytest.fixture
 def app_client(data_root, monkeypatch):
@@ -38,7 +46,7 @@ def test_remote_api_blocked_when_companion_off(app_client):
 
 
 def test_remote_needs_valid_token(app_client):
-    token = app_client.post("/companion/enable").json()["token"]
+    token = _enable_and_pair(app_client)
     assert "token_sha256" in lfs.load_settings()["companion"]
     assert token not in lfs.settings_path().read_text()          # only the hash is stored
     r = remote(app_client)
@@ -48,7 +56,7 @@ def test_remote_needs_valid_token(app_client):
 
 
 def test_admin_stays_local_only_even_with_token(app_client):
-    token = app_client.post("/companion/enable").json()["token"]
+    token = _enable_and_pair(app_client)
     r = remote(app_client)
     h = {"Authorization": f"Bearer {token}"}
     for method, path in [("post", "/backup"), ("post", "/knowledge/watcher/start"), ("post", "/companion/enable"),
@@ -65,7 +73,7 @@ def test_tunnel_requests_from_loopback_count_as_remote(app_client):
 
 
 def test_disable_revokes_token(app_client):
-    token = app_client.post("/companion/enable").json()["token"]
+    token = _enable_and_pair(app_client)
     app_client.post("/companion/disable")
     assert remote(app_client).get("/memory", headers={"Authorization": f"Bearer {token}"}).status_code == 403
 

@@ -73,21 +73,41 @@ object Backup {
         return Parsed(o.optLong("created_at"), o.optString("app_version"), tables, integrity, cats)
     }
 
-    private const val ITER = 210_000
-    fun encrypt(plain: ByteArray, passphrase: String): ByteArray {
+    /** 10.1 (owner): new files use 600,000 rounds; files from 9.x (210,000) still open. A round count outside
+     *  [MIN_ITER]..[MAX_ITER] is refused before any work, so a changed file can't make the phone work for hours. */
+    const val ITER = 600_000; const val LEGACY_ITER = 210_000; const val MIN_ITER = 100_000; const val MAX_ITER = 5_000_000
+
+    /**
+     * 10.1 (owner: "verify integrity before reporting success"): [written] is what was read back from where the backup
+     * was saved. It must be byte-for-byte what was made, open with the passphrase, and pass every table checksum.
+     * Returns why not, or null when the backup is good.
+     */
+    fun check(written: ByteArray?, made: ByteArray, passphrase: String?): String? = when {
+        written == null -> "The saved file couldn't be read back."
+        !written.contentEquals(made) -> "The saved file is different from the backup that was made (${written.size} of ${made.size} bytes)."
+        else -> try { if (decode(written, passphrase?.ifEmpty { null }).intact) null else "The saved backup failed its integrity check." }
+            catch (e: BackupException) { e.message } catch (e: Exception) { "The saved backup can't be read: ${e.message}" }
+    }
+
+    fun encrypt(plain: ByteArray, passphrase: String, iter: Int = ITER): ByteArray {
         require(passphrase.length >= 8) { "Use a passphrase of at least 8 characters." }
+        require(iter in MIN_ITER..MAX_ITER)
         val rnd = SecureRandom(); val salt = ByteArray(16).also(rnd::nextBytes); val iv = ByteArray(12).also(rnd::nextBytes)
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key(passphrase, salt), GCMParameterSpec(128, iv)) }
         val b64 = Base64.getEncoder()
         return JSONObject().put("format", ENCRYPTED).put("version", VERSION).put("kdf", "PBKDF2WithHmacSHA256").put("iterations", ITER)
             .put("salt", b64.encodeToString(salt)).put("iv", b64.encodeToString(iv)).put("data", b64.encodeToString(c.doFinal(plain))).toString().toByteArray(Charsets.UTF_8)
     }
-    private fun decrypt(o: JSONObject, passphrase: String): ByteArray = try {
-        val d = Base64.getDecoder()
-        Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(Cipher.DECRYPT_MODE, key(passphrase, d.decode(o.getString("salt")), o.optInt("iterations", ITER)), GCMParameterSpec(128, d.decode(o.getString("iv"))))
-        }.doFinal(d.decode(o.getString("data")))
-    } catch (e: javax.crypto.AEADBadTagException) { throw BackupException("Wrong passphrase, or the file was changed.") }
+    private fun decrypt(o: JSONObject, passphrase: String): ByteArray {
+        val iter = o.optInt("iterations", LEGACY_ITER)
+        if (iter !in MIN_ITER..MAX_ITER) throw BackupException("This backup's key settings are outside the safe range ($iter rounds), so it isn't opened.")
+        return try {
+            val d = Base64.getDecoder()
+            Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(Cipher.DECRYPT_MODE, key(passphrase, d.decode(o.getString("salt")), iter), GCMParameterSpec(128, d.decode(o.getString("iv"))))
+            }.doFinal(d.decode(o.getString("data")))
+        } catch (e: javax.crypto.AEADBadTagException) { throw BackupException("Wrong passphrase, or the file was changed.") }
+    }
     private fun key(p: String, salt: ByteArray, iter: Int = ITER) =
         SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(p.toCharArray(), salt, iter, 256)).encoded, "AES")
 }

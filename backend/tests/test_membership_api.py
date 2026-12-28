@@ -66,8 +66,8 @@ def test_invitation_flow_works_once(on):
     r = join(inv["code"])
     assert r.status_code == 200 and r.json()["role"] == "member"
     assert join(inv["code"], ip="192.168.1.43").status_code == 400          # can't be reused
-    statuses = {i["status"] for i in on.get("/companion/invitations").json()["invitations"]}
-    assert statuses == {"used"}
+    statuses = {i["status"] for i in on.get("/companion/invitations").json()["invitations"] if i["label"] != "Pairing code"}
+    assert statuses == {"used"}                                              # 10.1: "Turn on" also made a pairing code
 
 
 def test_expired_invitation_is_refused(on):

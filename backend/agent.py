@@ -34,6 +34,7 @@ from functools import lru_cache
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
+import httpx
 from langchain_ollama import ChatOllama
 from langgraph.prebuilt import create_react_agent
 
@@ -238,6 +239,13 @@ is offline, say so). Be concise and clear, use Markdown."""
 
 
 # --------------------------------------------------------------------------- graph
+# 10.1 (E2, owner: stall detection without arbitrary short limits): "read" is the longest wait between two pieces of the
+# answer (model loading included), not a cap on the whole answer, so a long answer that keeps arriving is never cut. A model
+# that stops sending fails with httpx.ReadTimeout, which friendly_upstream turns into a plain message; nothing half-written
+# is saved (an answer is saved only when complete).
+CHAT_TIMEOUT = httpx.Timeout(connect=10.0, read=300.0, write=60.0, pool=10.0)
+
+
 @lru_cache
 def get_llm(temperature: float | None = None, json_mode: bool = False, model: str | None = None,
             num_predict: int | None = None) -> ChatOllama:
@@ -251,7 +259,7 @@ def get_llm(temperature: float | None = None, json_mode: bool = False, model: st
         extra["num_ctx"] = ctx
     return ChatOllama(model=model or active_models()["llm"], base_url=s.ollama_base_url,
                       temperature=s.llm_temperature if temperature is None else temperature,
-                      format="json" if json_mode else None, **extra)
+                      format="json" if json_mode else None, client_kwargs={"timeout": CHAT_TIMEOUT}, **extra)
 
 
 @lru_cache

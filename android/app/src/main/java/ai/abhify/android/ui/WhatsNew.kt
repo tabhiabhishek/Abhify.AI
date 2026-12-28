@@ -14,15 +14,15 @@ import androidx.compose.ui.unit.dp
  * build. 9.2 (owner): the card shows THIS version's features and comes back once for every new build (REV changes per build).
  */
 object WhatsNew {
-    const val VERSION = "9.9"
+    const val VERSION = "10.1"
     /** The card's revision, stored when "Got it" is pressed: the app version, so each new build shows its news once. */
     val REV: String = ai.abhify.android.BuildConfig.VERSION_NAME
     const val PREF = "whats_new_seen"
-    val ITEMS = listOf(            // 9.9.0
-        "Share to Abhify" to "share a photo, screenshot, PDF or text from another app: it opens in Chat, read on this phone. Hindi text in images: Settings → Documents.",
-        "Transcripts" to "More → Transcripts: add a subtitle or transcript file, or transcribe a recording on this phone when it can (Android 13+, on-device only); sections, search and export.",
-        "Chart this" to "a CSV, Excel or pasted table, or text read from an image, as a bar, line or pie chart on this phone; no AI model, nothing sent.",
-        "Take a photo" to "Text from an image → Take a photo uses your camera app; Abhify has no camera permission and the photo is deleted after reading.",
+    val ITEMS = listOf(            // 10.1.0: Security and Recovery
+        "Encrypted backups" to "a backup now needs a passphrase (or an explicit \"Save without encryption\"), and is read back and checked before it says saved.",
+        "Scheduled backups" to "always encrypted: without a stored passphrase nothing is written, and forgetting the passphrase pauses the schedule.",
+        "Stronger keys" to "new backups use 600,000 key rounds; backups from earlier versions still open.",
+        "Forgot the passphrase?" to "nobody can open that backup, not even Abhify. Keep it somewhere safe, apart from the file.",
     )
 
     /** Pure: due when this revision wasn't seen yet and the app was already set up before (an update, not a new install). */
@@ -45,7 +45,7 @@ fun WhatsNewCard(vm: AppViewModel) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(vm::dismissWhatsNew) { Text("Got it") }
-            OutlinedButton({ vm.dismissWhatsNew(); vm.go(AppViewModel.Route.TRANSCRIPTS) }) { Text("Open Transcripts") }   // 9.9: Multimodal 2.0
+            OutlinedButton({ vm.dismissWhatsNew(); vm.go(AppViewModel.Route.BACKUP) }) { Text("Open Backup & restore") }   // 10.1: Security and Recovery
         }
     }
 }

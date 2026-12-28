@@ -97,12 +97,22 @@ web = os.path.join(R, "web", "standalone")
 shutil.copytree(os.path.join(ROOT, "frontend"), web, ignore=shutil.ignore_patterns("mock-data.js"))
 idx = open(os.path.join(web, "index.html"), encoding="utf-8").read()
 assert '<meta name="abhify-platform" content="desktop">' in idx
-open(os.path.join(web, "index.html"), "w", encoding="utf-8").write(idx.replace('<meta name="abhify-platform" content="desktop">', '<meta name="abhify-platform" content="web">'))
+idx = idx.replace('<meta name="abhify-platform" content="desktop">', '<meta name="abhify-platform" content="web">')
+# 10.1 (D2): the standalone copy carries its own Content-Security-Policy (<meta>), with its inline scripts hashed and what the
+# in-browser AI needs (WebAssembly, the model download hosts). frame-ancestors can't be set this way: see README-HOSTING.txt.
+sys.path.insert(0, os.path.join(ROOT, "backend"))
+import web_headers  # noqa: E402
+assert '<meta charset="UTF-8">' in idx
+idx = idx.replace('<meta charset="UTF-8">', '<meta charset="UTF-8">\n  ' + web_headers.meta_tag(idx), 1)
+open(os.path.join(web, "index.html"), "w", encoding="utf-8").write(idx)
 open(os.path.join(web, "README-HOSTING.txt"), "w", encoding="utf-8").write(
     f"Abhify.AI {V} standalone Web app\n\nA static site: serve this folder over HTTPS (or http://localhost for testing), e.g. `python -m http.server 8080`.\n"
     "It never contacts a backend: chats, memories, the assistant name and voice settings stay in this browser, and the AI runs in the\n"
     "browser (WebLLM/WebGPU) after you approve a one-time model download inside the app. Browsers without WebGPU can't run the AI.\n"
     "Music control is Android-only: a browser can't control other apps.\n"
+    "Security headers (10.1): index.html carries a Content-Security-Policy <meta> tag. A <meta> tag can't forbid framing, so also\n"
+    "send these headers from your web server: X-Frame-Options: DENY, Content-Security-Policy: frame-ancestors 'none',\n"
+    "X-Content-Type-Options: nosniff, Referrer-Policy: no-referrer.\n"
     "AI Privacy Firewall: the Web app has no online AI providers (a browser can't keep an API key secret); every request the page makes goes only to this site and the model files, and no outside request may carry text.\n")
 for d in o.docs:
     shutil.copy2(d, os.path.join(R, "docs", os.path.basename(d)))

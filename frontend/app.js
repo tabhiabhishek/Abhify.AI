@@ -273,6 +273,7 @@ async function api(path, { method = 'GET', body, form, timeout = 120000 } = {}) 
 
 /** POST [body] to a newline-delimited JSON stream (e.g. /chat/stream) and call onEvent for every event as it arrives.
  *  Same base URL and credentials as api(). Throws an Error with .status when the server refuses the stream. */
+const STREAM_STALL_MS = 330000;
 async function apiStream(path, body, onEvent, signal) {
   if (state.apiBase === null) throw new Error('offline');
   let res;
@@ -290,7 +291,15 @@ async function apiStream(path, body, onEvent, signal) {
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = '';
   for (;;) {
-    const { value, done } = await reader.read();
+    // 10.1 (E2): if nothing at all arrives for 330 s (the computer gives up at 300 s and says why), stop waiting. Only the
+    // silence is limited, never the length of an answer. The question stays in the box for Try again; nothing half is saved.
+    let stall;
+    const quiet = new Promise((_, no) => { stall = setTimeout(() => no(Object.assign(new Error('The model stopped responding. Try again or choose another model.'), { stalled: true })), STREAM_STALL_MS); });
+    let got;
+    try { got = await Promise.race([reader.read(), quiet]); }
+    catch (e) { if (e.stalled) reader.cancel().catch(() => {}); throw e; }
+    finally { clearTimeout(stall); }
+    const { value, done } = got;
     if (done) break;
     buf += dec.decode(value, { stream: true });
     let nl;
@@ -361,12 +370,23 @@ function connectionStatus(on, h) {
     '📴 <strong>Local AI unavailable</strong>: showing saved content. Open Settings → System & data → Models & setup.'];
 }
 
+/* 10.1 (C3): a paired phone swaps its key for a new one once the computer says it is a week old. The new key replaces the
+   old one here; the old one keeps working for 5 minutes, and other open tabs pick the new one up through the storage event.
+   Tried at most every 6 hours; a failure is silent and tried again later. */
+let keyRenewTried = 0;
+async function maybeRenewKey(health) {
+  if (!health?.remote || !health.authorized || !store.get(LS.token) || Date.now() - keyRenewTried < 6 * 3600e3) return;
+  keyRenewTried = Date.now();
+  try { const r = await api('/companion/token/renew', { method: 'POST' }); if (r?.renewed && r.token) store.set(LS.token, r.token); } catch { /* later */ }
+}
+
 let lastStatusKey = null;
 function setOnline(on, health) {
   if (state.engine === 'device') { renderDevice(); return; }
   const was = state.online;
   state.online = on;
   state.health = health || null;
+  if (on) maybeRenewKey(health);
   const [text, dot, banner] = connectionStatus(on, health || null);
   // 6.1: a failed request reports "offline" again and again (every Home card's request does). Re-render Home only when the
   // status really changed or fresh health arrived; before, Home's own failing requests re-rendered Home, which sent the
@@ -491,7 +511,7 @@ async function newsSearch(q) {
 /** 5.6: a story's image is keyed to its own id (data-for) and built only from that story's image_url; a missing and a
  *  broken image get the same placeholder (class "nimg ph"), so no story ever shows another story's picture. */
 function newsImg(x, cls) {
-  return x.image_url ? `<img class="${cls}" data-for="${esc(x.id)}" src="${esc(x.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="newsImgFallback(this)">`
+  return x.image_url ? `<img class="${cls}" data-for="${esc(x.id)}" src="${esc(x.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`   // 10.1 (CSP): no inline handler; see the error listener below
     : `<div class="${cls} ph" data-for="${esc(x.id)}" aria-hidden="true"></div>`;
 }
 function newsImgFallback(el) {
@@ -499,6 +519,8 @@ function newsImgFallback(el) {
   ph.className = `${String(el.className).split(' ')[0]} ph`; ph.setAttribute('data-for', el.getAttribute('data-for') || ''); ph.setAttribute('aria-hidden', 'true');
   el.replaceWith(ph);
 }
+// 10.1 (CSP, D1): a broken news picture gets the placeholder through one listener (image errors don't bubble: capture phase)
+document.addEventListener('error', (e) => { const t = e.target; if (t instanceof HTMLImageElement && t.hasAttribute('data-for')) newsImgFallback(t); }, true);
 function newsCatLabel(id) { return ((news.cats || []).find((c) => c.id === id) || {}).label || ''; }
 function newsTime(ms) { return ms ? `${timeAgo(ms)} · ${new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : 'date not given'; }
 function renderNewsCenter(r) {
@@ -1490,7 +1512,7 @@ async function clearDeviceChats() {
    is hidden, or when the microphone disappears. The transcript is put in the message box to check, edit, send or discard;
    only Hands-free conversation (off by default) sends it directly and listens again after the answer has been read. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const CACHE_HINT = 'v9.9.0';                                      // 7.1.0: one reload per update
+const CACHE_HINT = 'v10.1.0-dev.2';                                      // 7.1.0: one reload per update
 const voice = { rec: null, mediaRec: null, chunks: [], listening: false, starting: false, mode: 'command', stream: null, ctx: null, meter: 0, maxTimer: 0,
   status: null, statusAt: 0, poll: 0, conversation: false, pendingSpeak: false, discard: false };
 const VOICE_LS = { engine: 'abhify_voice_engine', mic: 'abhify_mic', speak: 'abhify_speak', ttsVoice: 'abhify_tts_voice', handsFree: 'abhify_handsfree',
@@ -2495,7 +2517,7 @@ async function testPrivacyFirewall() {
 
 /* 8.13 "What's new": once after an update (a browser that already held Abhify.AI data), never on a new install.
    9.2 (owner): this version's features, shown once for every new build (rev = the build). */
-const WHATS_NEW = { version: '9.9', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };
+const WHATS_NEW = { version: '10.1', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };
 function whatsNewDue(seen, hadData, version = WHATS_NEW.version) { return seen !== version && (Boolean(seen) || hadData); }   // pure (tested)
 function initWhatsNew() {
   const card = $('#whatsNew'); if (!card) return;
@@ -2505,7 +2527,7 @@ function initWhatsNew() {
   $('#whatsNewVer').textContent = WHATS_NEW.version; card.classList.remove('hidden');
   const done = () => { store.set(WHATS_NEW.key, WHATS_NEW.rev); card.classList.add('hidden'); };
   $('#whatsNewOk').addEventListener('click', done);
-  $('#whatsNewVoice').addEventListener('click', () => { done(); openTranscripts(); });   // 9.9: Multimodal 2.0
+  $('#whatsNewVoice').addEventListener('click', () => { done(); store.set('abhify_set_cat', 'data'); openSettings(); });   // 10.1: Security and Recovery
 }
 
 /** 8.13: Settings → Voice → Speech model (Standard / More accurate / Most accurate). Choosing saves; Download fetches it. */
@@ -3095,14 +3117,20 @@ function bindAppearance() {
     $('#webBackupBox')?.classList.remove('hidden');
     $('#webBackupExport')?.addEventListener('click', async () => {
       const pass = prompt('Choose a passphrase for this backup (at least 8 characters). Without it the file cannot be opened, so keep it safe.'); if (!pass) return;
-      try { const m = await import('./web-backup.js'); await m.exportBackup(pass); toast('Backup saved'); } catch (e) { toast(e.message, 7000); }
+      try { const m = await import('./web-backup.js'); await m.exportBackup(pass); toast('Backup checked and saved (encrypted)'); } catch (e) { toast(e.message, 7000); }
     });
     $('#webBackupFile')?.addEventListener('change', async (e) => {
       const f = e.target.files[0]; e.target.value = ''; if (!f) return;
       const pass = prompt('The passphrase of this backup:'); if (!pass) return;
-      if (!confirm('Restore this backup? A backup of what is in this browser now is saved first.')) return;
-      try { const m = await import('./web-backup.js'); const r = await m.importBackup(f, pass); toast(`Restored ${r.settings} saved items and ${r.rows} chats and memories. Reloading…`, 4000); m.reloadSoon(); }
-      catch (err) { toast(err.message, 8000); }
+      try {
+        // 10.1: open and check the file first, show what it holds, then ask (nothing changes before you confirm)
+        const m = await import('./web-backup.js'); const { backup, info } = await m.previewBackup(f, pass);
+        const when = info.created ? new Date(info.created).toLocaleString() : 'an unknown time';
+        if (!confirm(`Restore this backup from ${when}?\n\n${info.settings} saved items, ${info.messages} chat messages and ${info.memories} memories.`
+          + `${info.skipped ? `\n${info.skipped} items are left as they are (the connection to a computer and your privacy choices are never restored).` : ''}`
+          + '\n\nA backup of what is in this browser now is saved first.')) return;
+        const r = await m.importBackup(f, pass, backup); toast(`Restored ${r.settings} saved items and ${r.rows} chats and memories. Reloading…`, 4000); m.reloadSoon();
+      } catch (err) { toast(err.message, 8000); }
     });
   }
 }
@@ -4673,7 +4701,7 @@ async function openPalette(q = '') {
   palSel = 0; $('#palQ').value = typeof q === 'string' ? q : ''; openSheet('palette'); renderPalette(); $('#palQ').focus();
   if ($('#palQ').value) schedulePalSearch();
   if (palConvs === null && state.apiBase !== null && !state.remote && state.engine !== 'device') {
-    try { palConvs = (await api('/conversations', { timeout: 6000 })).conversations || []; } catch { palConvs = []; }
+    try { palConvs = (await api('/conversations?limit=200', { timeout: 6000 })).conversations || []; } catch { palConvs = []; }   // 10.1 (E1)
   }
   // projects and AI tasks are searchable too (read each time the palette opens; local data only)
   if (state.apiBase !== null && !state.remote && state.engine !== 'device') {
@@ -5145,11 +5173,33 @@ async function openChatHistory() {
   pop.innerHTML = '<div class="pop-head">Recent conversations</div><div class="pad"><span class="skel-line"></span><span class="skel-line short"></span></div>';
   pop.classList.remove('hidden'); btn.setAttribute('aria-expanded', 'true');
   if (state.engine === 'device' || state.apiBase === null || state.remote) { pop.innerHTML = '<div class="pop-head">Recent conversations</div>' + stateHtml('empty', 'History lives on your computer', 'Open Abhify.AI on the computer to see past chats.', true); return; }
-  let list = []; try { list = ((await api('/conversations', { timeout: 8000 })).conversations || []).filter((c) => c.messages !== 0); }
-  catch (e) { pop.innerHTML = '<div class="pop-head">Recent conversations</div>' + stateHtml('error', "Couldn't read your chats", e.message, true); return; }
-  pop.innerHTML = '<div class="pop-head">Recent conversations</div>' + (list.length ? list.slice(0, 15).map((c) => `<button type="button" class="model-opt hist-item" role="option" aria-selected="${c.id === state.threadId}" data-thread="${esc(c.id)}">
-      <span class="opt-main"><b>${esc(c.title)}</b><small>${esc(`${c.messages} messages · ${agoText(c.updated_at)}`)}</small></span></button>`).join('') : stateHtml('empty', 'No chats yet', '', true));
+  pop.innerHTML = `<div class="pop-head">Conversations</div>
+    <div class="pad"><input type="search" id="histQ" placeholder="Search chat titles" aria-label="Search chat titles" maxlength="200"></div>
+    <div id="histList"></div>`;
+  hist.q = ''; await loadHistoryPage(true);
 }
+/* 10.1 (E1, owner: "fix the Windows 50-chat limit"): every chat is reachable: pages of 30 with "Show older", and a title search. */
+const hist = { q: '', next: 0, timer: null };
+const histItem = (c) => `<button type="button" class="model-opt hist-item" role="option" aria-selected="${c.id === state.threadId}" data-thread="${esc(c.id)}">
+      <span class="opt-main"><b>${esc(c.title)}</b><small>${esc(`${c.messages} messages · ${agoText(c.updated_at)}`)}</small></span></button>`;
+async function loadHistoryPage(reset) {
+  const box = $('#histList'); if (!box) return;
+  if (reset) { hist.next = 0; box.innerHTML = '<div class="pad"><span class="skel-line"></span></div>'; }
+  let r;
+  try { r = await api(`/conversations?limit=30&offset=${hist.next}${hist.q ? `&q=${encodeURIComponent(hist.q)}` : ''}`, { timeout: 8000 }); }
+  catch (e) { box.innerHTML = stateHtml('error', "Couldn't read your chats", e.message, true); return; }
+  const items = (r.conversations || []).filter((c) => c.messages !== 0).map(histItem).join('');
+  $('#histMore')?.remove();
+  if (reset) box.innerHTML = items || stateHtml('empty', hist.q ? 'No chat title matches' : 'No chats yet', '', true);
+  else box.insertAdjacentHTML('beforeend', items);
+  hist.next = r.next_offset;
+  if (hist.next != null) box.insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-ghost btn-sm" id="histMore">Show older (${r.total - hist.next} more)</button>`);
+}
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'histQ') return;
+  clearTimeout(hist.timer); hist.timer = setTimeout(() => { hist.q = e.target.value.trim(); loadHistoryPage(true); }, 250);
+});
+document.addEventListener('click', (e) => { if (e.target.id === 'histMore') { e.stopPropagation(); loadHistoryPage(false); } });
 function bindActions() {
   $('#chatLog').addEventListener('click', async (e) => {
     const copy = e.target.closest('[data-copy]');
@@ -6185,18 +6235,26 @@ async function openSystem() {
       ...(integ ? [stat('Integrity', integ.ok ? 'all checks passed' : integ.items.filter((i) => !i.ok).map((i) => `${i.name}: ${i.detail}`).join(' · '), integ.ok ? 'ok' : 'bad')] : []),
     ].join('');
     $('#dataRoot').textContent = `📁 ${b.data_root}`;
-    $('#exportBackup').href = `${state.apiBase}/backup/export`;
-    renderBackups(b.backups);
+    renderBackups(b.backups, b.last_restore);
   } catch (e) {
     $('#systemInfo').innerHTML = stateHtml('error', "Couldn't read this computer's details", e.message === 'offline' ? 'The Abhify.AI app on this computer is not reachable. Backups and setup need it.' : e.message);
     $('#dataRoot').textContent = '–'; $('#backupList').innerHTML = '';
   }
 }
 
-function renderBackups(list) {
-  $('#backupList').innerHTML = list.slice(0, 5).map((b) =>
-    `<div class="list-item"><div class="text">${esc(b.name)}<div class="meta">${(b.size / 1048576).toFixed(1)} MB · ${esc(b.created)}</div></div></div>`).join('')
-    || '<p class="muted small">No backups yet.</p>';
+/* 10.1 (owner decision): safety copies are encrypted for this Windows account; copies made by earlier versions are labelled
+   as not encrypted (they are never changed or deleted on their own). */
+const backupTag = (b) => b.kind === 'safety copy'
+  ? (b.encrypted ? 'safety copy · 🔒 encrypted for this Windows account · stays on this computer' : 'safety copy · ⚠ not encrypted (made by an earlier version) · stays on this computer')
+  : (b.encrypted ? '🔒 encrypted' : '⚠ not encrypted');
+const restorableHere = (b) => b.kind === 'safety copy' && /\.(abz|zip)$/i.test(b.name || '');
+function renderBackups(list, last) {
+  const note = last && last.applied === false && last.error ? `<p class="small warn" role="status">⚠ ${esc(last.error)}</p>` : '';
+  $('#backupList').innerHTML = note + (list.slice(0, 5).map((b) =>
+    `<div class="list-item"><div class="text">${esc(b.name)}<div class="meta">${(b.size / 1048576).toFixed(1)} MB · ${esc(b.created)} · ${esc(backupTag(b))}</div></div>`
+    + (restorableHere(b) ? `<div class="actions"><button type="button" class="btn btn-ghost btn-sm" data-bk="local" data-name="${esc(b.name)}">Check &amp; restore…</button></div>` : '')
+    + '</div>').join('')
+    || '<p class="muted small">No backups yet.</p>');
   loadStorage();                                                            // 9.6 dev.5
 }
 
@@ -6212,7 +6270,7 @@ async function loadStorage() {
     const models = s.models ? `<div class="list-item"><div class="text">🔒 ${esc(s.models.label)} · <b>${mb(s.models.bytes)}</b><div class="meta">${esc(s.models.what)}</div></div></div>` : '';
     const clean = s.cleanups.map((p) => `<div class="list-item"><div class="text">${esc(p.title)}: ${p.files} file${p.files === 1 ? '' : 's'}, ${mb(p.bytes)}<div class="meta">${esc(p.keeps)}</div></div>
       <div class="actions"><button type="button" class="btn btn-sm btn-ghost" data-storage-clean="${esc(p.kind)}" ${p.files ? '' : 'disabled'}>Clean…</button></div></div>`).join('');
-    const backups = s.backups.map((b) => `<div class="list-item"><div class="text">${esc(b.name)}<div class="meta">${mb(b.size)} · ${esc(b.created)}</div></div>
+    const backups = s.backups.map((b) => `<div class="list-item"><div class="text">${esc(b.name)}<div class="meta">${mb(b.size)} · ${esc(b.created)}${b.kind ? ` · ${esc(backupTag(b))}` : ''}</div></div>
       <div class="actions"><button type="button" class="mini-btn" data-backup-delete="${esc(b.name)}" aria-label="Delete backup ${esc(b.name)}">🗑️</button></div></div>`).join('');
     box.innerHTML = `<p class="muted small">Total ${mb(s.total)} in the data folder. 🔒 = shown only, never deleted from here.</p>${rows}${models}`
       + `<h4 class="set-h">Safe cleanups</h4>${clean}<h4 class="set-h">Backups (${s.backups.length})</h4>${backups || '<p class="muted small">No backups yet.</p>'}`;
@@ -6239,9 +6297,8 @@ document.addEventListener('click', (e) => { const el = e.target.closest('[data-s
 
 async function systemAction(id) {
   try {
-    if (id === 'backupNow') {
-      const r = await api('/backup', { method: 'POST', timeout: 300000 });
-      toast(`💾 Backup saved: ${r.file}`); renderBackups((await api('/backup')).backups);
+    if (id === 'backupNow' || id === 'exportBackup') {
+      backupForm(id === 'exportBackup' ? 'export' : 'save');
     } else if (id === 'moveData') {
       const path = prompt('Move your Abhify.AI data to which folder? (absolute path, e.g. E:\\AbhifyData)\nYour current data is copied, not deleted.');
       if (!path) return;
@@ -6251,14 +6308,113 @@ async function systemAction(id) {
   } catch (e) { toast(adminError(e)); }
 }
 
+/* 10.1 (owner): backups are encrypted with your passphrase (AES-256-GCM, a key from PBKDF2 with 600,000 rounds), checked
+   by reading the whole file back before "saved" is shown, and never written over an existing file. A backup without
+   encryption is a separate, explicit choice after a warning. Restoring shows what the file holds before anything changes. */
+const BACKUP_MIN = 10;
+function backupPanel(html) { const p = $('#backupPanel'); p.innerHTML = html; p.classList.toggle('hidden', !html); }
+function backupForm(mode) {
+  const what = mode === 'export' ? 'Export a backup file' : 'Back up now';
+  backupPanel(`<form id="backupPassForm" class="stack" data-mode="${mode}">
+    <h4 class="set-h">${what}: encrypted with your passphrase</h4>
+    <p class="muted small">Everything in Abhify.AI on this computer (chats, memories, documents, study, projects and settings), encrypted on this computer. Keep the passphrase safe: <b>if you forget it, nobody can open this backup</b>, not even Abhify.AI.</p>
+    <label class="small" for="bkPass1">Passphrase (at least ${BACKUP_MIN} characters)</label>
+    <input type="password" id="bkPass1" autocomplete="new-password" minlength="${BACKUP_MIN}" required>
+    <label class="small" for="bkPass2">Repeat the passphrase</label>
+    <input type="password" id="bkPass2" autocomplete="new-password" minlength="${BACKUP_MIN}" required>
+    <div class="row-tight"><button type="submit" class="btn btn-primary btn-sm">${mode === 'export' ? 'Export encrypted' : 'Save encrypted'}</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-bk="plain">Save without encryption…</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-bk="close">Cancel</button></div>
+    <p class="small" id="bkStatus" role="status"></p></form>`);
+  $('#bkPass1').focus();
+}
+async function downloadBackup(body) {
+  const res = await fetch(`${state.apiBase}/backup/export`, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+  if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.detail || `HTTP ${res.status}`); }
+  const name = (res.headers.get('content-disposition') || '').match(/filename="?([^";]+)"?/)?.[1] || 'abhify-backup';
+  const url = URL.createObjectURL(await res.blob());
+  Object.assign(document.createElement('a'), { href: url, download: name }).click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return name;
+}
+async function runBackup(mode, body) {
+  const st = $('#bkStatus'); if (st) st.textContent = 'Making the backup and checking it… (this can take a few minutes)';
+  $$('#backupPassForm button').forEach((b) => { b.disabled = true; });
+  try {
+    if (mode === 'export') toast(`⬇ Backup checked and exported: ${await downloadBackup(body)}`);
+    else { const r = await api('/backup', { method: 'POST', body, timeout: 900000 }); toast(`💾 Backup saved and checked: ${r.file}${r.encrypted ? ' (encrypted)' : ' (not encrypted)'}`); }
+    backupPanel(''); renderBackups((await api('/backup')).backups);
+  } catch (e) {
+    if (st) st.textContent = `Nothing was saved: ${adminError(e)}`;
+    $$('#backupPassForm button').forEach((b) => { b.disabled = false; });
+  }
+}
+document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'backupPassForm') return;
+  e.preventDefault();
+  const p1 = $('#bkPass1').value, p2 = $('#bkPass2').value, st = $('#bkStatus');
+  if (p1.length < BACKUP_MIN) { st.textContent = `Choose a passphrase of at least ${BACKUP_MIN} characters.`; return; }
+  if (p1 !== p2) { st.textContent = "The two passphrases don't match."; return; }
+  runBackup(e.target.dataset.mode, { passphrase: p1 });
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-bk]'); if (!b) return;
+  if (b.dataset.bk === 'close') { backupPanel(''); return; }
+  if (b.dataset.bk === 'plain') {
+    if (!confirm('Save a backup WITHOUT encryption?\n\nAnyone who gets this file can read your chats, memories and documents. Use this only if you keep the file somewhere only you can reach.')) return;
+    runBackup($('#backupPassForm').dataset.mode, { plaintext: true, confirm_plaintext: true });
+  } else if (b.dataset.bk === 'restore') {
+    if (!confirm('Restore this backup?\n\nOn the next restart your current data is first saved as an encrypted safety copy on this PC, then replaced by this backup.')) return;
+    api('/backup/restore', { method: 'POST', body: { token: b.dataset.token, confirm: true }, timeout: 600000 })
+      .then(() => { backupPanel('<p class="small">✅ The backup is ready to apply. <b>Restart Abhify.AI</b> to restore it; your current data is first saved as an encrypted safety copy (abhify-backup-pre-restore-…).</p>'); })
+      .catch((err) => toast(adminError(err)));
+  } else if (b.dataset.bk === 'check') {
+    checkRestore(restoreFileHeld, $('#bkRestorePass')?.value || '');
+  } else if (b.dataset.bk === 'local') {
+    checkLocal(b.dataset.name);
+  }
+});
+/* 10.1: a safety copy already on this PC opens with this Windows account: checked first, restored only after you confirm. */
+async function checkLocal(name) {
+  backupPanel('<p class="small" id="bkStatus" role="status">Checking the safety copy…</p>');
+  try {
+    showRestorePreview(await api('/backup/restore/preview-local', { method: 'POST', body: { name }, timeout: 600000 }), name);
+  } catch (e) { const st = $('#bkStatus'); if (st) st.textContent = adminError(e); else toast(adminError(e)); }
+}
+let restoreFileHeld = null;
+async function checkRestore(file, pass) {
+  const form = new FormData(); form.append('file', file); form.append('passphrase', pass);
+  const st = $('#bkStatus'); if (st) st.textContent = 'Checking the backup…';
+  try {
+    showRestorePreview(await api('/backup/restore/preview', { method: 'POST', form, timeout: 600000 }), file.name);
+  } catch (e) { if (st) st.textContent = adminError(e); else toast(adminError(e)); }
+}
+function showRestorePreview(p, name) {
+  const n = (v) => v == null ? '–' : v;
+  const how = p.protection === 'windows' ? '🔒 Safety copy made by this PC, opened with your Windows account and checked.'
+    : p.encrypted ? '🔒 Encrypted backup, opened with your passphrase and checked.' : '⚠ This backup is not encrypted (made by an earlier version or saved without encryption).';
+  backupPanel(`<h4 class="set-h">Restore "${esc(name)}"?</h4>
+    <p class="small">${how}</p>
+    <ul class="small"><li>Made ${esc(p.created || 'at an unknown time')} by Abhify.AI ${esc(p.app_version || '?')}</li>
+    ${p.scope === 'database' ? '<li>Database only (chats, memories, settings in the database). Documents and other files are left as they are.</li>' : ''}
+    <li>${n(p.conversations)} chats, ${n(p.messages)} messages, ${n(p.memories)} memories, ${p.documents} document files</li>
+    <li>${p.files} files, ${(p.bytes / 1048576).toFixed(1)} MB</li></ul>
+    <p class="muted small">Nothing has changed yet. Restoring replaces the current data on the next start; the current data is first saved as an encrypted safety copy on this PC.</p>
+    <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-bk="restore" data-token="${esc(p.token)}">Restore on next start</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-bk="close">Cancel</button></div>`);
+}
 async function restoreBackup(file) {
   if (!file) return;
-  if (!confirm(`Restore "${file.name}"?\n\nOn the next restart your current data is moved to a "pre-restore" backup folder (not deleted) and replaced by this backup.`)) return;
-  const form = new FormData(); form.append('file', file);
-  try {
-    await api('/backup/restore', { method: 'POST', form, timeout: 600000 });
-    alert('Backup staged. Restart Abhify.AI to apply it.');
-  } catch (e) { toast(adminError(e)); }
+  restoreFileHeld = file;
+  if (/\.abz$/i.test(file.name)) {
+    backupPanel(`<h4 class="set-h">Open "${esc(file.name)}"</h4>
+      <label class="small" for="bkRestorePass">The backup's passphrase (leave it empty for a safety copy made by this PC)</label><input type="password" id="bkRestorePass" autocomplete="current-password">
+      <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-bk="check">Check the backup</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-bk="close">Cancel</button></div><p class="small" id="bkStatus" role="status"></p>`);
+    $('#bkRestorePass').focus();
+  } else {
+    backupPanel('<p class="small" id="bkStatus" role="status"></p>');
+    checkRestore(file, '');
+  }
 }
 
 function bindV2Events() {
@@ -6342,6 +6498,7 @@ function bindV2Events() {
 
   // system & data
   $('#backupNow').addEventListener('click', () => systemAction('backupNow'));
+  $('#exportBackup').addEventListener('click', () => systemAction('exportBackup'));   // 10.1: asks for the passphrase
   $('#moveData').addEventListener('click', () => systemAction('moveData'));
   $('#restoreFile').addEventListener('change', (e) => { restoreBackup(e.target.files[0]); e.target.value = ''; });
   $('#rerunSetup').addEventListener('click', () => { closeSheet('systemSheet'); sessionStorage.removeItem('abhify_setup_skipped'); openSetup(); });
@@ -6478,10 +6635,19 @@ async function renderCompanion() {
     const a = await api('/companion/admin');
     const pub = a.registration_mode === 'public';
     const devices = a.members.filter((m) => m.status === 'active');
-    const openInv = a.invitations.filter((i) => i.status === 'active');
+    const stopped = a.members.filter((m) => m.status !== 'active').slice(0, 10);          // 10.1 (C4)
+    const openInv = a.invitations.filter((i) => i.status === 'active' && i.label !== 'Pairing code');
+    const cert = a.lan_certificate;                                                        // 10.1 (C1)
+    const lanInfo = a.lan_access ? `<div class="step small"><b>Local network (HTTPS with this computer's own certificate)</b><br>
+        ${a.lan_error ? `⚠️ ${esc(a.lan_error)}<br>` : ''}${(a.lan_urls || []).map((u) => `<code class="break">${esc(u)}</code>`).join(' ') || 'Restart Abhify.AI to start it.'}
+        ${cert ? `<br>Certificate fingerprint (SHA-256): <code class="break">${esc(cert.fingerprint)}</code><br>The phone's browser warns ("not private"). Open the browser's certificate details and compare every group with this fingerprint. <b>Continue only if they match exactly; if they differ, or you can't see the fingerprint, don't continue.</b> With this certificate the microphone and a full app install may not work; Tailscale has a valid certificate and no warning.` : ''}
+        ${a.repair_note ? `<br><span class="muted">${esc(a.repair_note)}</span>` : ''}
+        <div class="row"><button class="btn btn-ghost btn-sm" data-c="new-cert">Make a new certificate…</button></div></div>` : '';
     box.innerHTML = `
       <p class="small">✅ On · port <b>${esc(a.port)}</b> · ${a.listening_on_lan ? '⚠️ listening on your local network' : 'this computer only (use Tailscale)'}${a.lan_access !== a.listening_on_lan ? ' · <b>restart Abhify.AI to apply the network setting</b>' : ''}</p>
       <p class="small">Phone over HTTPS (recommended): install Tailscale on this computer and the phone, then run <code class="break">${esc(a.tailscale_command)}</code></p>
+      ${lanInfo}
+      <div class="row"><button class="btn btn-primary btn-sm" data-c="pair">Pair one of my devices</button></div><div id="pairResult"></div>
       <div class="step small"><b>Registration: ${pub ? '⚠️ Public' : '🔒 Invite-only'}</b><br>
         ${pub ? 'Anyone who can reach this computer can join as a <b>guest</b> (news, quizzes, guest chat; never your data).'
               : 'Only devices with an invitation you create here can connect.'}
@@ -6494,13 +6660,17 @@ async function renderCompanion() {
         <div id="invResult"></div></div>
       <div class="small"><b>Devices (${devices.length})</b>${devices.map((m) => `
         <div class="list-item"><div class="text">${esc(m.name)} <span class="muted">· ${ROLE_LABEL[m.role] || esc(m.role)}${m.origin === 'legacy' ? ' · paired before 2.0.0-dev.6' : ''}</span>
-          <div class="meta">added ${fmtTime(m.created_at)} · last seen ${fmtTime(m.last_seen_at)}${m.expires_at ? ` · expires ${fmtTime(m.expires_at)}` : ''}</div></div>
+          <div class="meta">added ${fmtTime(m.created_at)} · last used ${fmtTime(m.last_seen_at)}${m.expires_at ? ` · access ends ${fmtTime(m.expires_at)}` : ''}${m.inactive_after ? ` · stops if unused until ${fmtTime(m.inactive_after)}` : ''}</div></div>
           <div class="actions"><button class="mini-btn" data-c="rev-member" data-id="${m.id}" title="Revoke this device">Revoke</button></div></div>`).join('') || '<p class="muted">No devices yet.</p>'}</div>
+      ${stopped.length ? `<div class="small"><b>Expired or revoked (${stopped.length})</b>${stopped.map((m) => `
+        <div class="list-item"><div class="text">${esc(m.name)} <span class="muted">· ${ROLE_LABEL[m.role] || esc(m.role)}</span>
+          <div class="meta">stopped: ${esc(m.stopped_because || m.status)}${m.last_seen_at ? ` · last used ${fmtTime(m.last_seen_at)}` : ''}</div></div>
+          <div class="actions"><button class="mini-btn" data-c="${m.role === 'member' ? 'repair-guest' : 'pair'}" title="Make a new code to pair it again">Pair again</button></div></div>`).join('')}</div>` : ''}
       ${openInv.length ? `<div class="small"><b>Open invitations (${openInv.length})</b>${openInv.map((i) => `
         <div class="list-item"><div class="text">${esc(i.label || 'Invitation')} <span class="muted">· ${ROLE_LABEL[i.role]}</span><div class="meta">expires ${fmtTime(i.expires_at)}</div></div>
           <div class="actions"><button class="mini-btn" data-c="rev-inv" data-id="${i.id}">Cancel</button></div></div>`).join('')}</div>` : ''}
       <div class="row">
-        <button class="btn btn-ghost btn-sm" data-c="${a.lan_access ? 'lan-off' : 'lan-on'}">${a.lan_access ? 'Stop local-network access' : 'Allow local-network access (HTTP)…'}</button>
+        <button class="btn btn-ghost btn-sm" data-c="${a.lan_access ? 'lan-off' : 'lan-on'}">${a.lan_access ? 'Stop local-network access' : 'Allow local-network access (HTTPS)…'}</button>
         <button class="btn btn-ghost btn-sm danger" data-c="off">Turn off (revokes all devices)</button></div>`;
   } catch (e) { box.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; }
 }
@@ -6517,7 +6687,7 @@ async function companionAction(a, el) {
     }
     if (a === 'mode-invite') { await api('/companion/registration-mode', { method: 'POST', body: { mode: 'invite_only' } }); toast('Registration is invite-only again'); return renderCompanion(); }
     if (a === 'lan-on') {
-      if (!confirm('Allow access from your local network?\n\nAfter a restart, Abhify.AI listens on ALL network connections of this computer (plain HTTP, not encrypted). Anyone on the same network can reach it; paired-device checks still apply.\n\nTailscale does NOT need this. Use it only on a trusted home network.')) return;
+      if (!confirm('Allow access from your local network?\n\nAfter a restart, Abhify.AI also listens on your network, ONLY over HTTPS (port 8443 or the next free one), with a certificate this computer makes for itself. The phone warns once; you compare the fingerprint shown here. Plain HTTP stays on this computer only. Paired-device checks still apply.\n\nPhones paired over the old http:// address need to pair again once.\n\nTailscale does NOT need this. Use it only on a trusted home network.')) return;
       await api('/companion/lan-access', { method: 'POST', body: { enabled: true, confirm: true } }); toast('Restart Abhify.AI to apply'); return renderCompanion();
     }
     if (a === 'lan-off') { await api('/companion/lan-access', { method: 'POST', body: { enabled: false } }); toast('Restart Abhify.AI to apply'); return renderCompanion(); }
@@ -6526,6 +6696,17 @@ async function companionAction(a, el) {
       await api(`/companion/members/${el.dataset.id}/revoke`, { method: 'POST' }); return renderCompanion();
     }
     if (a === 'rev-inv') { await api(`/companion/invitations/${el.dataset.id}/revoke`, { method: 'POST' }); return renderCompanion(); }
+    if (a === 'repair-guest') { $('#invRole').value = 'member'; $('#invLabel').focus(); toast('Create a new invitation for this guest below'); return; }
+    if (a === 'new-cert') {
+      if (!confirm('Make a new certificate for the local network?\n\nAfter a restart the fingerprint changes, so each phone sees the browser warning once more. Paired devices stay paired.')) return;
+      const r = await api('/companion/certificate/renew', { method: 'POST' }); toast(`New certificate: ${r.fingerprint.slice(0, 19)}… Restart Abhify.AI to use it.`, 6000); return renderCompanion();
+    }
+    if (a === 'pair') {
+      const r = await api('/companion/pair', { method: 'POST' });
+      $('#pairResult').innerHTML = pairCodeHtml(r);
+      $('#pairResult').scrollIntoView({ block: 'nearest' });
+      return;
+    }
     if (a === 'invite') {
       const r = await api('/companion/invitations', { method: 'POST', body: { label: $('#invLabel').value.trim(), role: $('#invRole').value, hours: +$('#invHours').value } });
       const lan = (r.lan_urls || [])[0];
@@ -6535,15 +6716,18 @@ async function companionAction(a, el) {
     }
     if (a === 'on' && !confirm('Turn on companion access?\n\nYour phone will be able to use Abhify.AI through this computer with an access token. Admin actions (backups, moving data, model downloads) stay limited to this computer. Never forward this port to the internet; use your home network or a private tunnel such as Tailscale.')) return;
     const r = await api('/companion/enable', { method: 'POST' });
-    const link = `${r.lan_urls[0] || 'https://<your-pc>.<tailnet>.ts.net'}/#pair=${r.token}`;   // real port: see the Tailscale command
-    $('#companionBox').innerHTML = `
-      <div class="step small">
-        <b>Your access token (shown once):</b><br><code class="break">${esc(r.token)}</code><br><br>
-        On your phone, open <code class="break">${esc(link)}</code> (this pairs it automatically),
-        or enter the address and token in Settings.<br><br>${esc(r.next_steps)}
-      </div>
-      <div class="row"><button class="btn btn-ghost btn-sm" data-c="done">I've saved it</button></div>`;
+    $('#companionBox').innerHTML = `${pairCodeHtml(r)}<p class="small">${esc(r.next_steps)}</p>
+      <div class="row"><button class="btn btn-ghost btn-sm" data-c="done">Done</button></div>`;
   } catch (e) { toast(adminError(e)); }
+}
+
+/** 10.1 (C2): a one-time pairing code (15 minutes, single use). The device's real key is only in the redeem response, never
+ *  in a link; the code in the link is useless once used or after 15 minutes. */
+function pairCodeHtml(r) {
+  const base = (r.lan_urls || [])[0] || 'https://<your-pc>.<tailnet>.ts.net';
+  const link = `${base}/#invite=${r.pair_code}`;
+  return `<div class="step small"><b>Pairing code (single use, valid until ${fmtTime(r.pair_expires_at)}):</b><br><code class="break">${esc(r.pair_code)}</code><br><br>
+    On your phone, open <code class="break">${esc(link)}</code> within 15 minutes (it pairs the phone as one of your devices). Send it privately.</div>`;
 }
 
 /** Invitation link: https://pc-address/#invite=<code>. The code is redeemed ONCE for this device's own

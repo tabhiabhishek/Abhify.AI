@@ -530,6 +530,8 @@ Total: 213 method+path entries in 35 groups.
 | GET | `/storage` | this computer only | 9.6: sizes per category, backups with sizes, previews of the two safe cleanups |
 | POST | `/storage/clean/{kind}` | this computer only | 9.6: `logs` (rotated app logs) or `temp` (leftover temporary files), with `confirm=true`; never the privacy log, a pending restore or recent chat files |
 | GET | `/backup/export` | this computer only |  |
+| POST | `/backup/restore/preview` | this computer only | 10.1: opens and checks a backup file (passphrase for `.abz`) and shows what it holds; returns a one-use token, nothing changes |
+| POST | `/backup/restore/preview-local` | this computer only | 10.1: the same check for a backup already in this PC's backups folder, by its listed name only (e.g. a safety copy, which opens with this Windows account and no passphrase) |
 | POST | `/backup/restore` | this computer only |  |
 
 #### `/briefing`
@@ -573,6 +575,9 @@ Total: 213 method+path entries in 35 groups.
 | POST | `/companion/registration-mode` | this computer only |  |
 | POST | `/companion/lan-access` | this computer only | Listen on all network interfaces (plain Wi-Fi HTTP) after the next restart. Off by default: |
 | POST | `/companion/enable` | this computer only |  |
+| POST | `/companion/pair` | this computer only | 10.1: a one-time pairing code (15 minutes, single use) for one of the owner's devices |
+| POST | `/companion/certificate/renew` | this computer only | 10.1: a new certificate for HTTPS on the local network (after a restart) |
+| POST | `/companion/token/renew` | the paired device itself | 10.1: swaps the device's key for a new one when it is over 7 days old; the old one works 5 more minutes |
 | POST | `/companion/disable` | this computer only |  |
 
 #### `/conversations`
@@ -1046,7 +1051,7 @@ flowchart LR
 ```
 
 - **Fresh install:** run the installer, accept the defaults, and the setup wizard opens. It checks the hardware, installs Ollama if needed (confirmed) and downloads the recommended model (confirmed).
-- **Upgrade:** run the new installer over the old one. User data in `%LOCALAPPDATA%\AbhifyAI` is never touched, and is backed up first to `data\backups\abhify-backup-pre-upgrade-*.zip`.
+- **Upgrade:** run the new installer over the old one. User data in `%LOCALAPPDATA%\AbhifyAI` is never touched, and is backed up first to `data\backups\abhify-backup-pre-upgrade-*` (since 10.1 an encrypted `.abz` for the Windows account; see `docs/ABHIFY_RECOVERY_PROCEDURE.md`).
 - **7.2.1 fix:** the installer now stops stray Abhify processes and never installs over locked files.
 - **Portable:** unzip `Abhify.AI-<ver>-Portable.zip`, then run `Start Abhify.AI.vbs` (and `Stop Abhify.AI.vbs` to stop). It uses the same data folder as the installed app.
 - **Uninstall:** removes the program. It asks whether to also delete personal data (default **No**; a silent uninstall always keeps it). Ollama models and knowledge-folder files are never deleted.
@@ -1075,7 +1080,7 @@ Serve the release folder's `web/standalone/` (the `frontend/` folder with `<meta
 
 | Platform | Backup | Recovery |
 |---|---|---|
-| Windows | System & data → Backup: zip of config, database, Chroma, documents and JSON stores (no secrets). Automatic pre-upgrade backup. Restore is staged and applied at the next start, with the previous data kept aside | Corrupt `study.json` is kept aside and recovered from `.bak`. Database migrations roll back on failure |
+| Windows | System & data → Backup: zip of config, database, Chroma, documents and JSON stores (no secrets). Automatic pre-upgrade backup. Restore is staged and applied at the next start, after an encrypted safety copy of the previous data (10.1; cancelled if that copy fails) | Corrupt `study.json` is kept aside and recovered from `.bak`. Database migrations roll back on failure |
 | Android | Backup screen: categories, optional AES-256-GCM passphrase, scheduled to a chosen folder (encrypted). Study export separately | Restore is additive |
 | Web | Study → Today → Export/Import | Clearing site data deletes everything, so export regularly |
 | All | Encrypted Drive portability: **hidden**, waiting for the drive.file check | — |

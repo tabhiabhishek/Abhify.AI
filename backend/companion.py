@@ -32,7 +32,9 @@ from __future__ import annotations
 import os
 import re
 import socket
+import threading
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -61,7 +63,44 @@ MEMBER_ROUTES = {"/chat", "/news", "/generate-question", "/generate-mcq", "/tran
 # Reachable without a device credential (rate-limited), but only while companion access is on.
 PAIRING_ROUTES = {"/companion/redeem", "/companion/register"}
 LOCAL_ONLY_MESSAGE = "This action is only allowed from the computer running Abhify.AI"
+# 10.1 (owner, C5): per paired device, per minute (requests from this computer are never limited)
+DEVICE_LIMITS = {"chat": 30, "voice": 20, "upload": 10}
+_LIMIT_PATHS = {"/chat": "chat", "/chat/stream": "chat", "/voice": "voice", "/transcribe": "voice", "/knowledge/upload": "upload"}
+# 10.1 (C2/C3): a paired device swaps its own key here (any paired role)
+TOKEN_ROUTES = {"/companion/token/renew"}
+# 10.1 (C5b, owner): deleting ALL chats or ALL memories only from this computer (a paired device can still delete one item)
+LOCAL_ONLY_METHODS = {("DELETE", "/memory"), ("DELETE", "/conversations")}
 MEMBER_DENIED_MESSAGE = "This feature is only available to the owner's devices."
+
+
+class _DeviceRate:
+    """Sliding one-minute windows per (device, kind). Bounded: at most 10,000 keys."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._hits: dict[tuple[int, str], deque] = {}
+
+    def hit(self, device_id: int, kind: str, now: float | None = None) -> int | None:
+        """Seconds to wait when over the limit, else None (and the request is counted)."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            if len(self._hits) > 10_000:
+                for k in list(self._hits)[:1000]:
+                    self._hits.pop(k, None)
+            q = self._hits.setdefault((device_id, kind), deque())
+            while q and now - q[0] >= 60:
+                q.popleft()
+            if len(q) >= DEVICE_LIMITS[kind]:
+                return max(1, int(60 - (now - q[0])) + 1)
+            q.append(now)
+            return None
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
+DEVICE_RATE = _DeviceRate()
 
 
 def register_api_routes(paths: Iterable[str]) -> None:
@@ -178,10 +217,20 @@ def check(request: Request, allow_remote_admin: bool = False) -> tuple[int, str]
         return 403, "Companion access is turned off on the computer running Abhify.AI."
     if path in PAIRING_ROUTES:
         return None                                   # rate-limited inside; no credential yet
-    dev = membership.authenticate(_token_from(request))
+    token = _token_from(request)
+    dev = membership.authenticate(token)
     if dev is None:
-        return 401, "This device isn't paired (or its access was revoked or has expired). Pair it again from the computer."
+        return 401, (membership.refusal(token) or "This device isn't paired (or its access was revoked or has expired). Pair it again from the computer.")
     request.state.role, request.state.device = dev["role"], dev
+    if request.method == "POST" and path in _LIMIT_PATHS:
+        wait = DEVICE_RATE.hit(dev["id"], _LIMIT_PATHS[path])
+        if wait:
+            request.state.retry_after = wait
+            return 429, f"Too many requests from this device. Wait {wait} seconds and try again."
+    if path in TOKEN_ROUTES:
+        return None
+    if (request.method, path) in LOCAL_ONLY_METHODS:
+        return 403, LOCAL_ONLY_MESSAGE
     if allow_remote_admin:
         return None
     if dev["role"] == "member":
@@ -198,10 +247,15 @@ _WIN_PATH = re.compile(r"(?i)(?<![a-z])[a-z]:[\x5c/][^\s'\"<>|]*")
 _POSIX_HOME = re.compile(r"/(?:home|Users)/[^\s'\"<>|]*")
 
 
+# 10.1 (C6): provider keys that appear on their own in free text (an error message that echoes a key)
+_BARE_KEYS = re.compile(r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_\-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_\-]{30,}|hf_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,})")
+
+
 def redact_text(text: Any) -> Any:
-    """Replace absolute paths (which contain the OS user name) with a placeholder."""
+    """Replace absolute paths (which contain the OS user name) and bare provider keys with a placeholder."""
     if not isinstance(text, str):
         return text
+    text = _BARE_KEYS.sub("<key>", text)
     text = _WIN_PATH.sub("<path>", text)
     return _POSIX_HOME.sub("<path>", text)
 
@@ -250,32 +304,63 @@ def actual_port() -> int:
         return 8000
 
 
+def lan_port() -> int | None:
+    """10.1: the HTTPS port serving the local network, or None when the network isn't served."""
+    try:
+        return int(os.environ["ABHIFY_LAN_PORT"])
+    except (KeyError, ValueError):
+        return None
+
+
 def listening_on_lan() -> bool:
-    return os.environ.get("ABHIFY_BOUND_HOST", "127.0.0.1") not in ("127.0.0.1", "localhost", "::1")
+    """10.1: only the HTTPS server listens on the network; plain HTTP is always 127.0.0.1."""
+    return lan_port() is not None
 
 
 def connection_info() -> dict:
-    """For the owner on the PC: how phones reach this PC, with the ACTUAL port."""
+    """For the owner on the PC: how phones reach this PC, with the ACTUAL ports. 10.1: local-network addresses are https://
+    on the LAN port, with the certificate fingerprint to compare on the phone."""
     port = actual_port()
     cfg = lfs.load_settings()["companion"]
-    return {"port": port, "tailscale_command": f"tailscale serve --bg {port}",
-            "lan_access": bool(cfg.get("lan_access")), "listening_on_lan": listening_on_lan(),
-            "lan_urls": [f"http://{ip}:{port}" for ip in lan_addresses()] if cfg.get("lan_access") else []}
+    lp = lan_port()
+    out = {"port": port, "tailscale_command": f"tailscale serve --bg {port}",
+           "lan_access": bool(cfg.get("lan_access")), "listening_on_lan": listening_on_lan(), "lan_port": lp,
+           "lan_urls": [f"https://{ip}:{lp}" for ip in lan_addresses()] if cfg.get("lan_access") and lp else []}
+    if cfg.get("lan_access"):
+        try:
+            import lan_tls
+            out["lan_certificate"] = lan_tls.info()          # {fingerprint, valid_until} or None
+        except Exception:                                     # noqa: BLE001
+            out["lan_certificate"] = None
+        if os.environ.get("ABHIFY_LAN_ERROR"):
+            out["lan_error"] = os.environ["ABHIFY_LAN_ERROR"]
+        out["repair_note"] = ("Phones paired over the old http:// address must pair again once: the address is now "
+                              "https://…:" + str(lp or 8443) + ". Devices paired through Tailscale are not affected.")
+    return out
 
 
 def enable() -> dict:
-    """Owner action on the PC: turn companion access on and pair one of the owner's own devices."""
+    """Owner action on the PC: turn companion access on and make a ONE-TIME pairing code for one of the owner's own
+    devices (10.1, C2: valid 15 minutes, single use, stored as a hash). The device's real key is only ever given in the
+    redeem response over the connection, never in a link."""
     lfs.update_settings(companion={"enabled": True, "created_at": time.time()})
-    dev = membership.issue_owner_device("Paired device")
+    pair = membership.create_pairing_code()
     return {
         "enabled": True,
-        "token": dev["token"],                             # shown once; only its hash is stored
+        "pair_code": pair["code"],                         # shown once; single use; only its hash is stored
+        "pair_expires_at": pair["expires_at"],
         **connection_info(),
         "next_steps": "Recommended: install Tailscale on this PC and the phone, run the Tailscale command shown "
-                      "here, then open the https://…ts.net address on the phone with the pairing link. Plain Wi-Fi "
-                      "(HTTP) needs 'Allow access from my local network' and can't install the app or use the "
-                      "microphone. See docs/MOBILE_SETUP.md.",
+                      "here, then open the https://…ts.net address on the phone with the pairing link. On your own "
+                      "network, 'Allow local-network access' serves https:// with this computer's own certificate: "
+                      "the phone warns once; compare the fingerprint shown here. See docs/MOBILE_INSTALLATION.md.",
     }
+
+
+def pair_device() -> dict:
+    """10.1 (C2): 'Pair a device' on the PC: a new one-time pairing code (owner device role)."""
+    pair = membership.create_pairing_code()
+    return {"pair_code": pair["code"], "pair_expires_at": pair["expires_at"], **connection_info()}
 
 
 def disable() -> dict:

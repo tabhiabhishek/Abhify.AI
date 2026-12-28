@@ -143,12 +143,12 @@
         <section class="card card--raised whats-new hidden" id="whatsNew" aria-labelledby="whatsNewTitle">
           <div class="card-head"><h3 class="card-title" id="whatsNewTitle"><span class="wn-badge">New</span> What's new in Abhify.AI <span id="whatsNewVer"></span></h3></div>
           <ul class="wn-list">
-            <li data-desktop><b>Read text in images</b> · Ask about an image → Read the text: Windows reads a photo, screenshot or scanned PDF page on this computer (Privacy Center: Read text in images).</li>
-            <li><b>Transcripts</b> · keep a transcription or add a subtitle file (.srt, .vtt, .txt) as text and times only: sections, search with times, and .srt / .vtt / .md export.</li>
-            <li><b>Chart this</b> · a CSV, Excel or pasted table, or text read from an image, as a bar, line or pie chart on this device; no AI model, nothing sent.</li>
-            <li><b>Search with times</b> · with "Search my transcripts" on, search finds the line and its time, and answers that quote a transcript cite the time.</li>
+            <li data-desktop><b>Encrypted backups</b> · Backup now and Export ask for a passphrase, and a backup is read back and checked before it says saved. Restore shows what a file holds before anything changes. The automatic safety copies (before an update or a restore) are encrypted for your Windows account too.</li>
+            <li data-desktop><b>Every chat</b> · History now has a title search and Show older, so chats past the newest 50 are reachable.</li>
+            <li data-desktop><b>Safer phone pairing</b> · a one-time code instead of a key in a link; a phone unused for 90 days stops; the home network is HTTPS only.</li>
+            <li><b>Browser backup</b> · checked before it downloads, and a restore shows what it holds; the connection to a computer and your privacy choices are never restored.</li>
           </ul>
-          <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="whatsNewOk">Got it</button><button type="button" class="btn btn-ghost btn-sm" id="whatsNewVoice">Open Transcripts</button></div>
+          <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="whatsNewOk">Got it</button><button type="button" class="btn btn-ghost btn-sm" id="whatsNewVoice">Open backups</button></div>
         </section>
         <div class="hero" id="homeHero">
           <div class="orb" id="homeOrb" data-state="idle" role="img" aria-label="Abhify.AI: ready"><svg class="core" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="core-glow" cx="60" cy="60" r="58"/><g class="core-r3"><circle class="core-dots" cx="60" cy="60" r="54"/></g><g class="core-r2"><circle class="core-dots" cx="60" cy="60" r="46"/></g><g class="core-r1"><circle class="core-dots" cx="60" cy="60" r="38.5"/></g><g class="core-face"><circle class="core-sphere" cx="60" cy="60" r="30"/><path class="core-a1" d="M50 76 L60 44"/><path class="core-a2" d="M60 44 L70 76"/><path class="core-swoosh" d="M43 71 Q60 82 79 62"/></g></svg></div>
@@ -838,10 +838,12 @@
       <p class="muted small break" id="dataRoot">–</p>
       <div class="row">
         <button class="btn btn-ghost" id="backupNow">💾 Backup now</button>
-        <a class="btn btn-ghost link-as-btn" id="exportBackup" href="#" download>⬇ Export</a>
+        <button type="button" class="btn btn-ghost" id="exportBackup">⬇ Export</button>
         <label class="btn btn-ghost link-as-btn" for="restoreFile">♻ Restore…</label>
-        <input type="file" id="restoreFile" accept=".zip" hidden>
+        <input type="file" id="restoreFile" accept=".abz,.zip" hidden>
       </div>
+      <!-- 10.1: backups are encrypted with your passphrase; restoring shows what the file holds before anything changes -->
+      <div id="backupPanel" class="card hidden" aria-live="polite"></div>
       <div id="backupList" class="list small"></div>
       <h3 class="set-h">🗄 Storage</h3>
       <div id="storageInfo" class="list small" aria-live="polite"></div>

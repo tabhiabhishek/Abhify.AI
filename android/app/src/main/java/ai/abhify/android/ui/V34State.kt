@@ -429,6 +429,8 @@ class BackupState(private val vm: AppViewModel) {
     private val scope get() = vm.viewModelScope
     val selected = mutableStateListOf<String>().apply { addAll(Backup.CATEGORIES.keys.filter { it != "Settings" }) }
     val passphrase = mutableStateOf("")
+    /** 10.1 (owner): a backup without encryption only when the user ticks this (after a warning); never as a fallback. */
+    val plaintext = mutableStateOf(false)
     val busy = mutableStateOf<String?>(null)
     val message = mutableStateOf<String?>(null)
     /** A backup opened for restore: its contents, integrity, and what a restore would add or skip. */
@@ -441,23 +443,30 @@ class BackupState(private val vm: AppViewModel) {
 
     private fun settings(): Map<String, Any?> = g.prefs.all.filterKeys { it in Backup.SETTINGS_WHITELIST }
 
-    /** Builds the backup bytes (encrypted when a passphrase is set). Contains no keys, tokens or passwords. */
-    suspend fun create(categories: List<String> = selected.toList()): Pair<String, ByteArray> = withContext(Dispatchers.IO) {
+    /** Why a backup to a file can't be made now, or null. 10.1: a passphrase is needed unless "without encryption" is ticked. */
+    fun fileProblem(): String? = if (plaintext.value || passphrase.value.length >= 8) null
+        else "Backups are encrypted: enter a passphrase of at least 8 characters, or tick \"Save without encryption\" if you really want a file anyone can read."
+
+    /** Builds the backup bytes, encrypted (10.1: always, unless [plaintext] was chosen). Contains no keys, tokens or passwords. */
+    suspend fun create(categories: List<String> = selected.toList(), forUpload: Boolean = false): Pair<String, ByteArray> = withContext(Dispatchers.IO) {
+        val enc = forUpload || !plaintext.value
+        if (enc) require(passphrase.value.length >= 8) { "Enter a passphrase of at least 8 characters (or tick \"Save without encryption\")." }
         val tables = ai.abhify.android.backup.backupTables(g, categories, settings())
         var bytes = Backup.encode(tables, categories, ai.abhify.android.BuildConfig.VERSION_NAME)
-        val enc = passphrase.value.isNotEmpty()
         if (enc) bytes = Backup.encrypt(bytes, passphrase.value)
         "abhify-backup-${stamp()}.json" to bytes
     }
+    /** The passphrase that opens [bytes] (null for a backup without encryption). */
+    fun passFor(bytes: ByteArray): String? = if (String(bytes.copyOfRange(0, minOf(bytes.size, 64)), Charsets.UTF_8).contains(Backup.ENCRYPTED)) passphrase.value else null
     fun record(location: String, categories: List<String>, bytes: ByteArray) = scope.launch {
-        withContext(Dispatchers.IO) { g.db.addBackupRecord(location, categories.joinToString(", "), bytes.size.toLong(), Backup.sha256(bytes), passphrase.value.isNotEmpty()) }; loadHistory()
+        withContext(Dispatchers.IO) { g.db.addBackupRecord(location, categories.joinToString(", "), bytes.size.toLong(), Backup.sha256(bytes), passFor(bytes) != null) }; loadHistory()
     }
     fun toDrive(memoryOnly: Boolean = false): kotlinx.coroutines.Job = scope.launch {
         val cats = if (memoryOnly) listOf("Personal memory") else selected.toList()
         if (cats.isEmpty()) { message.value = "Choose what to back up."; return@launch }
         // 7.2: a backup for Google Drive is always encrypted; an empty passphrase is refused, never uploaded as plaintext
         ai.abhify.android.backup.BackupPolicy.passphraseProblem(passphrase.value)?.let { message.value = it; return@launch }
-        val (name, bytes) = try { create(cats) } catch (e: IllegalArgumentException) { message.value = e.message; return@launch }
+        val (name, bytes) = try { create(cats, forUpload = true) } catch (e: IllegalArgumentException) { message.value = e.message; return@launch }
         // 7.3.2 (X2): name every destination, what is sent and what happens; ask once (remembered until revoked); unknown -> blocked
         val who = vm.drive.account.value
         val decision = ai.abhify.android.brain.Disclosure.backup(
@@ -500,8 +509,15 @@ class BackupState(private val vm: AppViewModel) {
             " (Android may run it later, e.g. when the battery is low)." else "Scheduled backups are off."
         return true
     }
+    /** 10.1: forgetting the passphrase pauses the schedule (a scheduled backup is never written without encryption). */
     fun forgetSchedulePassphrase() {
         ai.abhify.android.backup.SchedulePassphrase.set(g, null); schedulePassSet.value = false
+        if (schedule.value.enabled) {
+            val off = schedule.value.copy(enabled = false)
+            g.prefs.edit().putString(ai.abhify.android.backup.BackupSchedule.PREF, off.json()).apply(); schedule.value = off
+            ai.abhify.android.backup.ScheduledBackupWorker.apply(g.context, off)
+            message.value = "Passphrase forgotten. Scheduled backups are paused until you set a new one. Backups already saved still need the old passphrase."
+        }
     }
     fun backupNow() {
         val cfg = schedule.value

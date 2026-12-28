@@ -20,12 +20,15 @@ from urllib.parse import parse_qsl, urlsplit
 MASK = "***"   # ASCII: Windows consoles may not encode an ellipsis
 _SECRET_PARAM = re.compile(r"(?i)([?&#;\s]|^)((?:access_)?token|pair|api[_-]?key|key|password|passwd|secret|auth)=([^&#\s\"']+)")
 _BEARER = re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]+")
+# 10.1 (C6): provider keys on their own in free text (e.g. an upstream error that echoes the key)
+_BARE_KEY = re.compile(r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_\-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_\-]{30,}|hf_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,})")
 _AUTH_HEADER = re.compile(r"(?i)(authorization|x-abhify-token)(['\"]?\s*[:=]\s*['\"]?)[^'\",}\s]+(?:\s+[^'\",}\s]+)?")
 
 
 def redact(text: str) -> str:
     text = _AUTH_HEADER.sub(lambda m: f"{m.group(1)}{m.group(2)}{MASK}", text)
     text = _BEARER.sub(lambda m: f"{m.group(1)} {MASK}", text)
+    text = _BARE_KEY.sub(MASK, text)
     return _SECRET_PARAM.sub(lambda m: f"{m.group(1)}{m.group(2)}={MASK}", text)
 
 

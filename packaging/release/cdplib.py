@@ -43,6 +43,12 @@ class Browser:
                 self.sw_events.extend(("VERSION", v.get("scriptURL"), v.get("status"), v.get("runningStatus"), v.get("versionId"), v.get("registrationId"), round(time.time(),1)) for v in m["params"]["versions"])
             elif meth == "Runtime.exceptionThrown":
                 self.errors.append(str(m["params"]["exceptionDetails"].get("exception", {}).get("description", m["params"]["exceptionDetails"]))[:300])
+            elif meth == "Log.entryAdded":                  # 10.1 (D1/D2): a Content-Security-Policy violation fails the check
+                e = m["params"]["entry"]; txt = str(e.get("text", ""))[:300]
+                if e.get("source") == "security" or "Content Security Policy" in txt:
+                    self.errors.append("CSP: " + txt)
+                else:
+                    self.console.append(f"log.{e.get('level')}: {txt}")
             elif meth == "Runtime.consoleAPICalled":
                 txt = " ".join(str(a.get("value", a.get("description", ""))) for a in m["params"]["args"])[:300]
                 self.console.append(f"{m['params']['type']}: {txt}")

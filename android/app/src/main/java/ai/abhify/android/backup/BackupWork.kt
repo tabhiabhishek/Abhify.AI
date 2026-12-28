@@ -44,8 +44,9 @@ object BackupRecords {
 }
 
 /**
- * Makes one backup from the user's schedule: the chosen categories only, encrypted with the stored passphrase
- * (when set), written to the chosen folder on this phone. Then the folder's retention runs. 7.2: scheduled backups are
+ * Makes one backup from the user's schedule: the chosen categories only, always encrypted with the stored passphrase
+ * (10.1: without one nothing is written and the run says why), written to the chosen folder on this phone and read back
+ * and checked before it counts as saved. Then the folder's retention runs. 7.2: scheduled backups are
  * never uploaded to Google Drive (Drive uploads only happen when the user starts them, always encrypted). Never touches files Abhify didn't record as its own scheduled backups.
  */
 class ScheduledBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -54,19 +55,23 @@ class ScheduledBackupWorker(context: Context, params: WorkerParameters) : Corout
         val cfg = BackupSchedule.parse(g.prefs.getString(BackupSchedule.PREF, null))
         if (!cfg.enabled) return Result.success()
         val pass = SchedulePassphrase.get(g)
-        cfg.problem(pass != null, g.prefs.getBoolean("drive_connected", false))?.let { why -> lastRun(g, false, why); return Result.success() }
+        cfg.problem(pass != null, g.prefs.getBoolean("drive_connected", false))?.let { why ->
+            lastRun(g, false, if (pass == null) "Scheduled backup paused: set a passphrase. Nothing was saved." else why); return Result.success() }
+        pass!!
         val started = System.currentTimeMillis()
         return try {
             val tables = backupTables(g, cfg.categories, g.prefs.all.filterKeys { it in Backup.SETTINGS_WHITELIST })
-            var bytes = Backup.encode(tables, cfg.categories, ai.abhify.android.BuildConfig.VERSION_NAME)
-            val encrypted = pass != null
-            if (pass != null) bytes = Backup.encrypt(bytes, pass)
+            val bytes = Backup.encrypt(Backup.encode(tables, cfg.categories, ai.abhify.android.BuildConfig.VERSION_NAME), pass)   // 10.1: never plain text
+            val encrypted = true
             val name = "abhify-backup-auto-" + SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.US).format(Date()) + ".json"
             val cats = cfg.categories.joinToString(", "); val sha = Backup.sha256(bytes)
             val problems = mutableListOf<String>()
             cfg.folderUri?.let { tree ->
                 try {
                     val doc = writeToFolder(Uri.parse(tree), name, bytes)
+                    // 10.1: read the file back and check it before it counts (and before retention may remove an older one)
+                    val back = runCatching { applicationContext.contentResolver.openInputStream(doc)?.use { it.readBytes() } }.getOrNull()
+                    Backup.check(back, bytes, pass)?.let { throw IllegalStateException("the saved backup didn't pass the check: $it") }
                     g.db.addBackupRecord("Folder: ${cfg.folderName ?: "chosen folder"}", cats, bytes.size.toLong(), sha, encrypted, auto = true, uri = doc.toString())
                     pruneFolder(g, cfg.keep)
                 } catch (e: Exception) {

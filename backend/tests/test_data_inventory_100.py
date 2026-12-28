@@ -53,5 +53,13 @@ def test_a_backup_restores_every_included_item(data_root):
     assert r is not None
     for rel, content in made.items():
         assert (lfs.root() / rel).read_text(encoding="utf-8") == content, rel
-    aside = Path(r["previous_data"])
-    assert (aside / "data/transcripts/item.json").read_text(encoding="utf-8") == "changed"   # the current copy is kept aside
+    # 10.1 (owner decision): the data replaced by a restore is kept as an encrypted safety copy (this Windows account)
+    import zipfile
+    import safety_copy
+    kept = Path(r["previous_data"])
+    opened = kept.with_suffix(".check.zip")
+    safety_copy.open_to_zip(kept, opened)
+    try:
+        assert zipfile.ZipFile(opened).read("data/transcripts/item.json").decode("utf-8") == "changed"
+    finally:
+        opened.unlink()

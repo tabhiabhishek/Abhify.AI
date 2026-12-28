@@ -255,6 +255,22 @@ def list_conversations(limit: int = 50) -> list[dict[str, Any]]:
             (limit,))]
 
 
+def page_conversations(limit: int = 50, offset: int = 0, q: str | None = None) -> tuple[list[dict[str, Any]], int]:
+    """10.1 (E1, owner: "fix the Windows 50-chat limit"): one page of conversations, newest first, and how many there are.
+    Stable order (updated_at, then id) so paging never skips or repeats a chat; [q] filters titles (as plain text)."""
+    where, args = "", []
+    if q and q.strip():
+        where = "WHERE c.title LIKE ? ESCAPE '\\'"
+        args.append("%" + q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+    with db.connect() as c:
+        total = c.execute(f"SELECT COUNT(*) FROM conversations c {where}", args).fetchone()[0]
+        rows = [dict(r) for r in c.execute(
+            "SELECT c.id, c.title, c.created_at, c.updated_at, c.model, COUNT(m.id) AS messages FROM conversations c "
+            f"LEFT JOIN messages m ON m.conversation_id = c.id {where} GROUP BY c.id ORDER BY c.updated_at DESC, c.id DESC LIMIT ? OFFSET ?",
+            (*args, limit, offset))]
+    return rows, total
+
+
 def delete_conversation(conversation_id: str) -> bool:
     _forget_in_search("conversation_all", conversation_id)          # 7.3.4: its messages leave the semantic index
     return _delete_conversation(conversation_id)

@@ -38,7 +38,7 @@ The three platforms are **independent installations**. Installing one does not c
 1. Run the new installer. You don't need to uninstall first.
 2. The installer then does the following:
    - closes Abhify.AI;
-   - backs up your data to `%LOCALAPPDATA%\AbhifyAI\data\backups\abhify-backup-pre-upgrade-*.zip`;
+   - backs up your data to `%LOCALAPPDATA%\AbhifyAI\data\backups\abhify-backup-pre-upgrade-*` (since 10.1 an encrypted `.abz` that only your Windows account on this PC can open; a `.zip` when the version being replaced is 10.0.0 or earlier);
    - stops any leftover Abhify.AI process running from the install folder;
    - replaces only the program files.
 3. Your chats, memories, documents, study progress, settings and Ollama models are kept.
@@ -113,9 +113,11 @@ Then open `http://localhost:8080`.
 
 | Platform | Backup | Restore |
 |---|---|---|
-| Windows | System & data → Backup creates a zip (no secrets) | Restore is applied at the next start, and the previous data is kept aside |
-| Android | More → Backup (optional passphrase encryption) | Import from the same screen. It is additive: nothing is deleted |
-| Web | Study → Today → Export / Import | Import from the same screen |
+| Windows | System & data → **Backup now** / **Export**: encrypted with your passphrase (`.abz`, 10.1), checked before "saved"; a file without encryption only as an explicit choice after a warning. No secrets are included | **Restore…** shows what the file holds first; it is applied at the next start, and the previous data is kept aside. Zips from earlier versions still restore |
+| Android | More → Backup & restore: encrypted with your passphrase (10.1: required, unless you tick *Save without encryption*), read back and checked before "saved"; scheduled backups are always encrypted | Import from the same screen. It is additive: nothing is deleted |
+| Web | Settings → Privacy & data → System & your data → **Backup of this browser** (encrypted) | Shows what the file holds, then restores; the connection to a computer and privacy choices are never restored |
+
+A forgotten passphrase can't be recovered by anyone. See [ABHIFY_RECOVERY_PROCEDURE.md](ABHIFY_RECOVERY_PROCEDURE.md).
 
 ## Troubleshooting
 

@@ -10,8 +10,9 @@ launcher.pyw: Abhify.AI desktop launcher (what the Start Menu shortcut runs).
   (Open, Data folder, Knowledge folder, Quit).
 * Single instance: a run file in <data root>/run/backend.json records pid and port;
   a second start only opens the browser.
-* Listens on 127.0.0.1. Only when the user has turned on Companion access does it
-  listen on the network (0.0.0.0) so a paired phone can connect.
+* Listens on 127.0.0.1 (plain HTTP, this computer only). 10.1: when the owner has turned on Companion access AND
+  allowed local-network access, a second server listens on the network ONLY over HTTPS (port 8443 or the next free
+  one) with this PC's own certificate (backend/lan_tls.py). Plain HTTP is never served on the network.
 * Port: the last port that worked, then ABHIFY_PORT or 8000, then 8001-8010 and three fallback
   ranges (18000, 28000, 38000), then any free port, because Hyper-V/WSL/Docker can reserve all of
   8000-8010. The working port is remembered in settings.json (desktop.last_port).
@@ -116,13 +117,45 @@ def remember_port(port: int) -> None:
 
 
 def bind_host() -> str:
-    """127.0.0.1 unless the owner explicitly allowed local-network access (dev.6). Tailscale Serve
-    forwards to 127.0.0.1, so phones over Tailscale work without listening on every network."""
+    """Where the plain-HTTP server listens: always 127.0.0.1 (10.1, owner: no plain HTTP on the network). Tailscale
+    Serve forwards to 127.0.0.1, so phones over Tailscale work as before."""
+    return "127.0.0.1"
+
+
+def lan_https_wanted() -> bool:
+    """10.1: serve the local network over HTTPS? Only with Companion access on AND the owner's local-network opt-in."""
     try:
         comp = lfs.load_settings()["companion"]
-        return "0.0.0.0" if comp.get("enabled") and comp.get("lan_access") else "127.0.0.1"
+        return bool(comp.get("enabled") and comp.get("lan_access"))
     except Exception:
-        return "127.0.0.1"
+        return False
+
+
+def start_lan_https(app):
+    """10.1: the HTTPS server for the local network, in a background thread, or None. If the certificate can't be made
+    the network simply isn't served (and the reason is shown to the owner); there is never a plain-HTTP fallback."""
+    if not lan_https_wanted():
+        return None
+    import uvicorn
+    import companion
+    import lan_tls
+    try:
+        tls = lan_tls.ensure(companion.lan_addresses())
+    except Exception as e:                                   # noqa: BLE001
+        os.environ["ABHIFY_LAN_ERROR"] = f"The local-network certificate couldn't be made ({type(e).__name__})."
+        print(f"[launcher] local network not served: {os.environ['ABHIFY_LAN_ERROR']}")
+        return None
+    pref = int(os.environ.get("ABHIFY_LAN_PORT_PREF", lan_tls.DEFAULT_PORT))
+    lan_port = next((p for p in range(pref, pref + 20) if port_free(p, "0.0.0.0")), None)
+    if lan_port is None:
+        os.environ["ABHIFY_LAN_ERROR"] = f"No free port for the local network ({pref}-{pref + 19})."
+        print(f"[launcher] local network not served: {os.environ['ABHIFY_LAN_ERROR']}")
+        return None
+    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=lan_port, ssl_keyfile=tls["key"], ssl_certfile=tls["cert"],
+                                           log_level="info", access_log=False))
+    os.environ.update(ABHIFY_LAN_PORT=str(lan_port), ABHIFY_LAN_FINGERPRINT=tls["fingerprint"])
+    threading.Thread(target=server.run, daemon=True, name="abhify-lan-https").start()
+    return server
 
 
 def running_instance(wait: float = 15) -> dict | None:
@@ -211,13 +244,26 @@ def cmd_stop(wait: float = 15) -> int:
 
 
 def cmd_backup(label: str = "pre-upgrade") -> int:
-    """Consistent backup of user data before an upgrade. No-op on a fresh machine."""
+    """Consistent backup of user data before an upgrade. No-op on a fresh machine.
+    10.1 (owner decision): an encrypted safety copy for this Windows account (safety_copy.py), read back and checked.
+    If it can't be made, nothing unencrypted is written and the exit code is 1."""
     if not lfs.db_path().exists():
         print("No existing data to back up.")
         return 0
     import database as db
-    out = lfs.create_backup(label, schema_version=db.current_version(sqlite_conn()))
-    print(f"Backup written: {out}")
+    import safety_copy
+    try:
+        con = sqlite_conn()
+        try:
+            version = db.current_version(con)
+        finally:
+            con.close()
+        out = safety_copy.create_full(label, schema_version=version)
+    except Exception as e:
+        print(f"Backup NOT written: the encrypted safety copy couldn't be made ({type(e).__name__}). "
+              "Nothing unencrypted was saved.")
+        return 1
+    print(f"Backup written (encrypted for this Windows account): {out}")
     return 0
 
 
@@ -251,7 +297,13 @@ def cmd_start() -> int:
     import uvicorn
     import main                                              # the FastAPI app
     server = uvicorn.Server(uvicorn.Config(main.app, host=host, port=port, log_level="info", access_log=False))
-    main.SHUTDOWN_HOOK["fn"] = lambda: setattr(server, "should_exit", True)
+    lan_server = start_lan_https(main.app)                   # 10.1: the network only over HTTPS (or not at all)
+
+    def stop_all():
+        server.should_exit = True
+        if lan_server:
+            lan_server.should_exit = True
+    main.SHUTDOWN_HOOK["fn"] = stop_all
 
     run_file().parent.mkdir(parents=True, exist_ok=True)
     run_file().write_text(json.dumps({"pid": os.getpid(), "port": port, "host": host, "started": time.time(),

@@ -1,4 +1,4 @@
-# Abhify.AI 9.9.0: user guide
+# Abhify.AI 10.1.0-dev.2: user guide
 
 This guide is made from the app's own help (`frontend/app-guide.md`), which Abhi also uses to answer "how do I ..." questions. Android, Windows and the Web are separate apps; where a part works only on one of them, the text says so.
 
@@ -85,13 +85,13 @@ Performance (Windows) and AI models (Android) show each model's speed measured o
 Privacy Center lists every switch for what Abhi may use (memories, documents, projects, search, actions) and whether anything may go online. Online providers (Gemini, Groq, OpenRouter, your own server) use your own keys and are off until you add one. Memories and documents are never sent online unless you allow it.
 
 ## Backups, storage and updates
-System & data (Windows) or More → Backup & restore (Android): make a backup file, restore (adds only), see storage, clear cache. The Windows installer makes a backup before every update. Deleting data is in the Privacy Center.
+System & data (Windows) or More → Backup & restore (Android): make a backup file, restore, see storage, clear cache. Backups are encrypted with your passphrase and checked before they count as saved; a file without encryption is a separate choice after a warning. If you forget the passphrase, nobody can open that backup. Restoring on Windows shows what the file holds first; on Android a restore only adds. The Windows installer makes a safety copy before every update; since 10.1 safety copies are encrypted for your Windows account (no passphrase, they open only on this PC) and restore with Check & restore…. Deleting data is in the Privacy Center.
 
 
 ## Accessibility and personalization
 Settings > Personalization (phone: Settings > Appearance and Personalization) has the theme, text size, high contrast, reduce animations, answer style and Abhi's name. High contrast and reduced motion also follow your system settings.
 
 ## Backup of the Web app
-Web app: Settings > Privacy & data > Backup of this browser saves an encrypted file of everything the app keeps in this browser (not the downloaded AI models). Restoring first saves a backup of what is there now.
+Web app: Settings > Privacy & data > Backup of this browser saves an encrypted file of everything the app keeps in this browser (not the downloaded AI models). Restoring shows what the file holds, then first saves a backup of what is there now. The connection to a computer and your privacy choices are never restored.
 ## Settings overview
 Settings has AI mode, personality and answer style, appearance (theme, text size), voice, adaptive AI, diagnostics and setup again. Windows: the gear at the top right; Android: More → Settings. Run setup again walks through models, providers and privacy without resetting anything.

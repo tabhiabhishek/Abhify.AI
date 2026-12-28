@@ -68,7 +68,9 @@ if ($cfg.previous_installer) {
     Step "upgrade_clears_stray_process" (-not (Get-Process -Id $stray.Id -ErrorAction SilentlyContinue)) "stray pid $($stray.Id)"
     $reg = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Abhify.AI" -ErrorAction SilentlyContinue
     Step "upgrade_installs_new_version" ($reg.DisplayVersion -eq $cfg.version) ("{0} -> {1} in {2:N0}s" -f $cfg.upgrade_from, $reg.DisplayVersion, $t.TotalSeconds)
-    Step "upgrade_backup_created" ((Get-ChildItem "$data\data\backups\abhify-backup-pre-upgrade-*.zip" -ErrorAction SilentlyContinue).Count -ge 1) ""
+    # the installer makes this copy with the OLD version's code: a plain .zip up to 10.0.0, an encrypted .abz from 10.1 on
+    $pre = @(Get-ChildItem "$data\data\backups\abhify-backup-pre-upgrade-*" -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '\.(zip|abz)$' })
+    Step "upgrade_backup_created" ($pre.Count -ge 1) (($pre | ForEach-Object { $_.Name }) -join ",")
     Step "upgrade_old_guide_removed" (-not (Test-Path "$inst\INSTALL.md")) ""
     Start-Process "$inst\runtime\pythonw.exe" -ArgumentList "`"$launcher`""
     $h1 = WaitHealth 120
@@ -192,6 +194,8 @@ print("transcript ok" if s["segments"] == 2 and s["timed"] and vtt.startswith("W
 } catch { Step "transcripts_keep_text_only" $false $_.Exception.Message }
 Step "remote_unpaired_health_minimal" ($hr -and $hr.authorized -eq $false -and $null -eq $hr.llm_model -and $null -eq $hr.knowledge_chunks) ($hr | ConvertTo-Json -Compress)
 $en = Invoke-RestMethod "http://127.0.0.1:8000/companion/enable" -Method Post
+# 10.1: turning access on gives a one-time pairing code; the phone redeems it for its own key.
+$en = Invoke-RestMethod "http://127.0.0.1:8000/companion/redeem" -Method Post -ContentType "application/json" -Headers @{ "X-Forwarded-For" = "100.64.0.7" } -Body (@{ code = $en.pair_code; device_name = "Sandbox phone" } | ConvertTo-Json)
 $auth = @{ "X-Forwarded-For" = "100.64.0.7"; "Authorization" = "Bearer $($en.token)" }
 $codes = @{}
 foreach ($p in "/system/diagnostics", "/backup", "/setup/profiles", "/setup/models/pull", "/system/update-check", "/docs") { $codes[$p] = Status "http://127.0.0.1:8000$p" $auth }
@@ -243,19 +247,24 @@ Step "single_instance" ((Get-Process pythonw -ErrorAction SilentlyContinue).Coun
 Start-Sleep 3
 Step "clean_stop" ($null -eq (Health)) ""
 
-# 6. backup command used by upgrades
+# 6. backup command used by upgrades. 10.1 (owner decision): an encrypted safety copy for this Windows account (.abz),
+#    never a plain .zip; opened here the way the app opens it (this account, no passphrase) to check what it holds.
 $b = & $py $launcher --backup sandbox 2>&1
-Step "backup_command" ((Get-ChildItem "$data\data\backups\abhify-backup-sandbox-*.zip" -ErrorAction SilentlyContinue).Count -ge 1) ($b | Out-String).Trim()
+$sc = Get-ChildItem "$data\data\backups\abhify-backup-sandbox-*.abz" -ErrorAction SilentlyContinue | Select-Object -First 1
+Step "backup_command" ($null -ne $sc) ($b | Out-String).Trim()
+$plainLeft = @(Get-ChildItem "$data\data\backups\abhify-backup-sandbox-*" -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch '\.abz$' })
+$magic = if ($sc) { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($sc.FullName)[0..10]) } else { "" }
+Step "backup_command_encrypted" ($sc -and $magic -eq "ABHIFY-ABZ1" -and $plainLeft.Count -eq 0) "magic=$magic plain_files=$($plainLeft.Count)"
+function SafetyNames($f) {
+    $code = "import sys, tempfile, zipfile, pathlib; sys.path.insert(0, r'$inst\app\backend'); import safety_copy; t = pathlib.Path(tempfile.mkdtemp()) / 'c.zip'; safety_copy.open_to_zip(pathlib.Path(sys.argv[1]), t); print(chr(10).join(zipfile.ZipFile(t).namelist())); t.unlink()"
+    @(& $py -c $code $f)
+}
 try {   # 7.5: the new files are in the backup
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zf = [IO.Compression.ZipFile]::OpenRead((Get-ChildItem "$data\data\backups\abhify-backup-sandbox-*.zip" | Select-Object -First 1).FullName)
-    $names = @($zf.Entries | ForEach-Object { $_.FullName }); $zf.Dispose()
+    $names = SafetyNames $sc.FullName
     Step "backup_includes_goals_habits" (($names -contains "data/goals.json") -and ($names -contains "data/habits.json")) ""
 } catch { Step "backup_includes_goals_habits" $false $_.Exception.Message }
 try {   # 7.6-7.8: the new files are in the backup
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zf2 = [IO.Compression.ZipFile]::OpenRead((Get-ChildItem "$data\data\backups\abhify-backup-sandbox-*.zip" | Select-Object -First 1).FullName)
-    $names2 = @($zf2.Entries | ForEach-Object { $_.FullName }); $zf2.Dispose()
+    $names2 = SafetyNames $sc.FullName
     Step "backup_includes_jobs_notebooks_actions" (($names2 -contains "data/jobs.json") -and ($names2 -contains "data/notebooks.json") -and ($names2 -contains "data/actions.json")) ""
 } catch { Step "backup_includes_jobs_notebooks_actions" $false $_.Exception.Message }
 

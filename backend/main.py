@@ -78,13 +78,14 @@ import logging
 import tempfile
 import re
 import uuid
+import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
@@ -132,6 +133,7 @@ def prepare_storage() -> dict:
     info["legacy_migration"] = lfs.migrate_legacy_data()
     info["schema"] = db.migrate()
     info["legacy_companion_token_migrated"] = membership.migrate_legacy_token()   # dev.5 -> dev.6
+    info["devices_adopted_for_key_expiry"] = membership.ensure_tables()          # 10.1: additive side table, no schema change
     info["purged_conversations"] = mem.purge_expired_history()
     _add_file_log()
     return info
@@ -243,8 +245,25 @@ async def companion_guard(request: Request, call_next):
     denied = companion.check(request, settings.allow_remote_admin)
     if denied:
         from fastapi.responses import JSONResponse
-        return JSONResponse({"detail": denied[1]}, status_code=denied[0])
+        wait = getattr(request.state, "retry_after", None)              # 10.1: per-device limits
+        return JSONResponse({"detail": denied[1]}, status_code=denied[0], headers={"Retry-After": str(wait)} if wait else None)
     return await call_next(request)
+
+
+_SEC_HEADERS: dict[str, str] = {}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """10.1 (D1): CSP and the other security headers on every response (pages, files, API answers and refusals).
+    Registered after companion_guard, so it wraps it and also covers the guard's own refusals."""
+    response = await call_next(request)
+    if not _SEC_HEADERS:
+        import web_headers
+        _SEC_HEADERS.update(web_headers.headers_for(Path(__file__).resolve().parent.parent / "frontend"))
+    for k, v in _SEC_HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
 
 
 def _unavailable(e: Exception) -> HTTPException:
@@ -3552,7 +3571,7 @@ def remove_memory(memory_id: int):
     return {"deleted": memory_id}
 
 
-@app.delete("/memory")
+@app.delete("/memory", dependencies=[Depends(local_only)])      # 10.1 (C5b): delete ALL only on this computer
 def remove_all_memories(confirm: bool = False):
     if not confirm:
         raise HTTPException(400, "Add ?confirm=true to delete all memories")
@@ -3643,8 +3662,12 @@ def get_identity():
 
 # --------------------------------------------------------------------------- conversations
 @app.get("/conversations")
-def conversations():
-    return {"conversations": mem.list_conversations()}
+def conversations(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), q: str | None = Query(None, max_length=200)):
+    """10.1 (E1): pages of conversations (default 50 as before, at most 200), newest first, with the total and where the
+    next page starts (null at the end); q filters titles."""
+    rows, total = mem.page_conversations(limit, offset, q)
+    nxt = offset + len(rows)
+    return {"conversations": rows, "total": total, "next_offset": nxt if nxt < total else None}
 
 
 @app.get("/conversations/{conversation_id}")
@@ -3718,7 +3741,7 @@ def chat_file_remove(file_id: str):
     return {"deleted": file_id}
 
 
-@app.delete("/conversations")
+@app.delete("/conversations", dependencies=[Depends(local_only)])   # 10.1 (C5b): delete ALL only on this computer
 def delete_all_conversations(confirm: bool = False):
     if not confirm:
         raise HTTPException(400, "Add ?confirm=true to delete all conversations")
@@ -3877,7 +3900,8 @@ def complete_setup():
 # --------------------------------------------------------------------------- backup / data location
 @app.get("/backup", dependencies=[Depends(local_only)])
 def backups():
-    return {"backups": lfs.list_backups(), "data_root": str(lfs.root())}
+    # 10.1: what the last start did with a pending restore (applied, or cancelled because the encrypted safety copy failed)
+    return {"backups": lfs.list_backups(), "data_root": str(lfs.root()), "last_restore": STARTUP.get("restore")}
 
 
 @app.get("/storage", dependencies=[Depends(local_only)])
@@ -3909,32 +3933,130 @@ def delete_backup(name: str, confirm: bool = False):
         raise HTTPException(400, str(e))
 
 
+class BackupIn(BaseModel):
+    """10.1 (owner): a backup is encrypted unless plain text was chosen explicitly (both flags). A missing or short
+    passphrase is refused: it never falls back to plain text."""
+    passphrase: str | None = Field(default=None, max_length=1024)
+    plaintext: bool = False
+    confirm_plaintext: bool = False
+
+
+def _backup_error(e: Exception) -> Exception:
+    """Any backup problem as a BackupError: answered as {detail, code} with status 400 (handler below)."""
+    import backup_crypto
+    return e if isinstance(e, backup_crypto.BackupError) else backup_crypto.BackupError(str(e), "format")
+
+
+import backup_crypto as _bc  # noqa: E402  (10.1: imported here so the handler is registered with the routes)
+
+
+@app.exception_handler(_bc.BackupError)
+async def _backup_error_handler(_request: Request, e: _bc.BackupError):
+    return JSONResponse({"detail": str(e), "code": e.code}, status_code=400)
+
+
+def _make_backup(label: str, body: BackupIn) -> dict[str, Any]:
+    import backup_crypto
+    if body.plaintext:
+        if not body.confirm_plaintext:
+            raise backup_crypto.BackupError("A backup without encryption needs your confirmation.", "plaintext")
+        out = lfs.create_backup(label, schema_version=db.SCHEMA_VERSION)
+        with zipfile.ZipFile(out) as z:                              # checked before it is reported as saved
+            if z.testzip():
+                out.unlink(missing_ok=True)
+                raise backup_crypto.BackupError("The backup didn't check out after it was written, so it was not kept.", "verify")
+        return {"file": out.name, "size": out.stat().st_size, "encrypted": False, "verified": True}
+    return backup_crypto.create(body.passphrase or "", label, db.SCHEMA_VERSION)
+
+
 @app.post("/backup", dependencies=[Depends(local_only)])
-def make_backup():
-    out = lfs.create_backup("manual", schema_version=db.SCHEMA_VERSION)
-    return {"file": out.name, "size": out.stat().st_size}
+async def make_backup(body: BackupIn | None = None):
+    """10.1: the encrypted full backup (.abz), read back and verified before it is reported; plain .zip only on request."""
+    try:
+        r = await asyncio.to_thread(_make_backup, "manual", body or BackupIn())
+    except ValueError as e:
+        raise _backup_error(e)
+    return {k: v for k, v in r.items() if k != "sha256_plain"}
 
 
 @app.get("/backup/export", dependencies=[Depends(local_only)])
-def export_backup():
-    out = lfs.create_backup("export", schema_version=db.SCHEMA_VERSION)
-    return FileResponse(out, filename=out.name, media_type="application/zip")
+def export_backup_old():
+    """Before 10.1 this made a plain zip. It now needs a passphrase (POST), so an old page can never make one silently."""
+    raise HTTPException(410, "Exporting now asks for a passphrase. Use Export in System & data.")
 
 
-@app.post("/backup/restore", dependencies=[Depends(local_only)])
-async def restore_backup(file: UploadFile = File(...)):
-    with tempfile.NamedTemporaryFile(suffix=".zip", delete=False, dir=lfs.cache_dir()) as tmp:
+@app.post("/backup/export", dependencies=[Depends(local_only)])
+async def export_backup(body: BackupIn | None = None):
+    try:
+        r = await asyncio.to_thread(_make_backup, "export", body or BackupIn())
+    except ValueError as e:
+        raise _backup_error(e)
+    out = lfs.backups_dir() / r["file"]
+    return FileResponse(out, filename=out.name, media_type="application/octet-stream" if r["encrypted"] else "application/zip")
+
+
+@app.post("/backup/restore/preview", dependencies=[Depends(local_only)])
+async def restore_backup_preview(file: UploadFile = File(...), passphrase: str = Form(default="", max_length=1024)):
+    """10.1: check a backup (.abz with its passphrase, or a plain .zip from earlier versions) and say what it holds.
+    Nothing changes until /backup/restore with the returned token."""
+    import backup_crypto
+    with tempfile.NamedTemporaryFile(suffix=".upload", delete=False, dir=lfs.cache_dir()) as tmp:
         while chunk := await file.read(1024 * 1024):
             tmp.write(chunk)
         tmp_path = Path(tmp.name)
     try:
-        manifest = await asyncio.to_thread(lfs.stage_restore, tmp_path, db.SCHEMA_VERSION)
+        return await asyncio.to_thread(backup_crypto.preview, tmp_path, passphrase, db.SCHEMA_VERSION)
+    except (ValueError, OSError, zipfile.BadZipFile) as e:
+        raise _backup_error(e if isinstance(e, ValueError) else backup_crypto.BackupError("The backup file is damaged.", "damaged"))
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+class LocalPreviewIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    passphrase: str = Field(default="", max_length=1024)
+
+
+@app.post("/backup/restore/preview-local", dependencies=[Depends(local_only)])
+async def restore_backup_preview_local(body: LocalPreviewIn):
+    """10.1: check a backup that is already in this PC's backups folder (e.g. a safety copy, which opens with this
+    Windows account and no passphrase). Only names from the folder's own list are accepted. Nothing changes until
+    /backup/restore with the returned token."""
+    import backup_crypto
+    if body.name not in {b["name"] for b in lfs.list_backups()} or not body.name.endswith((".abz", ".zip")):
+        raise backup_crypto.BackupError("Choose one of the backups listed on this PC (.abz or .zip).", "format")
+    try:
+        return await asyncio.to_thread(backup_crypto.preview, lfs.backups_dir() / body.name, body.passphrase, db.SCHEMA_VERSION)
+    except (ValueError, OSError, zipfile.BadZipFile) as e:
+        raise _backup_error(e if isinstance(e, ValueError) else backup_crypto.BackupError("The backup file is damaged.", "damaged"))
+
+
+class RestoreIn(BaseModel):
+    token: str = Field(min_length=8, max_length=64)
+    confirm: bool = False
+
+
+@app.post("/backup/restore", dependencies=[Depends(local_only)])
+async def restore_backup(body: RestoreIn):
+    """10.1: restore the backup checked by /backup/restore/preview (confirm=true). Applied on the next start, after an
+    encrypted safety copy of the current data (backups/abhify-backup-pre-restore-<time>.abz) was made and verified."""
+    import backup_crypto
+    if not body.confirm:
+        raise HTTPException(400, "Restoring needs confirm=true.")
+    try:
+        p = backup_crypto.take_preview(body.token)
+    except ValueError as e:
+        raise _backup_error(e)
+    zp = Path(p["zip"])
+    try:
+        manifest = await asyncio.to_thread(lfs.stage_restore, zp, db.SCHEMA_VERSION)
     except (ValueError, OSError) as e:
         raise HTTPException(400, f"Backup rejected: {e}")
     finally:
-        tmp_path.unlink(missing_ok=True)
+        zp.unlink(missing_ok=True)
     return {"staged": manifest, "restart_required": True,
-            "note": "Restart Abhify.AI to apply. Your current data will be kept in backups/pre-restore-*."}
+            "note": "Restart Abhify.AI to apply. Your current data is first saved as an encrypted safety copy "
+                    "(abhify-backup-pre-restore-*.abz)."}
 
 
 @app.post("/system/data-location", dependencies=[Depends(local_only)])
@@ -3978,9 +4100,14 @@ class LanIn(BaseModel):
 
 
 def _client_key(request: Request) -> str:
-    """Rate-limit key. Forwarded-for is only a hint (spoofable); the global limit backs it up."""
-    fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    return f"{request.client.host if request.client else '?'}|{fwd}"
+    """Rate-limit key: the real peer address. 10.1 (C5): a forwarded-for address is used only when the peer is this
+    computer (Tailscale Serve relays from 127.0.0.1); from anywhere else it is ignored, so it can't be used to get a
+    fresh budget for every attempt. The global limit backs it up."""
+    peer = request.client.host if request.client else "?"
+    if peer in companion.LOOPBACK:
+        fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()[:64]
+        return f"{peer}|{fwd}"
+    return peer
 
 
 def _pairing_error(e: membership.MembershipError) -> HTTPException:
@@ -4005,6 +4132,18 @@ def companion_register(r: RegisterIn, request: Request):
         return membership.register_public(r.device_name, _client_key(request))
     except membership.MembershipError as e:
         raise _pairing_error(e)
+
+
+@app.post("/companion/token/renew")
+def companion_token_renew(request: Request):
+    """10.1 (C3): a paired device swaps its key for a new one when it is older than 7 days ({"renewed": false} otherwise).
+    The new key is only in this response; the old one keeps working for 5 minutes, then using it stops the device."""
+    if companion.is_local_request(request):
+        raise HTTPException(400, "Only a paired device renews its key.")
+    try:
+        return membership.renew(companion._token_from(request))
+    except membership.MembershipError as e:
+        raise HTTPException(401, str(e))
 
 
 @app.get("/companion/admin", dependencies=[Depends(local_only)])
@@ -4061,8 +4200,8 @@ def set_registration_mode(m: ModeIn):
 
 @app.post("/companion/lan-access", dependencies=[Depends(local_only)])
 def set_lan_access(l: LanIn):
-    """Listen on all network interfaces (plain Wi-Fi HTTP) after the next restart. Off by default:
-    Tailscale Serve only needs 127.0.0.1."""
+    """Serve the local network after the next restart: 10.1, ONLY over HTTPS with this PC's own certificate (port 8443 or
+    the next free one); plain HTTP stays on 127.0.0.1. Off by default: Tailscale Serve only needs 127.0.0.1."""
     if l.enabled and not l.confirm:
         raise HTTPException(400, "Allowing local-network access needs explicit confirmation (confirm=true).")
     lfs.update_settings(companion={"lan_access": l.enabled})
@@ -4072,6 +4211,23 @@ def set_lan_access(l: LanIn):
 @app.post("/companion/enable", dependencies=[Depends(local_only)])
 def companion_enable():
     return companion.enable()
+
+
+@app.post("/companion/pair", dependencies=[Depends(local_only)])
+def companion_pair():
+    """10.1 (C2): 'Pair a device': a one-time pairing code (15 minutes, single use) for one of the owner's devices."""
+    if not lfs.load_settings()["companion"].get("enabled"):
+        raise HTTPException(409, "Turn on companion access first")
+    return companion.pair_device()
+
+
+@app.post("/companion/certificate/renew", dependencies=[Depends(local_only)])
+def companion_certificate_renew():
+    """10.1 (C1): 'Make a new certificate' for the local network. Takes effect after a restart; the fingerprint changes,
+    so phones see the warning once more."""
+    import lan_tls
+    out = lan_tls.make(companion.lan_addresses())
+    return {"fingerprint": out["fingerprint"], "valid_until": out["valid_until"], "restart_required": True}
 
 
 @app.post("/companion/disable", dependencies=[Depends(local_only)])

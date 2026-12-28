@@ -92,7 +92,7 @@ class V72DriveBackupPolicyTest {
         val schedule = File(root, "backup/Schedule.kt").readText()
         assertFalse(schedule.contains("val toDrive"))
         val state = File(root, "ui/V34State.kt").readText().substringAfter("fun toDrive(").substringBefore("fun ")
-        assertTrue("manual Drive backup checks the passphrase first", state.indexOf("passphraseProblem") in 0 until state.indexOf("create(cats)"))
+        assertTrue("manual Drive backup checks the passphrase first", state.indexOf("passphraseProblem") in 0 until state.indexOf("create(cats"))   // 10.1: create(cats, forUpload = true)
         val screens = File(root, "ui/V34Screens.kt").readText()
         assertFalse(screens.contains("cfg.toDrive"))
     }

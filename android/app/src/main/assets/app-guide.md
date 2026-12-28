@@ -109,7 +109,7 @@ Privacy Center lists every switch for what Abhi may use (memories, documents, pr
 
 ## Backups, storage and updates
 keys: backup, restore, export, storage, delete, data, update, install, upgrade
-System & data (Windows) or More → Backup & restore (Android): make a backup file, restore (adds only), see storage, clear cache. The Windows installer makes a backup before every update. Deleting data is in the Privacy Center.
+System & data (Windows) or More → Backup & restore (Android): make a backup file, restore, see storage, clear cache. Backups are encrypted with your passphrase and checked before they count as saved; a file without encryption is a separate choice after a warning. If you forget the passphrase, nobody can open that backup. Restoring on Windows shows what the file holds first; on Android a restore only adds. The Windows installer makes a safety copy before every update; since 10.1 safety copies are encrypted for your Windows account (no passphrase, they open only on this PC) and restore with Check & restore…. Deleting data is in the Privacy Center.
 
 
 ## Accessibility and personalization
@@ -118,7 +118,7 @@ Settings > Personalization (phone: Settings > Appearance and Personalization) ha
 
 ## Backup of the Web app
 keys: web backup, browser backup, export, restore, passphrase
-Web app: Settings > Privacy & data > Backup of this browser saves an encrypted file of everything the app keeps in this browser (not the downloaded AI models). Restoring first saves a backup of what is there now.
+Web app: Settings > Privacy & data > Backup of this browser saves an encrypted file of everything the app keeps in this browser (not the downloaded AI models). Restoring shows what the file holds, then first saves a backup of what is there now. The connection to a computer and your privacy choices are never restored.
 ## Settings overview
 keys: settings, setup, appearance, theme, dark, light, text size, diagnostics, run setup
 Settings has AI mode, personality and answer style, appearance (theme, text size), voice, adaptive AI, diagnostics and setup again. Windows: the gear at the top right; Android: More → Settings. Run setup again walks through models, providers and privacy without resetting anything.

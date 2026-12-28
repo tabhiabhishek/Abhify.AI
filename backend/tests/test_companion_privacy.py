@@ -13,6 +13,14 @@ import local_file_service as lfs
 SENSITIVE_GETS = ["/system/diagnostics", "/setup/profiles", "/setup/models/pull", "/backup",
                   "/system/update-check", "/docs", "/openapi.json"]
 
+def _enable_and_pair(client):
+    """10.1 (C2): turning companion access on gives a one-time pairing code (no key); a phone redeems it for its own key."""
+    import main
+    from fastapi.testclient import TestClient as _TC
+    code = client.post("/companion/enable").json()["pair_code"]
+    return _TC(main.app, client=("192.168.1.42", 50000)).post("/companion/redeem", json={"code": code, "device_name": "Phone"}).json()["token"]
+
+
 
 @pytest.fixture
 def app_client(data_root, monkeypatch):
@@ -34,7 +42,7 @@ def phone():
 
 @pytest.fixture
 def token(app_client):
-    return app_client.post("/companion/enable").json()["token"]
+    return _enable_and_pair(app_client)
 
 
 def bearer(t):
@@ -86,7 +94,11 @@ def test_every_route_is_allowlisted_or_local_only(app_client, token):
         path = re.sub(r"\{[^}]+\}", "1", r.path)
         for method in r.methods - {"HEAD", "OPTIONS"}:
             resp = p.request(method, path, headers=bearer(token))
-            if companion.remote_allowed(r.path.split("{")[0].rstrip("/") or r.path) or companion.remote_allowed(path):
+            if (method, r.path) in companion.LOCAL_ONLY_METHODS:                # 10.1 (C5b): delete ALL is this computer only
+                assert resp.status_code == 403, (method, r.path, resp.status_code)
+            elif r.path in companion.TOKEN_ROUTES:                                # 10.1: a device renews its own key
+                assert resp.status_code != 403, (method, r.path)
+            elif companion.remote_allowed(r.path.split("{")[0].rstrip("/") or r.path) or companion.remote_allowed(path):
                 assert resp.status_code != 403 or "only allowed" not in resp.text, (method, r.path)
             else:
                 assert resp.status_code == 403, (method, r.path, resp.status_code)

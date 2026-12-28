@@ -599,14 +599,11 @@ def apply_restore(token: str, kinds: list[str], replace_different: bool = False,
 
 
 def _safety_copy() -> Path:
-    dest = _backup_dir() / f"abhify-pre-restore-{datetime.now():%Y%m%d-%H%M%S}.db"
-    src = sqlite3.connect(lfs.db_path())
+    """10.1 (owner decision): the database copy before a category restore is encrypted for this Windows account and
+    verified (safety_copy.py). If it can't be made, the restore stops before anything changes."""
+    import safety_copy
     try:
-        b = sqlite3.connect(dest)
-        try:
-            src.backup(b)
-        finally:
-            b.close()
-    finally:
-        src.close()
-    return dest
+        return safety_copy.create_database("pre-restore", dest_dir=_backup_dir())
+    except Exception as e:
+        raise DataSyncError("Nothing was restored: Abhify.AI couldn't make an encrypted safety copy of your data first.",
+                            "safety") from e

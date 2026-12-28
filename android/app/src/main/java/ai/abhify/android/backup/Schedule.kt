@@ -34,6 +34,8 @@ data class BackupSchedule(
         !enabled -> null
         categories.isEmpty() -> "Choose at least one thing to back up."
         categories.any { it !in Backup.CATEGORIES } -> "Unknown backup category."
+        // 10.1 (owner): scheduled backups are always encrypted; without a stored passphrase nothing is written
+        !hasPassphrase -> NEED_PASSPHRASE
         folderUri == null -> if (driveRemoved) "Scheduled backups no longer go to Google Drive (7.2: uploads only happen when you start them). Choose a folder on this phone."
             else "Choose a folder on this phone to save scheduled backups."
         hour !in 0..23 || weekday !in 1..7 -> "Choose a valid time."
@@ -55,6 +57,7 @@ data class BackupSchedule(
 
     companion object {
         const val PREF = "backup_schedule"
+        const val NEED_PASSPHRASE = "Scheduled backups are always encrypted. Set a passphrase (8+ characters) to turn them on."
         fun parse(s: String?): BackupSchedule = runCatching {
             val o = JSONObject(s!!)
             BackupSchedule(o.optBoolean("enabled"), o.optBoolean("weekly"), o.optInt("hour", 2), o.optInt("weekday", 7),

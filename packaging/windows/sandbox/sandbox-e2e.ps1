@@ -112,6 +112,8 @@ Step "inference_on_cpu_no_gpu" ($ps -match "CPU" -or $R.gpu -notmatch "NVIDIA") 
 
 # ---------------------------------------------------------------- C. membership (requests through a tunnel header count as remote)
 $en = J "/companion/enable" "POST"
+# 10.1: turning access on gives a one-time pairing code; the owner's phone redeems it for its own key.
+$en = J "/companion/redeem" "POST" @{ code = $en.pair_code; device_name = "E2E owner phone" } 30 @{ "X-Forwarded-For" = "100.64.0.9" }
 $inv = J "/companion/invitations" "POST" @{ label = "E2E guest"; role = "member"; hours = 24 }
 $tunnel = @{ "X-Forwarded-For" = "100.64.0.9" }
 $red = J "/companion/redeem" "POST" @{ code = $inv.code; device_name = "E2E phone" } 30 $tunnel

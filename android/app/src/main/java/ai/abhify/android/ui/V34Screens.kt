@@ -55,6 +55,31 @@ private fun rememberSaver(onDone: (String) -> Unit): (String, ByteArray) -> Unit
     return { name, bytes -> pending = bytes; l.launch(name) }
 }
 
+/**
+ * 10.1 (owner): saves a backup with the system picker, then READS IT BACK and checks it ([Backup.check]) before saying
+ * "saved" and adding it to History. If the check fails nothing is recorded and the message says so.
+ */
+@Composable
+private fun rememberBackupSaver(b: BackupState, onDone: (String) -> Unit): (String, ByteArray, List<String>) -> Unit {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<Triple<ByteArray, List<String>, String?>?>(null) }
+    val l = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val p = pending; pending = null
+        if (uri != null && p != null) scope.launch {
+            val (bytes, cats, pass) = p
+            val problem = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: error("couldn't open the file")
+                    Backup.check(ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }, bytes, pass)
+                }
+            }.getOrElse { "Couldn't save: ${it.message}" }
+            if (problem == null) { b.record("This phone (file)", cats, bytes); onDone("Saved and checked (${Storage.human(bytes.size.toLong())}${if (pass != null) ", encrypted" else ", NOT encrypted"}).") }
+            else onDone("Not saved: $problem")
+        }
+    }
+    return { name, bytes, cats -> pending = Triple(bytes, cats, b.passFor(bytes)); l.launch(name) }
+}
+
 // ====================================================================== personal memory
 @Composable
 fun PersonalMemoryScreen(vm: AppViewModel) {
@@ -120,6 +145,7 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
                 OutlinedButton({ save("abhify-memory.md", m.exportMd().toByteArray()) }) { Text("Export Markdown") }
                 OutlinedButton({ vm.backup.toDrive(memoryOnly = true) }, enabled = vm.drive.busy.value == null) { Text("Back up to Drive") }
             }
+            Muted("Export JSON / Markdown is not encrypted: anyone who gets that file can read your memories. Use Backup & restore for an encrypted backup.")   // 10.1 (B6)
             Muted("A memory backup contains only your memories. Backups for Google Drive are always encrypted: set a passphrase (8+ characters) in Backup & restore first. Nothing is uploaded automatically.")
             if (m.items.isNotEmpty()) TextButton({ clearAll = true }) { Text("Delete all memories", color = LocalExtra.current.bad) }
         }
@@ -437,7 +463,7 @@ fun BackupScreen(vm: AppViewModel) {
     val b = vm.backup
     LaunchedEffect(Unit) { b.loadHistory() }
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    val save = rememberSaver { b.message.value = it }
+    val save = rememberBackupSaver(b) { b.message.value = it }
     val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) scope.launch {
         runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() } } }
             .onSuccess { b.load(it, "backup file") }.onFailure { b.message.value = "Couldn't read the file: ${it.message}" } } }
@@ -445,11 +471,18 @@ fun BackupScreen(vm: AppViewModel) {
         SettingsGroup("Create a backup") {
             Backup.CATEGORIES.keys.forEach { c -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(c in b.selected, { on -> if (on) b.selected += c else b.selected -= c }); Text(c) } }
-            OutlinedTextField(b.passphrase.value, { b.passphrase.value = it }, Modifier.fillMaxWidth(), label = { Text("Passphrase (8+ characters; required for Drive, optional for a file)") },
+            OutlinedTextField(b.passphrase.value, { b.passphrase.value = it }, Modifier.fillMaxWidth(), label = { Text("Passphrase (8+ characters)") },
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true)
-            Muted("Never included: API keys, Google tokens, passwords, signing keys, the AI model. Uploads to Google Drive are always encrypted (no passphrase, no upload). A file saved without a passphrase is readable by anyone who has it.")
+            Muted("Backups are encrypted with this passphrase. Keep it safe: if you forget it, nobody can open the backup, not even Abhify. Never included: API keys, Google tokens, passwords, signing keys, the AI model.")
+            // 10.1 (owner): saving without encryption is a separate, explicit choice with a warning; never a fallback
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(b.plaintext.value, { b.plaintext.value = it }); Text("Save without encryption (file only)")
+            }
+            if (b.plaintext.value) Text("Warning: anyone who gets this file can read everything in it (chats, memories, notes). Uploads to Google Drive stay encrypted.",
+                color = LocalExtra.current.warn, style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ scope.launch { try { val (n, bytes) = b.create(); save(n, bytes); b.record("This phone (file)", b.selected.toList(), bytes) } catch (e: IllegalArgumentException) { b.message.value = e.message } } },
+                Button({ b.fileProblem()?.let { b.message.value = it } ?: scope.launch {
+                        try { val cats = b.selected.toList(); val (n, bytes) = b.create(cats); save(n, bytes, cats) } catch (e: IllegalArgumentException) { b.message.value = e.message } } },
                     enabled = b.selected.isNotEmpty()) { Text("Save to a file") }
                 OutlinedButton({ b.toDrive() }, enabled = b.selected.isNotEmpty() && vm.drive.busy.value == null) { Text("Upload to Drive") }
             }
@@ -544,11 +577,15 @@ private fun ScheduleCard(vm: AppViewModel) {
             Text("${cfg.keep}", fontWeight = FontWeight.SemiBold); TextButton({ cfg = cfg.copy(keep = (cfg.keep + 1).coerceAtMost(30)) }, Modifier.semantics { contentDescription = "Keep one more" }) { Text("+") }
             Text("per place")
         }
-        Muted("Older scheduled backups beyond this number are removed — only ones Abhify made for this schedule in that folder. Manual backups and other files are never touched. The newest always stays.")
+        // 10.1 (owner decision): the existing keep-N retention stays; it is spelled out so nobody is surprised
+        Muted("Keeps the newest ${cfg.keep} scheduled backups in each place (default 5). When a new scheduled backup has been saved and checked, " +
+            "older scheduled ones beyond ${cfg.keep} are removed: deleted from the phone folder, or moved to Google Drive's trash. " +
+            "Only backups Abhify made for this schedule count; manual backups and other files are never touched, and the newest always stays. " +
+            "The Windows app never deletes backups on its own.")
         OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text(if (b.schedulePassSet.value) "Passphrase is saved (type to change)" else "Passphrase (8+, recommended)") },
+            label = { Text(if (b.schedulePassSet.value) "Passphrase is saved (type to change)" else "Passphrase (8+, required)") },
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-        Muted("Stored encrypted with this phone's Keystore so backups can run unattended. Without it, a backup can't be restored — keep it somewhere safe.")
+        Muted("Scheduled backups are always encrypted. The passphrase is stored encrypted with this phone's Keystore so backups can run unattended. Without it, a backup can't be restored — keep it somewhere safe. Forgetting it pauses the schedule.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ if (b.saveSchedule(cfg, pass.ifEmpty { null })) pass = "" }) { Text("Save schedule") }
             OutlinedButton(b::backupNow, enabled = cfg.categories.isNotEmpty()) { Text("Back up now") }

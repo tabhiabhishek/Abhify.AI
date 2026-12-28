@@ -276,7 +276,9 @@ def create_backup(label: str = "manual", dest_dir: Path | None = None, schema_ve
     dest_dir = dest_dir or backups_dir()
     dest_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = dest_dir / f"abhify-backup-{label}-{stamp}.zip"
+    out, n = dest_dir / f"abhify-backup-{label}-{stamp}.zip", 2
+    while out.exists():                                     # 10.1: two backups in one second never overwrite each other
+        out, n = dest_dir / f"abhify-backup-{label}-{stamp}-{n}.zip", n + 1
     with tempfile.TemporaryDirectory(dir=cache_dir()) as tmp:
         tmp_root = Path(tmp)
         for rel in BACKUP_INCLUDE:
@@ -308,11 +310,26 @@ def _ignore_sqlite_journals(_dir: str, names: list[str]) -> list[str]:
     return [n for n in names if n.endswith(("-wal", "-shm", "-journal"))]
 
 
+SAFETY_LABELS = ("pre-upgrade", "pre-schema", "pre-restore")
+
+
+def backup_kind(name: str) -> dict[str, Any]:
+    """10.1: encrypted (.abz, .abx) or not; and whether the app made it on its own as a safety copy (before an update, a
+    database upgrade or a restore). Safety copies stay on this computer, next to the data they copy. Since 10.1 (owner
+    decision) they are encrypted with a key protected by the Windows account (safety_copy.py); copies made by earlier
+    versions are plain and are listed as such (never changed or deleted on their own)."""
+    encrypted = name.endswith((".abz", ".abx"))
+    safety = any(f"-{s}" in name for s in SAFETY_LABELS)
+    return {"encrypted": encrypted, "kind": "safety copy" if safety else "backup"}
+
+
 def list_backups() -> list[dict[str, Any]]:
     out = []
     for f in sorted(backups_dir().glob("abhify-*"), key=lambda p: p.stat().st_mtime, reverse=True):
+        if f.name.endswith(".part"):                         # 10.1: an unfinished encrypted backup is never listed
+            continue
         out.append({"name": f.name, "size": f.stat().st_size,
-                    "created": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds")})
+                    "created": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds"), **backup_kind(f.name)})
     return out
 
 
@@ -351,34 +368,75 @@ def stage_restore(zip_path: Path, max_schema: int) -> dict[str, Any]:
     return manifest
 
 
+RESTORE_NOT_APPLIED = ("The restore was not applied: Abhify.AI couldn't make an encrypted safety copy of your current data "
+                       "first, so nothing was changed. Choose the backup again to retry.")
+
+
+def _restore_items(scope: str) -> list[str]:
+    """What a restore replaces: everything a full backup holds, or (a database-only safety copy) the database alone.
+    The database's -wal/-shm files belong to it and move with it."""
+    items = ["data/abhify.db"] if scope == "database" else list(BACKUP_INCLUDE)
+    if "data/abhify.db" in items:
+        items += ["data/abhify.db-wal", "data/abhify.db-shm"]
+    return items
+
+
 def apply_pending_restore() -> dict[str, Any] | None:
     """Run at startup BEFORE databases are opened.
 
-    The current data is moved aside to backups/pre-restore-<time>/ (not deleted),
-    then the staged backup is moved into place.
+    10.1 (owner decision): first an encrypted safety copy of the current data is made and verified
+    (backups/abhify-backup-pre-restore-<time>.abz, opened only by this Windows account). If that fails, the restore is
+    cancelled and nothing changes: there is no unencrypted fallback. Then the staged backup is moved into place; the
+    previous plain files are removed only after everything is in place (on a failure they are put back).
     """
+    import safety_copy
     pending = cache_dir() / "restore-pending.json"
     staging = cache_dir() / "restore-staging"
     if not pending.exists() or not staging.exists():
         return None
     manifest = json.loads(pending.read_text(encoding="utf-8"))
-    aside = backups_dir() / f"pre-restore-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
-    aside.mkdir(parents=True)
-    for rel in BACKUP_INCLUDE:
-        cur = root() / rel
-        if cur.exists():
-            (aside / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(cur), str(aside / rel))
-    for rel in BACKUP_INCLUDE:
-        new = staging / rel
-        if new.exists():
-            (root() / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(new), str(root() / rel))
+    scope = "database" if manifest.get("scope") == "database" else "full"
+    items = _restore_items(scope)
+    copy = None
+    if any((root() / rel).exists() for rel in items):
+        try:
+            copy = safety_copy.create_full("pre-restore") if scope == "full" else safety_copy.create_database("pre-restore")
+        except Exception as e:                                   # never apply a restore without the encrypted copy
+            log.error("Restore not applied: the encrypted safety copy failed (%s)", type(e).__name__)
+            shutil.rmtree(staging, ignore_errors=True)
+            pending.unlink(missing_ok=True)
+            return {"applied": False, "error": RESTORE_NOT_APPLIED, "restored": None, "previous_data": None}
+    old = cache_dir() / f"restore-previous-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    old.mkdir(parents=True)
+    moved_out: list[str] = []
+    moved_in: list[str] = []
+    try:
+        for rel in items:
+            cur = root() / rel
+            if cur.exists():
+                (old / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(cur), str(old / rel))
+                moved_out.append(rel)
+        for rel in items:
+            new = staging / rel
+            if new.exists():
+                (root() / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(new), str(root() / rel))
+                moved_in.append(rel)
+    except Exception:
+        for rel in moved_in:                                     # put everything back as it was
+            shutil.move(str(root() / rel), str(staging / rel))
+        for rel in moved_out:
+            shutil.move(str(old / rel), str(root() / rel))
+        raise
+    shutil.rmtree(old, ignore_errors=True)                       # the encrypted, verified copy holds the previous data
     shutil.rmtree(staging, ignore_errors=True)
     pending.unlink()
     ensure_layout()
-    log.warning("Restored backup from %s; previous data kept in %s", manifest.get("created"), aside)
-    return {"restored": manifest, "previous_data": str(aside)}
+    log.warning("Restored backup from %s; previous data kept in the encrypted safety copy %s", manifest.get("created"),
+                copy.name if copy else "(there was none)")
+    return {"applied": True, "restored": manifest, "scope": scope, "previous_data": str(copy) if copy else None,
+            "safety_copy": copy.name if copy else None}
 
 
 # --------------------------------------------------------------------------- relocation
@@ -419,6 +477,9 @@ def relocate_data_dir(new_root: Path) -> dict[str, Any]:
             shutil.copytree(src, dst, ignore=_ignore_sqlite_journals)
             for db in src.rglob("*.sqlite3"):
                 _sqlite_copy(db, dst / db.relative_to(src))
+    keys = cur / "secrets" / "safety-copies"                  # 10.1: so safety copies stay readable after a move
+    if keys.is_dir():                                         # (the key files open only for this Windows account)
+        shutil.copytree(keys, new_root / "secrets" / "safety-copies")
     copied = dir_size(new_root)
     if copied < need * 0.5:                                   # sanity check (journals excluded)
         raise ValueError("Copy verification failed; the old location is still in use")

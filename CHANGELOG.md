@@ -3,6 +3,75 @@
 All notable changes to Abhify.AI. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 The database schema version is listed separately, because not every release changes it.
 
+## [10.1.0-dev.2]: Security and Recovery, after the owner's first review (development build)
+
+The owner reviewed 10.1.0-dev.1 on 2026-12-28 and approved it with five decisions. Still **no database schema change** (v7, with the separate device-key table: decision 1), **no new Android permission, no new dependency.**
+
+- **Windows safety copies are encrypted (decision 3).**
+  - **What:** the copies the app makes on its own: before an update (`abhify-backup-pre-upgrade-*.abz`), before a database upgrade (`abhify-pre-schema-v*-*.abz`, the database only), before a restore (`abhify-backup-pre-restore-*.abz`), and before a Data & Sync restore (`abhify-pre-restore-*.abz`, the database only).
+  - **How:** a random 256-bit key protected by Windows for the signed-in account (DPAPI, as API keys already are), in `secrets\safety-copies\`, never in a backup. No passphrase. The usual `.abz` format (AES-256-GCM), with `"kdf": "windows-user"` in the header. Each copy is read back and checked before it counts. A key file is never overwritten, so older copies stay readable.
+  - **Never a plain fallback:** if a copy can't be encrypted, the step stops. The database isn't upgraded; the restore is cancelled with your data unchanged (Backups says why); the installer logs a warning; a Data & Sync restore changes nothing.
+  - **Rollback:** each safety copy has **Check & restore…** in the backup list (opened with the Windows account, previewed, restored on the next start). A database-only copy puts back the database alone. A restore no longer leaves a plain `pre-restore-<time>` folder: the data it replaces is in the encrypted copy.
+  - **Limits:** a safety copy opens only on this PC under the same Windows account. Copies made by earlier versions stay as they were, labelled "not encrypted (made by an earlier version)". The update **from 10.0.0** still makes a plain pre-upgrade `.zip`, because the installer runs the old version's code for that step.
+- **Phone backup retention spelled out (decision 2):** the scheduled-backup card says how many are kept (default 5), that older scheduled ones are removed only after a new one was saved and checked (deleted from the phone folder, or moved to Drive's trash), and that the Windows app never deletes backups on its own. The behaviour itself is unchanged.
+- **Re-pairing and the certificate (decisions 4 and 5):** step-by-step re-pairing for phones that used the old `http://` address (Tailscale unchanged); the fingerprint check is spelled out, with "don't continue if it differs or you can't see it", on the PC and in `docs/MOBILE_INSTALLATION.md`; the microphone and app-install limits of a self-made certificate are documented.
+- **Release checks:** the Sandbox opens the encrypted `--backup` copy inside the Sandbox to check what it holds.
+
+## [10.1.0-dev.1]: Security and Recovery (Stage 1 of the production-readiness roadmap; development build)
+
+Approved by the owner on 2026-12-28 as 10.1 (decisions 1–6). Plan: `docs/ABHIFY_10_1_IMPLEMENTATION_PLAN.md`. Built on 10.0.0's source in its own worktree, so the 10.0.0 release stays independent. **No database schema change** (Windows v7, Android v17), **no new Android permission, no new dependency.**
+
+- **Encrypted backups by default.**
+  - **Windows:** Backup now and Export ask for a passphrase (10+ characters) and write `.abz` (AES-256-GCM, PBKDF2-SHA-256, 600,000 rounds, authenticated in 4 MB chunks). Each file is written under a temporary name, read back in full and checked, then renamed; a failure leaves nothing. A file is never overwritten.
+  - **Plain backups:** only as an explicit choice after a warning. The old `GET /backup/export` (plain zip) answers 410.
+  - **Restore:** shows what a file holds before anything changes (preview, then confirm).
+  - **Safety copies:** pre-upgrade, pre-schema and pre-restore copies stay plain, on this computer, labelled "safety copy". Nothing is deleted automatically. (Changed in 10.1.0-dev.2.)
+  - **Android:**
+    - a passphrase is required, unless "Save without encryption" is ticked (with a warning);
+    - the saved file is read back and checked before History says "Saved and checked";
+    - scheduled backups are always encrypted, never plain; forgetting the passphrase pauses them;
+    - new files use 600,000 rounds, and files are read only with 100,000–5,000,000 rounds (9.x files with 210,000 still open);
+    - the memory export warns that it isn't encrypted.
+  - **Web:**
+    - 600,000 rounds (10.0 files with 310,000 still open), with bounds;
+    - the file is opened again before it downloads;
+    - a restore preview;
+    - the connection to a computer, consents and the privacy log are never exported or restored.
+- **Older backups restore.**
+  - `backend/tests/data/legacy_backups/` holds a full zip and an `.abx` made by **running the 9.8.0 and 9.9.0 backend code** with fake data. They are restored by tests.
+  - Android 9.x formats (210k rounds and plain) and the 10.0 Web format are restored by tests.
+- **Paired devices.**
+  - **Pairing:** a one-time pairing code (15 minutes, single use) replaces showing the key; the key is given only in the redeem response. Old `#pair=` links still work.
+  - **Expiry and renewal:**
+    - a device unused for 90 days stops, and is told why;
+    - devices paired before 10.1 got a full 90 days;
+    - keys renew weekly, with a 5-minute grace;
+    - an old key used after that stops the device as a likely copied key.
+  - **The PC:** lists Expired or revoked devices with the reason, plus Pair again. The bookkeeping is an additive side table, `member_tokens`; the schema version is unchanged, so 10.0 can still open the database.
+  - **Limits:**
+    - pairing attempts are counted by the real peer address (a forwarded-for header counts only from the PC itself), and the table is bounded;
+    - per device per minute: chat 30, voice 20, uploads 10, with a 429 and Retry-After;
+    - the PC itself is never limited.
+  - **Privileges:** deleting all chats or all memories is this-computer only.
+  - **Redaction:** bare provider keys are masked in logs and in remote answers.
+  - **SQL:** a test fails on any new SQL built from unreviewed parts, and injection strings are only text.
+- **HTTPS on the local network** (the owner's choice):
+  - with LAN access on, the network is served only over HTTPS (port 8443 or the next free one), with this PC's own certificate (ECDSA P-256, 2 years, in `secrets/`, never in a backup);
+  - the fingerprint is shown on the PC;
+  - plain HTTP stays on 127.0.0.1;
+  - **phones paired over the old http:// address pair again once**.
+- **Security headers:**
+  - a Content-Security-Policy (inline start-up scripts allowed by hash only; no eval, no plugins, no framing) and nosniff, no-referrer, DENY and Permissions-Policy on everything the Windows app serves;
+  - the standalone Web copy carries a `<meta>` policy;
+  - the news-picture inline handler became a listener;
+  - `web_csp_check.py` opens every tab and a Mermaid diagram in Chrome with a negative control.
+- **Every chat on Windows:** `GET /conversations?limit&offset&q` (default 50 as before, at most 200, with total and next_offset); History has a title search and Show older.
+- **Stall detection:**
+  - chat and embedding calls to Ollama stop when nothing arrives for 300 s (chat) or 600 s (embeddings), with no cap on a long answer that keeps coming;
+  - the page's stream reader stops after 330 s of silence;
+  - nothing half-written is saved.
+- **Docs:** `ABHIFY_RECOVERY_PROCEDURE.md` (new), `MEMBERSHIP_AND_REGISTRATION.md` and `MOBILE_SETUP.md` (referenced by the code, now written), `MOBILE_INSTALLATION.md` (HTTPS, fingerprint, pairing codes), and the backup sections of the install, update and release docs.
+
 ## [Unreleased: 10.0.0-dev.7]: gaps found by the 9.8 / 9.9 / 10.0 check: media in the privacy firewall, model downloads through the gate, the phone's Open button and Home review (source only)
 
 A check of every 9.8, 9.9 and 10.0 deliverable against the code found these gaps; this step closes the ones below. What is still open is listed in `docs/ABHIFY_10_0_RELEASE_READINESS.md`.

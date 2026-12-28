@@ -83,5 +83,7 @@ NSIS signs `Uninstall.exe` and the installer through `packaging\windows\sign.ps1
 
 ## Rollback
 - **App:** install the previous installer. Data is untouched.
-- **Data after a schema migration:** older apps refuse newer schemas, so restore `abhify-backup-pre-upgrade-*.zip` (Settings → Restore) or the automatic `abhify-pre-schema-vN-*.db`.
+- **Data after a schema migration:** older apps refuse newer schemas, so restore the `abhify-backup-pre-upgrade-*` or `abhify-pre-schema-vN-*` safety copy in the newer version first (Check & restore…; since 10.1 encrypted for the Windows account, no passphrase).
+- **10.1 safety copies:** `tests/test_safety_copies_101.py` (encrypted, verified, no plain fallback, rollback of an update, a database upgrade and a restore); the Sandbox opens the `--backup` copy inside the Sandbox.
+- **10.1 release checks:** `web_csp_check.py` (Content-Security-Policy in a real browser, Windows-served and standalone, with a negative control) and `tests/test_legacy_restore_101.py` (backups made by running the 9.8.0 and 9.9.0 code restore).
 - **Never** downgrade a database in place.

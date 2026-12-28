@@ -58,15 +58,22 @@ The app listens on **127.0.0.1 only**. Other devices can reach it only if you tu
 
 Run the newer installer. It:
 1. stops Abhify.AI if it's running
-2. **backs up your data** to `%LOCALAPPDATA%\AbhifyAI\data\backups\abhify-backup-pre-upgrade-<time>.zip`
+2. **backs up your data** to `%LOCALAPPDATA%\AbhifyAI\data\backups\abhify-backup-pre-upgrade-<time>.abz` (encrypted for your Windows account; `.zip` when updating from 10.0.0 or earlier, because the old version makes this copy)
 3. replaces only the program files
 
-On the next start, any database migration also takes its own automatic backup (`abhify-pre-schema-vN-*.db`). Models and settings are never overwritten.
+On the next start, any database migration also takes its own automatic, encrypted copy of the database (`abhify-pre-schema-vN-*.abz`); if that copy can't be made, the database isn't upgraded. Models and settings are never overwritten.
 
 **If an upgrade goes wrong:**
 1. Reinstall the previous version's installer. Your data folder is untouched.
-2. If the database was already migrated by the newer version, the older app refuses to open it (by design). Restore the pre-upgrade backup instead: Settings → System & data → **Restore…**, choose `abhify-backup-pre-upgrade-*.zip`, then restart.
-3. Your current data is kept in `data\backups\pre-restore-<time>\`, never deleted.
+2. If the database was already migrated by the newer version, the older app refuses to open it (by design). In the newer version, restore the pre-upgrade copy first: Settings → System & data → **Check & restore…** next to `abhify-backup-pre-upgrade-*`, then restart, then install the older version.
+3. Before a restore is applied, your current data is saved as an encrypted safety copy (`abhify-backup-pre-restore-<time>.abz`); it is never deleted automatically.
+
+**Safety copies (10.1, owner decision).** The pre-upgrade, pre-schema and pre-restore copies are made automatically, stay
+on this computer, and are **encrypted with a key Windows protects for your account** (no passphrase; they open only on this
+PC under the same Windows account). If one can't be encrypted, the step that needed it stops; nothing is saved
+unencrypted. Copies made by earlier versions stay as they were and are labelled "not encrypted". Backups you make yourself
+are encrypted with your passphrase (`.abz`). Nothing is ever deleted automatically.
+See [ABHIFY_RECOVERY_PROCEDURE.md](ABHIFY_RECOVERY_PROCEDURE.md).
 
 ## Uninstall
 

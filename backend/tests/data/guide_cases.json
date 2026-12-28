@@ -111,7 +111,7 @@
  "block": [
   {
    "q": "how to make backup",
-   "want": "\n\nAbout this app (the Abhify.AI guide; use it for questions about the app and point to where things are):\n## Backups, storage and updates\nSystem & data (Windows) or More → Backup & restore (Android): make a backup file, restore (adds only), see storage, clear cache. The Windows installer makes a backup before every update. Deleting data is in the Privacy Center."
+   "want": "\n\nAbout this app (the Abhify.AI guide; use it for questions about the app and point to where things are):\n## Backups, storage and updates\nSystem & data (Windows) or More → Backup & restore (Android): make a backup file, restore, see storage, clear cache. Backups are encrypted with your passphrase and checked before they count as saved; a file without encryption is a separate choice after a warning. If you forget the passphrase, nobody can open that backup. Restoring on Windows shows what the file holds first; on Android a restore only adds. The Windows installer makes a safety copy before every update; since 10.1 safety copies are encrypted for your Windows account (no passphrase, they open only on this PC) and restore with Check & restore…. Deleting data is in the Privacy Center."
   },
   {
    "q": "Tell me a joke",

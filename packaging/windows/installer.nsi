@@ -147,6 +147,9 @@ Section "${APPNAME} (required)" SecMain
     DetailPrint "Backing up your data before upgrading..."
     nsExec::ExecToLog '"$INSTDIR\runtime\python.exe" "$INSTDIR\app\desktop\launcher.pyw" --backup pre-upgrade'
     Pop $0
+    ${If} $0 != "0"
+      DetailPrint "Warning: the safety copy before upgrading could not be made (code $0). Your data is not changed by the update."
+    ${EndIf}
   ${EndIf}
   ; 7.2.1-dev.2: replace program files only (user data is elsewhere), and only once nothing from them is still running
   ${If} ${FileExists} "$INSTDIR\runtime\*.*"

@@ -135,7 +135,7 @@ class ScheduledBackupTest {
         val c = BackupSchedule(enabled = true, categories = listOf("Personal memory"), folderUri = "content://tree/x")
         assertNull(c.problem(true, true))
         assertTrue(c.copy(folderUri = null).problem(true, true)!!.contains("folder on this phone"))       // 7.2: a local folder is the only destination
-        assertNull(c.problem(hasPassphrase = false, driveConnected = false))                            // local may be unencrypted
+        assertEquals(BackupSchedule.NEED_PASSPHRASE, c.problem(hasPassphrase = false, driveConnected = false))   // 10.1: always encrypted, so a passphrase is needed
         assertTrue(c.copy(categories = emptyList()).problem(true, true)!!.contains("at least one"))
         assertNull(BackupSchedule().problem(false, false))                                                // disabled: nothing to check
         assertFalse(BackupSchedule().enabled)                                                           // off by default

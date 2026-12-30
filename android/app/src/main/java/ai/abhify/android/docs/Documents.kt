@@ -45,8 +45,10 @@ object Documents {
         if (bytes.size > MAX_BYTES) throw DocumentException("$name is larger than ${MAX_BYTES / 1024 / 1024} MB.")
         val ext = name.substringAfterLast('.', "").lowercase()
         if ((ext == "pdf" || mime == "application/pdf") && pdf == null) throw DocumentException("PDF reading isn't available yet. Save the PDF as TXT or DOCX and attach that.")
-        if (mime?.startsWith("image/") == true || ext in setOf("png", "jpg", "jpeg", "webp", "gif", "heic"))
-            throw DocumentException("Reading text from images (OCR) isn't available yet.")
+        // 10.4.0-dev.2 (B9): JPG, PNG and WebP are read with text recognition before this (DocumentReader); others can't be yet
+        if (mime?.startsWith("image/") == true || ext in setOf("png", "jpg", "jpeg", "webp", "gif", "heic", "heif"))
+            throw DocumentException(if (ext in setOf("png", "jpg", "jpeg", "webp")) "Reading text from images (OCR) isn't available here."
+                else "${ext.uppercase().ifBlank { "This" }} images can't be read yet. Save it as JPG or PNG and attach that: text in JPG, PNG and WebP images is read on this phone (OCR).")
         if (ext == "doc" || mime == "application/msword") throw DocumentException("Old Word (.doc) files aren't supported. Save it as .docx and attach that.")   // 8.11
         val kind = kindOf(name, mime) ?: throw DocumentException("$name isn't a supported document. Use PDF, TXT, MD, CSV, DOCX, XLSX or PPTX.")
         val raw = when (kind) { "DOCX" -> docx(bytes); "XLSX" -> xlsx(bytes); "PPTX" -> pptx(bytes); "PDF" -> pdf!!(bytes); else -> text(bytes) }

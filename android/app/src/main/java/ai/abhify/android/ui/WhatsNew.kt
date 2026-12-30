@@ -14,15 +14,16 @@ import androidx.compose.ui.unit.dp
  * build. 9.2 (owner): the card shows THIS version's features and comes back once for every new build (REV changes per build).
  */
 object WhatsNew {
-    const val VERSION = "10.1"
+    const val VERSION = "10.4"
     /** The card's revision, stored when "Got it" is pressed: the app version, so each new build shows its news once. */
     val REV: String = ai.abhify.android.BuildConfig.VERSION_NAME
     const val PREF = "whats_new_seen"
-    val ITEMS = listOf(            // 10.1.0: Security and Recovery
-        "Encrypted backups" to "a backup now needs a passphrase (or an explicit \"Save without encryption\"), and is read back and checked before it says saved.",
-        "Scheduled backups" to "always encrypted: without a stored passphrase nothing is written, and forgetting the passphrase pauses the schedule.",
-        "Stronger keys" to "new backups use 600,000 key rounds; backups from earlier versions still open.",
+    val ITEMS = listOf(            // 10.4.0: UI/UX & accessibility (10.1's backup news kept)
+        "Steadier pages" to "loading placeholders look like what is coming, and History, Memory, Study, Career and Search no longer flash \"nothing here\" before they load. Offline and errors look different from empty, with Try again.",
+        "Quicker switches" to "lesson and exercise done, pin, archive and favourites show at once; if saving fails the change is undone and you're told. Deleting still asks first. Reduce animations keeps pages still.",
+        "Encrypted backups" to "unchanged from 10.1: a backup needs a passphrase (or an explicit \"Save without encryption\") and is checked before it says saved.",
         "Forgot the passphrase?" to "nobody can open that backup, not even Abhify. Keep it somewhere safe, apart from the file.",
+        "Clearer privacy" to "online AI gets your current question only, and the settings now say so. Deleting a course also clears its Due today items.",   // 10.4.0-dev.2
     )
 
     /** Pure: due when this revision wasn't seen yet and the app was already set up before (an update, not a new install). */

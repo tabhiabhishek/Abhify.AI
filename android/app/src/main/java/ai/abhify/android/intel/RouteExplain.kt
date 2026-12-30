@@ -26,12 +26,11 @@ object RouteExplain {
             else -> "${i.mode.label}: ${label(plan[0])}, then ${plan.drop(1).joinToString(", then ") { label(it) }} if it fails before answering"
         }
         val online = plan.any { it is Route.Personal || it is Route.Server }
-        val privacy = if (!online) "Everything stays on this phone." else listOf(
-            "Online answers get your question" + (if (historyOnline) " and recent chat" else ""),
-            if (memoriesOnline) "relevant memories" else null,
-            if (knowledgeOnline) "knowledge passages after you agree" else null,
-        ).filterNotNull().joinToString(", ") + ". " + listOfNotNull(if (!memoriesOnline) "Memories" else null, if (!knowledgeOnline) "documents/knowledge" else null)
-            .takeIf { it.isNotEmpty() }?.let { it.joinToString(" and ") + " stay on this phone." }.orEmpty()
+        // 10.4.0-dev.2 (H5): what really goes online since 9.0 (the AI Privacy Firewall), whatever the older sharing switches say
+        // (memoriesOnline, knowledgeOnline and historyOnline no longer change what is sent; kept so callers are unchanged)
+        val privacy = if (!online) "Everything stays on this phone." else
+            "Online answers get your current question (and public live results it needs) only. Earlier messages, memories, " +
+                "documents/knowledge and your name stay on this phone."
         val heavy = focus == Intelligence.Focus.CODING || focus == Intelligence.Focus.RESEARCH
         val hint = if (heavy && plan.firstOrNull() == Route.Device && i.usableProviders.isNotEmpty() && i.online && i.onlineAllowed)
             "Long code reviews and research may be better with ${i.usableProviders.first().title}: switch to Online AI in the header if you want (it isn't switched for you)." else null

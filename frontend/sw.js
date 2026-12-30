@@ -10,10 +10,10 @@
 
    Bump CACHE_VERSION whenever shell files change, so users get the update.
    ===================================================================== */
-const CACHE_VERSION = 'abhify-v10.1.0-dev.3';
+const CACHE_VERSION = 'abhify-v10.4.0-dev.2';
 // 5.6 Neural UI (7.0: Synapse, fonts bundled): the shell changed within the same app version, so the cache name carries a shell revision too
 // (installed browsers drop the old cache and fetch the new shell). Bump SHELL_REV whenever shell files change.
-const SHELL_REV = 'ui1013.1';
+const SHELL_REV = 'ui1040.1';
 const CACHE_NAME = `${CACHE_VERSION}+${SHELL_REV}`;
 const SHELL = [
   './',
@@ -62,6 +62,13 @@ const SHELL = [
   './command-ui.js',        // 10.0 dev.3: the command center in chat
   './integrations-ui.js',   // 10.0 dev.4: Integrations
   './related-ui.js',        // 10.0 dev.4: the Related panel
+  './perf-ui.js',           // 10.2 (P5): the Performance Center
+  './perf-core.js',
+  './assist-core.js',       // 10.3 (P5-P7): understanding requests (the same cases as Windows and the phone)
+  './assist-ui.js',
+  './vocab-core.js',        // 10.3 (P1): personal vocabulary rules
+  './vocab-ui.js',
+  './bench-ui.js',          // 10.3 (P4): record benchmark clips (Windows)
   './web-backup.js',        // 10.0 dev.5: the Web app's backup file
   './intent-core.js',       // 10.0 dev.1: command center rules
   './destinations.json',    // 10.0 dev.1: the one list of pages

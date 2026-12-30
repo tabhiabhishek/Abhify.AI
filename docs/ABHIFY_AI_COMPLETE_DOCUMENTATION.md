@@ -753,6 +753,7 @@ Total: 213 method+path entries in 35 groups.
 | GET | `/models` | this computer only | Chat models installed in Ollama and the default for new chats (for the chat's model picker); 7.1: plus the sel |
 | PUT | `/models/default` | this computer only |  |
 | PUT | `/models/conversation/{conversation_id}` | this computer only | 7.0: this conversation's model (the chat's model picker). Checked against Ollama; a failure keeps the previous |
+| GET | `/models/advice` | this computer only | 10.3: the best installed model for each kind of work (conversation, reasoning, coding, documents, summaries, research, Hindi & Hinglish, translation), with reasons, plus the catalog model that would suit it best if it isn't installed and fits this computer. Advice only: nothing switches or downloads. |
 | DELETE | `/models/{name:path}` | this computer only | 7.0 Model Library: removes an installed Ollama model. Needs confirm=true; the default chat model and the |
 
 #### `/news`
@@ -908,7 +909,8 @@ Total: 213 method+path entries in 35 groups.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET | `/system/performance` | this computer only | One real sample: CPU, RAM, NVIDIA GPU/VRAM, models loaded in Ollama, speed of the last answer. |
-| GET | `/system/diagnostics` | this computer only |  |
+| GET | `/system/diagnostics` | this computer only | 10.2: hardware facts (GPU list, data-folder size) are read in a worker thread and kept for 60 s; `hardware_age_s` and `hardware_cached` say how old they are; `?fresh=1` measures again. |
+| GET | `/system/perf-center` | this computer only | 10.2: numbers for the Performance Center: server start-up time, server memory, data-folder size and free space, GPUs, and how old the hardware facts are. Sizes only, no file names; nothing leaves the PC. |
 | GET | `/system/integrity` | this computer only | 9.6: start-up integrity report (database quick check, readable settings/consent/memory files, data folders). Read-only: never repairs; `?refresh=true` checks again |
 | GET | `/models/health` | this computer only | 9.6 (D4): the last model that answered here and models that failed to load (names and times only) |
 | POST | `/system/data-location` | this computer only |  |
@@ -960,6 +962,13 @@ Total: 213 method+path entries in 35 groups.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET | `/voice/status` | this computer; paired phones only if allow-listed | 7.1: the local speech engine: library present, model installed (checked offline), download size and progress. |
+| GET | `/voice/vocab` | this computer only | 10.3: your personal vocabulary (words and phrases with optional "sounds like" spellings and a language). Kept on this computer and in backups; never synced or sent anywhere. |
+| POST | `/voice/vocab` | this computer only | 10.3: add a word (checked: no common words as sound-alikes, no duplicates, up to 200 words). |
+| PUT | `/voice/vocab/{eid}` | this computer only | 10.3: change a word. |
+| DELETE | `/voice/vocab/{eid}` | this computer only | 10.3: delete a word from your vocabulary. |
+| GET | `/voice/bench/clips` | this computer only | 10.3: the fixed benchmark sentences and the benchmark clips recorded on this computer (counts per language). |
+| POST | `/voice/bench/clips` | this computer only | 10.3: save one benchmark clip (audio + the exact reference + pseudonymous speaker code) in `data/voice-bench/clips`; never uploaded, synced or backed up. |
+| DELETE | `/voice/bench/clips/{cid}` | this computer only | 10.3: delete one recorded benchmark clip. |
 | POST | `/voice/model/download` | this computer only | 7.1: downloads the local speech model ONLY when the user confirmed it (the size is shown first). Runs in the b |
 | PUT | `/voice/model` | this computer only | 8.13: chooses the speech model (base, small, medium). Nothing is downloaded here; a missing model downloads only after Download is pressed |
 | GET | `/voice/wake` | this computer only | Wake-phrase settings and engine state. The open page calls this about once a second with visible=1: the engine |

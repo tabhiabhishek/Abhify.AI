@@ -18,6 +18,7 @@ from typing import Any
 import httpx
 
 from config import get_settings
+import net_tls  # 10.2: one shared TLS context (see net_tls.py)
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_QUESTION = 1000
@@ -140,11 +141,13 @@ async def ask(image_b64: str, question: str, model: str | None = None) -> dict[s
         raise LookupError("No image model is installed yet. Choose one under Ask about an image and press Download.")
     fits = {m["name"]: m["fit"]["fits"] for m in st["models"]}
     name = model if model in st["installed"] else pick(st["installed"], q, fits)          # 9.9: chosen by the question
+    import ollama_location                                    # 10.4.0-dev.2 (H2): images are only read on this computer
+    ollama_location.refuse(name, "Your image")
     body = {"model": name, "stream": False, "options": {"temperature": 0.2, "num_predict": 600},
             "messages": [{"role": "user", "content": q, "images": [base64.b64encode(data).decode("ascii")]}]}
     url = get_settings().ollama_base_url
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=TIMEOUT_S) as client:
             r = await client.post(f"{url}/api/chat", json=body)
     except httpx.HTTPError as e:
         raise RuntimeError(f"The image model didn't answer ({type(e).__name__}).") from e

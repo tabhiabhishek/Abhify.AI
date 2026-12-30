@@ -231,6 +231,9 @@ REVIEWED = {
     "folder_watcher.py": "local files", "local_file_service.py": "local files", "chat_files.py": "local files", "consent.py": "local",
     "memory_saver.py": "Ollama on 127.0.0.1 only (releases models when no window is open)",
     "model_discovery.py": "read-only Hugging Face model search; the search words pass privacy_firewall.guard('discovery')",
+    "net_tls.py": "10.2: builds httpx's default TLS context once for the other modules' clients (makes no connection)",
+    "ollama_location.py": "10.4.0-dev.2 (H2): resolves the Ollama address (no user text); chat with a remote/cloud Ollama model only via "
+                          "stream_chat, which needs the firewall's pass (agent.stream_cloud -> guard)",
 }
 NET = re.compile(r"\bimport (?:httpx|requests|urllib\.request|aiohttp|socket)\b|\bfrom (?:httpx|requests|urllib\.request|aiohttp|ddgs|duckduckgo_search|openai|anthropic|groq|google\.generativeai)\b"
                  r"|\bimport (?:openai|anthropic|groq)\b|langchain_openai|ChatOpenAI|urlopen\(")

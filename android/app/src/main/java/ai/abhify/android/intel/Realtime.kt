@@ -81,7 +81,10 @@ object Realtime {
     private val DEFINITION = Regex("(?i)\\bwhat (is|are) (a|an)\\b|\\bhow do(es)?\\b.*\\bwork\\b|\\bexplain\\b|\\bfor my exam\\b|\\bhistory of\\b")
     private val RESEARCH = Regex("(?i)\\bresearch\\b.*\\b(latest|recent|current|new|developments?)\\b")
     private val WEB = Regex("(?i)\\b(latest|current|newest)\\b(?:\\s+[\\w.+#-]+){0,3}?\\s+(version|versions|release|releases|ceo|president|prime minister|price|update|standings|score)\\b" +
-        "|\\bwho is the current\\b|\\bwhen (was|is|did|will)\\b.*\\b(release[sd]?|launch(ed|es)?|come out)\\b|\\b(stock|share) price\\b|\\bprice of\\b")
+        "|\\bwho is the current\\b|\\bwhen (was|is|did|will)\\b.*\\b(release[sd]?|launch(ed|es)?|come out)\\b|\\b(stock|share) price\\b|\\bprice of\\b" +
+        // 10.3 (P5, as backend/realtime.py): an explicit request to search the web ("search the web for ...", "look up ... on the internet")
+        "|^\\W*(?:please\\s+)?(?:search|look up|look for|find)\\s+(?:on\\s+)?(?:the\\s+)?(?:web|internet|online)\\b" +
+        "|^\\W*(?:please\\s+)?(?:search|look up)\\b.{1,80}\\s(?:on|in)\\s+(?:the\\s+)?(?:web|internet)\\W*$")
     private val PROJECTS = Regex("(?i)\\bmy\\b[^.?!]{0,30}\\bprojects?\\b")
     private val PROJECT_ASK = Regex("(?i)\\b(status|progress|going|update|how (is|are)|where am i)\\b")
     private val TASKS = Regex("(?i)\\bmy\\b[^.?!]{0,20}\\b(tasks?|to-?dos?)\\b|\\bpending tasks?\\b|\\bwhat'?s (due|on my list)\\b")

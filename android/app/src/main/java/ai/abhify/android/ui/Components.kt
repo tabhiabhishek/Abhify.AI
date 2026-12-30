@@ -96,7 +96,9 @@ fun PageBody(modifier: Modifier = Modifier, maxWidth: androidx.compose.ui.unit.D
              content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.gutter, vertical = Dimens.small),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        val stagger = remember { Stagger() }                                   // 8.8: groups and cards rise in one after another
+        // 8.8: groups and cards rise in one after another; 10.4 (P6): only the first time this page body is shown in this run
+        val seenKey = LocalPageKey.current + "#" + androidx.compose.runtime.currentCompositeKeyHash
+        val stagger = remember { Stagger(animate = SeenPages.firstTime(seenKey)) }
         androidx.compose.runtime.CompositionLocalProvider(LocalStagger provides stagger) {
             Column(Modifier.widthIn(max = maxWidth).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) { content(); Spacer(Modifier.height(24.dp)) }
         }

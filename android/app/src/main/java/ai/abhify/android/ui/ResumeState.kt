@@ -45,7 +45,9 @@ class ResumeState(private val vm: AppViewModel) {
     val working: String get() = versions.firstOrNull { it.kind == CORRECTED }?.body ?: original.value
     val corrected get() = versions.any { it.kind == CORRECTED }
 
-    fun load() = scope.launch { val r = withContext(Dispatchers.IO) { g.db.resumes() }; resumes.clear(); resumes.addAll(r) }
+    /** 10.4 (P1): the first load has finished (before it, a skeleton; never "No resumes yet"). */
+    val loaded = androidx.compose.runtime.mutableStateOf(false)
+    fun load() = scope.launch { val r = withContext(Dispatchers.IO) { g.db.resumes() }; resumes.clear(); resumes.addAll(r); loaded.value = true }
 
     fun open(d: LibraryDoc?) = scope.launch {
         selected.value = d; output.value = null; match.value = null; versions.clear()

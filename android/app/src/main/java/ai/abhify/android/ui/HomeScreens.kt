@@ -269,6 +269,10 @@ fun ChatTab(vm: AppViewModel, withMic: (() -> Unit) -> Unit, onModels: () -> Uni
             if (vm.listening.value) TextButton(vm::cancelVoice) { Text("Cancel") }
             else { TextButton({ withMic { vm.retryVoice() } }) { Text("Retry") }; TextButton({ vm.voiceError.value = null }) { Text("Dismiss") } }   // 7.1.1
         }
+        ComposerMicStatus(vm)                                                // 10.3 P2: Processing → Done
+        VocabNoteRow(vm)                                                     // 10.3 P1: what the vocabulary changed, never silent
+        AssistCardView(vm)                                                   // 10.3 P5/P6: a question with choices, or find-to-delete
+        FollowupAskView(vm)                                                  // 10.3 P7: "Send as: …" for an online follow-up
         if (vm.speaking.value || vm.speechPaused.value) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (vm.speechPaused.value) "⏸ Reading paused" else "🔊 Reading the answer aloud", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
             if (vm.speechPaused.value) TextButton(vm::resumeSpeaking) { Text("Resume") } else TextButton(vm::pauseSpeaking) { Text("Pause") }
@@ -288,10 +292,9 @@ fun ChatTab(vm: AppViewModel, withMic: (() -> Unit) -> Unit, onModels: () -> Uni
             // 8.2: voice-first is the "Keep listening" switch inside the Talk panel (and Abhi overview); one voice chip here
         }
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Bottom) {
-            // voice fills the message box; the user reviews/edits and taps Send (never auto-submitted)
-            FilledTonalButton({ if (vm.listening.value) vm.stopVoice() else withMic { vm.startVoice { heard -> input = if (input.isBlank()) heard else "$input $heard" } } },
-                shape = CircleShape, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp).semantics { contentDescription = if (vm.listening.value) "Stop listening" else "Speak your question" }) {
-                if (vm.listening.value) Text("■") else androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(ai.abhify.android.R.drawable.ic_mic), null, modifier = Modifier.size(22.dp)) }
+            // voice fills the message box; the user reviews/edits and taps Send (never auto-submitted). 10.3 P2: hold to talk
+            // (a tap still starts and a second tap stops), in the Voice settings' recognition language
+            PushToTalkMic(vm, withMic) { heard -> input = if (input.isBlank()) heard else "$input $heard" }
             Spacer(Modifier.width(4.dp))
             val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
                 vm.attachAll(uris)                                             // 8.11: one or several files
@@ -415,7 +418,7 @@ private fun ChatContextBar(vm: AppViewModel) {
         text = { Column {
             Text("Your current question is always sent when an online provider answers. Choose what else may go with it:", style = MaterialTheme.typography.bodySmall)
             SwitchRow("Recent messages of this chat", "Off: the provider sees only the question.", vm.onlineHistory.value) { vm.setOnlineHistory(it) }
-            SwitchRow("Relevant personal memories", "Off by default. Only memories related to the question.", vm.shareMemories.value, enabled = vm.onlineAllowed.value) { vm.setShareMemories(it) }
+            SwitchRow("Relevant personal memories", "Kept on this phone whatever this says: online AI gets only your question (AI Privacy Firewall).", vm.shareMemories.value, enabled = vm.onlineAllowed.value) { vm.setShareMemories(it) }
             Text("Selected documents: always asked first (\"Send document passages online?\").", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
             Text("The phone's model is used without any of this leaving the phone.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
             // 5.1 routing transparency: the unchanged routing rules, explained
@@ -440,10 +443,9 @@ private fun DestinationLine(vm: AppViewModel, editing: Boolean, cancelEdit: () -
     val first = ai.abhify.android.ai.RoutePolicy.plan(vm.routeInputs()).first()
     val text = when (first) {
         ai.abhify.android.ai.Route.Device -> "📱 Answers on this phone · nothing leaves it"
-        is ai.abhify.android.ai.Route.Personal -> "☁ ${first.provider.title} (your key) gets: your question" + (if (vm.onlineHistory.value) " + recent chat" else "") +
-            (if (vm.g.shareMemoriesOnline && vm.memoriesEnabled.value) " + relevant memories" else "") +
-            (if (vm.attachment.value != null || vm.chatDocs.isNotEmpty() || vm.chatWorkspace.value != null) " · documents/workspace only after you agree" else "")
-        ai.abhify.android.ai.Route.Server -> "☁ Sends your question and recent chat to your Abhify server"
+        // 10.4.0-dev.2 (H5): what really goes online (the AI Privacy Firewall): the current question only
+        is ai.abhify.android.ai.Route.Personal -> "☁ ${first.provider.title} (your key) gets your question only · chats, memories and files stay here"
+        ai.abhify.android.ai.Route.Server -> "☁ Your Abhify server gets your question only · chats, memories and files stay here"
         is ai.abhify.android.ai.Route.Unavailable -> "⚠ " + first.reason
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {

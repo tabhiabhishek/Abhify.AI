@@ -185,6 +185,26 @@ class StudyServiceTest {
         expectError("Unknown course") { svc.dashboard(c.id) }
     }
 
+    /** 10.4.0-dev.2 (B1): a deleted course's missed questions leave Due today; an older version's leftovers are hidden. */
+    @Test fun deletingACourseRemovesItsDueQuestions() = runBlocking {
+        val keep = svc.createCourse("swe"); val gone = svc.createCourse("aiml")
+        fun miss(key: String, cid: String) = StudyData.Question(key, "Synthetic question $key?", listOf("a", "b", "c", "d"), 0, "", "", "", "SQL", "", "", cid)
+        svc.answer(miss("k1", keep.id), false); svc.answer(miss("g1", gone.id), false); svc.answer(miss("g2", gone.id), false)
+        day = day.plusDays(3)
+        assertEquals(setOf("k1", "g1", "g2"), svc.dueReviews().map { it.key }.toSet())
+        svc.deleteCourse(gone.id)
+        assertEquals(listOf("k1"), svc.dueReviews().map { it.key })
+        assertEquals(listOf("k1"), svc.reviewToday().questions.map { it.key })
+        val f = File(dir, "study.json"); val j = JSONObject(f.readText())
+        val reviews = j.getJSONObject("reviews")
+        assertFalse(reviews.has("g1") || reviews.has("g2"))
+        reviews.put("old1", JSONObject(reviews.getJSONObject("k1").toString()).put("course", "c-deleted-long-ago"))
+        f.writeText(j.toString())
+        val again = service()                                                    // read back from study.json
+        assertEquals(listOf("k1"), again.dueReviews().map { it.key })
+        assertEquals(listOf("k1"), again.reviewToday().questions.map { it.key })
+    }
+
     @Test fun capstonePlanAndStories() = runBlocking {
         val c = svc.createCourse("aiml")
         replies += """{"title": "RAG bot", "brief": "Build it.", "milestones": ["one", "two"]}"""

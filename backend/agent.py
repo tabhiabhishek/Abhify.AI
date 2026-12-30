@@ -50,6 +50,7 @@ import personal_context
 import realtime
 from config import get_settings
 from system_service import active_models, internet_available, record_inference
+import net_tls  # 10.2: one shared TLS context (see net_tls.py)
 
 log = logging.getLogger(__name__)
 # Real-Time Intelligence Engine (realtime.py): what this turn already retrieved, so the web_search tool never searches twice
@@ -246,11 +247,19 @@ is offline, say so). Be concise and clear, use Markdown."""
 CHAT_TIMEOUT = httpx.Timeout(connect=10.0, read=300.0, write=60.0, pool=10.0)
 
 
+# 10.4.0-dev.2 (H3): set by the chat endpoints when the message carries text from your transcripts or images (Ask in chat).
+# Every online path (a chosen provider, the Auto router, a fallback, a remote/cloud Ollama model) goes through stream_cloud,
+# which then keeps the message on this computer: that text is a private source for the AI Privacy Firewall.
+MEDIA_TURN: contextvars.ContextVar[str | None] = contextvars.ContextVar("abhify_media_turn", default=None)
+
+
 @lru_cache
 def get_llm(temperature: float | None = None, json_mode: bool = False, model: str | None = None,
             num_predict: int | None = None) -> ChatOllama:
     """The Ollama chat model: [model] when the chat picked one (dev.8), else the configured default.
     [num_predict] caps the answer length (6.1 Quick answer mode); None keeps Ollama's default."""
+    import ollama_location                                    # 10.4.0-dev.2 (H2): personal context never goes to a remote/cloud model
+    ollama_location.refuse(model, "This request")             # (chat with such a model goes through stream_cloud and the firewall)
     s = get_settings()
     extra = {"num_predict": num_predict} if num_predict else {}
     import adaptive_service                                   # 8.8: context sized to the model (only when switched on)
@@ -259,7 +268,7 @@ def get_llm(temperature: float | None = None, json_mode: bool = False, model: st
         extra["num_ctx"] = ctx
     return ChatOllama(model=model or active_models()["llm"], base_url=s.ollama_base_url,
                       temperature=s.llm_temperature if temperature is None else temperature,
-                      format="json" if json_mode else None, client_kwargs={"timeout": CHAT_TIMEOUT}, **extra)
+                      format="json" if json_mode else None, client_kwargs={"timeout": CHAT_TIMEOUT, "verify": net_tls.context()}, **extra)
 
 
 @lru_cache
@@ -735,6 +744,13 @@ async def _run_agent(message: str, conversation_id: str | None, guest: bool = Fa
     if guest:
         return await run_guest(message, refresh_live=refresh_live)
     import providers
+    remote = _remote_ollama(model, project_id)                             # 10.4.0-dev.2 (H2)
+    if remote:
+        import privacy_firewall as pf
+        try:
+            return await run_cloud(message, conversation_id, remote, focus=focus, regenerate=regenerate, refresh_live=refresh_live)
+        except pf.PrivacyBlocked as b:
+            raise ValueError(_remote_blocked(remote, b)) from None
     if providers.is_cloud(model):                                          # 7.1: a cloud model the owner chose
         if project_id:
             raise ValueError("Project chats use your local models (project documents are never sent to a cloud provider).")
@@ -817,6 +833,15 @@ async def _stream_agent(message: str, conversation_id: str | None, model: str | 
     Real-time: when the question needs current information, {"type": "live", "phase": "searching", "needed"} comes first
     (before any retrieval), then {"type": "live", "phase": "done", needed, state, sources, notes} before the first token."""
     import providers
+    remote = _remote_ollama(model, project_id)                             # 10.4.0-dev.2 (H2)
+    if remote:
+        import privacy_firewall as pf
+        try:
+            async for ev in stream_cloud(message, conversation_id, remote, focus, regenerate, refresh_live):
+                yield ev
+        except pf.PrivacyBlocked as b:
+            raise ValueError(_remote_blocked(remote, b)) from None
+        return
     if providers.is_cloud(model):                                          # 7.1: a cloud model the owner chose
         if project_id:
             raise ValueError("Project chats use your local models (project documents are never sent to a cloud provider).")
@@ -900,11 +925,20 @@ async def stream_cloud(message: str, conversation_id: str | None, model: str, fo
     import intelligence
     import providers
     import privacy_firewall as pf
+    media = MEDIA_TURN.get()
+    if media:                                                # 10.4.0-dev.2 (H3): transcript / image text is private
+        d = pf.decide([pf.ContextItem(media, message)])
+        pf.record("ai", "(not sent)", d, False)
+        raise pf.PrivacyBlocked(d, "ai", "")
     early = pf.classify_text(message, pf.private_terms())
     if early.classification != pf.PUBLIC:                   # 9.0: decided before anything is saved, looked up or sent
         d = pf.Decision(False, early.classification, early.reasons)
         pf.record("ai", "(not sent)", d, False)
         raise pf.PrivacyBlocked(d, "ai", "")
+    import ollama_location as ol
+    via_ollama = not providers.is_cloud(model)                 # 10.4.0-dev.2 (H2): a remote or cloud Ollama model
+    pid_of = (lambda m: "ollama") if via_ollama else (lambda m: providers.split(m)[0])
+    label_of = ol.label if via_ollama else providers.label
     detection = intelligence.detect(message, focus)
     label = intelligence.trace(detection)
     prefs = dict(db.get_prefs())
@@ -913,7 +947,7 @@ async def stream_cloud(message: str, conversation_id: str | None, model: str, fo
     replace = False
     if regenerate and len(saved) >= 2 and saved[-2]["role"] == "user" and saved[-2]["content"] == message and saved[-1]["role"] == "assistant":
         saved, replace = saved[:-2], True
-    pname = providers.status_of(providers.split(model)[0]).get("title") or "the online provider"
+    pname = (label_of(model) if via_ollama else providers.status_of(providers.split(model)[0]).get("title")) or "the online provider"
     local_need = [c for c in realtime.resolve(message, focus) if c in realtime.LOCAL]
     # 9.0 AI Privacy Firewall (owner decision: strict): only the current message goes online, never earlier turns of the chat
     history, dropped = [], len(saved)
@@ -921,7 +955,7 @@ async def stream_cloud(message: str, conversation_id: str | None, model: str, fo
         prefs["_ctx"] = {"memories": [], "documents": 0, "project": None, "history": 0, "mode": None, "replace": replace, "live": None}
         own = local_records_reply(local_need, pname)
         yield {"type": "token", "text": own}
-        yield {"type": "done", **_finish(message, [AIMessage(own)], prefs, cid, [], model, None, label), "provider": providers.split(model)[0],
+        yield {"type": "done", **_finish(message, [AIMessage(own)], prefs, cid, [], model, None, label), "provider": pid_of(model),
                "cloud": True, "private_records_kept_local": local_need}
         return
     needed = [c for c in realtime.resolve(message, focus) if c in realtime.EXTERNAL]
@@ -953,37 +987,45 @@ async def stream_cloud(message: str, conversation_id: str | None, model: str, fo
     # 9.0 (owner): when the chosen provider doesn't answer (before any text), the other connected online providers are tried in
     # turn (Settings → AI providers → Hybrid router → Switch to another online provider); every attempt passes the firewall
     # again. If none answers, the caller answers on this computer.
-    candidates = [model] + ([m["id"] for m in providers.cloud_models() if m["id"] != model] if rs.get("failover", True) else [])
+    candidates = [model] + ([m["id"] for m in providers.cloud_models() if m["id"] != model] if rs.get("failover", True) and not via_ollama else [])
     text, used, tried = "", model, []
+    temp = (intelligence.profile(detection) or {}).get("temperature") or 0.4
+    or_search = False
     for cand in candidates:
-        p = providers.provider(providers.split(cand)[0])
-        ok = pf.guard("ai", p.chat_url, items, consent_action=True)
-        ok = pf.Pass(ok.purpose, ok.host, pf.payload_digest([m["content"] for m in msgs]))   # bound to the exact messages sent
-        or_search = (bool(rs.get("or_search")) and p.id == "openrouter" and any(c in ("web", "news") for c in realtime.resolve(message, focus))
-                     and realtime.consent_allows(realtime.settings())[0])     # 9.3 B.1: Local only / Ask every time apply here too
-        extra = {"plugins": [{"id": "web", "max_results": 3}]} if or_search else None          # 9.0 (charged; off unless confirmed)
+        if via_ollama:                                         # 10.4.0-dev.2 (H2): the real destination is checked and logged
+            ok = pf.guard("ai", ol.destination(cand), items, consent_action=True)
+            ok = pf.Pass(ok.purpose, ok.host, pf.payload_digest([m["content"] for m in msgs]))
+            stream = ol.stream_chat(cand, msgs, temp, ok)
+        else:
+            p = providers.provider(providers.split(cand)[0])
+            ok = pf.guard("ai", p.chat_url, items, consent_action=True)
+            ok = pf.Pass(ok.purpose, ok.host, pf.payload_digest([m["content"] for m in msgs]))   # bound to the exact messages sent
+            or_search = (bool(rs.get("or_search")) and p.id == "openrouter" and any(c in ("web", "news") for c in realtime.resolve(message, focus))
+                         and realtime.consent_allows(realtime.settings())[0])     # 9.3 B.1: Local only / Ask every time apply here too
+            extra = {"plugins": [{"id": "web", "max_results": 3}]} if or_search else None          # 9.0 (charged; off unless confirmed)
+            stream = providers.stream_chat(cand, msgs, temperature=temp, privacy_pass=ok, extra=extra)
         try:
-            async for tok in providers.stream_chat(cand, msgs, temperature=(intelligence.profile(detection) or {}).get("temperature") or 0.4, privacy_pass=ok, extra=extra):
+            async for tok in stream:
                 text += tok
                 yield {"type": "token", "text": tok}
             used = cand
             break
         except providers.ProviderError as e:
             if text or cand == candidates[-1]:
-                raise ProviderSwitchFailed(str(e), tried + [providers.label(cand)]) if not text and len(candidates) > 1 else e
-            tried.append(providers.label(cand))
+                raise ProviderSwitchFailed(str(e), tried + [label_of(cand)]) if not text and len(candidates) > 1 else e
+            tried.append(label_of(cand))
             log.info("Online provider failed before answering; trying the next one")
     model = used
     if tried:
-        route_note = ((route_note + " ") if route_note else "") + f"{', '.join(tried)} didn't answer, so {providers.label(used)} answered instead."
+        route_note = ((route_note + " ") if route_note else "") + f"{', '.join(tried)} didn't answer, so {label_of(used)} answered instead."
     done = _finish(message, [AIMessage(text, response_metadata={"model": model})], prefs, cid, [], model, None, label)
-    done["provider"] = providers.split(model)[0]
+    done["provider"] = pid_of(model)
     done["cloud"] = True
     if or_search:
         done["online_search"] = "OpenRouter web search (charged by OpenRouter)"
     ext = [x for x in (live.get("sources") or []) if x.get("kind") in ("news", "web", "weather", "fx")]
     if ext:                                                    # 9.3 B.1: say plainly what the cloud model received
-        done["cloud_disclosure"] = (f"Sent to {providers.label(model)}: your current question and the {len(ext)} public result"
+        done["cloud_disclosure"] = (f"Sent to {label_of(model)}: your current question and the {len(ext)} public result"
                                     f"{'s' if len(ext) != 1 else ''} found online (titles, short excerpts, links and dates). "
                                     "Nothing else from this computer was sent. For answers written on this computer, choose a local model.")
     if dropped:
@@ -992,6 +1034,32 @@ async def stream_cloud(message: str, conversation_id: str | None, model: str, fo
     if route_note:
         done["model_notice"] = route_note
     yield {"type": "done", **done}
+
+
+def _remote_ollama(model: str | None, project_id: str | None) -> str | None:
+    """10.4.0-dev.2 (H2): the Ollama model for this turn when it does not run on this computer (an Ollama cloud model, or the
+    Ollama address is another computer), else None. Such a model is an online provider: the same permission and the same
+    firewall path as one (stream_cloud). Raises ValueError (shown as is) when it may not be used."""
+    import providers
+    if providers.is_cloud(model):
+        return None
+    import ollama_location as ol
+    eff = model or active_models()["llm"]
+    if ol.on_this_pc(eff):
+        return None
+    if project_id:
+        raise ValueError(f"Project chats use models on this computer, and {ol.label(eff)} is not one (project documents never leave this computer).")
+    if not consent.allows("providers.access.online"):
+        raise ValueError(f"{ol.label(eff)} is an online model, and online AI providers are off in Settings → Privacy Center. "
+                         "Turn on \"Use online AI providers\" there, or pick a model on this computer.")
+    return eff
+
+
+def _remote_blocked(model: str, b: Exception) -> str:
+    import ollama_location as ol
+    head = str(b).split(" Abhi will continue")[0]
+    return (f"{head} {ol.label(model)} runs outside this computer, so it was not asked and nothing was sent. "
+            "Choose a model on this computer for questions about your own information.")
 
 
 class ProviderSwitchFailed(RuntimeError):

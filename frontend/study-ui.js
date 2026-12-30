@@ -31,6 +31,7 @@
 
   /** /learn/* on this computer, or the same routes answered in this browser. */
   async function sApi(path, { method = 'GET', body } = {}) {
+    if (method !== 'GET') S.changedAt = Date.now();                // 10.2 (P3): a change makes the next return refresh
     if (remote()) return api(path, { method, body, timeout: method === 'GET' ? 30000 : 600000 });   // local models can be slow
     localMod ??= await import('./study-local.js');
     local ??= localMod.createLocal({ storage: window.localStorage, ai: studyAI,
@@ -46,7 +47,7 @@
   const dur = (sec) => { const m = Math.round((sec || 0) / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
   const tile = (label, value, sub = '') => `<div class="s-tile"><span class="s-tile-v">${esc(value)}</span><span class="s-tile-l">${esc(label)}</span>${sub ? `<span class="s-tile-s">${esc(sub)}</span>` : ''}</div>`;
   const busyHtml = (text) => `<div class="s-busy" role="status"><span class="typing"><span></span><span></span><span></span></span> ${esc(text)}</div>`;
-  const errHtml = (title, e, retry) => `${stateHtml('error', title, e.message || String(e), true)}${retry ? `<button type="button" class="btn btn-sm" data-s="${retry}">Try again</button>` : ''}`;
+  const errHtml = (title, e, retry) => `${(e && e.message === 'offline') ? failState(e, title.replace(/^Couldn't (load|read|open) /i, ''), true) : stateHtml('error', title, e.message || String(e), true)}${retry ? `<button type="button" class="btn btn-sm" data-s="${retry}">Try again</button>` : ''}`;
   const ring = (v, label) => `<div class="s-ring" style="--v:${Math.max(0, Math.min(100, v || 0))}" role="img" aria-label="${esc(label)}: ${Math.round(v || 0)}%"><b>${Math.round(v || 0)}%</b></div>`;
   const iso = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
   async function tracks() { return (S.tracks ??= await sApi('/learn/tracks')); }
@@ -56,8 +57,41 @@
   const sourceHtml = (tr) => (tr?.outline_by === 'abhify' ? `<span class="muted small s-outline-note">${esc(OUTLINE_NOTE)}</span>` : '')
     + (tr?.catalogue ? `<span class="muted small s-cat-note">Title as listed in the course catalogue${tr.catalogue.cut_off ? ' (cut off there)' : ''} · ${tr.catalogue.lessons} lessons listed</span>` : '');
 
+  /* ---------- 10.2 (P3): returning to Study ----------
+     A view keeps what it shows. put() writes a view's markup only when it changed, and remembers what it wrote; a quiet
+     refresh (on returning to Study) never shows a loading placeholder or an error over valid content, and leaves alone a
+     view that something else has changed since (a revision, a practice, a test, an editor, a mock interview) or whose
+     form the user has typed into. */
+  function put(el, html, quiet = false) {
+    if (!el) return false;
+    const view = el.closest('.study-view'), viewRest = view && view !== el && view._dom === view.innerHTML;
+    if (quiet && el._dom !== undefined && el.innerHTML !== el._dom) return false;
+    if (el._html === html && el._dom === el.innerHTML) return false;
+    el.innerHTML = html; el._html = html; el._dom = el.innerHTML;
+    if (viewRest) view._dom = view.innerHTML;                         // a part of a view at rest leaves the view at rest
+    return true;
+  }
+  const userEdited = (el) => [...el.querySelectorAll('input, textarea, select')].some((x) => (x.type === 'checkbox' || x.type === 'radio'
+    ? x.checked !== x.defaultChecked : x.tagName === 'SELECT' ? [...x.options].some((o) => o.selected !== o.defaultSelected) : x.value !== x.defaultValue));
+  const QUIET = { today: (q) => renderToday(q), courses: (q) => renderCourses(q), custom: (q) => renderCustom(q), mcqs: (q) => renderMcqs(q),
+    progress: (q) => renderProgress(q), plan: (q) => renderPlan(false, q), stories: (q) => renderStories(null, q), mock: (q) => renderMock(null, q) };
+  const STUDY_TTL = 60000, STUDY_MIN_GAP = 3000;
+  const QR = {};                                                      // per view: { running, at }
+  function returnTo(view) {
+    const el = $(`#sv-${view}`);
+    if (!QUIET[view] || !el || el._dom === undefined) { go(view, true); return; }   // never drawn: draw it (the course and lesson views keep theirs)
+    show(view, true);
+    if (el.innerHTML !== el._dom || userEdited(el)) return;           // the user is inside it: keep it exactly
+    const q = QR[view] ||= { running: false, at: 0 };
+    const changed = Math.max(S.changedAt || 0, typeof dataChangedAt === 'number' ? dataChangedAt : 0);
+    if (q.running || Date.now() - q.at < STUDY_MIN_GAP || (q.at > changed && Date.now() - q.at < STUDY_TTL)) return;
+    q.running = true;
+    const t0 = performance.now();
+    Promise.resolve(QUIET[view](true)).catch(() => {}).finally(() => { q.running = false; q.at = Date.now(); window.perfMark?.('study', performance.now() - t0); });
+  }
+
   /* ---------- navigation ---------- */
-  function show(view) {
+  function show(view, keepScroll = false) {
     if (view !== 'mock') stopMockTimer();
     if (view !== 'lesson' && !(view === 'course' && S.tab === 'practice')) stopTimer();
     if (view !== S.view) { stopPractice(); S.test = null; }           // a practice or test belongs to the view it was started in
@@ -68,10 +102,11 @@
     const where = $('#studyWhere');
     if (where) where.textContent = remote() ? 'Saved on this computer · the AI is a local model on this computer; nothing is sent online.'
       : 'Saved in this browser on this device · the AI runs on this device; nothing is sent anywhere.';
-    const c = $('#content'); if (c) c.scrollTop = 0;
+    const c = $('#content'); if (c && !keepScroll) c.scrollTop = 0;
   }
-  function go(view) {
-    show(view);
+  function go(view, keepScroll = false) {
+    show(view, keepScroll);
+    if (QUIET[view]) { const q = QR[view] ||= { running: false, at: 0 }; q.at = Date.now(); }   // drawn now: a return within 3 s doesn't fetch again
     if (view === 'today') renderToday();
     if (view === 'courses') renderCourses();
     if (view === 'custom') renderCustom();
@@ -83,7 +118,7 @@
     if (view === 'resume') renderResume();
     if (view === 'discover') { setTimeout(() => $('#discoverQ')?.focus({ preventScroll: true }), 50); if (remote()) renderSkills(); }
   }
-  window.studyShow = () => go(S.view === 'lesson' || S.view === 'course' ? S.view : S.view || 'today');
+  window.studyShow = () => returnTo(S.view || 'today');
 
   /** 9.8 dev.4: a job-check gap opens Study. learn: the module in its course (the course is added first when you haven't
    *  started it); practise: a practice interview on that module; plan: the interview-plan form with the job description. */
@@ -100,15 +135,16 @@
   };
 
   /* ---------- Today: readiness, streak, revision, today's plan ---------- */
-  async function renderToday() {
+  async function renderToday(quiet = false) {
     const el = $('#sv-today');
-    el.innerHTML = skeleton(3);
+    if (!quiet) el.innerHTML = skeleton(3);
     let st, rv;
-    try { [st, rv] = await Promise.all([sApi('/learn/state'), sApi('/learn/review/today')]); } catch (e) { el.innerHTML = errHtml("Couldn't open Study", e, 'today'); return; }
+    try { [st, rv] = await Promise.all([sApi('/learn/state'), sApi('/learn/review/today')]); } catch (e) { if (!quiet) el.innerHTML = errHtml("Couldn't open Study", e, 'today'); return; }
+    if (quiet && (S.view !== 'today' || el.innerHTML !== el._dom)) return;   // the user moved on while it loaded
     const cardsDue = rv.cards.length, qDue = rv.due.length;
     const r = st.readiness;
     const started = st.courses.length || st.plan || st.stories;
-    el.innerHTML = `
+    put(el, `
       <div class="card s-hero">
         ${ring(r.overall, 'Interview readiness')}
         <div class="s-hero-text">
@@ -136,8 +172,8 @@
         <div class="row-tight"><button type="button" class="btn btn-sm" data-s="export">Export</button><button type="button" class="btn btn-sm" data-s="import">Import…</button>
         <input type="file" id="s-import-file" accept="application/json,.json" hidden></div></div>
       ${started ? '' : `<div class="card s-empty"><h3>Start preparing</h3><p class="muted">Pick a course to learn step by step, or paste a job description to get a day-by-day interview plan.</p>
-        <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-s="courses">Choose a course</button><button type="button" class="btn btn-sm" data-s="plan">Make an interview plan</button></div></div>`}`;
-    renderQuality();
+        <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-s="courses">Choose a course</button><button type="button" class="btn btn-sm" data-s="plan">Make an interview plan</button></div></div>`}`, quiet);
+    await renderQuality(quiet);
   }
 
   /* ---------- 9.8 review statistics, the next 7 days and the reminder (off by default) ---------- */
@@ -156,16 +192,16 @@
 
   /* ---------- model quality check (dev.2): 3 fixed probes, cached per model, never blocks ---------- */
   const modelLabel = () => (remote() ? (state.chatModel || state.models?.def || '') : (state.device?.support?.modelId || 'on-device'));
-  async function renderQuality() {
+  async function renderQuality(quiet = false) {
     const el = $('#s-quality'); if (!el) return;
     let r = null;
     try { r = (await sApi(`/learn/quality${remote() ? '' : `?model=${encodeURIComponent(modelLabel())}`}`)).result; } catch { /* shown as unchecked */ }
     const tone = { good: 's-ok', weak: 's-warn', poor: 's-bad' }[r?.verdict] || '';
-    el.innerHTML = `<span class="card-title">AI model for Study</span>
+    put(el, `<span class="card-title">AI model for Study</span>
       ${r ? `<p class="small ${tone}"><b>${esc(r.model)}: ${esc({ good: 'good', weak: 'weak', poor: 'poor' }[r.verdict])}</b> · ${esc(r.advice)}</p>
         <p class="muted small">Checked ${esc(new Date(r.at).toLocaleString())}: JSON questions ${r.probes.json_mcq ? '✓' : '✗'} · lesson sections ${r.probes.lesson_sections ? '✓' : '✗'} · a simple fact ${r.probes.fact ? '✓' : '✗'}</p>`
         : '<p class="muted small">Not checked yet. A quick check (3 short prompts) shows whether this model handles lessons and questions well.</p>'}
-      <button type="button" class="btn btn-sm" data-s="quality">${r ? 'Check again' : 'Check model quality'}</button>`;
+      <button type="button" class="btn btn-sm" data-s="quality">${r ? 'Check again' : 'Check model quality'}</button>`, quiet);
   }
 
   /* ---------- revision: flashcards + missed questions (spaced repetition) ---------- */
@@ -243,15 +279,16 @@
       <p class="muted small s-heat-key" aria-hidden="true">Less <span class="s-heat-0"></span><span class="s-heat-1"></span><span class="s-heat-2"></span><span class="s-heat-3"></span><span class="s-heat-4"></span> More</p>`;
   }
   const TREND = { up: 'going up', down: 'going down', flat: 'steady' };
-  async function renderProgress() {
+  async function renderProgress(quiet = false) {
     const el = $('#sv-progress');
-    el.innerHTML = skeleton(3);
+    if (!quiet) el.innerHTML = skeleton(4, 'stats');
     let p;
-    try { p = await sApi('/learn/progress'); } catch (e) { el.innerHTML = errHtml("Couldn't load your progress", e, 'progress'); return; }
+    try { p = await sApi('/learn/progress'); } catch (e) { if (!quiet) el.innerHTML = errHtml("Couldn't load your progress", e, 'progress'); return; }
     if (p.skills == null && !remote()) { try { const s = await (await import('./career-ui.js'))._local.skills(); p.skills = { overall: s.overall, counts: s.counts, focus: s.focus, rated: s.skills.length }; } catch { /* no skills yet */ } }
     const r = p.reviews, st = r.stats, short = (iso2) => iso2.slice(5);
     const empty = !p.courses.length && !st.last_30 && !p.lessons.total && !p.interviews.length;
-    el.innerHTML = `${empty ? stateHtml('empty', 'Nothing to show yet', 'Start a course, review flashcards or try a practice interview. Your progress appears here, from your own records only.') : ''}
+    if (quiet && (S.view !== 'progress' || el.innerHTML !== el._dom)) return;
+    put(el, `${empty ? stateHtml('empty', 'Nothing to show yet', 'Start a course, review flashcards or try a practice interview. Your progress appears here, from your own records only.') : ''}
       <div class="card"><span class="card-title">Last 12 weeks</span>${heatHtml(p.calendar, p.calendar_text)}<p class="small">${esc(p.calendar_text)}</p></div>
       <div class="card"><span class="card-title">Courses</span>${p.courses.length ? p.courses.map((c) => `
         <button type="button" class="s-row" data-s="open-course" data-cid="${esc(c.id)}"><span>${esc(c.title)}</span><span class="muted small">${c.done}/${c.total} lessons · ${c.percent}%</span>${bar(c.percent, `${c.title} progress`)}</button>`).join('')
@@ -267,15 +304,16 @@
         : '<p class="muted small">No scored practice interviews yet. Open a course and choose Interview.</p>'}</div>
       ${p.skills ? `<div class="card"><span class="card-title">Skills</span><p class="small">Overall <b>${p.skills.overall ?? '–'}</b>${p.skills.counts ? ` · ${p.skills.counts.strong} strong · ${p.skills.counts.developing} developing · ${p.skills.counts.needs_work} need work` : ''}</p>
         ${p.skills.focus?.length ? `<p class="small">Focus next: ${p.skills.focus.map(esc).join(', ')}</p>` : ''}<button type="button" class="btn btn-sm" data-s="job-check">What do I still need for a job?</button></div>` : ''}
-      <p class="muted small">Everything here is counted from your own records ${remote() ? 'on this computer' : 'in this browser'}; nothing is estimated or sent.</p>`;
+      <p class="muted small">Everything here is counted from your own records ${remote() ? 'on this computer' : 'in this browser'}; nothing is estimated or sent.</p>`, quiet);
   }
 
   /* ---------- Courses: my courses, ready-made tracks, a custom topic ---------- */
-  async function renderCourses() {
+  async function renderCourses(quiet = false) {
     const el = $('#sv-courses');
-    el.innerHTML = skeleton(3);
+    if (!quiet) el.innerHTML = skeleton(3);
     let st, t;
-    try { [st, t] = await Promise.all([sApi('/learn/state'), tracks()]); } catch (e) { el.innerHTML = errHtml("Couldn't load courses", e, 'courses'); return; }
+    try { [st, t] = await Promise.all([sApi('/learn/state'), tracks()]); } catch (e) { if (!quiet) el.innerHTML = errHtml("Couldn't load courses", e, 'courses'); return; }
+    if (quiet && (S.view !== 'courses' || el.innerHTML !== el._dom || userEdited(el))) return;
     const mine = new Set(st.courses.map((c) => c.track).filter(Boolean));
     /* 10.1.0-dev.3 (owner): a hidden track (a retired bundle) is never offered; grouped tracks are listed under their heading. */
     const card = (x) => `
@@ -285,7 +323,7 @@
     const byId = Object.fromEntries(t.tracks.map((x) => [x.id, x]));
     const offer = t.tracks.filter((x) => !x.hidden && !mine.has(x.id));
     const groups = [...new Set(offer.map((x) => x.group).filter(Boolean))];
-    el.innerHTML = `
+    put(el, `
       ${st.courses.length ? `<h3 class="set-h">My courses</h3><div class="s-grid">${st.courses.map((c) => `
         <button type="button" class="card card--interactive s-course" data-s="open-course" data-cid="${esc(c.id)}">
           <b>${esc(c.title)}</b><span class="muted small">${c.done} of ${c.total} lessons</span>${bar(c.total ? 100 * c.done / c.total : 0, `${c.title} progress`)}${c.track ? sourceHtml(byId[c.track]) : ''}</button>`).join('')}</div>` : ''}
@@ -296,7 +334,7 @@
         <input class="input" id="s-custom-topic" maxlength="120" placeholder="e.g. Kafka, System design for fintech, Rust" required></label>
         <p class="muted small">The AI writes a course outline for this topic; check it covers what you need.</p>
         <button class="btn btn-primary btn-sm" type="submit">Create course</button></form>
-      <p class="muted small">To write your own modules and lessons, or edit a course you made, open the <button type="button" class="link-btn" data-sv="custom">Custom</button> tab.</p>`;
+      <p class="muted small">To write your own modules and lessons, or edit a course you made, open the <button type="button" class="link-btn" data-sv="custom">Custom</button> tab.</p>`, quiet);
   }
 
   /* ---------- one course: preferences, overview, dashboard, roadmap, practice, flashcards, capstone, progress ---------- */
@@ -304,7 +342,7 @@
     S.cid = cid; if (tab) S.tab = tab;
     show('course');
     const el = $('#sv-course');
-    el.innerHTML = skeleton(3);
+    el.innerHTML = skeleton(5, 'list');
     try { [S.dash, S.detail] = await Promise.all([sApi(`/learn/courses/${encodeURIComponent(cid)}/dashboard`), sApi(`/learn/courses/${encodeURIComponent(cid)}`), tracks()]); } catch (e) { el.innerHTML = errHtml("Couldn't open the course", e); return; }
     if (!S.dash.prefs.chosen) { renderPrefs(); return; }
     renderCourse();
@@ -398,7 +436,7 @@
   /* ---------- 9.8 practice interview on this course or one module, with its history ---------- */
   async function renderCourseInterview() {
     const body = $('#s-course-body');
-    body.innerHTML = skeleton(2);
+    body.innerHTML = skeleton(4, 'list');
     let lst;
     try { lst = await sApi(`/learn/mock?course_id=${encodeURIComponent(S.cid)}`); } catch (e) { body.innerHTML = errHtml("Couldn't load interviews", e); return; }
     if (S.tab !== 'interview') return;
@@ -526,7 +564,7 @@
   async function renderBrain() {
     const el = $('#s-brain');
     if (el.innerHTML) { el.innerHTML = ''; return; }
-    el.innerHTML = skeleton(1);
+    el.innerHTML = skeleton(1, 'lesson');
     let src; try { src = await sApi('/learn/brain/sources'); } catch (e) { el.innerHTML = errHtml("Couldn't load your personal context", e); return; }
     const b = S.detail.brain || { enabled: false, memories: [], projects: [] };
     const box = (name, id, text, on) => `<label class="field check inline s-brain-item"><input type="checkbox" name="${name}" value="${esc(id)}" ${on ? 'checked' : ''}><span>${esc(text)}</span></label>`;
@@ -684,15 +722,16 @@
 
   /* ---------- Custom tab: courses you write yourself (or let the AI draft), editable any time ----------
      The outline is checked by backend/course_edit.py (Windows) or study-core.js cleanOutline (Web): same rules. */
-  async function renderCustom() {
+  async function renderCustom(quiet = false) {
     const el = $('#sv-custom');
     S.edit = null;
-    el.innerHTML = skeleton(2);
+    if (!quiet) el.innerHTML = skeleton(2);
     let st;
-    try { st = await sApi('/learn/state'); } catch (e) { el.innerHTML = errHtml("Couldn't load your courses", e, 'custom'); return; }
+    try { st = await sApi('/learn/state'); } catch (e) { if (!quiet) el.innerHTML = errHtml("Couldn't load your courses", e, 'custom'); return; }
     if (S.view !== 'custom' || S.edit) return;
+    if (quiet && (el.innerHTML !== el._dom || userEdited(el))) return;
     const mine = st.courses.filter((c) => !c.track);
-    el.innerHTML = `<div class="card"><h3>Create a course</h3>
+    put(el, `<div class="card"><h3>Create a course</h3>
         <p class="muted small">For any course or technology. Write the modules and lessons yourself, or let the AI draft them and edit afterwards.
           Lessons are written by the AI when you open them, and every course has MCQs and module tests.</p>
         <button type="button" class="btn btn-primary btn-sm" data-s="custom-new">Write my own course</button>
@@ -704,7 +743,7 @@
           <b>${esc(c.title)}</b><span class="muted small">${c.done} of ${c.total} lessons</span></button>
           <span class="row-tight"><button type="button" class="btn btn-sm" data-s="custom-edit" data-cid="${esc(c.id)}">Edit</button>
             <button type="button" class="link-btn" data-s="custom-del" data-cid="${esc(c.id)}" data-title="${esc(c.title)}">Delete</button></span></div>`).join('')
-        : stateHtml('empty', 'No courses of your own yet', 'Write one above, or let the AI draft one from a topic.', true)}`;
+        : stateHtml('empty', 'No courses of your own yet', 'Write one above, or let the AI draft one from a topic.', true)}`, quiet);
   }
   const blankModule = () => ({ title: '', lessons: [{ title: '' }] });
   async function editCourse(cid) {
@@ -890,41 +929,42 @@
   }
 
   /* ---------- Course MCQs tab: pick any course, then practise a module or take its test ---------- */
-  async function renderMcqs() {
+  async function renderMcqs(quiet = false) {
     const el = $('#sv-mcqs');
-    stopPractice(); S.test = null;
-    el.innerHTML = skeleton(2);
+    if (!quiet) { stopPractice(); S.test = null; el.innerHTML = skeleton(4, 'list'); }
     let st;
-    try { st = await sApi('/learn/state'); } catch (e) { el.innerHTML = errHtml("Couldn't load your courses", e, 'mcqs'); return; }
+    try { st = await sApi('/learn/state'); } catch (e) { if (!quiet) el.innerHTML = errHtml("Couldn't load your courses", e, 'mcqs'); return; }
     if (S.view !== 'mcqs') return;
+    if (quiet && (el.innerHTML !== el._dom || userEdited(el) || S.test)) return;
     if (!st.courses.length) {
-      el.innerHTML = `${stateHtml('empty', 'No courses yet', 'Add a ready-made course or create your own; then practise its MCQs here.', true)}
-        <div class="row-tight"><button type="button" class="btn btn-sm" data-sv="courses">Courses</button><button type="button" class="btn btn-sm" data-sv="custom">Custom</button></div>`;
+      put(el, `${stateHtml('empty', 'No courses yet', 'Add a ready-made course or create your own; then practise its MCQs here.', true)}
+        <div class="row-tight"><button type="button" class="btn btn-sm" data-sv="courses">Courses</button><button type="button" class="btn btn-sm" data-sv="custom">Custom</button></div>`, quiet);
       return;
     }
     const cid = st.courses.some((c) => c.id === S.mcqCid) ? S.mcqCid : st.courses[0].id;
     S.mcqCid = cid;
-    el.innerHTML = `<div class="card"><label class="field"><span>Course</span><select class="select" id="s-mcq-course">${st.courses.map((c) => `<option value="${esc(c.id)}" ${c.id === cid ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select></label>
+    put(el, `<div class="card"><label class="field"><span>Course</span><select class="select" id="s-mcq-course">${st.courses.map((c) => `<option value="${esc(c.id)}" ${c.id === cid ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select></label>
       <p class="muted small">Practise as many questions as you like, or take a ${TEST_SIZE}-question module test (70% passes; your best score is kept). AI-generated: not independently verified.</p></div>
-      <div id="s-mcq-body"></div>`;
-    loadMcqCourse(cid);
+      <div id="s-mcq-body"></div>`, quiet);
+    await loadMcqCourse(cid, quiet);
   }
-  async function loadMcqCourse(cid) {
+  async function loadMcqCourse(cid, quiet = false) {
     const body = $('#s-mcq-body'); if (!body) return;
-    stopPractice(); S.test = null;
-    body.innerHTML = skeleton(2);
+    if (quiet && body._dom !== undefined && body.innerHTML !== body._dom) return;   // a practice or test runs here
+    if (!quiet) { stopPractice(); S.test = null; body.innerHTML = skeleton(4, 'list'); }
     let dash, detail;
     try { [dash, detail] = await Promise.all([sApi(`/learn/courses/${encodeURIComponent(cid)}/dashboard`), sApi(`/learn/courses/${encodeURIComponent(cid)}`)]); }
-    catch (e) { body.innerHTML = errHtml("Couldn't open the course", e); return; }
+    catch (e) { if (!quiet) body.innerHTML = errHtml("Couldn't open the course", e); return; }
     if (S.view !== 'mcqs' || S.mcqCid !== cid) return;
+    if (quiet && (S.test || (body._dom !== undefined && body.innerHTML !== body._dom))) return;
     S.cid = cid; S.dash = dash; S.detail = detail;
     const m = Object.fromEntries(dash.mastery.map((x) => [x.module, x]));
-    body.innerHTML = `<div class="row-tight s-actions"><button type="button" class="btn btn-primary btn-sm" data-s="mcq-start">MCQs from all modules</button>
+    put(body, `<div class="row-tight s-actions"><button type="button" class="btn btn-primary btn-sm" data-s="mcq-start">MCQs from all modules</button>
         ${dash.weak.length ? '<button type="button" class="btn btn-sm" data-s="mcq-start" data-weak="1">Weak topics first</button>' : ''}</div>
       <ol class="s-road">${detail.modules.map((mod, i) => { const r = m[mod.id]; return `<li class="card s-row-flex"><div><b>${i + 1}. ${esc(mod.title)}</b>
         <span class="muted small">${r.answered ? `${r.correct}/${r.answered} right in practice` : 'Not practised yet'}</span> ${testBadge(r.test)}</div>
         <span class="row-tight"><button type="button" class="btn btn-sm" data-s="mcq-start" data-mid="${esc(mod.id)}">MCQs</button>
-          <button type="button" class="btn btn-sm" data-s="mod-test" data-mid="${esc(mod.id)}">Module test</button></span></li>`; }).join('')}</ol>`;
+          <button type="button" class="btn btn-sm" data-s="mod-test" data-mid="${esc(mod.id)}">Module test</button></span></li>`; }).join('')}</ol>`, quiet);
   }
 
   /* ---------- interview plan from a job description ---------- */
@@ -935,24 +975,25 @@
       <span>${esc(it.title)} <span class="muted small">· ${it.minutes} min</span></span></label>
       ${act && (realSkill || it.type === 'story' || it.type === 'review') ? `<button type="button" class="link-btn" data-s="${act[1]}" data-skill="${esc(it.skill)}">${act[0]}</button>` : ''}</li>`;
   }
-  async function renderPlan(forceForm = false) {
+  async function renderPlan(forceForm = false, quiet = false) {
     const el = $('#sv-plan');
-    el.innerHTML = skeleton(2);
-    let st; try { st = await sApi('/learn/state'); } catch (e) { el.innerHTML = errHtml("Couldn't load the plan", e, 'plan'); return; }
+    if (!quiet) el.innerHTML = skeleton(4, 'list');
+    let st; try { st = await sApi('/learn/state'); } catch (e) { if (!quiet) el.innerHTML = errHtml("Couldn't load the plan", e, 'plan'); return; }
+    if (quiet && (S.view !== 'plan' || el.innerHTML !== el._dom || userEdited(el))) return;
     const p = st.plan;
     if (!p || forceForm) {
-      el.innerHTML = `<form class="card" id="s-plan-form"><h3>Interview plan from a job description</h3>
+      put(el, `<form class="card" id="s-plan-form"><h3>Interview plan from a job description</h3>
         <p class="muted small">Paste the job description. Abhify finds the skills it asks for, compares them with your resume and makes a day-by-day plan until your interview. Everything stays ${remote() ? 'on this computer' : 'in this browser'}.</p>
         <label class="field"><span>Job description</span><textarea class="input" id="s-jd" rows="8" maxlength="20000" required placeholder="Paste the full job post, including the requirements"></textarea></label>
         <label class="field"><span>Your resume or skills (optional)</span><textarea class="input" id="s-resume" rows="4" maxlength="20000" placeholder="Paste your resume text, or just a list of your skills"></textarea></label>
         <div class="s-form-row"><label class="field"><span>Interview date (optional)</span><input class="input" type="date" id="s-date" min="${iso()}"></label>
           <label class="field"><span>Time per day</span><select class="select" id="s-pmin">${[30, 45, 60, 90, 120].map((m) => `<option value="${m}" ${m === 60 ? 'selected' : ''}>${m} minutes</option>`).join('')}</select></label></div>
         <div class="row-tight"><button class="btn btn-primary btn-sm" type="submit">Make my plan</button>${p ? '<button type="button" class="btn btn-sm" data-s="plan">Cancel</button>' : ''}</div>
-        <p class="muted small">To see which skills you still need for a job and the lesson for each, use <button type="button" class="link-btn" data-s="job-check">Check a job against My skills</button>.</p></form>`;
+        <p class="muted small">To see which skills you still need for a job and the lesson for each, use <button type="button" class="link-btn" data-s="job-check">Check a job against My skills</button>.</p></form>`, quiet);
       return;
     }
     const today = iso(), left = p.interview ? Math.round((Date.parse(`${p.interview}T00:00:00`) - Date.parse(`${today}T00:00:00`)) / 86400000) : null;
-    el.innerHTML = `<div class="card"><div class="card-head"><div><h3>${esc(p.jd_title || 'Your interview plan')}</h3>
+    put(el, `<div class="card"><div class="card-head"><div><h3>${esc(p.jd_title || 'Your interview plan')}</h3>
         <p class="muted small">${p.interview ? `Interview ${esc(p.interview)}${left >= 0 ? ` · ${left} day${left === 1 ? '' : 's'} to go` : ' (date passed)'}` : `${p.days.length}-day plan (no interview date)`} · ${p.minutes} min a day</p></div>
         <div class="row-tight"><button type="button" class="chip" data-s="plan-new">New plan</button><button type="button" class="chip" data-s="plan-del">Delete</button></div></div>
         ${ring(st.readiness.overall, 'Readiness for this job')}<p class="small"><b>${esc(st.readiness.level)}</b> · from your practice answers and finished lessons on these skills</p>
@@ -963,24 +1004,25 @@
         <ul class="list small">${st.plan_history.slice().reverse().map((h) => `<li>${esc(h.jd_title || 'Plan')} · made ${esc(new Date(h.created).toLocaleDateString())} · replaced ${esc(new Date(h.archived_at).toLocaleDateString())} · ${h.gaps.length} focus skills</li>`).join('')}</ul></details>` : ''}
       <div class="s-days">${p.days.map((d) => { const doneN = d.items.filter((_, j) => p.done.includes(`${d.day}:${j}`)).length; return `<details class="card s-day ${d.date === today ? 's-today' : ''}" ${d.date === today ? 'open' : ''}>
         <summary><b>Day ${d.day}</b> · ${esc(d.date)}${d.date === today ? ' · today' : ''} <span class="muted small">${doneN}/${d.items.length} done</span></summary>
-        <ul class="s-items">${d.items.map((it, j) => planItemHtml({ ...it, done: p.done.includes(`${d.day}:${j}`) }, `${d.day}:${j}`)).join('')}</ul></details>`; }).join('')}</div>`;
+        <ul class="s-items">${d.items.map((it, j) => planItemHtml({ ...it, done: p.done.includes(`${d.day}:${j}`) }, `${d.day}:${j}`)).join('')}</ul></details>`; }).join('')}</div>`, quiet);
   }
 
   /* ---------- STAR stories ---------- */
   const STAR = [['situation', 'Situation', 'Where and when? What was going on?'], ['task', 'Task', 'What were you responsible for?'],
     ['action', 'Action', 'What did *you* do, step by step?'], ['result', 'Result', 'What changed? Numbers if you have them.']];
-  async function renderStories(editId = null) {
+  async function renderStories(editId = null, quiet = false) {
     const el = $('#sv-stories');
-    el.innerHTML = skeleton(2);
-    let r; try { r = await sApi('/learn/stories'); } catch (e) { el.innerHTML = errHtml("Couldn't load stories", e, 'stories'); return; }
+    if (!quiet) el.innerHTML = skeleton(2);
+    let r; try { r = await sApi('/learn/stories'); } catch (e) { if (!quiet) el.innerHTML = errHtml("Couldn't load stories", e, 'stories'); return; }
+    if (quiet && (S.view !== 'stories' || el.innerHTML !== el._dom)) return;
     const count = Object.fromEntries(r.competencies.map((c) => [c.id, r.stories.filter((s) => s.competencies.includes(c.id)).length]));
     if (editId !== null) { storyEditor(r, editId === '' ? null : r.stories.find((s) => s.id === editId)); return; }
-    el.innerHTML = `<div class="card"><h3>STAR story bank</h3><p class="muted small">Behavioural interviews ask for stories. Write each once (Situation, Task, Action, Result), get AI coaching, and cover all 8 common themes.</p>
+    put(el, `<div class="card"><h3>STAR story bank</h3><p class="muted small">Behavioural interviews ask for stories. Write each once (Situation, Task, Action, Result), get AI coaching, and cover all 8 common themes.</p>
         <div class="s-comp">${r.competencies.map((c) => `<span class="s-tag ${count[c.id] ? '' : 's-tag-soft'}" title="${esc(c.question)}">${count[c.id] ? '✓' : '○'} ${esc(c.title)}</span>`).join('')}</div>
         <button type="button" class="btn btn-primary btn-sm" data-s="story-new">Write a story</button></div>
       ${r.stories.length ? r.stories.slice().sort((a, b) => b.updated - a.updated).map((s) => `<button type="button" class="card card--interactive s-row" data-s="story-edit" data-id="${esc(s.id)}">
         <b>${esc(s.title)}</b><span class="muted small">${s.competencies.map((k) => esc(r.competencies.find((c) => c.id === k)?.title || k)).join(', ') || 'no theme chosen'}${s.coach ? ` · coached: ${Object.values(s.coach.scores).reduce((a, b) => a + b, 0)}/20` : ''}</span></button>`).join('')
-        : stateHtml('empty', 'No stories yet', `Start with: ${r.competencies[0].question}`)}`;
+        : stateHtml('empty', 'No stories yet', `Start with: ${r.competencies[0].question}`)}`, quiet);
   }
   function storyEditor(r, s) {
     const el = $('#sv-stories');
@@ -1015,9 +1057,9 @@
 
   /* ---------- mock interview (dev.2): questions from the interview plan, spoken with the app's voice; mic only while answering ---------- */
   const MOCK = { s: null, i: 0, t0: 0, tick: 0, rec: null };
-  async function renderMock(sid = null) {
+  async function renderMock(sid = null, quiet = false) {
     const el = $('#sv-mock');
-    stopMockTimer();
+    if (!quiet) stopMockTimer();
     if (sid) {
       el.innerHTML = skeleton(2);
       try { MOCK.s = await sApi(`/learn/mock/${encodeURIComponent(sid)}`); } catch (e) { el.innerHTML = errHtml("Couldn't open the session", e, 'mock'); return; }
@@ -1025,17 +1067,18 @@
       if (MOCK.s.finished || MOCK.s.questions.every((q) => q.answer)) { mockSummary(); return; }
       mockQuestion(); return;
     }
-    el.innerHTML = skeleton(2);
+    if (!quiet) el.innerHTML = skeleton(2);
     let lst, st;
-    try { [lst, st] = await Promise.all([sApi('/learn/mock'), sApi('/learn/state')]); } catch (e) { el.innerHTML = errHtml("Couldn't load interviews", e, 'mock'); return; }
-    el.innerHTML = `<form class="card" id="s-mock-form"><h3>Mock interview</h3>
+    try { [lst, st] = await Promise.all([sApi('/learn/mock'), sApi('/learn/state')]); } catch (e) { if (!quiet) el.innerHTML = errHtml("Couldn't load interviews", e, 'mock'); return; }
+    if (quiet && (S.view !== 'mock' || el.innerHTML !== el._dom || userEdited(el))) return;
+    put(el, `<form class="card" id="s-mock-form"><h3>Mock interview</h3>
         <p class="muted small">${st.plan ? `Questions on the skills in your interview plan (${esc(st.plan.jd_title || 'job')}), alternating with behavioural questions.` : 'Make an interview plan first for job-specific questions; otherwise your weakest practice skills are used.'}
         Each answer is scored for relevance, depth and structure, quoting only what you said. ${remote() ? 'Speech is transcribed on this computer.' : ''}</p>
         <label class="field"><span>Questions</span><select class="select" id="s-mock-n">${[4, 6, 8, 10].map((n) => `<option value="${n}" ${n === 6 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <button class="btn btn-primary btn-sm" type="submit">Start interview</button></form>
       ${lst.sessions.length ? `<h3 class="set-h">Earlier interviews</h3>${lst.sessions.map((m) => `<div class="card s-row-flex"><button type="button" class="s-row" data-s="mock-open" data-id="${esc(m.id)}">
         <b>${esc(new Date(m.created).toLocaleString())}${m.job ? ` · ${esc(m.job)}` : ''}</b><span class="muted small">${m.answered}/${m.questions} answered${m.summary?.percent != null ? ` · ${m.summary.percent}%` : ''}</span></button>
-        <button type="button" class="link-btn" data-s="mock-del" data-id="${esc(m.id)}" aria-label="Delete this interview">Delete</button></div>`).join('')}` : ''}`;
+        <button type="button" class="link-btn" data-s="mock-del" data-id="${esc(m.id)}" aria-label="Delete this interview">Delete</button></div>`).join('')}` : ''}`, quiet);
   }
   /** A course interview goes back to its course's Interview tab; others to the interview list. */
   const mockBack = () => (MOCK.s?.course_id ? `<button type="button" class="chip" data-s="cmock-back" data-cid="${esc(MOCK.s.course_id)}">← Course</button>`
@@ -1184,17 +1227,18 @@
         case 'open-lesson': openLesson(b.dataset.lid); break;
         case 'back-course': stopTimer(); openCourse(S.cid); break;
         case 'regen': openLesson(S.lesson.lid, true); break;
-        case 'lesson-done': {
-          const done = !S.lesson.l.done;
-          await sApi('/learn/lesson/done', { method: 'POST', body: { course_id: S.cid, lesson_id: S.lesson.lid, done } });
-          S.lesson.l.done = done; b.textContent = done ? '✓ Lesson done' : 'Mark lesson done'; b.classList.toggle('btn-primary', !done); b.setAttribute('aria-pressed', String(done));
-          if (done) toast('Lesson done. Nice work!');
+        case 'lesson-done': {                       // 10.4 (P2): shown at once, saved, put back if saving fails
+          const lesson = S.lesson.l, done = !lesson.done, cid = S.cid, lid = S.lesson.lid;
+          const show = (v) => { lesson.done = v; b.textContent = v ? '✓ Lesson done' : 'Mark lesson done'; b.classList.toggle('btn-primary', !v); b.setAttribute('aria-pressed', String(v)); };
+          if (await optimistic({ key: `lesson:${cid}:${lid}`, el: b, apply: () => show(done), revert: () => show(!done), failText: "Couldn't save the lesson",
+            commit: () => sApi('/learn/lesson/done', { method: 'POST', body: { course_id: cid, lesson_id: lid, done } }) }) && done) toast('Lesson done. Nice work!');
           break;
         }
         case 'exercise-done': {
-          const done = b.getAttribute('aria-pressed') !== 'true';
-          const c = await sApi(`/learn/courses/${encodeURIComponent(S.cid)}/exercise`, { method: 'POST', body: { course_id: S.cid, lesson_id: S.lesson.lid, done } });
-          S.detail.exercises = c.exercises; b.textContent = done ? '✓ Exercise done' : 'I did the exercise'; b.setAttribute('aria-pressed', String(done));
+          const done = b.getAttribute('aria-pressed') !== 'true', cid = S.cid, lid = S.lesson.lid;
+          const show = (v) => { b.textContent = v ? '✓ Exercise done' : 'I did the exercise'; b.setAttribute('aria-pressed', String(v)); };
+          await optimistic({ key: `exercise:${cid}:${lid}`, el: b, apply: () => show(done), revert: () => show(!done), failText: "Couldn't save the exercise",
+            commit: async () => { const c = await sApi(`/learn/courses/${encodeURIComponent(cid)}/exercise`, { method: 'POST', body: { course_id: cid, lesson_id: lid, done } }); if (S.cid === cid) S.detail.exercises = c.exercises; } });
           break;
         }
         case 'make-cards': {

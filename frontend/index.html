@@ -143,12 +143,13 @@
         <section class="card card--raised whats-new hidden" id="whatsNew" aria-labelledby="whatsNewTitle">
           <div class="card-head"><h3 class="card-title" id="whatsNewTitle"><span class="wn-badge">New</span> What's new in Abhify.AI <span id="whatsNewVer"></span></h3></div>
           <ul class="wn-list">
-            <li data-desktop><b>Encrypted backups</b> · Backup now and Export ask for a passphrase, and a backup is read back and checked before it says saved. Restore shows what a file holds before anything changes. The automatic safety copies (before an update or a restore) are encrypted for your Windows account too.</li>
-            <li data-desktop><b>Every chat</b> · History now has a title search and Show older, so chats past the newest 50 are reachable.</li>
-            <li data-desktop><b>Safer phone pairing</b> · a one-time code instead of a key in a link; a phone unused for 90 days stops; the home network is HTTPS only.</li>
-            <li><b>Browser backup</b> · checked before it downloads, and a restore shows what it holds; the connection to a computer and your privacy choices are never restored.</li>
+            <li><b>Steadier pages</b> · Home keeps its shape while it loads, so cards no longer jump as they fill in. Loading placeholders look like what is coming and appear only when a load takes a moment.</li>
+            <li><b>Clearer "nothing here"</b> · no data yet, no search match, offline, not on this platform and a failed load each look different, and a failed load offers Try again. An error is never shown as empty.</li>
+            <li><b>Quicker switches</b> · marking a lesson or exercise done and pinning a memory show at once; if saving fails, the change is undone and you're told. Deleting still asks first.</li>
+            <li><b>Easier to use</b> · keyboard users land on the page heading after switching pages, small checkboxes are bigger, and Reduce animations (Settings → Personalization → Appearance) or your system setting keeps everything still.</li>
+            <li><b>Privacy fixes</b> · deleted memories and chats leave search too; transcript and image text, and Ollama models online or on another computer, are kept behind the AI Privacy Firewall; deleting a course clears its Due today items.</li>
           </ul>
-          <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="whatsNewOk">Got it</button><button type="button" class="btn btn-ghost btn-sm" id="whatsNewVoice">Open backups</button></div>
+          <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="whatsNewOk">Got it</button><button type="button" class="btn btn-ghost btn-sm" id="whatsNewVoice">Open appearance settings</button></div>
         </section>
         <div class="hero" id="homeHero">
           <div class="orb" id="homeOrb" data-state="idle" role="img" aria-label="Abhify.AI: ready"><svg class="core" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="core-glow" cx="60" cy="60" r="58"/><g class="core-r3"><circle class="core-dots" cx="60" cy="60" r="54"/></g><g class="core-r2"><circle class="core-dots" cx="60" cy="60" r="46"/></g><g class="core-r1"><circle class="core-dots" cx="60" cy="60" r="38.5"/></g><g class="core-face"><circle class="core-sphere" cx="60" cy="60" r="30"/><path class="core-a1" d="M50 76 L60 44"/><path class="core-a2" d="M60 44 L70 76"/><path class="core-swoosh" d="M43 71 Q60 82 79 62"/></g></svg></div>
@@ -222,6 +223,31 @@
           </div>
         </div>
       </section>
+      <script>
+        /* 10.4 (P3): keep Home's shape while it loads. The heights each section had last time (per window width, heights only,
+           no content; saved by app.js homeSettle) are reserved here, before the first paint, so nothing jumps when the
+           cards fill in. The same rules as app.js homeReserve, which then skips what is done here. Best effort. */
+        (function () {
+          try {
+            var all = JSON.parse(localStorage.getItem('abhify_home_shape_v1') || 'null'); if (!all) return;
+            var home = document.getElementById('tab-home'), w = (home && home.clientWidth) || window.innerWidth;
+            var saved = all[String(Math.round(w / 40))]; if (!saved) return;
+            var ids = ['offlineBanner', 'homeShortcuts', 'homeHub', 'homeReview', 'homeRecent', 'planOut', 'homeProjectsList', 'homeNews', 'briefingOut'];
+            var skel = '<div class="home-skel" aria-hidden="true"><span class="skel-line"></span><span class="skel-line short"></span></div>';
+            for (var i = 0; i < ids.length; i++) {
+              var el = document.getElementById(ids[i]), h = Number(saved[ids[i]]) || 0;
+              if (!el || h < 8) continue;
+              el.style.minHeight = Math.min(h, 1600) + 'px'; el.setAttribute('data-reserved', '1'); el.setAttribute('aria-busy', 'true');
+              if (el.classList.contains('hidden')) { el.classList.remove('hidden'); el.setAttribute('data-was-hidden', '1'); }
+              var box = ids[i] === 'offlineBanner' ? document.getElementById('offlineText') : el;
+              // 10.4.0-dev.2: the banner gets one short line, the height of its real text (two lines made it jump by ~28 px)
+              if (box && ids[i] === 'offlineBanner') box.innerHTML = '<span class="skel-line banner-skel" aria-hidden="true"></span>';
+              else if (box && !box.textContent.trim()) box.innerHTML = skel;
+            }
+            document.documentElement.setAttribute('data-home-reserved', '1');
+          } catch (e) { /* storage blocked: Home draws as before */ }
+        })();
+      </script>
 
       <!-- NEWS CENTER (dev.8): categories, search, images, Read more to the publisher, AI briefing; never personal memory -->
       <section id="tab-news" class="panel" role="tabpanel" data-acc="docs">
@@ -335,6 +361,7 @@
             🗂 <span id="projectLabel"></span> <span aria-hidden="true">✕</span><span class="sr-only">Leave the project</span></button>
         </div>
         <div class="voice-review hidden" id="voiceReview" role="status"><span>🎙 Transcribed: check or edit it, then press Send. The answer will be read aloud.</span>
+          <span class="small hidden" id="vocabNote"></span><button type="button" class="mini-btn hidden" id="vocabUseHeard">Use as heard</button>
           <button type="button" class="mini-btn" id="voiceReviewDiscard">Discard</button></div>
         <!-- 8.11: files attached to this chat (read on this computer; never sent online) -->
         <div id="chatFiles" class="chat-files hidden" aria-live="polite" aria-label="Attached files"></div>
@@ -680,9 +707,15 @@
           <div class="mic-meter" aria-hidden="true"><span id="micTestBar"></span></div>
           <small class="muted" id="micTestOut" role="status" aria-live="polite"></small></div>
         <label class="field">Language you speak
-          <select id="setSpeechLang"><option value="auto">Automatic</option><option value="en">English</option><option value="hi">Hindi (हिन्दी)</option></select>
-          <small class="muted">For the microphone in Chat, Voice-first mode and Study. Automatic uses your browser's language (or lets this computer's speech model detect it).</small>
+          <select id="setSpeechLang"><option value="auto">Automatic</option><option value="en">English</option><option value="hi">Hindi (हिन्दी)</option><option value="hinglish">Hinglish (experimental)</option></select>
+          <small class="muted">For the microphone in Chat, Voice-first mode and Study. Automatic uses your browser's language (or lets this computer's speech model detect it). Hinglish (experimental): Hindi and English mixed, kept as you said it (not translated); on this computer it works best with the "More accurate" model.</small>
         </label>
+        <label class="field">Push-to-talk shortcut
+          <select id="setPttKey"><option value="ctrl+shift+space">Hold Ctrl + Shift + Space</option><option value="ctrl+alt+space">Hold Ctrl + Alt + Space</option><option value="">Off</option></select>
+          <small class="muted">Hold the keys while you speak, release to finish. Works while an Abhify.AI window has focus; the microphone is used only while you hold them. You can also press and hold the microphone button in Chat.</small>
+        </label>
+        <details class="vocab-details" id="vocabDetails"><summary>My words (personal vocabulary)</summary><div id="vocabBox" aria-live="polite"></div></details>
+        <details class="vocab-details" id="benchDetails"><summary>Record benchmark clips (to measure recognition)</summary><div id="benchBox"></div></details>
         <label class="field check">
           <input type="checkbox" id="setHandsFree">
           <span>Hands-free conversation: after an answer is read aloud, listen again (until you press Stop)</span>
@@ -745,6 +778,9 @@
         <p class="muted small" id="modelLibStatus">Models installed in Ollama on this computer.</p></div>
         <button type="button" class="btn btn-ghost btn-sm" id="modelLibRefresh">Refresh</button></div>
       <div id="modelLibList" class="list" aria-live="polite"></div>
+      <details class="task-advice" id="taskAdvice"><summary>Best installed model for each task</summary>
+        <p class="muted small">Worked out on this computer from the models you have, their known strengths and what fits here. Nothing switches or downloads by itself: press Use to choose one for the current chat.</p>
+        <div id="taskAdviceBody" class="list" aria-live="polite"></div></details>
       <h3 class="set-h">Discover models</h3>
       <div id="hubCats" class="hub-cats" aria-live="polite"></div>
       <div class="row-tight hub-filters">
@@ -1096,18 +1132,36 @@
 
   <!-- Performance (dev.8): real samples of this computer and Ollama, every 3 s while open -->
   <div class="sheet-backdrop as-page hidden" id="perfSheet">
-    <div class="sheet glass sheet-tall" role="dialog" aria-label="Performance">
-      <h2>📈 Performance</h2>
-      <p class="muted small">Measured on this computer: CPU and memory by the system, GPU by nvidia-smi, loaded models and answer speed by Ollama. Sampled every 3 seconds only while this page is open.</p>
-      <div class="perf-grid" id="perfStats" aria-live="polite"><div class="skeleton" style="height:96px"></div></div>
-      <h3>Models in memory</h3>
-      <div class="list" id="perfLoaded"></div>
-      <h3>Last answer</h3>
-      <div id="perfLast" class="muted small">No answer yet since the backend started.</div>
-      <h3>Speed by model</h3>
-      <div id="perfSpeed" class="list"></div>
-      <p class="muted small">Average over the last 50 answers of each model on this computer (Ollama's own numbers). Only numbers are kept, never what was asked.
-        <button type="button" class="btn btn-ghost btn-sm" id="perfSpeedClear">Reset</button></p>
+    <div class="sheet glass sheet-tall" role="dialog" aria-label="Performance Center">
+      <h2>📈 Performance Center</h2>
+      <p class="muted small" id="perfIntro">Measured on this device. Nothing is sent anywhere.</p>
+      <div class="row-tight"><button type="button" class="btn btn-sm" id="perfRefresh">Refresh</button><span class="muted small" id="perfWhen" aria-live="polite"></span></div>
+      <h3>This app</h3>
+      <div class="perf-grid" id="perfApp"></div>
+      <h3>Response times of this computer's app</h3>
+      <div class="list" id="perfApi"></div>
+      <div data-perf-desktop>
+        <h3>This computer <span class="muted small">(live, every 3 seconds)</span></h3>
+        <p class="muted small">CPU and memory by the system, GPU by nvidia-smi, loaded models and answer speed by Ollama. Sampled every 3 seconds only while this page is open.</p>
+        <div class="perf-grid" id="perfStats" aria-live="polite"><div class="skeleton" style="height:96px"></div></div>
+        <div class="perf-grid" id="perfComputer"></div>
+        <h3>AI model</h3>
+        <p class="muted small" id="perfActive"></p>
+        <h3>Models in memory</h3>
+        <div class="list" id="perfLoaded"></div>
+        <h3>Last answer</h3>
+        <div id="perfLast" class="muted small">No answer yet since the backend started.</div>
+        <h3>Speed by model</h3>
+        <div id="perfSpeed" class="list"></div>
+        <p class="muted small">Average over the last 50 answers of each model on this computer (Ollama's own numbers). Only numbers are kept, never what was asked.
+          <button type="button" class="btn btn-ghost btn-sm" id="perfSpeedClear">Reset</button></p>
+      </div>
+      <h3>This browser window</h3>
+      <div class="perf-grid" id="perfBrowser"></div>
+      <h3>History on this device</h3>
+      <div class="list" id="perfHistory"></div>
+      <p class="muted small">Kept only in this app on this device (the newest 400 measurements); never sent or synced.
+        <button type="button" class="btn btn-ghost btn-sm" id="perfHistClear">Clear history</button></p>
       <div class="row end"><button class="btn btn-primary" id="perfClose">Done</button></div>
     </div>
   </div>

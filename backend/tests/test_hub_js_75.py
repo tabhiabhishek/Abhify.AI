@@ -57,7 +57,8 @@ def test_desktop_and_web_wiring_is_additive():
     assert _pages["goals"]["windows"] == "goals" and _pages["goals"]["label"] == "Goals & habits"
     assert "calendar: () => openCalendar(), focus: () => openFocus()" in app                         # 7.4 kept
     assert "if (PLATFORM === 'web') renderWebBriefing();" in app
-    assert "else $('#briefingOut').innerHTML = stateHtml('empty', 'Not available offline', note, true);" in app   # desktop offline unchanged
+    assert "else $('#briefingOut').innerHTML = stateHtml(kind, title, note, true);" in app   # desktop offline (10.4: offline / unavailable kinds)
+    assert "title = state.engine === 'device' ? 'On your computer only' : 'Not available offline'" in app
     sw = (ROOT / "frontend" / "sw.js").read_text(encoding="utf-8")
     for f in ("hub-ui.js", "hub-core.js", "productivity-ui.js", "ics-core.js", "focus-core.js"):
         assert f"'./{f}'" in sw

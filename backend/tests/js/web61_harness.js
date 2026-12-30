@@ -4,7 +4,7 @@
 const fs = require('fs');
 const vm = require('vm');
 
-const src = fs.readFileSync(process.argv[2], 'utf8');
+const src = fs.readFileSync(process.argv[2], 'utf8').replace(/\r\n/g, '\n');   // a CRLF checkout (git autocrlf) works too
 
 /** A top-level `function name(...) {...}` (or `async function`) by brace matching. */
 function extract(name) {
@@ -64,6 +64,8 @@ out.routes = ['http://h/?tab=study', 'http://h/assistant', 'http://h/more', 'htt
     store: { get: () => null }, LS: { token: 't' }, document: { body: { classList: { toggle() {} } }, querySelector: () => null },
     $: () => ({ className: '', textContent: '', innerHTML: '', classList: { toggle() {}, add() {}, remove() {} } }),
     renderHome: () => { renders++; c2.setOnline(false); c2.setOnline(false); }, updateOrb() {}, renderDevice() {},
+    // 10.2: setOnline reloads Home through refreshHome and redraws only the status otherwise; both count as a render
+    refreshHome: () => c2.renderHome(), renderHomeStatus: () => { renders++; },
     flushQueue() {}, refreshProgress() {}, loadModels: () => Promise.resolve(), renderModelChip() {} };
   vm.createContext(c2);
   vm.runInContext(extract('connectionStatus') + '\nlet lastStatusKey = null;\n' + extract('setOnline'), c2);

@@ -57,8 +57,8 @@ def test_fonts_render_offline_from_the_shell_cache():
 def test_shell_revision_and_version_for_7_0():
     import version
     sw = _read("sw.js")
-    assert version.__version__ == "10.1.0-dev.3"
-    assert "const SHELL_REV = 'ui1013.1';" in sw and f"const CACHE_VERSION = 'abhify-v{version.__version__}';" in sw
+    assert version.__version__ == "10.4.0-dev.2"
+    assert "const SHELL_REV = 'ui1040.1';" in sw and f"const CACHE_VERSION = 'abhify-v{version.__version__}';" in sw
 
 
 def test_synapse_tokens_present():

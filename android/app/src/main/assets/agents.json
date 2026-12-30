@@ -150,9 +150,9 @@
     {
       "id": "knowledge", "name": "Knowledge", "glyph": "🧠",
       "purpose": "Keeps your memories and notes tidy: finds duplicates and related items and suggests links.",
-      "does": ["Finds duplicate or contradicting memories and notes", "Suggests links between related items", "Updates an item only after you approve the exact change"],
+      "does": ["Finds duplicate or contradicting memories and notes", "Suggests links between related items", "Saves what it found as a note you can edit"],
       "never_does": ["Goes online", "Deletes or merges anything by itself"],
-      "steps": ["search_memory", "search_notes", "find_duplicates", "suggest_links", "summarise", "save_note", "update_item"],
+      "steps": ["search_memory", "search_notes", "find_duplicates", "suggest_links", "summarise", "save_note"],
       "delegates": [],
       "online": "never",
       "min_model_b": 0.5,

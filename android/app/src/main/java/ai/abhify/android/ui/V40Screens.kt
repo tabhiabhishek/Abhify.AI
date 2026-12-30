@@ -10,6 +10,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,23 +55,24 @@ fun UnifiedSearchScreen(vm: AppViewModel) {
             Text(e.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (e.snippet.isNotBlank()) Text(e.snippet, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         } }
-        if (h.searching.value) LinearProgressIndicator(Modifier.fillMaxWidth())
+        // 10.4 (P3): the progress bar's space is always kept, so results don't jump down when a search starts
+        Box(Modifier.fillMaxWidth().height(4.dp)) { if (h.searching.value) LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (h.query.value.trim().length >= 2 && !h.searching.value && h.results.isEmpty() && h.extras.isEmpty()) EmptyState("🔍", "Nothing found",
             if (f.active) "Nothing matches with these filters. Try Any time, All projects or another type." else "Try fewer or different words, or another type filter.")
         if (h.query.value.isBlank() && h.recent.isEmpty()) Muted("Tip: search finds chats, documents, notes, to-dos, knowledge, study, career, projects, AI tasks, loaded news and today's briefing.")
         if (h.query.value.isBlank()) {                                                   // 8.2: recent items before you type
             val recentChats = vm.conversations.take(5)
-            if (recentChats.isNotEmpty()) { Text("Recent chats", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+            if (recentChats.isNotEmpty()) { Text("Recent chats", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp).semantics { heading() })
                 recentChats.forEach { c -> Glass(onClick = { vm.loadConversation(c.id); vm.home(); vm.tab.value = AppViewModel.Tab.CHAT }) {
                     Text(c.title.ifBlank { "(untitled)" }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(ago(c.updatedAt), style = MaterialTheme.typography.labelMedium, color = LocalExtra.current.muted) } } }
-            if (projects.isNotEmpty()) { Text("Projects", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+            if (projects.isNotEmpty()) { Text("Projects", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp).semantics { heading() })
                 projects.take(3).forEach { w -> Glass(onClick = { vm.home(); vm.projects.openList(); vm.projects.openProject(w) }) {
                     Text("🗂 ${w.name}", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) } } }
         }
         val grouped = if (f.sort == UnifiedSearch.Sort.RECENT) h.results.toList() else h.results.sortedBy { it.type.ordinal }   // 5.5: grouped by type; 5.6: or newest first
         grouped.forEachIndexed { i, r -> if (f.sort != UnifiedSearch.Sort.RECENT && (i == 0 || grouped[i - 1].type != r.type)) Text("${r.type.icon} ${r.type.label} (${grouped.count { it.type == r.type }})",
-            style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+            style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp).semantics { heading() })
             Glass(onClick = { h.open(r) }) {
             Text("${r.type.icon} ${r.type.label} · ${ago(r.at)}", style = MaterialTheme.typography.labelMedium, color = LocalExtra.current.muted)
             Text(r.title.ifBlank { "(untitled)" }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -87,7 +90,7 @@ fun UnifiedSearchScreen(vm: AppViewModel) {
         } }
         h.lastMs.value?.let { if (h.results.isNotEmpty()) Muted("${h.results.size} results in $it ms.") }
         // 7.3.4: search by meaning (local embedding model; only with Settings → Privacy → Local semantic search)
-        if (h.semantic.isNotEmpty()) Text("🧭 By meaning (${h.semantic.size})", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+        if (h.semantic.isNotEmpty()) Text("🧭 By meaning (${h.semantic.size})", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp).semantics { heading() })
         h.semantic.forEach { s -> Glass(onClick = { h.openSemantic(s); vm.home() }) {
             Text(when (s.kind) { "chat" -> "💬 Chat"; "memory" -> "🧠 Memory"; else -> "📝 Note" } + " · match ${(s.score * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = LocalExtra.current.muted)
             Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)

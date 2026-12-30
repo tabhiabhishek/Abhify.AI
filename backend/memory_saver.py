@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import net_tls  # 10.2: one shared TLS context (see net_tls.py)
 
 log = logging.getLogger(__name__)
 
@@ -83,7 +84,7 @@ async def release() -> dict:
     mine = {m for m in (system._last_chat_model, system.active_models()["llm"]) if m}
     url = get_settings().ollama_base_url
     try:
-        async with httpx.AsyncClient(timeout=5) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=5) as client:
             loaded = [m.get("name", "") for m in (await client.get(f"{url}/api/ps")).json().get("models", [])]
             for name in loaded:
                 if any(system.model_installed(m, [name]) for m in mine):

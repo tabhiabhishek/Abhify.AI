@@ -46,7 +46,7 @@ def test_refusals_from_the_guard_carry_the_headers_too(client):
 
 def test_the_hashes_are_exactly_the_inline_scripts():
     inline = re.findall(r"<script>(.*?)</script>", INDEX, re.S)
-    assert len(inline) == 2                                               # the theme and the opening scripts
+    assert len(inline) == 3                                               # the theme and the opening scripts; 10.4: Home's reserved shape
     want = [f"'sha256-{base64.b64encode(hashlib.sha256(s.encode()).digest()).decode()}'" for s in inline]
     assert web_headers.inline_script_hashes(INDEX) == want
     assert all(h in web_headers.headers_for(ROOT / "frontend")["Content-Security-Policy"] for h in want)

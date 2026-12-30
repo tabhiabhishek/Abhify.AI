@@ -314,13 +314,13 @@ async function render() {
   }
   if (TAB === 'history') {
     if (OPEN) { const w = DATA.workflows.find((x) => x.id === OPEN); if (w) { box.innerHTML = `<button type="button" class="btn btn-ghost btn-sm" data-act="back">← History</button>${workflowHtml(w, true)}`; return; } }
-    box.innerHTML = skeleton(3); box.innerHTML = await historyHtml(); return;
+    box.innerHTML = skeleton(4, 'list'); box.innerHTML = await historyHtml(); return;
   }
   box.innerHTML = reportsHtml();
 }
 
 async function refresh() {
-  try { DATA = await W.list(); } catch (e) { $('#workspaceBody').innerHTML = stateHtml('error', "Couldn't load the workflows", errText(e)); return; }
+  try { DATA = await W.list(); } catch (e) { $('#workspaceBody').innerHTML = failState(e, 'Workflows', false, { label: 'Try again', attr: 'data-ws-retry' }); return; }
   await render();
   const busy = DATA.workflows.some((w) => w.status === 'running');
   clearTimeout(POLL); POLL = null;
@@ -338,6 +338,7 @@ async function onSubmit(ev) {
 }
 
 async function onClick(ev) {
+  if (ev.target.closest('[data-ws-retry]')) { openWorkspace(); return; }   // 10.4 (P5): "Try again" after a failed load
   const tab = ev.target.closest('#workspaceTabs [role=tab]');
   if (tab) { TAB = tab.dataset.tab; OPEN = null; render(); return; }
   const b = ev.target.closest('button[data-act]');
@@ -386,6 +387,6 @@ export async function openWorkspace(tab = null) {
   }
   $('#workspaceWhere').textContent = web() ? 'Workflows stay in this browser.' : 'Workflows stay on this computer.';
   $('#workspaceBody').innerHTML = skeleton(3);
-  try { DIR = await W.agents(); } catch (e) { $('#workspaceBody').innerHTML = stateHtml('error', "Couldn't load the agents", errText(e)); return; }
+  try { DIR = await W.agents(); } catch (e) { $('#workspaceBody').innerHTML = failState(e, 'Agents', false, { label: 'Try again', attr: 'data-ws-retry' }); return; }
   await refresh();
 }

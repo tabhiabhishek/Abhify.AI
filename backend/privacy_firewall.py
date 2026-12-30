@@ -272,6 +272,7 @@ ALLOWLIST: dict[str, set[str]] = {
     "weather": {"api.open-meteo.com", "geocoding-api.open-meteo.com"},
     "fx": {"api.frankfurter.dev", "api.frankfurter.app"},
     "discovery": {"huggingface.co"},                     # 9.0 Model Hub: read-only model search (your search words only)
+    "learning": {"api.learn.mit.edu", "openstax.org"},   # 10.4.0-dev.2 (H4): Study → Discover (the topic you type, checked first)
 }
 
 
@@ -359,6 +360,11 @@ def destination_ok(purpose: str, url: str) -> bool:
             c = providers.custom_provider()
             if c:
                 allowed.add(_dest(c.chat_url))
+        except Exception:  # noqa: BLE001
+            pass
+        try:                                              # 10.4.0-dev.2 (H2): Ollama cloud / an Ollama on another computer
+            import ollama_location
+            allowed |= ollama_location.ai_destinations()
         except Exception:  # noqa: BLE001
             pass
     return bool(host) and (host in allowed or any(host.endswith("." + a) for a in allowed))

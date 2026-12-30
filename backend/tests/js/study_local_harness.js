@@ -40,7 +40,9 @@ let ai = async function aiImpl(prompt, opts = {}) {
   const L = mod.createLocal({ storage, ai: (p2, o) => ai(p2, o), loadJson });
   const h = (m, p, b) => L.handle(m, p, b);
   const err = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
-  const todayIso = new Date().toISOString().slice(0, 10);
+  // 10.2: the local day, as the app uses (toISOString is UTC: still yesterday from midnight to 05:30 India time)
+  const pad2 = (n) => String(n).padStart(2, '0'), d0 = new Date();
+  const todayIso = `${d0.getFullYear()}-${pad2(d0.getMonth() + 1)}-${pad2(d0.getDate())}`;
 
   const c = await h('POST', '/learn/courses', { track: 'aiml' });
   ok('course', c.id === 'c-aiml');
@@ -186,6 +188,21 @@ let ai = async function aiImpl(prompt, opts = {}) {
   ai = realAi2;
   const r = await h('POST', '/learn/import', exp);
   ok('import restores and keeps the previous data', r.courses === 1 && [...mem.keys()].some((k) => k.startsWith('abhify.study.v1.before-import-')));
+  // 10.4.0-dev.2 (B1): deleting a course removes its missed questions (Due today) and interviews; an older version's leftovers are hidden
+  await h('POST', '/learn/courses', { track: 'swe' }); await h('POST', '/learn/courses', { track: 'aiml' });
+  const sd = JSON.parse(mem.get('abhify.study.v1'));
+  const b1rv = (course) => ({ course, due: '2000-01-01', question: { q: 'Synthetic?' }, skill: 'SQL' });
+  Object.assign(sd.reviews, { b1keep: b1rv('c-swe'), b1gone: b1rv('c-aiml'), b1old: b1rv('c-deleted-long-ago') });
+  (sd.mocks ??= []).push({ id: 'b1mock', course_id: 'c-aiml', created: Date.now(), turns: [] });
+  mem.set('abhify.study.v1', JSON.stringify(sd));
+  const dueKeys = async () => (await h('GET', '/learn/review')).due.map((r) => r.key).filter((k) => k.startsWith('b1')).sort().join();
+  ok('B1 old leftovers hidden', await dueKeys() === 'b1gone,b1keep', await dueKeys());
+  await h('DELETE', '/learn/courses/c-aiml');
+  const after = JSON.parse(mem.get('abhify.study.v1'));
+  ok('B1 delete removes due questions', await dueKeys() === 'b1keep' && !after.reviews.b1gone && Boolean(after.reviews.b1keep), await dueKeys());
+  ok('B1 delete removes interviews', !(after.mocks || []).some((m) => m.id === 'b1mock'));
+  const rtd = await h('GET', '/learn/review/today');
+  ok('B1 Due today has no deleted course', !rtd.due.some((r) => r.course === 'c-aiml' || r.key === 'b1old'), rtd.due.map((r) => r.key));
   // corrupt storage is kept, never overwritten
   mem.set('abhify.study.v1', '{"courses": {"c-x":');
   ok('corrupt storage starts empty', (await h('GET', '/learn/state')).courses.length === 0);

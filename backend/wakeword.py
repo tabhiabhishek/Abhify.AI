@@ -201,7 +201,10 @@ class Engine:
     def heartbeat(self, visible: bool) -> None:
         if visible:
             self.last_visible = time.time()
-        self._ensure_watch()
+        # 10.2 (P2): the watchdog (which reads the settings twice a second) runs only while the wake word is on or its
+        # recognizer is still running; with the wake word off there is nothing to watch, and no microphone is used.
+        if settings()["enabled"] or (self.proc is not None and self.proc.poll() is None):
+            self._ensure_watch()
 
     def _ensure_watch(self) -> None:
         if self._watch is None or not self._watch.is_alive():
@@ -251,8 +254,8 @@ class Engine:
                 self._stop(why)
             elif not want:
                 self.state = "paused" if why == "paused" else ("off" if why in ("off", "page_hidden") else why)
-            if not settings()["enabled"] and not running and time.time() - self.last_visible > 60:
-                return                                           # nothing to watch
+            if not settings()["enabled"] and not running:
+                return                                           # nothing to watch (10.2: at once; a heartbeat restarts it when turned on)
             time.sleep(0.5)
 
     def _start(self) -> None:

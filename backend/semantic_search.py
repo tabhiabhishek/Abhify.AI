@@ -11,19 +11,34 @@ through the Knowledge index, never copied.
 * Consistency: every search reconciles the index with the sources (changed items re-embedded, deleted items removed), and
   deletes also call ``remove()``. A damaged index is dropped and rebuilt (it is derived data, never the user's data).
 * Without the embedding model (Ollama not running) results come from keyword ranking and say so (``method: "keyword"``).
+* 10.4.0-dev.2 (P0, deletion means deletion): the index keeps only vectors and ids (kind, reference, hash, model), never
+  the text of a chat or memory and never a chat title: previews and titles always come from the sources, so a deleted
+  item has no text left in the index. ``remove()`` works whatever the permissions say (it used to be skipped while
+  semantic search was off), ``prune()`` drops what is no longer permitted or no longer exists (at start, and when a
+  permission or the memory switch is turned off) and needs no embedding model. Indexes made before 10.4.0-dev.2 kept the
+  text (``abhify_personal_v1``); ``purge_legacy()`` drops them at start and compacts Chroma's database file (Chroma's own
+  delete leaves deleted text in the file until it is compacted). A marker file makes an interrupted purge finish at the
+  next start.
 """
 from __future__ import annotations
 
 import hashlib
 import logging
+import math
+import re
+import shutil
+import sqlite3
 import threading
+import urllib.parse
 from typing import Any
 
 import textwords
 
 log = logging.getLogger("abhify.semantic")
 
-COLLECTION = "abhify_personal_v1"
+COLLECTION = "abhify_personal_v2"            # 10.4.0-dev.2: vectors and ids only (no text, no titles)
+LEGACY_COLLECTIONS = ("abhify_personal_v1",)  # 7.3.4-10.4.0-dev.1: stored the text next to the vectors; purged at start
+PURGE_MARK = ".semantic-purge-pending"        # in the Chroma folder while a purge is unfinished
 KINDS = ("conversation", "memory", "lesson", "story", "project", "document", "transcript", "video_scene", "image_text")   # 9.9 dev.4 (D11): + media kinds
 WINDOW_CHARS, WINDOW_SECONDS, MAX_TRANSCRIPT_ITEMS = 600, 60.0, 3000
 MAX_MESSAGES = 4000
@@ -158,11 +173,42 @@ def _embedder(model: str):
     return _EMBEDDERS[key]
 
 
-def _collection():
+def _collection(create: bool = True):
+    """(the raw Chroma collection, the embedding model). Vectors are computed here with the local model (_embedder), so the
+    collection needs no embedding function and stores no text. With create=False: (None, model) when there is no index yet
+    (a delete or a prune never creates one)."""
     import knowledge
-    from langchain_chroma import Chroma
     model = knowledge.configured_embed_model()
-    return Chroma(client=knowledge.client(), collection_name=COLLECTION, embedding_function=_embedder(model)), model
+    client = knowledge.client()
+    if create:
+        return client.get_or_create_collection(COLLECTION, embedding_function=None), model
+    try:
+        return client.get_collection(COLLECTION, embedding_function=None), model
+    except Exception:                                          # noqa: BLE001 - no index yet: nothing to remove
+        return None, model
+
+
+def _index_names() -> set[str] | None:
+    """The collections in Chroma's file, read with a short read-only SQLite connection that is closed at once: no Chroma
+    client is opened, so data/chroma stays free (a backup restore must be able to move it aside on Windows). set() when
+    there is no file; None when it can't be read (then Chroma itself is asked)."""
+    import local_file_service as lfs
+    db = lfs.chroma_dir() / "chroma.sqlite3"
+    if not db.exists():
+        return set()
+    try:
+        con = sqlite3.connect("file:" + urllib.parse.quote(db.as_posix()) + "?mode=ro", uri=True, timeout=5)
+        try:
+            return {r[0] for r in con.execute("SELECT name FROM collections")}
+        finally:
+            con.close()
+    except Exception:                                          # noqa: BLE001 - unknown layout or busy: ask Chroma
+        return None
+
+
+def _no_index() -> bool:
+    names = _index_names()
+    return names is not None and COLLECTION not in names
 
 
 def _reset_index() -> None:
@@ -171,6 +217,11 @@ def _reset_index() -> None:
         knowledge.client().delete_collection(COLLECTION)
     except Exception:                                          # noqa: BLE001 - already gone
         pass
+
+
+def _relevance(distance: float) -> float:
+    """The same score as before 10.4.0-dev.2 (LangChain's relevance for Chroma's default L2 space)."""
+    return 1.0 - float(distance) / math.sqrt(2)
 
 
 def sync(allowed: dict[str, bool] | None = None) -> dict[str, Any]:
@@ -192,19 +243,27 @@ def sync(allowed: dict[str, bool] | None = None) -> dict[str, Any]:
         if stale:
             store.delete(ids=stale)
         add = [i for i in items if i not in current or i in stale]
+        emb = _embedder(model) if add else None
         for start in range(0, len(add), 64):
             batch = add[start:start + 64]
-            store.add_texts([_chunk(items[i]["text"]) for i in batch], ids=batch,
-                            metadatas=[{"kind": items[i]["kind"], "ref": items[i]["ref"], "item": i, "title": items[i]["title"][:200],
-                                        "hash": fp[i], "model": model} for i in batch])
+            vectors = emb.embed_documents([_chunk(items[i]["text"]) for i in batch])
+            # 10.4.0-dev.2 (P0): vectors and ids only; no text, no title (they come from the sources when shown)
+            store.add(ids=batch, embeddings=vectors,
+                      metadatas=[{"kind": items[i]["kind"], "ref": items[i]["ref"], "item": i, "hash": fp[i], "model": model} for i in batch])
         return {"indexed": len(items), "added": len(add), "removed": len([i for i in stale if i not in items]), "model": model}
 
 
 def remove(kind: str, item_id: str) -> None:
-    """Called when an item is deleted: it leaves the index immediately (conversations remove all their messages)."""
+    """Called when an item is deleted: it leaves the index immediately (conversations remove all their messages).
+    10.4.0-dev.2 (P0): whatever the permissions say (semantic search may be off now and on again later), and without
+    creating an index when there is none."""
     with _lock:
         try:
-            store, _ = _collection()
+            if _no_index():                                    # nothing indexed: Chroma isn't even opened
+                return
+            store, _ = _collection(create=False)
+            if store is None:
+                return
             if kind == "conversation_every":                      # 8.9: "delete all conversations"
                 got = store.get(where={"kind": "conversation"}, include=[])
                 if got.get("ids"):
@@ -225,11 +284,121 @@ def reindex() -> dict[str, Any]:
         return sync()
 
 
+def prune() -> dict[str, Any]:
+    """10.4.0-dev.2 (P0): drop what may no longer be in the index, without the embedding model (nothing is added): the
+    whole index when semantic search is off; otherwise every entry whose source is gone (deleted, also behind the app's
+    back or by an interrupted delete) or whose permission was revoked (memories, projects, transcripts...). Run at start
+    and when a permission or the memory switch is turned off."""
+    with _lock:
+        if _no_index():                                        # nothing indexed: Chroma isn't even opened
+            return {"removed": 0}
+        allowed = _allowed()
+        store, _ = _collection(create=False)
+        if store is None:
+            return {"removed": 0}
+        if not allowed["search"]:
+            n = len(store.get(include=[]).get("ids") or [])
+            _reset_index()
+            return {"removed": n, "dropped": True}
+        items = _items(allowed)
+        gone = [i for i in (store.get(include=[]).get("ids") or []) if i not in items]
+        if gone:
+            store.delete(ids=gone)
+        return {"removed": len(gone)}
+
+
+def _vacuum_chroma() -> None:
+    """Compacts Chroma's database file so deleted rows are really gone from the disk (Chroma's delete only marks them).
+    Plain SQLite VACUUM on the file; Chroma keeps working (checked with chromadb 1.5.9). Raises when the file is busy."""
+    import local_file_service as lfs
+    db = lfs.chroma_dir() / "chroma.sqlite3"
+    if not db.exists():
+        return
+    con = sqlite3.connect(str(db), timeout=60)
+    try:
+        con.execute("VACUUM")
+    finally:
+        con.close()
+
+
+_SEGMENT_DIR = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def _remove_orphan_segment_dirs() -> list[str]:
+    """Chroma keeps each collection's vectors in a folder named after its segment id. When a collection is dropped while
+    its files are still open (Windows), that folder can stay behind, with whatever it held. Removes the folders no
+    collection uses any more; returns the ones that couldn't be removed yet (still open), to try again at the next start.
+    Only id-named folders inside the Chroma folder that Chroma itself no longer lists are touched."""
+    import local_file_service as lfs
+    root = lfs.chroma_dir()
+    db = root / "chroma.sqlite3"
+    if not db.exists():
+        return []
+    con = sqlite3.connect("file:" + urllib.parse.quote(db.as_posix()) + "?mode=ro", uri=True, timeout=30)
+    try:
+        live = {r[0] for r in con.execute("SELECT id FROM segments")}
+    finally:
+        con.close()
+    left = []
+    for d in root.iterdir():
+        if d.is_dir() and _SEGMENT_DIR.match(d.name) and d.name not in live:
+            shutil.rmtree(d, ignore_errors=True)
+            if d.exists():
+                left.append(d.name)
+    return left
+
+
+def _release_chroma() -> None:
+    """Closes Chroma's client so the files of dropped collections can be removed (Windows keeps open files). Only used by
+    the start-up purge, before searches or the Knowledge watcher use Chroma; the next use opens a new client."""
+    import gc
+    import knowledge
+    knowledge.reset_caches()
+    try:
+        from chromadb.api.shared_system_client import SharedSystemClient
+        SharedSystemClient.clear_system_cache()
+    except Exception:                                          # noqa: BLE001 - older chromadb: folders go at the next start
+        pass
+    gc.collect()
+
+
+def purge_legacy() -> dict[str, Any]:
+    """10.4.0-dev.2 (P0): indexes made before 10.4.0-dev.2 kept the text of chats and memories (and chat titles) next to
+    the vectors, and Chroma kept deleted text in its file. At start: drop those collections and compact the file. The
+    Knowledge index (your documents) in the same file is not touched. A marker file makes an interrupted purge finish at
+    the next start. The new index is rebuilt from the sources by the next search, without text."""
+    import knowledge
+    import local_file_service as lfs
+    mark = lfs.chroma_dir() / PURGE_MARK
+    with _lock:
+        names = _index_names()
+        if names is not None and not (set(LEGACY_COLLECTIONS) & names) and not mark.exists():
+            return {"purged": False}                           # nothing old: Chroma isn't even opened
+        client = knowledge.client()
+        names = {getattr(c, "name", c) for c in client.list_collections()}
+        old = [n for n in LEGACY_COLLECTIONS if n in names]
+        if not old and not mark.exists():
+            return {"purged": False}
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_text("purge pending: " + ",".join(old or ["(resume)"]), encoding="utf-8")
+        for n in old:
+            client.delete_collection(n)
+        _vacuum_chroma()
+        _release_chroma()                                      # Windows: files of a dropped collection stay open until then
+        left = _remove_orphan_segment_dirs()
+        if left:                                               # still open: the marker makes the next start finish it
+            log.info("semantic index: %d old folder(s) still in use; removed at the next start", len(left))
+            return {"purged": False, "pending": len(left), "collections": old}
+        mark.unlink()
+        log.info("semantic index: %d old index(es) with text removed and the file compacted", len(old))
+        return {"purged": True, "collections": old}
+
+
 def status() -> dict[str, Any]:
     allowed = _allowed()
     try:
-        store, model = _collection()
-        n = len(store.get(include=[]).get("ids") or [])
+        store, model = _collection(create=False)
+        n = len(store.get(include=[]).get("ids") or []) if store is not None else 0
     except Exception:                                          # noqa: BLE001
         n, model = 0, None
     return {"allowed": allowed["search"], "sources": {k: v for k, v in allowed.items() if k != "search"}, "indexed": n, "model": model}
@@ -269,16 +438,20 @@ def search(query: str, kinds: list[str] | None = None, k: int = 10) -> dict[str,
     method = "semantic"
     try:
         sync(allowed)
-        store, _ = _collection()
+        store, model = _collection()
         where = {"kind": {"$in": [w for w in want if w != "document"]}} if [w for w in want if w != "document"] else None
-        hits = store.similarity_search_with_relevance_scores(query, k=k, filter=where) if where else []
-        for doc, score in hits:
-            md = doc.metadata or {}
+        hits = []
+        if where:
+            got = store.query(query_embeddings=[_embedder(model).embed_query(query)], n_results=k, where=where,
+                              include=["metadatas", "distances"])
+            hits = list(zip((got.get("metadatas") or [[]])[0], (got.get("distances") or [[]])[0]))
+        for md, dist in hits:
+            md = md or {}
             src = md.get("item")
             if src not in items:                              # deleted or no longer permitted since: never shown
                 continue
-            results.append({"id": src, "kind": md.get("kind"), "ref": md.get("ref"), "title": md.get("title"),
-                            "preview": _preview(items[src]["text"], query), "score": round(float(score), 3), **_when(items[src])})
+            results.append({"id": src, "kind": md.get("kind"), "ref": md.get("ref"), "title": items[src]["title"],
+                            "preview": _preview(items[src]["text"], query), "score": round(_relevance(dist), 3), **_when(items[src])})
     except Exception as e:                                    # noqa: BLE001 - no embedding model: keyword ranking, said so
         log.info("semantic search unavailable (%s): keyword ranking", type(e).__name__)
         method = "keyword"

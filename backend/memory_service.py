@@ -278,13 +278,17 @@ def delete_conversation(conversation_id: str) -> bool:
 
 def _delete_conversation(conversation_id: str) -> bool:
     with db.connect() as c:
-        return c.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,)).rowcount > 0
+        gone = c.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,)).rowcount > 0
+    db.scrub_after_delete()                                           # 10.4.0-dev.2 (P0)
+    return gone
 
 
 def delete_all_conversations() -> int:
     _forget_in_search("conversation_every", "*")                    # 8.9: the semantic index forgets them at once too
     with db.connect() as c:
-        return c.execute("DELETE FROM conversations").rowcount
+        n = c.execute("DELETE FROM conversations").rowcount
+    db.scrub_after_delete()                                           # 10.4.0-dev.2 (P0)
+    return n
 
 
 def purge_expired_history() -> int:
@@ -297,7 +301,10 @@ def purge_expired_history() -> int:
     for cid in old:                                                   # 8.9: expired chats leave the semantic index too
         _forget_in_search("conversation_all", cid)
     with db.connect() as c:
-        return c.execute("DELETE FROM conversations WHERE updated_at < datetime('now', ?)", (f"-{days} days",)).rowcount
+        n = c.execute("DELETE FROM conversations WHERE updated_at < datetime('now', ?)", (f"-{days} days",)).rowcount
+    if n:
+        db.scrub_after_delete()                                       # 10.4.0-dev.2 (P0)
+    return n
 
 
 # --------------------------------------------------------------------------- memories
@@ -380,17 +387,16 @@ def delete_memory(memory_id: int) -> bool:
                 _save_meta(d)
         _event("deleted", memory_id, "settings")
         _forget_in_search("memory", memory_id)
+        db.scrub_after_delete()                                       # 10.4.0-dev.2 (P0)
     return gone
 
 
 def _forget_in_search(kind: str, item_id: Any) -> None:
-    """7.3.4: a deleted item leaves the local semantic index at once. Nothing happens (the vector store isn't even opened)
-    while semantic search isn't permitted; if it is turned on again later, the next sync drops items deleted meanwhile."""
+    """7.3.4: a deleted item leaves the local semantic index at once. 10.4.0-dev.2 (P0): also while semantic search is off
+    (before, nothing happened then, and the item stayed in the index until search was turned on again). The index keeps no
+    text since 10.4.0-dev.2; an index that doesn't exist yet is not created."""
     try:
-        import consent
-        if not consent.allows("search.semantic.local"):
-            return
-        import semantic_search
+        import semantic_search                   # 10.4.0-dev.2 (P0): also while semantic search is off (it may be on again later)
         semantic_search.remove(kind, str(item_id))
     except Exception:                            # noqa: BLE001 - search must never block a delete
         pass
@@ -406,6 +412,8 @@ def delete_all_memories() -> int:
     for i in ids:
         _event("deleted", i, "settings")
         _forget_in_search("memory", i)
+    if n:
+        db.scrub_after_delete()                                       # 10.4.0-dev.2 (P0)
     return n
 
 

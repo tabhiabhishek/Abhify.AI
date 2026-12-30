@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,8 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
+    /** 10.4 (P6): counts resumes, so the system's "Remove animations" is read again whenever the app comes back. */
+    private val resumes = androidx.compose.runtime.mutableIntStateOf(0)
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private var micGranted: (() -> Unit)? = null
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -65,7 +68,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             // v4.3: the branded launch screen, once per cold start (not after rotation or when returning to the app)
             var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(coldStart) }
-            AbhifyTheme(vm.theme.value, vm.accent.value, vm.highContrast.value) { androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides vm.reduceMotion.value) {   // 10.0 dev.5
+            val sysReduced = androidx.compose.runtime.remember(resumes.intValue) { systemAnimationsOff(this) }   // 10.4: re-read on resume
+            AbhifyTheme(vm.theme.value, vm.accent.value, vm.highContrast.value) { androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides vm.reduceMotion.value,
+                LocalSystemReduceMotion provides sysReduced) {   // 10.0 dev.5; 10.4: + the system setting, re-read on resume
               // v4.4 in-app text size, on top of the phone's own font size (sp text only; layouts in dp are unchanged)
               val dens = androidx.compose.ui.platform.LocalDensity.current
               androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
@@ -88,7 +93,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); vm.refreshDevice(); vm.refreshPending() }
+    override fun onResume() { super.onResume(); resumes.intValue++; vm.refreshDevice(); vm.refreshPending() }
     /** 7.1.1: leaving the app releases the microphone (tap-to-talk, conversation and wake listening). Never in the background. */
     override fun onStop() { super.onStop(); vm.releaseMicrophone() }
     override fun onStart() { super.onStart(); vm.onAppForeground(); vm.appForegrounded() }   // 8.13: back: model ready again
@@ -99,6 +104,8 @@ class MainActivity : ComponentActivity() {
         i?.getStringExtra(ai.abhify.android.voice.BackgroundWakeService.EXTRA_PROMPT)?.takeIf { it.isNotBlank() }?.let { p ->
             i.removeExtra(ai.abhify.android.voice.BackgroundWakeService.EXTRA_PROMPT)
             vm.home(); vm.tab.value = AppViewModel.Tab.CHAT; vm.pendingInput.value = p
+            vm.vocabNote.value = i.getStringExtra(ai.abhify.android.voice.BackgroundWakeService.EXTRA_VOCAB_NOTE)   // 10.3 P1: what was corrected
+            i.removeExtra(ai.abhify.android.voice.BackgroundWakeService.EXTRA_VOCAB_NOTE)
         }
         if (i?.getBooleanExtra(ai.abhify.android.hub.HabitReminders.EXTRA_OPEN_GOALS, false) == true) {   // 8.0: a habit reminder was tapped
             i.removeExtra(ai.abhify.android.hub.HabitReminders.EXTRA_OPEN_GOALS); vm.go(AppViewModel.Route.GOALS)
@@ -136,11 +143,43 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** 10.2 (P5): start-up is recorded once per process (from the process start to the first drawn frame). */
+private object PerfStart { @Volatile var recorded = false }
+
 @Composable
 internal fun Router(vm: AppViewModel, askNotifications: () -> Unit, withMic: (() -> Unit) -> Unit, exportAll: () -> Unit) {
     vm.appUnsupported()?.let { Unsupported(it); return }
     BackHandler(enabled = vm.stack.size > 1) { vm.back() }
-    when (vm.route) {
+    // 10.2 (P5): page drawing = from composing a newly chosen page (a route or a main tab) to its first frame on screen;
+    // the first page of a process is the start-up instead. Numbers only, kept on this phone (device/PerfCenter).
+    val pageKey = "${vm.route}/${vm.tab.value}"
+    val composedAt = androidx.compose.runtime.remember(pageKey) { android.os.SystemClock.uptimeMillis() }
+    androidx.compose.runtime.LaunchedEffect(pageKey) {
+        androidx.compose.runtime.withFrameNanos { }
+        val now = android.os.SystemClock.uptimeMillis()
+        runCatching {
+            if (!PerfStart.recorded) { PerfStart.recorded = true
+                ai.abhify.android.device.PerfCenter.record(vm.g.prefs, "startup", (now - android.os.Process.getStartUptimeMillis()).toDouble()) }
+            else ai.abhify.android.device.PerfCenter.record(vm.g.prefs, "switch", (now - composedAt).toDouble(), pageKey)
+        }
+    }
+    // 10.4 (P6): a route page change is a short fade (no movement); none with reduced motion. Main tabs keep PageTransition.
+    val reduced = reducedMotion()
+    androidx.compose.animation.AnimatedContent(vm.route, transitionSpec = {
+        if (reduced) androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None, sizeTransform = null)
+        else (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(ROUTE_FADE_MS)) togetherWith
+            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(ROUTE_FADE_MS / 2))) using null
+    }, label = "route") { route ->
+    androidx.compose.runtime.CompositionLocalProvider(LocalPageKey provides route.name) { RouteScreen(vm, route, askNotifications, withMic, exportAll) }
+    }
+}
+
+/** 10.4 (P6): the route fade, at most 150 ms. */
+internal const val ROUTE_FADE_MS = 150
+
+@Composable
+private fun RouteScreen(vm: AppViewModel, route: AppViewModel.Route, askNotifications: () -> Unit, withMic: (() -> Unit) -> Unit, exportAll: () -> Unit) {
+    when (route) {
         AppViewModel.Route.WELCOME -> WelcomeScreen(vm)
         AppViewModel.Route.PROFILE -> ProfileScreen(vm)
         AppViewModel.Route.LOGIN -> LoginScreen(vm)

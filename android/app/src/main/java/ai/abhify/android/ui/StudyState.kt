@@ -254,16 +254,28 @@ class StudyState(private val vm: AppViewModel) {
             detail.value = io { service.courseDetail(id) }
         }
     }
-    fun toggleLessonDone() {
+    /**
+     * 10.4 (P2): a lesson's "done" and "exercise done" change on screen at once; the saved course replaces them when it
+     * reloads, and a failed save puts them back (with the error). Repeat taps while saving are ignored.
+     */
+    val pendingMarks = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    fun lessonDone(det: StudyService.CourseDetail, lid: String) = pendingMarks["done:$lid"] ?: (lid in det.course.done)
+    fun exerciseDone(det: StudyService.CourseDetail, lid: String) = pendingMarks["ex:$lid"] ?: (lid in det.course.exercises)
+    private fun mark(kind: String, now: Boolean, save: suspend (String, String, Boolean) -> Unit, done: String?) {
         val id = cid.value ?: return; val lid = lessonId.value ?: return
-        val done = detail.value?.course?.done?.contains(lid) != true
-        vm.viewModelScope.launch { runCatching { io { service.setDone(id, lid, done) }; reloadCourse() }.onFailure { error.value = fail(it) }
-            .onSuccess { if (done) message.value = "Lesson done. Nice work!" } }
+        val key = "$kind:$lid"
+        vm.optimistic.run("study:$id/$key", apply = { pendingMarks[key] = now; error.value = null }, rollback = { pendingMarks.remove(key) },
+            persist = { save(id, lid, now) },
+            onError = { pendingMarks.remove(key); error.value = fail(it) },
+            onSuccess = { runCatching { reloadCourse() }.onFailure { error.value = fail(it) }; pendingMarks.remove(key); if (now && done != null) message.value = done })
+    }
+    fun toggleLessonDone() {
+        val det = detail.value ?: return; val lid = lessonId.value ?: return
+        mark("done", !lessonDone(det, lid), { c, l, v -> service.setDone(c, l, v) }, "Lesson done. Nice work!")
     }
     fun toggleExercise() {
-        val id = cid.value ?: return; val lid = lessonId.value ?: return
-        val done = detail.value?.course?.exercises?.contains(lid) != true
-        vm.viewModelScope.launch { runCatching { io { service.setExercise(id, lid, done) }; reloadCourse() }.onFailure { error.value = fail(it) } }
+        val det = detail.value ?: return; val lid = lessonId.value ?: return
+        mark("ex", !exerciseDone(det, lid), { c, l, v -> service.setExercise(c, l, v) }, null)
     }
     fun makeCards() {
         val id = cid.value ?: return; val lid = lessonId.value ?: return

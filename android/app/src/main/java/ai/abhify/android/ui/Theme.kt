@@ -132,14 +132,23 @@ object Motion {
 /** 10.0 dev.5: "Reduce animations" in the app (Settings → Appearance). */
 val LocalReduceMotion = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/**
+ * 10.4 (P6): the system's "Remove animations" as read by the activity, again each time the app resumes (so turning it on
+ * or off in the phone's settings takes effect on return). null = not provided (previews, tests): read once, as before.
+ */
+val LocalSystemReduceMotion = androidx.compose.runtime.staticCompositionLocalOf<Boolean?> { null }
+
+/** The system animator duration scale is 0 (Accessibility → Remove animations, or Developer options). */
+fun systemAnimationsOff(ctx: android.content.Context): Boolean =
+    runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
+
 /** True when the user turned animations off (Accessibility → Remove animations, or animator duration scale 0), or in the app. */
 @Composable
 fun reducedMotion(): Boolean {
     val ctx = LocalContext.current
     if (LocalReduceMotion.current) return true
-    return remember(ctx) {
-        runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
-    }
+    LocalSystemReduceMotion.current?.let { return it }                    // 10.4: re-read on every resume by MainActivity
+    return remember(ctx) { systemAnimationsOff(ctx) }
 }
 
 /** Colours that Material's scheme has no slot for (card surface, hairlines, status, accent, aurora lights). */

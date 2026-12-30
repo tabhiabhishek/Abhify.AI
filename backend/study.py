@@ -191,8 +191,16 @@ def delete_course(cid: str) -> bool:
         gone = d["courses"].pop(cid, None) is not None
         d["lessons"] = {k: v for k, v in d["lessons"].items() if not k.startswith(cid + "/")}
         d["cards"] = {k: v for k, v in d["cards"].items() if v.get("course") != cid}
+        # 10.4.0-dev.2 (B1): its missed questions (Due today) and practice interviews (Progress) go with it
+        d["reviews"] = {k: v for k, v in d["reviews"].items() if v.get("course") != cid}
+        d["mocks"] = [m for m in d.get("mocks", []) if m.get("course_id") != cid]
         save(d)
         return gone
+
+
+def _orphan(d: dict, course_id: Any) -> bool:
+    """10.4.0-dev.2 (B1): an item of a course deleted before 10.4.0-dev.2 (kept on disk, never shown)."""
+    return bool(course_id) and course_id not in d["courses"]
 
 
 def validate_outline(o: Any, topic: str) -> dict:
@@ -460,8 +468,10 @@ def sc_hash(text: str) -> str:
 
 def due_reviews(today: date | None = None, course_id: str | None = None) -> list[dict]:
     today = (today or date.today()).isoformat()
-    return [{"key": k, **v} for k, v in load()["reviews"].items()
-            if not v.get("done") and v.get("due") and v["due"] <= today and (course_id is None or v.get("course") == course_id)]
+    d = load()
+    return [{"key": k, **v} for k, v in d["reviews"].items()
+            if not v.get("done") and v.get("due") and v["due"] <= today and (course_id is None or v.get("course") == course_id)
+            and not _orphan(d, v.get("course"))]
 
 
 # --------------------------------------------------------------------------- prep plan from a job description
@@ -899,7 +909,8 @@ def review_today(today: date | None = None) -> dict:
     t = today.isoformat()
     d = load()
     items = ([{"id": f"card:{k}", "due": v.get("due"), "retired": bool(v.get("done"))} for k, v in d["cards"].items()]
-             + [{"id": f"q:{k}", "due": v.get("due"), "retired": bool(v.get("done")) or not v.get("due")} for k, v in d["reviews"].items()])
+             + [{"id": f"q:{k}", "due": v.get("due"), "retired": bool(v.get("done")) or not v.get("due")} for k, v in d["reviews"].items()
+                if not _orphan(d, v.get("course"))])                       # 10.4.0-dev.2 (B1)
     q = lc.due_queue(items, t)
     cards, questions = [], []
     for i in q["today"]:
@@ -1072,9 +1083,10 @@ def progress_inputs(d: dict) -> dict:
         courses.append({"id": k, "title": c["title"], "done": len(ids & set(c.get("done") or [])), "total": len(ids)})
         lesson_days += [_local_day(h["at"]) for h in c.get("history", []) if h.get("kind") == "done" and h.get("at")]
     items = ([{"id": f"card:{k}", "due": v.get("due"), "retired": bool(v.get("done"))} for k, v in d["cards"].items()]
-             + [{"id": f"q:{k}", "due": v.get("due"), "retired": bool(v.get("done")) or not v.get("due")} for k, v in d["reviews"].items()])
+             + [{"id": f"q:{k}", "due": v.get("due"), "retired": bool(v.get("done")) or not v.get("due")} for k, v in d["reviews"].items()
+                if not _orphan(d, v.get("course"))])                       # 10.4.0-dev.2 (B1)
     interviews = [{"course": m["course_id"], "title": m.get("course"), "day": _local_day(m["created"]), "percent": (m.get("summary") or {}).get("percent")}
-                  for m in d.get("mocks", []) if m.get("course_id")]
+                  for m in d.get("mocks", []) if m.get("course_id") and not _orphan(d, m.get("course_id"))]
     return {"courses": courses, "review_items": items, "review_log": d.get("review_log") or [], "lesson_days": lesson_days,
             "interviews": interviews, "active_days": list(d.get("activity") or [])}
 

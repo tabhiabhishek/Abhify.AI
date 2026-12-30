@@ -38,6 +38,7 @@ import local_file_service as lfs
 import system_service as system
 from config import get_settings
 from version import __version__
+import net_tls  # 10.2: one shared TLS context (see net_tls.py)
 
 log = logging.getLogger(__name__)
 
@@ -215,7 +216,7 @@ async def _download(url: str, dest: Path, progress: Callable[[int, int], None]) 
     have = part.stat().st_size if part.exists() else 0
     headers = {"Range": f"bytes={have}-"} if have else {}
     import privacy_firewall as pf                        # 10.0 dev.4 (D9): downloads pass the firewall's gate
-    async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=120), follow_redirects=True, event_hooks={"request": [pf.egress_hook("downloads")]}) as client:
+    async with httpx.AsyncClient(verify=net_tls.context(), timeout=httpx.Timeout(30, read=120), follow_redirects=True, event_hooks={"request": [pf.egress_hook("downloads")]}) as client:
         async with client.stream("GET", url, headers=headers) as r:
             if r.status_code == 416:                  # already complete
                 os.replace(part, dest); return
@@ -312,7 +313,7 @@ async def _validate() -> None:
     if not t.get("ok"):
         raise RuntimeError(f"The chat model didn't answer: {t.get('error')}")
     embed = system.active_models()["embed"]
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(verify=net_tls.context(), timeout=120) as client:
         r = await client.post(f"{get_settings().ollama_base_url}/api/embed", json={"model": embed, "input": "test"})
     vec = (r.json().get("embeddings") or [[]])[0] if r.status_code == 200 else []
     if not vec:
@@ -323,7 +324,7 @@ async def _validate() -> None:
 async def _record(profile: str) -> None:
     """config/components.json: what is installed, which versions, where, and when it was verified."""
     st = await system.ollama_status()
-    async with httpx.AsyncClient(timeout=10) as client:
+    async with httpx.AsyncClient(verify=net_tls.context(), timeout=10) as client:
         tags = (await client.get(f"{get_settings().ollama_base_url}/api/tags")).json().get("models", [])
     active = system.active_models()
     models = {}

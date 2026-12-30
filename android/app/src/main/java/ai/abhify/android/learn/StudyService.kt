@@ -288,8 +288,14 @@ class StudyService(
         if (d.courses.remove(cid) == null) throw StudyError("Unknown course.")
         d.lessons.keys.removeAll { it.startsWith("$cid/") }
         d.cards.values.removeAll { it.course == cid }
+        d.reviews.values.removeAll { it.course == cid }          // 10.4.0-dev.2 (B1): its missed questions leave Due today
+        d.mocks.removeAll { it.courseId == cid }                 // and its practice interviews leave Progress
         Unit
     }
+
+    /** 10.4.0-dev.2 (B1): an item of a course deleted before 10.4.0-dev.2 (kept in the file, never shown). */
+    private fun orphan(d: StudyData, courseId: String?): Boolean = !courseId.isNullOrEmpty() && courseId !in d.courses
+    private fun liveReviews(d: StudyData) = d.reviews.entries.filter { !orphan(d, it.value.course) }
 
     suspend fun courseDetail(cid: String): CourseDetail = read { d ->
         val c = course(d, cid)
@@ -382,7 +388,7 @@ class StudyService(
             .sortedBy { it.correct.toDouble() / maxOf(1, it.answered) }.filter { it.weak }.map { it.module }
 
     private fun dueReviews(d: StudyData, t: String, cid: String? = null) =
-        d.reviews.entries.filter { (_, v) -> !v.done && v.due != null && v.due!! <= t && (cid == null || v.course == cid) }.map { DueReview(it.key, it.value) }
+        liveReviews(d).filter { (_, v) -> !v.done && v.due != null && v.due!! <= t && (cid == null || v.course == cid) }.map { DueReview(it.key, it.value) }
 
     suspend fun dueReviews(): List<DueReview> = read { d -> dueReviews(d, todayIso()) }
 
@@ -449,9 +455,9 @@ class StudyService(
             c.history.filter { it.kind == "done" && it.at > 0 }.forEach { lessonDays += localDate(it.at) }
         }
         val items = d.cards.map { (k, v) -> LearningCore.Item("card:$k", v.due, v.done) } +
-            d.reviews.map { (k, v) -> LearningCore.Item("q:$k", v.due, v.done || v.due == null) }
+            liveReviews(d).map { (k, v) -> LearningCore.Item("q:$k", v.due, v.done || v.due == null) }
         val log = d.reviewLog.map { LearningCore.LogEntry(it.optString("day"), it.optString("grade"), it.optDouble("interval", 0.0)) }
-        val ivs = d.mocks.filter { it.courseId != null }.map { LearningCore.InterviewIn(it.courseId!!, it.course, localDate(it.created), it.summary?.percent) }
+        val ivs = d.mocks.filter { it.courseId != null && !orphan(d, it.courseId) }.map { LearningCore.InterviewIn(it.courseId!!, it.course, localDate(it.created), it.summary?.percent) }
         LearningCore.dashboard(LearningCore.DashIn(courses, items, log, lessonDays, ivs, d.activity.toList()), todayIso())
     }
 
@@ -486,7 +492,7 @@ class StudyService(
     suspend fun reviewToday(): ReviewToday = read { d ->
         val t = todayIso()
         val items = d.cards.map { (k, v) -> LearningCore.Item("card:$k", v.due, v.done) } +
-            d.reviews.map { (k, v) -> LearningCore.Item("q:$k", v.due, v.done || v.due == null) }
+            liveReviews(d).map { (k, v) -> LearningCore.Item("q:$k", v.due, v.done || v.due == null) }
         val q = LearningCore.dueQueue(items, t)
         val cards = ArrayList<Pair<String, Card>>(); val questions = ArrayList<DueReview>()
         for (i in q.today) {

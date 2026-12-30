@@ -262,7 +262,12 @@ class StudioState(private val vm: AppViewModel) {
     val planDocNames = mutableStateListOf<String>()
     /** v4.0 "document → study plan": pre-selected documents for the next new plan. */
     val planDocPreset = mutableStateListOf<Long>()
-    fun toggleLesson(i: PlanItem) = io { g.db.setLessonDone(i.id, i.planId, !i.done); openPlan.value?.let { open(it) }; loadPlans() }
+    /** 10.4 (P2): the tick shows at once; undone (with a notice) if saving fails. */
+    fun toggleLesson(i: PlanItem) {
+        val set = { v: Boolean -> planItems.indexOfFirst { it.id == i.id }.takeIf { it >= 0 }?.let { planItems[it] = planItems[it].copy(done = v) } }
+        vm.optimistic.run("planItem:${i.id}", apply = { set(!i.done) }, rollback = { set(i.done) },
+            persist = { g.db.setLessonDone(i.id, i.planId, !i.done) }, onError = vm::undone, onSuccess = { openPlan.value?.let { open(it) }; loadPlans() })
+    }
     fun deletePlan(p: StudyPlan) = io { g.db.deletePlan(p.id); openPlan.value = null; loadPlans() }
 
     // ------------------------------------------------------------------ learn: flashcards
@@ -346,7 +351,12 @@ class StudioState(private val vm: AppViewModel) {
     }
     fun deleteNote(n: Note) = io { g.db.deleteNote(n.id); reloadWorkspace() }
     fun addTask(title: String) = io { val w = workspace.value ?: return@io; g.db.addTasks(w.id, listOf(title.trim())); reloadWorkspace() }
-    fun toggleTask(t: Task) = io { g.db.setTaskDone(t.id, !t.done); reloadWorkspace() }
+    /** 10.4 (P2): the tick shows at once; undone (with a notice) if saving fails. */
+    fun toggleTask(t: Task) {
+        val set = { v: Boolean -> tasks.indexOfFirst { it.id == t.id }.takeIf { it >= 0 }?.let { tasks[it] = tasks[it].copy(done = v) } }
+        vm.optimistic.run("task:${t.id}", apply = { set(!t.done) }, rollback = { set(t.done) },
+            persist = { g.db.setTaskDone(t.id, !t.done) }, onError = vm::undone, onSuccess = { reloadWorkspace() })
+    }
     fun deleteTask(t: Task) = io { g.db.deleteTask(t.id); reloadWorkspace() }
     /** Only after the user confirmed the list shown to them. */
     fun addTasks(workspaceId: Long, titles: List<String>) = io { g.db.addTasks(workspaceId, titles); reloadWorkspace(); message.value = "Added ${titles.size} tasks." }

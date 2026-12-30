@@ -26,6 +26,7 @@ import httpx
 import local_file_service as lfs
 from config import get_settings
 from version import APP_NAME, __version__
+import net_tls  # 10.2: one shared TLS context (see net_tls.py)
 
 log = logging.getLogger(__name__)
 
@@ -140,7 +141,7 @@ def internet_available() -> bool:
 async def ollama_status() -> dict[str, Any]:
     url = get_settings().ollama_base_url
     try:
-        async with httpx.AsyncClient(timeout=2) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=2) as client:
             tags = (await client.get(f"{url}/api/tags")).json().get("models", [])
             try:
                 version = (await client.get(f"{url}/api/version")).json().get("version")
@@ -166,12 +167,76 @@ def model_installed(name: str, installed: list[str]) -> bool:
     return full in installed or name in installed
 
 
-async def diagnostics() -> dict[str, Any]:
-    """Everything the setup wizard and the System panel need, in one call."""
+# --------------------------------------------------------------------------- hardware facts (10.2 P4)
+# The slow facts (nvidia-smi as a subprocess, the CUDA check, a walk of the data folder for its size, free disk space, the
+# package versions, the processor name) used to be read on the server's event loop on every /system/diagnostics and
+# /setup/recommendation request, holding up every other request meanwhile. They are now read in a worker thread, at most
+# once at a time, and kept for HW_TTL_S seconds; while a refresh runs, the last result is returned with its age.
+# Live values (Ollama and its models, RAM, settings, the database check) are still read on every call.
+HW_TTL_S = 60
+_HW: dict[str, Any] = {"data": None, "task": None}
+
+
+def _hw_collect() -> dict[str, Any]:
+    """Runs in a worker thread. Reads sizes only: nothing in the data folder is opened for writing or changed."""
+    root = lfs.root()
+
+    def size_mb(p: Path) -> float | None:
+        try:
+            return round(lfs.dir_size(p) / 1024 ** 2, 1)
+        except OSError:
+            return None
+
+    def free_gb(p: Path) -> float | None:
+        try:
+            return round(lfs.free_bytes(p) / GB, 1)
+        except OSError:
+            return None
+    return {
+        "cpu_name": platform.processor() or platform.machine(),
+        "gpus": detect_gpus(),                       # [] without nvidia-smi or an NVIDIA driver
+        "cuda_whisper": _cuda_for_whisper(),
+        "data_free_gb": free_gb(root),
+        "data_used_mb": size_mb(lfs.data_dir()),
+        "models_free_gb": free_gb(ollama_models_dir()),
+        "packages": {p: _pkg(p) for p in ("fastapi", "langgraph", "langchain-core", "langchain-ollama", "chromadb",
+                                          "faster-whisper", "ddgs", "pypdf", "psutil")},
+        "measured_at": time.time(),
+    }
+
+
+async def _hw_refresh() -> dict[str, Any]:
+    data = await asyncio.to_thread(_hw_collect)
+    _HW["data"] = data
+    return data
+
+
+async def hardware(fresh: bool = False) -> dict[str, Any]:
+    """The slow hardware facts, at most HW_TTL_S seconds old unless [fresh]. Concurrent callers share one refresh; while
+    a refresh runs, a caller that doesn't ask for fresh data gets the last result at once. The result says how old it is
+    (age_s) and whether it came from the cache, so it is never shown as live when it isn't."""
+    loop = asyncio.get_running_loop()
+    data, task = _HW["data"], _HW["task"]
+    if task is not None and task.get_loop() is not loop:           # a refresh begun on another event loop (tests): start over
+        task = None
+    if data and not fresh and time.time() - data["measured_at"] < HW_TTL_S:
+        return {**data, "age_s": round(time.time() - data["measured_at"], 1), "cached": True}
+    if task is None or task.done():
+        task = _HW["task"] = loop.create_task(_hw_refresh())
+    if data and not fresh:                                         # stale: answer now, the refresh finishes on its own
+        return {**data, "age_s": round(time.time() - data["measured_at"], 1), "cached": True, "refreshing": True}
+    data = await asyncio.shield(task)
+    return {**data, "age_s": round(time.time() - data["measured_at"], 1), "cached": False}
+
+
+async def diagnostics(fresh: bool = False) -> dict[str, Any]:
+    """Everything the setup wizard and the System panel need, in one call. The hardware part may be up to a minute old
+    (see hardware(); its age is in hardware_age_s); pass fresh=True to measure it again now."""
     import database as db
     ollama = await ollama_status()
     root = lfs.root()
-    gpus = detect_gpus()
+    hw = await hardware(fresh)
+    gpus = hw["gpus"]
     ram = _ram()
     settings = lfs.load_settings()
     comp = settings.get("companion") or {}
@@ -188,22 +253,22 @@ async def diagnostics() -> dict[str, Any]:
         "os": {"system": platform.system(), "release": platform.release(), "version": platform.version(),
                "arch": platform.machine()},
         "python": {"version": sys.version.split()[0], "executable": sys.executable},
-        "cpu": {"name": platform.processor() or platform.machine(), "logical_cores": os.cpu_count()},
+        "cpu": {"name": hw["cpu_name"], "logical_cores": os.cpu_count()},
         "ram": ram,
         "gpus": gpus,
-        "cuda_whisper": _cuda_for_whisper(),
+        "cuda_whisper": hw["cuda_whisper"],
         "disk": {
             "data_root": str(root),
-            "data_free_gb": round(lfs.free_bytes(root) / GB, 1),
-            "data_used_mb": round(lfs.dir_size(lfs.data_dir()) / 1024 ** 2, 1),
+            "data_free_gb": hw["data_free_gb"],
+            "data_used_mb": hw["data_used_mb"],
             "models_dir": str(ollama_models_dir()),
-            "models_free_gb": round(lfs.free_bytes(ollama_models_dir()) / GB, 1),
+            "models_free_gb": hw["models_free_gb"],
         },
         "ollama": ollama,
         "storage": {"sqlite_ok": db_ok, "chroma_ok": chroma_ok},
-        "internet": internet_available(),
-        "packages": {p: _pkg(p) for p in ("fastapi", "langgraph", "langchain-core", "langchain-ollama", "chromadb",
-                                          "faster-whisper", "ddgs", "pypdf", "psutil")},
+        "internet": await asyncio.to_thread(internet_available),   # 10.2: its first probe can wait up to 3 s offline
+        "packages": hw["packages"],
+        "hardware_measured_at": int(hw["measured_at"]), "hardware_age_s": hw["age_s"], "hardware_cached": hw["cached"],
         "settings": settings,
         "recommended_profile": recommend_profile(ram.get("total_gb"), gpus),
     }
@@ -280,13 +345,16 @@ async def chat_models() -> dict[str, Any]:
     locked = bool(os.environ.get("LLM_MODEL"))
     url = get_settings().ollama_base_url
     try:
-        async with httpx.AsyncClient(timeout=3) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=3) as client:
             tags = (await client.get(f"{url}/api/tags")).json().get("models", [])
     except Exception as e:
         invalidate_models()                                                    # 8.13: never offer remembered models while Ollama is down
         return {"ollama": False, "default": active, "default_installed": False, "locked": locked, "models": [],
                 "error": f"Ollama isn't reachable ({type(e).__name__}). Start Ollama and try again."}
     names = [t["name"] for t in tags]
+    import ollama_location as ol                                              # 10.4.0-dev.2 (H2): where each model really runs
+    ol.note_tags(tags)
+    here = ol.endpoint_is_local(url)
     loaded = await _loaded_models(url)
     chat = [t for t in tags if is_chat_model(t)]
     caps = await asyncio.gather(*[_capabilities(url, t["name"], t.get("digest", "")) for t in chat])
@@ -298,7 +366,10 @@ async def chat_models() -> dict[str, Any]:
                "installed": True,
                "loaded": any(model_installed(t["name"], [n]) for n in loaded),          # in Ollama's memory right now (/api/ps)
                "capabilities": c,                                                      # Ollama's own list (None: this Ollama doesn't say)
-               "use": recommended_use(t["name"])}
+               "use": recommended_use(t["name"]),
+               # 10.4.0-dev.2 (H2): an Ollama cloud model or an Ollama on another computer is an online provider
+               "where": (ol.REMOTE if not here else ol.CLOUD if ol.is_reported_cloud(t) else ol.THIS_PC),
+               "online": (not here) or ol.is_reported_cloud(t)}
               for t, c in zip(chat, caps)]
     out = {"ollama": True, "default": active, "default_installed": model_installed(active, names), "locked": locked, "models": models}
     _remember_models(url, out)                                                 # 8.13: for chat_models_fast()
@@ -308,7 +379,7 @@ async def chat_models() -> dict[str, Any]:
 async def _loaded_models(url: str) -> list[str]:
     """Models Ollama has in memory now (/api/ps); [] when it can't say."""
     try:
-        async with httpx.AsyncClient(timeout=2) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=2) as client:
             return [m.get("name", "") for m in (await client.get(f"{url}/api/ps")).json().get("models", [])]
     except Exception:                                        # noqa: BLE001 - informational only
         return []
@@ -324,7 +395,7 @@ async def _capabilities(url: str, name: str, digest: str) -> list[str] | None:
     if key in _CAPS:
         return _CAPS[key]
     try:
-        async with httpx.AsyncClient(timeout=3) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=3) as client:
             caps = (await client.post(f"{url}/api/show", json={"model": name})).json().get("capabilities")
         _CAPS[key] = [str(c) for c in caps] if isinstance(caps, list) else None
     except Exception:                                        # noqa: BLE001
@@ -349,7 +420,7 @@ async def delete_model(name: str) -> dict[str, Any]:
     embedding model (the app would stop answering / searching). Returns the refreshed chat_models()."""
     url = get_settings().ollama_base_url
     try:
-        async with httpx.AsyncClient(timeout=3) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=3) as client:
             tags = (await client.get(f"{url}/api/tags")).json().get("models", [])
     except Exception as e:
         raise ConnectionError(f"Ollama isn't reachable ({type(e).__name__}).") from e
@@ -361,7 +432,7 @@ async def delete_model(name: str) -> dict[str, Any]:
         raise ValueError(f"{real} is the default chat model. Choose another default first.")
     if model_installed(act["embed"], [real]):
         raise ValueError(f"{real} is the embedding model used by your knowledge base, so it can't be removed here.")
-    async with httpx.AsyncClient(timeout=30) as client:
+    async with httpx.AsyncClient(verify=net_tls.context(), timeout=30) as client:
         r = await client.request("DELETE", f"{url}/api/delete", json={"model": real})
     if r.status_code >= 400:
         raise ValueError(f"Ollama couldn't remove {real} (HTTP {r.status_code}).")
@@ -436,7 +507,7 @@ async def performance() -> dict[str, Any]:
     gpus = await asyncio.to_thread(_gpu_usage)
     loaded, reachable = [], False
     try:
-        async with httpx.AsyncClient(timeout=3) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=3) as client:
             ps = (await client.get(f"{get_settings().ollama_base_url}/api/ps")).json().get("models", [])
         reachable = True
         loaded = [{"name": m.get("name"), "size_gb": round(m.get("size", 0) / GB, 2), "vram_gb": round(m.get("size_vram", 0) / GB, 2),
@@ -457,7 +528,7 @@ async def note_chat_model(name: str) -> None:
     if not prev or model_installed(prev, [name]) or model_installed(name, [prev]):
         return
     try:
-        async with httpx.AsyncClient(timeout=5) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=5) as client:
             await client.post(f"{get_settings().ollama_base_url}/api/generate", json={"model": prev, "keep_alive": 0})
     except Exception as e:                                   # noqa: BLE001 - best effort
         log.info("Could not release %s: %s", prev, type(e).__name__)
@@ -466,7 +537,7 @@ async def note_chat_model(name: str) -> None:
 async def preload_model(name: str) -> None:
     """Loads [name] into Ollama's memory without generating anything (a request with no prompt), so the next answer
     doesn't wait for the load. Used when the microphone starts (stability milestone). Raises when Ollama fails."""
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(verify=net_tls.context(), timeout=120) as client:
         r = await client.post(f"{get_settings().ollama_base_url}/api/generate", json={"model": name})
         r.raise_for_status()
 
@@ -578,7 +649,7 @@ async def _pull_worker(model: str) -> None:
         pass
     try:
         succeeded = False
-        async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=600)) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=httpx.Timeout(30, read=600)) as client:
             async with client.stream("POST", f"{base}/api/pull", json={"model": model, "stream": True}) as r:
                 if r.status_code >= 400:
                     body = (await r.aread()).decode("utf-8", "replace")
@@ -620,7 +691,7 @@ async def test_inference(model: str | None = None) -> dict[str, Any]:
     model = model or active_models()["llm"]
     t = time.time()
     try:
-        async with httpx.AsyncClient(timeout=180) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=180) as client:
             r = await client.post(f"{get_settings().ollama_base_url}/api/generate",
                                   json={"model": model, "prompt": "Reply with exactly: OK", "stream": False,
                                         "options": {"num_predict": 8}})

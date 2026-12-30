@@ -16,6 +16,7 @@ from typing import Any
 from urllib.parse import quote_plus
 
 import httpx
+import net_tls  # 10.2: one shared TLS context (see net_tls.py)
 
 UA = {"User-Agent": "Abhify.AI/2.0 (local study search)"}
 
@@ -84,13 +85,33 @@ def parse_wikibooks(data: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+MIT_API = "https://api.learn.mit.edu/api/v1/learning_resources_search/"
+OPENSTAX_API = "https://openstax.org/apps/cms/api/v2/pages/"
+
+
 async def discover(topic: str, free_only: bool = False) -> dict[str, Any]:
     topic = (topic or "").strip()[:80]
     if len(topic) < 2:
         return {"topic": topic, "results": [], "providers": [], "notes": ["Type a topic of at least 2 characters."]}
     results: list[dict[str, Any]] = []
     notes: list[str] = []
-    async with httpx.AsyncClient(timeout=12, headers=UA) as c:
+    # 10.4.0-dev.2 (H4): the topic you typed passes the AI Privacy Firewall before anything leaves the computer (a topic with
+    # personal details is not sent), each destination is checked, every hop of a redirect too, and each request is recorded
+    # in the privacy activity (destination and decision only, never the topic).
+    import privacy_firewall as pf
+    try:
+        pf.guard("learning", MIT_API, [pf.ContextItem("user_message", topic)])
+        pf.guard("learning", OPENSTAX_API, [pf.ContextItem("system_generic", "OpenStax book list")])   # no words of yours
+    except pf.PrivacyBlocked as b:
+        return {"topic": topic, "results": [], "providers": [], "blocked": True, "checked_at": int(time.time()),
+                "notes": [f"{b} Nothing was looked up online. Try a topic without personal details."]}
+
+    async def hop(request) -> None:                            # every request and redirect stays on the approved hosts
+        if not pf.destination_ok("learning", str(request.url)):
+            d = pf.Decision(False, pf.PUBLIC, ["DESTINATION_NOT_ALLOWED"])
+            pf.record("learning", pf._dest(str(request.url)), d, False)
+            raise pf.PrivacyBlocked(d, "learning", pf._dest(str(request.url)))
+    async with httpx.AsyncClient(verify=net_tls.context(), timeout=12, headers=UA, event_hooks={"request": [hop]}) as c:
         async def get(name, url, parse):
             try:
                 r = await c.get(url)
@@ -100,8 +121,8 @@ async def discover(topic: str, free_only: bool = False) -> dict[str, Any]:
                 notes.append(f"{name} couldn't be reached ({type(e).__name__}).")
         import asyncio
         await asyncio.gather(
-            get("MIT OpenCourseWare", f"https://api.learn.mit.edu/api/v1/learning_resources_search/?q={quote_plus(topic)}&resource_type=course&offered_by=ocw&limit=10", parse_mit),
-            get("OpenStax", "https://openstax.org/apps/cms/api/v2/pages/?type=books.Book&fields=title,book_state&limit=250", lambda d: parse_openstax(d, topic)))
+            get("MIT OpenCourseWare", f"{MIT_API}?q={quote_plus(topic)}&resource_type=course&offered_by=ocw&limit=10", parse_mit),
+            get("OpenStax", f"{OPENSTAX_API}?type=books.Book&fields=title,book_state&limit=250", lambda d: parse_openstax(d, topic)))
     # Wikibooks: Wikimedia rejects automated requests without contact details (2026-11-18) → offered as a provider search link
     seen, uniq = set(), []
     for r in results:

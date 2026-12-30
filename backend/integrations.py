@@ -20,6 +20,9 @@ MANAGE: dict[str, dict[str, Any]] = {
     "currency": {"open": "settings", "off": {"method": "PUT", "path": "/realtime/settings", "body": {"fx": False}, "label": "Turn off exchange rates"}},
     "news_feeds": {"open": "news", "off": None}, "articles": {"open": "news", "off": None},
     "model_discovery": {"open": "models", "off": None}, "model_downloads": {"open": "models", "off": None},
+    "study_discover": {"open": "study", "off": None},                                         # 10.4.0-dev.2 (H4)
+    "ollama_online": {"open": "models", "off": {"method": "PUT", "path": "/privacy/consent", "body": {"cell": "providers.access.online", "value": False},
+                                               "label": "Turn off online AI"}},                 # 10.4.0-dev.2 (H2)
     "app_updates": {"open": "system", "off": None},
     "google_drive": {"open": "system", "off": {"method": "POST", "path": "/datasync/disconnect", "body": {"remove_remote": False, "confirm": True},
                                               "label": "Disconnect Google Drive (access is revoked at Google; your backups there stay)"}},
@@ -30,6 +33,11 @@ MANAGE: dict[str, dict[str, Any]] = {
 def _state(cid: str) -> str:
     """on | off | when_used | not_set_up (best effort; a source that can't be read says not_set_up)."""
     try:
+        if cid == "ollama_online":                                                              # 10.4.0-dev.2 (H2)
+            import consent
+            import ollama_location as ol
+            known = ol.endpoint_is_local() is False or bool(ol._reported_cloud)
+            return ("on" if consent.allows("providers.access.online") else "off") if known else "not_set_up"
         if cid == "ai_providers":
             import consent
             import providers

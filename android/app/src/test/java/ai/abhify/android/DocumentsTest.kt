@@ -43,6 +43,8 @@ class DocumentsTest {
     @Test fun unsupportedAndBrokenFilesAreRefusedHonestly() {
         assertTrue(refused("paper.pdf", "application/pdf", ByteArray(10)).contains("PDF reading isn't available yet"))
         assertTrue(refused("scan.jpg", "image/jpeg", ByteArray(10)).contains("OCR"))
+        assertTrue(refused("photo.heic", "image/heic", ByteArray(10)).contains("Save it as JPG or PNG"))   // 10.4.0-dev.2
+        assertFalse(refused("scan.png", "image/png", ByteArray(10)).contains("Save it as JPG"))
         assertTrue(refused("x.exe", "application/octet-stream", ByteArray(10)).contains("isn't a supported document"))
         assertTrue(refused("bad.docx", null, "not a zip".toByteArray()).contains("isn't a valid DOCX"))
         assertTrue(refused("empty.txt", "text/plain", "  \n ".toByteArray()).contains("no readable text"))

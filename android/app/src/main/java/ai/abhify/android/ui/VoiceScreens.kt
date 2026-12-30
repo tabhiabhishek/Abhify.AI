@@ -113,6 +113,7 @@ fun BoxScope.VoiceOverlay(vm: AppViewModel) {
             else -> null
         }
         text?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 6, modifier = Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState())) }
+        vm.vocabNote.value?.takeIf { !vm.listening.value }?.let { Text("📖 $it", style = MaterialTheme.typography.labelSmall, color = x.muted, maxLines = 3) }   // 10.3 P1
         vm.voiceError.value?.let { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = x.warn)
             if (!vm.listening.value) TextButton({ vm.voiceError.value = null; v.listen() }) { Text("Try again") } }   // 7.1.1: retry without restarting
         v.pending.value?.let {
@@ -290,6 +291,8 @@ fun VoiceSettingsGroup(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() 
         HelpText(when (s.language) {
             VoiceSettings.Language.ENGLISH -> "Listens in English (India), replies in English, speaks with an English voice."
             VoiceSettings.Language.HINDI -> "Listens in Hindi, replies in Hindi, speaks with a Hindi voice (if one is installed)."
+            VoiceSettings.Language.BOTH -> "On Android 14 and newer, listens in Indian English and lets the recognizer switch to Hindi when you speak Hindi (where the phone's recognizer supports it); " +
+                "on older phones, listens in the phone's language. Replies in the language you spoke and speaks Hindi text with a Hindi voice."
             else -> "Listens in the phone's language (Android recognises one language at a time), replies in the language you spoke, and speaks Hindi text with a Hindi voice."
         })
 
@@ -311,6 +314,7 @@ fun VoiceSettingsGroup(vm: AppViewModel, withMic: (() -> Unit) -> Unit = { it() 
                 vm.g.consent.allows("voice.recognition.online")) { vm.setConsent("voice.recognition.online", it) }
         HelpText("Privacy: Abhify never stores audio. What you say becomes a normal chat message on this phone; it goes to an online AI only under your AI mode and consent (see Online context in the chat).")
     }
+    VocabSettingsGroup(vm, at)                                         // 10.3 P1: Personal vocabulary (stays on this phone)
 }
 
 /** 7.1.1: the last crash, if there was one (stored only on this phone; for troubleshooting). 9.2: shown in App → Diagnostics. */

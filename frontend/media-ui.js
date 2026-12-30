@@ -195,6 +195,7 @@ async function act(e) {
       closeSheet('transcriptsSheet'); newChat(); switchTab('chat');
       const box = $('#chatText'), body = markdown(r).split('\n').slice(r.timed ? 2 : 2).join('\n').slice(0, 12000);
       box.value = `Summarize this transcript of "${r.name}", list the key points with their times, and any action items:\n\n${body}`;
+      window.abhifyMediaText = { kind: 'transcript', text: body };          // 10.4.0-dev.2 (H3): private, kept on this computer
       box.dispatchEvent(new Event('input')); box.focus();
     }
     if (a === 'rename') { const n = prompt('New name', r.name); if (n && n.trim()) { await lib().rename(r.id, n.trim()); await renderList(); show(r.id); } }

@@ -79,7 +79,7 @@ fun KnowledgeGraph92(vm: AppViewModel, startOpen: Boolean = false, startMap: Boo
     }
     LaunchedEffect(q, kinds, days, focus, rev) {
         if (q.isNotEmpty()) delay(300)
-        busy = true
+        busy = true; error = null                                       // 10.4: a new try clears the old error
         res = runCatching { vm.hub.graph(q, kinds.toList().ifEmpty { null }, days?.let { System.currentTimeMillis() - it * DAY }, null, focus) }
             .onFailure { error = it.message }.getOrNull()
         busy = false
@@ -118,8 +118,9 @@ fun KnowledgeGraph92(vm: AppViewModel, startOpen: Boolean = false, startMap: Boo
                 TextButton({ correct("unhide", a, b, done = "Shown again.") }) { Text("Show again") } } }
     }
     when {
-        r == null && busy -> Muted("Finding connections…")
-        r == null -> Muted("Couldn't find connections${error?.let { ": $it" } ?: ""}.")
+        // 10.4 (P1/P5): link-shaped placeholders while it looks; a failure is an error with "Try again", not muted text
+        r == null && busy -> SkeletonList(3)
+        r == null -> ErrorBanner("Couldn't find connections${error?.let { ": $it" } ?: ""}.", onRetry = { rev++ })
         else -> {
             val links = (r["links"] as? List<Map<String, Any?>>).orEmpty()
             if (links.isEmpty()) Muted(if (q.isNotEmpty() || kinds.isNotEmpty() || days != null || focus != null) "No links match this search or filter."

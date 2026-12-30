@@ -97,7 +97,7 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
         Glass {
             Text("Personal memory stores selected information that helps Abhify.AI personalize responses. It is separate from your complete chat history and learning documents.",
                 style = MaterialTheme.typography.bodyMedium)
-            Muted("Only memories related to your question are given to the AI (shown under each answer). Online providers get them only if you allow it in Privacy. Stored on this phone.")
+            Muted("Only memories related to your question are given to the AI on this phone (shown under each answer). Online AI never gets them (AI Privacy Firewall). Stored on this phone.")
             SwitchRow("Use personal memory", "Off: nothing is stored from chats and no memory is used.", vm.memoriesEnabled.value) { vm.setMemoriesEnabled(it) }
             // 9.6 dev.2 (owner decision D2)
             SwitchRow("Use my earlier chats as context", "Relevant parts of your other chats help answers on this phone. Listed under each answer; never sent online.",
@@ -125,8 +125,10 @@ fun PersonalMemoryScreen(vm: AppViewModel) {
         }
         if (m.candidates.isNotEmpty()) CandidatesCard(vm)
         val list = m.visible()
-        if (list.isEmpty()) { if (m.items.isEmpty()) EmptyState("🧠", "No memories yet", "Add one, say \"remember that …\" in chat, or let the AI suggest some from a chat (you approve each).")
-            else EmptyState("🔍", "Nothing matches", "Try another word or category.") }
+        // 10.4 (P1/P5): a skeleton until the first load, so "No memories yet" never flashes
+        if (list.isEmpty()) StateView(LoadState.of(m.loaded.value || m.items.isNotEmpty(), list.size, if (m.items.isEmpty()) "" else "filtered"), "🧠", "No memories yet",
+            "Add one, say \"remember that …\" in chat, or let the AI suggest some from a chat (you approve each).",
+            searchHint = "Try another word or category.", skeleton = { SkeletonList(3) })
         list.forEach { it2 ->
             Glass(onClick = { editing = it2 }) {
                 Text(it2.content, style = MaterialTheme.typography.bodyLarge)

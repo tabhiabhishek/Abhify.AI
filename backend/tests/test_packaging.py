@@ -110,7 +110,7 @@ def test_build_allowlist_excludes_dev_and_user_files():
     import build
     assert build.APP_ALLOW["backend"] == ["*.py", "requirements.txt", "news_sources.json", "model_catalog.json",
                                           "study_tracks.json", "skills_taxonomy.json", "privacy_cases.json",
-                                          "agents.json", "interview_bank.json"]  # no tests/, data/, .venv, .env
+                                          "agents.json", "interview_bank.json", "voice_sentences.json"]  # no tests/, data/, .venv, .env
     import workflow_core                                                  # 9.7: the agent catalogue the workflow rules read is packaged
     assert workflow_core.CATALOG_FILE.name in build.APP_ALLOW["backend"]
     import study                                                          # 7.2: the Study files the backend reads are packaged

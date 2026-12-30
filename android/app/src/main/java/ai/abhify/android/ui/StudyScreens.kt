@@ -299,7 +299,7 @@ private fun TodayView(vm: AppViewModel) {
         }
         InterviewPracticeCard(vm)
         StudySettingsCard(vm)
-        InfoNote("Saved on this phone only (not backed up or synced). Lessons and questions are written by the AI model on this phone; every number here comes from what you did.")
+        InfoNote("Saved on this phone, and included in your backups (never synced). Lessons and questions are written by the AI model on this phone; every number here comes from what you did.")   // 10.4.0-dev.2 (B8)
         ExportImport(vm)
     }
 }
@@ -457,7 +457,8 @@ private fun CoursesView(vm: AppViewModel) {
     PageBody {
         Notices(vm) { s.refresh() }
         val st = s.st.value; val t = s.tracks.value
-        if (st == null || t == null) { if (s.loading.value) Busy("Loading courses…"); return@PageBody }
+        // 10.4 (P1): course-shaped placeholders while the list loads (an error shows in Notices above, never as empty)
+        if (st == null || t == null) { if (s.loading.value) SkeletonCourseCard(3); return@PageBody }
         if (st.courses.isNotEmpty()) {
             SectionTitle("My courses")
             Glass { st.courses.forEach { c -> CourseRow(c, t.tracks.firstOrNull { it.id == c.track }) { s.openCourse(c.id) } } }
@@ -793,7 +794,8 @@ private fun LessonView(vm: AppViewModel) {
         BackLink(det?.course?.title ?: "Course") { s.back() }
         if (det == null || mod == null || l == null || lid == null) { Notices(vm); return@PageBody }
         Notices(vm) { s.openLesson(lid) }
-        val les = s.lesson.value?.takeIf { it.entry.lesson == lid } ?: return@PageBody
+        // 10.4 (P1): the lesson's shape while it opens or is written (before: a blank page under the busy line)
+        val les = s.lesson.value?.takeIf { it.entry.lesson == lid } ?: run { if (s.error.value == null) SkeletonLesson(); return@PageBody }
         StudyTimer(s, det.course.id)
         Glass {
             Muted("${mod.module.title} · lesson ${mod.lessons.indexOf(l) + 1} of ${mod.lessons.size}")
@@ -804,7 +806,7 @@ private fun LessonView(vm: AppViewModel) {
             Muted("AI-written on this phone for your goal and level" + (if (les.cached) " (saved ${java.text.DateFormat.getDateInstance().format(java.util.Date(les.entry.at))})" else "") +
                 "; not independently verified. Check anything important against official docs.")
         }
-        val done = lid in det.course.done; val ex = lid in det.course.exercises
+        val done = s.lessonDone(det, lid); val ex = s.exerciseDone(det, lid)              // 10.4 (P2): shows a tap at once
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.small), verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
             if (done) OutlinedButton(s::toggleLessonDone, Modifier.semantics { contentDescription = "Lesson done. Tap to mark it not done." }) { Text("✓ Lesson done") }
             else GradientButton("Mark lesson done", s::toggleLessonDone)

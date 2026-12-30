@@ -9,6 +9,24 @@ const STOP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'is', 'ar
 export function terms(s) {
   return new Set((String(s || '').toLowerCase().match(/[\p{L}\p{M}\p{N}+#]+/gu) || []).filter((w) => w.length >= 2 && !STOP.has(w)));
 }
+
+/** 10.4.0-dev.2 (B7): the memories a question needs, the same rule as Windows (memory_service.memory_context): with up to
+ *  [small] memories all of them; otherwise the pinned ones (up to [pinned]) plus the [limit] that share the most words with the
+ *  question (any script: Hindi words stay whole). Before, the last 20 memories went into every answer. */
+export function relevantMemories(question, mems, { small = 8, limit = 4, pinned = 5 } = {}) {
+  const all = mems || [];
+  if (all.length <= small) return all;
+  const q = terms(question);
+  const pins = all.filter((m) => m.pinned).slice(-pinned);
+  const scored = all.filter((m) => !m.pinned).map((m) => {
+    const t = terms(m.content); let n = 0;
+    for (const w of q) if (t.has(w)) n++;
+    return [n, m];
+  }).filter(([n]) => n > 0)
+    .sort((a, b) => b[0] - a[0] || (b[1].importance || 2) - (a[1].importance || 2) || (b[1].updated_at || b[1].created_at || 0) - (a[1].updated_at || a[1].created_at || 0))
+    .slice(0, limit).map(([, m]) => m);
+  return [...pins, ...scored];
+}
 const bare = (s) => String(s || '').toLowerCase().trim().replace(/[.।]+$/u, '');
 
 export function similar(a, b) {

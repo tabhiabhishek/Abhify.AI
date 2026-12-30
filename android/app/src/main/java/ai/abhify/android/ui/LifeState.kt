@@ -38,9 +38,11 @@ class LifeState(private val vm: AppViewModel) {
     val tracker = mutableStateOf(ai.abhify.android.life.Tracker.Query())
     val editingJd = mutableStateOf<JobDescription?>(null)
 
+    /** 10.4 (P1): the tracker's first load has finished (before it, Career's numbers show as placeholders, not zeros). */
+    val careerLoaded = mutableStateOf(false)
     fun loadCareer() = scope.launch {
         val (j, a) = withContext(Dispatchers.IO) { g.db.jds() to g.db.applications() }
-        jds.clear(); jds.addAll(j); apps.clear(); apps.addAll(a)
+        jds.clear(); jds.addAll(j); apps.clear(); apps.addAll(a); careerLoaded.value = true
     }
     fun visibleApps() = Career.filter(apps, appQuery.value, appStatus.value)
     fun newApp() { editingApp.value = JobApplication(0, "", "", null, null, null, java.time.LocalDate.now().toString(), Career.Status.SAVED.name, null, null, null, 0) }
@@ -235,9 +237,13 @@ class LifeState(private val vm: AppViewModel) {
         val v = withContext(Dispatchers.IO) { g.db.vault(vaultQuery.value, vaultCategory.value, favoritesOnly.value, vaultSort.value) }
         vault.clear(); vault.addAll(v)
     }
-    fun save(kind: String, title: String, body: String, category: String, tags: List<String> = emptyList(), refKind: String? = null, refId: Long? = null) = io {
-        g.db.addVault(kind, title.ifBlank { "Untitled" }, body, category, tags, refKind, refId)
-        msg.value = "Saved to My Knowledge ($category)."; loadVault()
+    /** [onDone] (10.4, P2): told the outcome (null = saved), so a caller that showed the save at once can take it back. */
+    fun save(kind: String, title: String, body: String, category: String, tags: List<String> = emptyList(), refKind: String? = null, refId: Long? = null,
+             onDone: ((Throwable?) -> Unit)? = null) = scope.launch {
+        val e = try { withContext(Dispatchers.IO) { g.db.addVault(kind, title.ifBlank { "Untitled" }, body, category, tags, refKind, refId) }; null }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { e }
+        if (e == null) { msg.value = "Saved to My Knowledge ($category)."; loadVault() } else msg.value = "Failed: ${e.message}"
+        onDone?.invoke(e)
     }
     fun saveDocument(d: LibraryDoc) = save("document", d.name, "${d.kind} document in your library (${"%,d".format(d.chars)} characters).", "Documents", emptyList(), "doc", d.id)
     fun openVault(i: VaultItem) = scope.launch {
@@ -249,7 +255,13 @@ class LifeState(private val vm: AppViewModel) {
     fun updateVault(i: VaultItem, title: String, category: String, tags: String, favorite: Boolean) = io {
         g.db.updateVault(i.id, title.ifBlank { i.title }, category, VaultKit.tags(tags), favorite); loadVault()
     }
-    fun toggleFavorite(i: VaultItem) = io { g.db.updateVault(i.id, i.title, i.category, i.tags, !i.favorite); loadVault() }
+    /** 10.4 (P2): the star changes at once; undone (with a notice) if saving fails. */
+    fun toggleFavorite(i: VaultItem) {
+        val set = { v: Boolean -> vault.indexOfFirst { it.id == i.id }.takeIf { it >= 0 }?.let { vault[it] = vault[it].copy(favorite = v) }
+            if (openItem.value?.id == i.id) openItem.value = openItem.value?.copy(favorite = v) }
+        vm.optimistic.run("favorite:${i.id}", apply = { set(!i.favorite) }, rollback = { set(i.favorite) },
+            persist = { g.db.updateVault(i.id, i.title, i.category, i.tags, !i.favorite) }, onError = vm::undone, onSuccess = { loadVault() })
+    }
     fun deleteVault(i: VaultItem) = io { g.db.deleteVault(i.id); selected.remove(i.id); if (openItem.value?.id == i.id) openItem.value = null; loadVault() }
 
     /** Q&A over the SELECTED items only, with [S#] sources. */

@@ -84,17 +84,22 @@ def test_deleted_memory_leaves_context_details_and_index_at_once(migrated, monke
 
 
 def test_delete_never_opens_the_search_index_when_semantic_search_is_off(migrated, monkeypatch):
-    """Otherwise Chroma would hold data/chroma open and a backup restore couldn't move it aside (Windows locks)."""
+    """Otherwise Chroma would hold data/chroma open and a backup restore couldn't move it aside (Windows locks).
+    10.4.0-dev.2 (P0): a delete now always asks the index to forget the item (it used to be skipped while search was off,
+    which left the text in an existing index), but with no index nothing opens Chroma and nothing is created."""
+    import knowledge
     import memory_service as mem
-    import types, sys
-    called = []
-    monkeypatch.setitem(sys.modules, "semantic_search", types.SimpleNamespace(remove=lambda *a: called.append(a)))
+    opened = []
+    real = knowledge._client
+    monkeypatch.setattr(knowledge, "_client", lambda path: (opened.append(path), real(path))[1])
     import consent
     consent.ensure_initialized()
     assert consent.allows("search.semantic.local") is False                  # opt-in: off until turned on
     m = mem.add_memory("Delete me SILENT-1", category="fact")
     assert mem.delete_memory(m["id"]) and mem.delete_all_memories() == 0
-    assert called == []
+    cid = mem.ensure_conversation(None, "a chat"); mem.add_message(cid, "user", "hello")
+    mem.delete_conversation(cid)
+    assert opened == []
 
 
 def test_weekly_review_state_and_close(migrated):

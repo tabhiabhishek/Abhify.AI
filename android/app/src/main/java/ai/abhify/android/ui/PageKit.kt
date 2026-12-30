@@ -187,7 +187,7 @@ fun FoldingGroup(key: String, title: String, summary: String, modifier: Modifier
     var open by androidx.compose.runtime.saveable.rememberSaveable(key) { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(want?.value) { if (want?.value == key) open = true }
     SettingsGroup(title, modifier, accent) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+        Row(Modifier.fillMaxWidth().heightIn(min = Dimens.touch).clip(RoundedCornerShape(10.dp))      // 10.4 (P4): 48 dp target
             .clickable(onClickLabel = if (open) "Close $title" else "Open $title") { open = !open }
             .semantics { stateDescription = if (open) "Open" else "Closed" }, verticalAlignment = Alignment.CenterVertically) {
             Text(summary, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (open) LocalExtra.current.muted else MaterialTheme.colorScheme.onSurface)
@@ -233,12 +233,19 @@ fun BusyBanner(text: String, onCancel: (() -> Unit)? = null) {
 @Composable
 fun ErrorBanner(text: String, onRetry: (() -> Unit)? = null, onDismiss: (() -> Unit)? = null) {
     val x = LocalExtra.current
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dimens.fieldRadius)).background(x.bad.copy(alpha = 0.10f))
-        .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_error_outline), null, tint = x.bad, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-        onRetry?.let { TextButton(it) { Text("Try again") } }
-        onDismiss?.let { TextButton(it) { Text("Dismiss") } }
+    // 10.4 (P4): with a large font the buttons go under the text, so the message keeps the full width (no 1-word lines)
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dimens.fieldRadius)).background(x.bad.copy(alpha = 0.10f))
+        .padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_error_outline), null, tint = x.bad, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+            Text(text, Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },   // 10.4: announced
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            if (!large) { onRetry?.let { TextButton(it) { Text("Try again") } }; onDismiss?.let { TextButton(it) { Text("Dismiss") } } }
+        }
+        if (large && (onRetry != null || onDismiss != null)) Row(Modifier.align(Alignment.End)) {
+            onRetry?.let { TextButton(it) { Text("Try again") } }; onDismiss?.let { TextButton(it) { Text("Dismiss") } }
+        }
     }
 }
 
@@ -253,16 +260,23 @@ fun Modifier.pressable(onClickLabel: String? = null, onClick: () -> Unit): Modif
         .clickable(interactionSource = src, indication = androidx.compose.foundation.LocalIndication.current, onClickLabel = onClickLabel, onClick = onClick)
 }
 
-/** 8.12 skeleton: soft shimmering placeholder lines while a card loads (a still placeholder with "Remove animations"). */
+/** The skeleton shimmer (8.12), shared by SkeletonCard and the 10.4 shaped skeletons; still with reduced motion. */
 @Composable
-fun SkeletonCard(lines: Int = 3, modifier: Modifier = Modifier) {
+fun skeletonBrush(): Brush {
     val x = LocalExtra.current
     val reduced = reducedMotion()
     val shift = if (reduced) 0f else androidx.compose.animation.core.rememberInfiniteTransition(label = "sk").animateFloat(0f, 1f,
         androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween<Float>(1300), androidx.compose.animation.core.RepeatMode.Restart), label = "sk").value
     val base = x.line.copy(alpha = 0.35f); val hi = x.line.copy(alpha = 0.75f)
-    val brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(base, hi, base), start = androidx.compose.ui.geometry.Offset(shift * 900f - 300f, 0f),
+    return Brush.linearGradient(listOf(base, hi, base), start = androidx.compose.ui.geometry.Offset(shift * 900f - 300f, 0f),
         end = androidx.compose.ui.geometry.Offset(shift * 900f + 300f, 0f))
+}
+
+/** 8.12 skeleton: soft shimmering placeholder lines while a card loads (a still placeholder with "Remove animations"). */
+@Composable
+fun SkeletonCard(lines: Int = 3, modifier: Modifier = Modifier) {
+    val x = LocalExtra.current
+    val brush = skeletonBrush()
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(x.glass).padding(16.dp).semantics { contentDescription = "Loading" },
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.fillMaxWidth(0.45f).height(18.dp).clip(RoundedCornerShape(6.dp)).background(brush))
@@ -278,8 +292,10 @@ fun NoticeHost(notice: androidx.compose.runtime.MutableState<Notice?>) {
     val n = notice.value
     androidx.compose.runtime.LaunchedEffect(n?.id) { if (n != null) { kotlinx.coroutines.delay(3000); if (notice.value?.id == n.id) notice.value = null } }
     Box(Modifier.fillMaxSize().padding(bottom = 96.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.BottomCenter) {
-        androidx.compose.animation.AnimatedVisibility(n != null, enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut()) {
+        val reduced = reducedMotion()                                        // 10.4 (P6): no slide or fade with reduced motion
+        androidx.compose.animation.AnimatedVisibility(n != null,
+            enter = if (reduced) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+            exit = if (reduced) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut()) {
             val shown = n ?: return@AnimatedVisibility
             val x = LocalExtra.current
             val c = when (shown.kind) { Notice.Kind.OK -> x.ok; Notice.Kind.ERROR -> x.bad; Notice.Kind.INFO -> MaterialTheme.colorScheme.primary }

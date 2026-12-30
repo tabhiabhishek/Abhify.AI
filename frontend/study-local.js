@@ -198,6 +198,8 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     delete d.courses[cid];
     for (const k of Object.keys(d.lessons)) if (k.startsWith(`${cid}/`)) delete d.lessons[k];
     for (const [k, v] of Object.entries(d.cards)) if (v.course === cid) delete d.cards[k];
+    for (const [k, v] of Object.entries(d.reviews || {})) if (v.course === cid) delete d.reviews[k];   // 10.4.0-dev.2 (B1): Due today
+    d.mocks = (d.mocks || []).filter((m) => m.course_id !== cid);                                     // and practice interviews
     save(d); return { deleted: cid };
   }
   async function courseDetail(cid) {
@@ -286,7 +288,10 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     }
     touch(d); save(d); return { skill, ...s };
   }
-  const dueReviews = (d, t, cid = null) => Object.entries(d.reviews)
+  // 10.4.0-dev.2 (B1): items of a course deleted before 10.4.0-dev.2 stay on disk but are never shown
+  const orphan = (d, cid) => Boolean(cid) && !d.courses[cid];
+  const liveReviews = (d) => Object.entries(d.reviews).filter(([, v]) => !orphan(d, v.course));
+  const dueReviews = (d, t, cid = null) => liveReviews(d)
     .filter(([, v]) => !v.done && v.due && v.due <= t && (cid === null || v.course === cid)).map(([k, v]) => ({ key: k, ...v }));
 
   /* ---- prep plan ---- */
@@ -459,8 +464,8 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       for (const h of c.history || []) if (h.kind === 'done' && h.at) lessonDays.push(sc.todayIso(new Date(h.at)));
     }
     const items = [...Object.entries(d.cards).map(([k, v]) => ({ id: `card:${k}`, due: v.due ?? null, retired: Boolean(v.done) })),
-      ...Object.entries(d.reviews).map(([k, v]) => ({ id: `q:${k}`, due: v.due ?? null, retired: Boolean(v.done) || !v.due }))];
-    const interviews = (d.mocks || []).filter((m) => m.course_id).map((m) => ({ course: m.course_id, title: m.course || null, day: sc.todayIso(new Date(m.created)), percent: m.summary?.percent ?? null }));
+      ...liveReviews(d).map(([k, v]) => ({ id: `q:${k}`, due: v.due ?? null, retired: Boolean(v.done) || !v.due }))];
+    const interviews = (d.mocks || []).filter((m) => m.course_id && !orphan(d, m.course_id)).map((m) => ({ course: m.course_id, title: m.course || null, day: sc.todayIso(new Date(m.created)), percent: m.summary?.percent ?? null }));
     return { ...lc.dashboard({ courses, review_items: items, review_log: d.review_log || [], lesson_days: lessonDays, interviews, active_days: d.activity || [] }, today()), skills: null };
   }
   function logReview(d, t, grade, interval, kind) { d.review_log = lc.logAppend(d.review_log || [], { day: t, grade, interval, kind }); }
@@ -468,7 +473,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
   function reviewToday() {
     const d = load(), t = today();
     const items = [...Object.entries(d.cards).map(([k, v]) => ({ id: `card:${k}`, due: v.due ?? null, retired: Boolean(v.done) })),
-      ...Object.entries(d.reviews).map(([k, v]) => ({ id: `q:${k}`, due: v.due ?? null, retired: Boolean(v.done) || !v.due }))];
+      ...liveReviews(d).map(([k, v]) => ({ id: `q:${k}`, due: v.due ?? null, retired: Boolean(v.done) || !v.due }))];
     const q = lc.dueQueue(items, t), cards = [], due = [];
     for (const i of q.today) {
       const k = i.slice(i.indexOf(':') + 1);

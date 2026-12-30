@@ -260,6 +260,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 8.12: a short notice at the bottom of the screen (success, error, info). */
     val notice = mutableStateOf<Notice?>(null)
     fun notify(text: String, kind: Notice.Kind = Notice.Kind.OK) { notice.value = Notice(text, kind) }
+    /** 10.4 (P2): small reversible toggles change at once and are undone (with a notice) if saving fails. */
+    val optimistic = Optimistic(viewModelScope)
+    fun undone(e: Throwable) = notify("Couldn't save that change, so it was undone" + (e.message?.let { ": ${it.take(120)}" } ?: "."), Notice.Kind.ERROR)
     /** 8.12: which Home cards show (Settings → Appearance → Home). */
     val homeShow = mutableStateOf(g.prefs.getStringSet("home_hidden_v1", emptySet()).orEmpty().toSet())
     fun setHomeCard(id: String, show: Boolean) { val h = if (show) homeShow.value - id else homeShow.value + id
@@ -452,6 +455,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 8.8: this phone's measured speed per on-device model (numbers only). */
     fun modelSpeed(): Map<String, Map<String, Any?>> = ai.abhify.android.ai.SpeedStats.all(g.prefs)
     fun bestForPhone(): CatalogModel? = ModelSelector.best(g.catalog, device.value)
+    /** 10.3 P8: "Best for…": per task, the best installed model with its reason (a not-installed one only as text). Never switches. */
+    fun taskAdvice(): List<ai.abhify.android.model.TaskAdvice.Advice> {
+        val d = device.value
+        val speeds = ai.abhify.android.ai.SpeedStats.all(g.prefs)
+        val inst = g.store.installed().filter { g.store.modelFile(it.id).exists() }.map { it.id }.toSet()
+        val models = g.catalog.models.map { m -> val sp = speeds[m.name] ?: speeds[m.id]
+            ai.abhify.android.model.TaskAdvice.Model(m.id, m.name, m.sizeMb, m.estimatedRuntimeMb, m.strengths, m.id in inst,
+                ModelSelector.check(m, d, installed = m.id in inst) is Compatibility.Ok, (sp?.get("tps") as? Number)?.toDouble(), m.phoneValidated) }
+        return ai.abhify.android.model.TaskAdvice.adviseAll(models, d.totalRamMb)
+    }
     fun activeModel(): CatalogModel? = g.store.active()?.let { g.catalog.byId(it.id) }
     fun appUnsupported(): String? = ModelSelector.appUnsupportedReason(device.value)
     fun startDownload(m: CatalogModel) { g.setup.reset(); DownloadService.start(getApplication(), m.id) }
@@ -695,6 +708,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (text.isEmpty() || generating.value) return
         if (attachment.value == null && handleMusicText(text)) return                // 9.1: music control, on the phone only
         if (attachment.value == null && !skipActions && voiceState.handleTyped(text)) return   // 10.1.0-dev.3: typed = spoken: the same app actions
+        if (attachment.value == null && !skipActions && assist.route(text)) return     // 10.3 P5/P6: ask when unsure, find-to-delete, apps, honest limits
         if (attachment.value == null && !skipActions && commandCenter(text)) return    // 10.0 dev.3: open a page, search, or a proposal
         guideOpen.value = if (attachment.value == null) guidePage(text) else null      // 10.0: "how do I ..." also gets an Open button
         if (attachment.value == null && !skipActions && proposeAction(text)) return   // 7.8: Abhi actions (off unless you turned them on)
@@ -706,6 +720,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             answerByApp(text, ai.abhify.android.chat.ModelSwitchIntent.reply(ai.abhify.android.ai.ModelChoices.chipLabel(modelInputs())))
             openModelPicker.value = true; return
         }
+        if (attachment.value == null && assist.holdFollowup(text)) return          // 10.3 P7: an online follow-up is shown rewritten first (never sent by itself)
         runCatching { suggestModelFor(text) }                                     // 9.1: a better installed phone model? (a tap, never automatic)
         attachment.value?.let { d -> if (nextIsOnline() && docKey(d) !in docConsent) { consentAsk.value = text; return } }
         if ((chatDocs.isNotEmpty() || chatWorkspace.value != null) && nextIsOnline() && contextKey() !in docConsent) {
@@ -740,6 +755,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val shownText = attachment.value?.let { "📎 ${it.name}\n\n$text" } ?: text
         messages += UiMsg(null, "user", shownText)
         answer(shownText, regenerate = false, question = text)
+    }
+
+    /** 10.3 P5-P7: the assistant's understanding (shared AssistCore rules) for typed and spoken text. */
+    val assist by lazy { AssistState(this) }
+    /** 10.3 P7: would the next answer come from an online model? */
+    internal fun answersOnline() = nextIsOnline()
+    /** 10.3 P5 "Search the web": this one question in Research mode (the existing web evidence path, with its online and privacy
+     *  checks); the previous mode comes back after the answer. */
+    internal fun researchOnce(text: String) {
+        val prev = focus.value
+        if (prev != ai.abhify.android.intel.Intelligence.Focus.RESEARCH) { setFocus(ai.abhify.android.intel.Intelligence.Focus.RESEARCH); restoreAfterAnswer = { setFocus(prev) } }
+        send(text, skipActions = true)
     }
 
     /** 9.7 dev.4: the message asks for an agent in so many words: offer to plan it as a workflow (never started by itself). */
@@ -1376,6 +1403,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         is ChatEvent.Notice -> { notice = e.text; messages[idx] = UiMsg(null, "assistant", sb.toString(), null, notice, streaming = true) }
                         is ChatEvent.Done -> { source = e.source; finish = e.finish; finished = true
                             if (!e.source.cloud) runCatching { ai.abhify.android.ai.SpeedStats.record(g.prefs, e.source.model, e.tokensPerSecond, e.firstTokenMs?.let { it / 1000.0 }) }   // 8.8
+                            if (!e.source.cloud) e.tokensPerSecond?.let { tps -> runCatching { ai.abhify.android.device.PerfCenter.record(g.prefs, "model", tps,   // 10.2 (P5)
+                                "${e.source.model} · first words after ${e.firstTokenMs?.let { "%.1f s".format(it / 1000.0) } ?: "–"}") } }
                             if (useRag && (!e.source.cloud || docsConsented)) srcs = (if (e.source.cloud) onlineCtx else localCtx).sources.mapIndexed { i, c -> "[S${i + 1}] ${c.where}" }
                             srcs = srcs + (if (e.source.cloud) wsOnline else wsLocal).parts.filter { !it.first.startsWith("your records") }.map { "📝 ${it.first}" } +
                                 (if (e.source.cloud) emptyList() else personal.map { "🧭 ${it.record.source.label}: ${it.record.title.take(50)} (${it.freshness.label})" } + pc.labels) +
@@ -1757,11 +1786,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun askOnlineInstead() {
         val p = onlineAlternative() ?: return
         val lastUser = messages.lastOrNull { it.role == "user" } ?: return
-        val parts = listOfNotNull("your question", "recent messages of this chat".takeIf { onlineHistory.value }, "relevant personal memories".takeIf { g.shareMemoriesOnline },
-            "matching document passages".takeIf { chatDocs.isNotEmpty() && contextKey() in docConsent },
-            "workspace notes and tasks".takeIf { chatWorkspace.value != null && contextKey() in docConsent })
-        consent.value = Consent("Ask ${p.title} instead?", "The phone's AI couldn't answer. This sends ${parts.joinToString(", ")} to ${p.title} " +
-            "(model ${g.providerStore.config(p).model}) with this phone's own key. Nothing else is sent.", p.title) { d ->
+        // 10.4.0-dev.2 (H5): what really goes online (the AI Privacy Firewall): the current question, and public live results it needs
+        consent.value = Consent("Ask ${p.title} instead?", "The phone's AI couldn't answer. This sends your question (and any public live results it needs) to ${p.title} " +
+            "(model ${g.providerStore.config(p).model}) with this phone's own key. Earlier messages, memories, documents and your name stay on this phone.", p.title) { d ->
             if (d != Decision.ONLINE) return@Consent
             messages.lastOrNull()?.takeIf { it.role == "assistant" && it.dbId == null }?.let { messages.removeAt(messages.lastIndex) }
             answer(lastUser.text, regenerate = true, force = ai.abhify.android.ai.Route.Personal(p))
@@ -1926,6 +1953,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val historyTo = mutableStateOf("")
     val historyPages = mutableIntStateOf(1)
     val historyMore = mutableStateOf(false)
+    /** 10.4 (P1): the first history / memories load has finished (before it, a skeleton; never "No conversations yet"). */
+    val historyLoaded = mutableStateOf(false)
+    val memoriesLoaded = mutableStateOf(false)
     private fun day(s: String, end: Boolean): Long? = runCatching { java.time.LocalDate.parse(s.trim()) }.getOrNull()?.let { d ->
         (if (end) d.plusDays(1) else d).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() - (if (end) 1 else 0) }
     fun loadHistory() = viewModelScope.launch {
@@ -1936,10 +1966,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else g.db.search(q).filter { (from == null || it.updatedAt >= from) && (to == null || it.updatedAt <= to) }
         }.filter { f == null || (it.folder ?: "Personal") == f }
         historyMore.value = q.isBlank() && c.size > limit
-        conversations.clear(); conversations.addAll(c.take(limit))
+        conversations.clear(); conversations.addAll(c.take(limit)); historyLoaded.value = true
     }
-    fun archive(id: Long, on: Boolean) = viewModelScope.launch { withContext(Dispatchers.IO) { g.db.setArchived(id, on) }; loadHistory() }
-    fun pin(id: Long, on: Boolean) = viewModelScope.launch { withContext(Dispatchers.IO) { g.db.setPinned(id, on) }; loadHistory(); g.localChanged() }
+    /** 10.4 (P2): the chat leaves the list at once (archived ↔ active); put back if saving fails. */
+    fun archive(id: Long, on: Boolean) {
+        val i = conversations.indexOfFirst { it.id == id }; val old = conversations.getOrNull(i)
+        optimistic.run("archive:$id", apply = { if (old != null) conversations.removeAt(i) },
+            rollback = { if (old != null && conversations.none { it.id == id }) conversations.add(i.coerceAtMost(conversations.size), old) },
+            persist = { g.db.setArchived(id, on) }, onError = ::undone, onSuccess = { loadHistory() })
+    }
+    /** 10.4 (P2): the pin shows at once; undone if saving fails. */
+    fun pin(id: Long, on: Boolean) {
+        val set = { v: Boolean -> conversations.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { conversations[it] = conversations[it].copy(pinned = v) } }
+        optimistic.run("pin:$id", apply = { set(on) }, rollback = { set(!on) },
+            persist = { g.db.setPinned(id, on) }, onError = ::undone, onSuccess = { loadHistory(); g.localChanged() })
+    }
     fun rename(id: Long, title: String) = viewModelScope.launch { if (title.isNotBlank()) { withContext(Dispatchers.IO) { g.db.renameConversation(id, title.trim()) }; loadHistory(); g.localChanged() } }
     suspend fun exportJson(): String = withContext(Dispatchers.IO) { g.db.exportJson() }
     suspend fun conversationMarkdown(id: Long): String = withContext(Dispatchers.IO) {
@@ -1958,7 +1999,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (conversationId.value == id) newChat()
         g.localChanged(); refreshPending()
     }
-    fun loadMemories() = viewModelScope.launch { val m = withContext(Dispatchers.IO) { g.db.memories() }; memories.clear(); memories.addAll(m) }
+    fun loadMemories() = viewModelScope.launch { val m = withContext(Dispatchers.IO) { g.db.memories() }; memories.clear(); memories.addAll(m); memoriesLoaded.value = true }
     fun addMemory(text: String) = viewModelScope.launch { if (text.isNotBlank()) { withContext(Dispatchers.IO) { g.db.addMemory(text.trim()) }; loadMemories(); g.localChanged(); askMemoryConsentIfUndecided() } }
     fun editMemory(id: Long, text: String) = viewModelScope.launch { withContext(Dispatchers.IO) { g.db.updateMemory(id, text.trim()) }; loadMemories(); g.localChanged() }
     fun deleteMemory(id: Long) = viewModelScope.launch { withContext(Dispatchers.IO) { g.db.deleteMemory(id) }; loadMemories(); g.localChanged() }
@@ -2064,7 +2105,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun securityDiagnostics(): String = buildString {
         val keys = Provider.entries.count { g.providerStore.config(it).configured }
         append("Provider keys on this phone: $keys (Android Keystore AES-256-GCM, excluded from backups and exports) · ")
-        append("online AI ${if (g.onlineAllowed) "allowed" else "off (local only)"} · memories online ${if (g.shareMemoriesOnline) "shared" else "not shared"} · ")
+        append("online AI ${if (g.onlineAllowed) "allowed" else "off (local only)"} · memories online: never sent (AI Privacy Firewall) · ")
         append("sync ${if (g.cloud.session != null && g.syncEnabled) "on" else "off"} · database v${ai.abhify.android.chat.ChatDb.VERSION}")
     }
 
@@ -2136,8 +2177,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             onDeny = { setConsent("voice.recognition.online", false); voiceError.value = ai.abhify.android.voice.VoiceErrors.ONLINE_SPEECH_OFF })
     }
     val listening = mutableStateOf(false)
+    /** 10.3 P2: the Chat composer's hold-to-talk microphone (Listening → Processing → Done). */
+    val composerMic = ComposerMic()
     val heard = mutableStateOf("")
     val voiceError = mutableStateOf<String?>(null)
+    /** 10.3 P1: the Personal Vocabulary on this phone (never synced or sent; see VocabStore). */
+    val vocab by lazy { ai.abhify.android.voice.VocabStore.of(g.prefs) }
+    /** 10.3 P1: what the vocabulary changed after recognition, or left as heard (shown under the transcript; never silent). */
+    val vocabNote = mutableStateOf<String?>(null)
+    /** 10.3 P3: the last recognized text exactly as heard, before any correction (kept in memory for checking). */
+    val lastHeardRaw = mutableStateOf<String?>(null)
+    /** 10.3 P1/P3: the recognized text with the vocabulary applied; the heard text is kept and every change is explained. */
+    fun heardText(raw: String, alternatives: List<String> = emptyList()): String {
+        if (raw.isBlank()) return raw
+        lastHeardRaw.value = raw
+        val r = runCatching { vocab.correct(raw, alternatives) }.getOrNull() ?: return raw
+        vocabNote.value = ai.abhify.android.voice.VocabCore.explain(r)
+        return r.text
+    }
+    private fun prepareRecognizer() {
+        voice.nameHint = g.assistantName
+        voice.vocabHints = runCatching { ai.abhify.android.voice.VocabCore.hintTerms(vocab.all()) }.getOrDefault(emptyList())
+        voice.bilingual = voiceSettings.value.language == ai.abhify.android.voice.VoiceSettings.Language.BOTH
+    }
     /** 7.1.1: what the last voice attempt was for, so Retry can start it again without restarting the app. */
     private var lastVoiceRequest: Pair<String, (String) -> Unit>? = null
 
@@ -2146,14 +2208,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (listening.value) return                                            // one microphone session at a time
         if (wakeListening.value) stopWake()                                    // tap-to-talk takes the microphone from name listening
         if (voice.isListening) return
-        voiceError.value = null; heard.value = ""; listening.value = true
+        voiceError.value = null; heard.value = ""; listening.value = true; vocabNote.value = null
         lastVoiceRequest = languageTag to onText
         val t0 = System.currentTimeMillis()
         runCatching { warmForVoice() }
-        voice.nameHint = g.assistantName
+        prepareRecognizer()                                                     // 10.3: name + vocabulary hints, English + Hindi
         ai.abhify.android.device.VoiceLog.add("mic", "tap-to-talk start (recognizer ${voice.mode})")
         try {
-            voice.listen(onPartial = { heard.value = it }, onResult = { text -> listening.value = false; voiceState.level.floatValue = 0f
+            voice.listen(onPartial = { heard.value = it }, onResult = { raw -> val text = heardText(raw, voice.lastResults.drop(1)); listening.value = false; voiceState.level.floatValue = 0f
                     ai.abhify.android.device.VoiceLog.add("recognizer", if (text.isBlank()) "result: empty" else "result: ${text.length} chars")
                     android.util.Log.i("AbhifyVoice", "speech recognised in ${System.currentTimeMillis() - t0} ms after the mic started")   // timing only, no text
                     if (!voiceState.active.value) resumeWakeSoon()
@@ -2310,11 +2372,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
-        voice.nameHint = g.assistantName
+        prepareRecognizer()
         runCatching {
             voice.listen(onPartial = {}, onResult = { text ->
                 val hit = ai.abhify.android.voice.WakeMatcher.match(text, g.assistantName)
-                if (hit != null) { wakeListening.value = false; voiceState.startFromWake(hit.command) } else wakeAgain(250)
+                // 10.3 P1: the command after the name gets the vocabulary correction too (explained, never silent)
+                if (hit != null) { wakeListening.value = false; voiceState.startFromWake(heardText(hit.command)) } else wakeAgain(250)
             }, onError = { msg ->
                 if (msg == ai.abhify.android.voice.VoiceErrors.NOT_HEARD) wakeAgain(250)
                 else if (++wakeErrors >= 5) { wakeListening.value = false; wakeNote.value = "Stopped listening for the name: $msg" }

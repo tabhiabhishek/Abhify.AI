@@ -128,7 +128,7 @@ def test_chat_offers_a_workflow_and_never_starts_one():
     """9.7 dev.4: explicit words in chat ("ask the research agent to …") show a card; "Plan it" only makes the plan."""
     js = (FE / "app.js").read_text(encoding="utf-8")
     ui = (FE / "workspace-ui.js").read_text(encoding="utf-8")
-    assert "if (!reuse && !regenerate && await agentOffer(text, speakAnswer)) return;" in js
+    assert "if (!reuse && !regenerate && !direct && await agentOffer(text, speakAnswer)) return;" in js   # 10.3: after the understanding step
     assert js.index("await abhiAction(text)) return;") < js.index("await agentOffer(text, speakAnswer)) return;")   # actions first, as before
     assert "Plan it" in js and "Just answer" in js and "nothing runs until you press Start" in js
     plan = ui.split("export async function planFromChat")[1].split("\n}\n")[0]

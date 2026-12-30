@@ -116,6 +116,8 @@ def consent_allows(s: dict[str, Any]) -> tuple[bool, str]:
     mode = s.get("search_consent", "auto")
     if mode == "local_only":
         return False, "Online search is set to Local only (Settings → Live information), so nothing was looked up online."
+    if CONSENT.get() == "media":                             # 10.4.0-dev.2 (H3): whatever the mode
+        return False, "This message contains text from your transcript or image, so nothing was looked up online."
     if mode == "ask" and CONSENT.get() != "ok":
         if CONSENT.get() == "declined":
             return False, "You chose to answer this on your computer, so nothing was looked up online."
@@ -240,7 +242,10 @@ WEB = [_rx(rf"\b{WEB_FRESH}\b(?:\W+\w+){{0,3}}?\W+{WEB_NOUN}\b"),
        _rx(rf"\b{WEB_NOUN}\b(?:\W+\w+){{0,4}}?\W+\b{WEB_FRESH}\b"),
        _rx(r"\bwhen\s+(?:was|is|did|will|does)\b.{1,60}\b(?:released?|launch(?:ed|es)?|come out|came out|ship(?:ped)?|announced)\b"),
        _rx(r"\bis\b.{1,40}\b(?:out|available)\s+yet\b"),
-       _rx(r"\bwho\s+(?:is|are)\s+(?:the\s+)?(?:current\s+)?(?:ceo|cto|president|prime minister|chief minister|chairman|owner)\b")]
+       _rx(r"\bwho\s+(?:is|are)\s+(?:the\s+)?(?:current\s+)?(?:ceo|cto|president|prime minister|chief minister|chairman|owner)\b"),
+       # 10.3 (P5): an explicit request to search the web ("search the web for ...", "look up ... on the internet")
+       _rx(r"^\W*(?:please\s+)?(?:search|look up|look for|find)\s+(?:on\s+)?(?:the\s+)?(?:web|internet|online)\b"),
+       _rx(r"^\W*(?:please\s+)?(?:search|look up)\b.{1,80}\s(?:on|in)\s+(?:the\s+)?(?:web|internet)\W*$")]
 WEATHER_WORD = r"(?:weather|forecast|temperature|rain(?:ing|y)?|snow(?:ing)?|humidity|humid|sunny|cloudy|windy|umbrella|degrees outside)"
 WEATHER_TIME = r"(?:now|today|tonight|tomorrow|right now|currently|outside|this (?:morning|afternoon|evening|week)|will it|is it going to)"
 WEATHER = [_rx(rf"\b{WEATHER_WORD}\b.*\b{WEATHER_TIME}\b"), _rx(rf"\b{WEATHER_TIME}\b.*\b{WEATHER_WORD}\b"),

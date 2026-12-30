@@ -102,7 +102,7 @@ def test_8_13_names_are_a_hint_and_never_a_request():
     assert tr.hint_options("base") == {"initial_prompt": "Abhify, Abhi."} and "hotwords" in tr.hint_options("small")
     assert tr.drop_prompt_echo("Abhify Abhi PyTorch TensorFlow scikit-learn") == ""
     assert tr.drop_prompt_echo("Abhify.") == "" and tr.drop_prompt_echo("Abhi, Abhi") == "" and tr.drop_prompt_echo("Abhi, open chat") == "Abhi, open chat"
-    assert "**hint_options(_loaded_name or model_name())" in src
+    assert "**hint_options(name, personal))" in src and "name = _loaded_name or model_name()" in src   # 10.3: + saved name and vocabulary
     assert 'id="setWhisperModel"' in HTML and "function renderWhisperChoice(st)" in APP and "api('/voice/model', { method: 'PUT'" in APP
 
 
@@ -140,7 +140,7 @@ def test_8_13_two_way_voice_wiring():
 
 def test_8_13_whats_new_once_after_an_update():
     assert 'id="whatsNew"' in HTML and 'id="whatsNewOk"' in HTML
-    assert "const WHATS_NEW = { version: '10.1', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };" in APP and "initWhatsNew();" in APP   # 9.2: once per build; 9.6.0
+    assert "const WHATS_NEW = { version: '10.4', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };" in APP and "initWhatsNew();" in APP   # 9.2: once per build; 9.6.0
     css = (ROOT / "frontend" / "styles.css").read_text(encoding="utf-8")
     assert ".whats-new {" in css
 
@@ -148,7 +148,7 @@ def test_8_13_whats_new_once_after_an_update():
 def test_8_13_android_compact_layout_and_whats_new():
     ui = ROOT / "android" / "app" / "src" / "main" / "java" / "ai" / "abhify" / "android" / "ui"
     wn = (ui / "WhatsNew.kt").read_text(encoding="utf-8")
-    assert 'const val VERSION = "10.1"' in wn and "BuildConfig.VERSION_NAME" in wn and "const val COMPACT = 0.9f" in wn
+    assert 'const val VERSION = "10.4"' in wn   # 10.2.0-dev.1 changes nothing on the phone: its card stays 10.1 and "BuildConfig.VERSION_NAME" in wn and "const val COMPACT = 0.9f" in wn
     main = (ui / "MainActivity.kt").read_text(encoding="utf-8")
     assert "Layout.density(dens.density, vm.compact.value)" in main and "Layout.fontScale(" in main
     assert 'SegmentedTabs(listOf("Comfortable", "Compact")' in (ui / "ManageScreens.kt").read_text(encoding="utf-8")

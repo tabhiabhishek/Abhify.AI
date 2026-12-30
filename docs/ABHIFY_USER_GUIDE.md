@@ -1,4 +1,4 @@
-# Abhify.AI 10.1.0-dev.3: user guide
+# Abhify.AI 10.4.0-dev.2: user guide
 
 This guide is made from the app's own help (`frontend/app-guide.md`), which Abhi also uses to answer "how do I ..." questions. Android, Windows and the Web are separate apps; where a part works only on one of them, the text says so.
 
@@ -7,7 +7,7 @@ The built-in guide Abhi uses to answer questions about the app. One section per 
 find a section. The same file is used on Windows, Web and Android.
 
 ## About Abhify.AI
-Abhify.AI is a private personal AI that runs on your own device: a Windows app, an Android app and a Web app. They are separate: nothing syncs between them automatically. Abhi is the assistant's name (you can rename it). Chats, memories and documents stay on the device unless you allow an online provider in the Privacy Center.
+Abhify.AI is a private personal AI that runs on your own device: a Windows app, an Android app and a Web app. They are separate: nothing syncs between them automatically. Abhi is the assistant's name (you can rename it). Chats, memories and documents stay on the device. If you allow an online provider in the Privacy Center, it gets only your current question (and public live results it needs), never your chats, memories, documents or name (the AI Privacy Firewall).
 
 ## Chat and models
 Chat answers with the AI on your device: Ollama models on Windows, the phone model on Android, WebLLM in the browser. Pick the model from the chip above the chat box, or say "change the model". Chat modes (Coding, Learning, Career, Research, Quick, Deep, Planning, Creative) are next to the model; Auto picks one. Stop, Regenerate, Copy and Read aloud are under each answer. Download or remove models in AI models.
@@ -19,7 +19,7 @@ Settings → Answer style. Personality: Assistant (default) or Friend (warm, cas
 Tap the microphone to talk. Windows recognises speech on the computer (Whisper; download it once in Settings → Voice). Natural voice (Windows): Settings → Voice & speech → Natural voice: download a Hindi or English, female or male voice (Piper; runs on the computer), then turn on "Use the natural voice". Voice-first mode keeps listening after each answer until you say "stop". Android uses the phone's speech engine; the Talk chip has a "Keep listening" switch.
 
 ## Memory
-Memory saves things you ask Abhi to remember and uses only the relevant ones in answers. Open Memory to see, edit, pin or delete them; a weekly review suggests what to keep. Turn memory off in Memory or Settings. Online providers get memories only if you allow it in the Privacy Center.
+Memory saves things you ask Abhi to remember and uses only the relevant ones in answers. Open Memory to see, edit, pin or delete them; a weekly review suggests what to keep. Turn memory off in Memory or Settings. Online providers never get your memories (the AI Privacy Firewall).
 
 ## Knowledge and documents
 Windows: Knowledge watches a folder you choose and indexes PDFs and notes so chat can answer from them, with sources. Android: Knowledge has Documents (import PDFs, Word files or photos), Saved items and Projects; Knowledge Center has semantic search and corrections. Search by meaning needs the small embedding model.
@@ -38,6 +38,12 @@ Say or type "switch to Groq", "use Gemini for this question: …", "use the fast
 
 ## Interrupting Abhi while it speaks
 In a voice conversation, just start talking while Abhi speaks: it stops at once, drops the rest of the answer and listens to your new request (same conversation). Echo cancellation keeps it from hearing itself. Turn it off in Settings → Voice (Windows: "Interrupt by speaking"; Android: Voice & Conversation → Allow interrupting). Tapping the core or Stop always works.
+
+## Personal vocabulary, push-to-talk and Hinglish
+My words (Windows and Web: Settings → Voice → My words; phone: Settings → Assistant → Vocabulary): add a word or phrase as it should be written, optionally how it sounds (for example "pie torch" for PyTorch) and its language. On Windows the more accurate speech models also get the words as a hint. After recognition your words are corrected and the change is shown; "Use as heard" puts back what was heard. A sound-alike that could mean two of your words, or a common word, is never changed. The words stay on this device. Push-to-talk: hold Ctrl + Shift + Space (Settings → Voice: Ctrl + Alt + Space, or Off), or press and hold the microphone in Chat, and let go when you are done. Hinglish (experimental) is a speech language for Hindi and English mixed, kept as you said it. Windows: Settings → Voice → Record benchmark clips records test sentences (with what was actually said) on this computer, to measure recognition; they are not uploaded or backed up.
+
+## When Abhi asks, and what it never does
+When a request could mean different things ("find transformers": your own notes, an answer, or the web?), Abhi asks one short question with choices. "Search the web for …" looks it up online (with "Ask every time" it asks first). "Delete my note about …" finds the item and opens it so you can delete it with its own Delete button: Abhi deletes nothing. Follow-ups like "which one is faster?" sent to an online model are first shown to you as a full question to send, edit or cancel, because online models only get the current message. AI models → Best installed model for each task (Windows; the phone: Chat models) shows which installed model suits conversation, reasoning, coding, documents, summaries, research, Hindi & Hinglish and translation, and why; nothing switches or downloads by itself.
 
 ## Wake word
 Windows: Settings → Voice → Wake word. Choose the Windows speech recognizer (built in) or Vosk (offline; download about 53 MB once). Say "Hey" and the assistant's name while an Abhify.AI window is visible; it pauses after each activation and can be paused from the chip at the top. Nothing is recorded or sent. Android: Voice & Conversation → Wake word (Vosk, about 41 MB).
@@ -79,10 +85,10 @@ Running now lists everything working in the background: AI tasks, agents, indexi
 Integrations lists every outside connection the app can make, whether it is on, what leaves the device, the Privacy Center switch for it and how to turn it off, with an activity log that never records text, addresses or keys. There are no plugins.
 
 ## Adaptive AI and performance
-Performance (Windows) and AI models (Android) show each model's speed measured on your device. Windows Settings → Adaptive AI (off by default): pick the best model for each question, and size the context to the model. Online fallback (8.9, off by default): when the local model is missing or fails, an online provider you set up answers and the answer says so.
+Performance (Windows) and AI models (Android) show each model's speed measured on your device. 10.2: the Performance Center (More → Performance; on the phone AI models → In use) also shows start-up and page times, response times and memory use, with a history you can clear; nothing is sent anywhere. Windows Settings → Adaptive AI (off by default): pick the best model for each question, and size the context to the model. Online fallback (8.9, off by default): when the local model is missing or fails, an online provider you set up answers and the answer says so.
 
 ## Privacy Center and online providers
-Privacy Center lists every switch for what Abhi may use (memories, documents, projects, search, actions) and whether anything may go online. Online providers (Gemini, Groq, OpenRouter, your own server) use your own keys and are off until you add one. Memories and documents are never sent online unless you allow it.
+Privacy Center lists every switch for what Abhi may use (memories, documents, projects, search, actions) and whether anything may go online. Online providers (Gemini, Groq, OpenRouter, your own server) use your own keys and are off until you add one. Memories, documents, earlier messages and your name are never sent online: online providers get only your current question (the AI Privacy Firewall). An Ollama cloud model, or an Ollama on another computer, counts as an online provider (Windows).
 
 ## Backups, storage and updates
 System & data (Windows) or More → Backup & restore (Android): make a backup file, restore, see storage, clear cache. Backups are encrypted with your passphrase and checked before they count as saved; a file without encryption is a separate choice after a warning. If you forget the passphrase, nobody can open that backup. Restoring on Windows shows what the file holds first; on Android a restore only adds. The Windows installer makes a safety copy before every update; since 10.1 safety copies are encrypted for your Windows account (no passphrase, they open only on this PC) and restore with Check & restore…. Deleting data is in the Privacy Center.
@@ -90,6 +96,9 @@ System & data (Windows) or More → Backup & restore (Android): make a backup fi
 
 ## Accessibility and personalization
 Settings > Personalization (phone: Settings > Appearance and Personalization) has the theme, text size, high contrast, reduce animations, answer style and Abhi's name. High contrast and reduced motion also follow your system settings.
+
+## Loading, empty and offline screens
+While a page loads you see grey placeholders shaped like what is coming; a quick load shows none. Each "nothing here" is labelled: nothing yet, no match for your search, offline, not available on this device, or couldn't load (with Try again). An error is never shown as empty. Small switches (lesson done, exercise done, pin, archive, favourites) show at once; if saving fails the change is undone and a message says so. Deleting and restoring still ask first and wait. Home keeps its shape while its cards load, so nothing jumps. After switching pages with the keyboard, focus moves to the page heading.
 
 ## Backup of the Web app
 Web app: Settings > Privacy & data > Backup of this browser saves an encrypted file of everything the app keeps in this browser (not the downloaded AI models). Restoring shows what the file holds, then first saves a backup of what is there now. The connection to a computer and your privacy choices are never restored.

@@ -173,7 +173,7 @@ private fun DriveStep(vm: AppViewModel) {
 private fun PrivacyStep(vm: AppViewModel) {
     Glass {
         SwitchRow("Allow online AI", "Off = nothing is sent to any provider; the phone's AI answers.", vm.onlineAllowed.value) { vm.setOnlineAllowed(it) }
-        SwitchRow("Share memories with online AI", "Off by default.", vm.shareMemories.value, enabled = vm.onlineAllowed.value) { vm.setShareMemories(it) }
+        SwitchRow("Share memories with online AI", "Kept on this phone whatever this says: online AI gets only your question (AI Privacy Firewall).", vm.shareMemories.value, enabled = vm.onlineAllowed.value) { vm.setShareMemories(it) }
         Note("Documents, resumes and notes are never sent online without a confirmation that names the provider (this can't be turned off). Model downloads always ask first.")
     }
     // 9.2 dev.8 (owner): a new install chooses here whether answers may use the saved memories (before: never asked, so unused)

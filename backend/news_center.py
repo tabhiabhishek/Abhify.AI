@@ -23,6 +23,7 @@ from urllib.parse import quote_plus, urlsplit, urlunsplit, parse_qsl, urlencode
 import httpx
 
 import local_file_service as lfs
+import net_tls  # 10.2: one shared TLS context (see net_tls.py)
 
 CATALOG_FILE = Path(__file__).with_name("news_sources.json")
 FORMAT = "abhify-news-sources-1"
@@ -250,7 +251,7 @@ async def _run(key: str, feeds: list[tuple[str, str, str]], category: str, p: di
     import privacy_firewall as pf
     async def one(pub: str, url: str, prov: str):
         try:                                                     # 10.0 dev.1 (D9): every feed request passes the firewall's gate
-            async with httpx.AsyncClient(timeout=12, event_hooks={"request": [pf.egress_hook("feeds")]}) as client:
+            async with httpx.AsyncClient(verify=net_tls.context(), timeout=12, event_hooks={"request": [pf.egress_hook("feeds")]}) as client:
                 return pub, parse_feed(await _fetch(client, url), pub, category, prov, now)
         except Exception:                                        # noqa: BLE001 - reported as a failed source (blocked included)
             return pub, None
@@ -430,7 +431,7 @@ async def read_article(article_id: str, model: str | None = None, summarize: boo
                     if not safe_public_url(str(req.url)):
                         raise httpx.RequestError("redirected to a non-public address", request=req)
                     pf.record_egress("articles", (req.url.host or ""), True)   # 10.0 dev.1 (D9): logged like every outbound request
-                async with httpx.AsyncClient(timeout=10, event_hooks={"request": [only_public]}) as client:
+                async with httpx.AsyncClient(verify=net_tls.context(), timeout=10, event_hooks={"request": [only_public]}) as client:
                     paragraphs = extract_paragraphs(await _fetch(client, a["url"]))
                 if not paragraphs:
                     fetch_note = "The publisher's page had no readable article text (it may need a browser or a subscription)."

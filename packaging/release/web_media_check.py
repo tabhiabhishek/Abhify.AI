@@ -96,7 +96,7 @@ rows = res["widths"].values()
 res["ok"] = bool(rows) and not res["errors"] and all(
     r["perm_card"] and r["listed"] and r["opened"] and len(r["sections"]) >= 2 and r["search_hit"].startswith("01:30")
     and r["palette_hit"] == "talk, 01:30" and r["bar"] and r["bar_height"] > 20 and r["summary"].startswith("Bar chart")
-    and r["pie"] == 3 and len(r["pie_legend"]) == 3 and r["speech_lang"] == ["auto", "en", "hi"] and all(v == 0 for v in r["overflow"].values())
+    and r["pie"] == 3 and len(r["pie_legend"]) == 3 and r["speech_lang"] == ["auto", "en", "hi", "hinglish"] and all(v == 0 for v in r["overflow"].values())
     for r in rows) and len(res["hosts"]) == 1
 (out / "web_media_check.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
 print(json.dumps(res, indent=1))

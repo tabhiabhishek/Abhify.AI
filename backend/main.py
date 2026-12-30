@@ -171,6 +171,9 @@ async def lifespan(_: FastAPI):
         consent.ensure_initialized()                # 7.3 M1: first start migrates the 7.2.1 settings (existing vs new install)
     except Exception as e:                          # noqa: BLE001 - never blocks startup (requests then deny or mirror 7.2.1)
         log.warning("consent init skipped: %s", type(e).__name__)
+    # 10.4.0-dev.2 (P0): before anything opens Chroma (searches, the Knowledge watcher), so an old index that kept text
+    # can be dropped and its files removed; a one-time cost at the first start after the upgrade. Never blocks start-up.
+    await asyncio.to_thread(_semantic_index_cleanup, 1, 0.0, True)
     try:
         import integrity
         rep = await asyncio.to_thread(integrity.check)          # 9.6 dev.4: read-only report (System page); never repairs
@@ -180,6 +183,13 @@ async def lifespan(_: FastAPI):
         log.warning("integrity check skipped: %s", type(e).__name__)
     log.info("%s %s ready: data=%s schema=v%s models=%s", APP_NAME, __version__, STARTUP["data_root"],
              STARTUP["schema"]["to"], system.active_models())
+    try:                                            # 10.2 (P5): server start-up time, process start -> ready (Performance Center)
+        import time as _time
+        import psutil
+        STARTUP["ready_seconds"] = round(_time.time() - psutil.Process().create_time(), 2)
+    except Exception:                               # noqa: BLE001 - only shown when known
+        STARTUP["ready_seconds"] = None
+    semantic_cleanup = asyncio.create_task(asyncio.to_thread(_semantic_index_cleanup))   # 10.4.0-dev.2 (P0): prune, in the background
     if lfs.load_settings()["knowledge"].get("watcher_enabled"):
         try:
             await asyncio.to_thread(_start_watcher)
@@ -201,12 +211,42 @@ async def lifespan(_: FastAPI):
     except Exception:  # noqa: BLE001 - housekeeping never blocks the start
         log.info("8.11 start-up cleanup skipped")
     yield
+    semantic_cleanup.cancel()
     provider_check.cancel()
     stop_saver.set(); saver_task.cancel()
     import wakeword
     wakeword.ENGINE.shutdown()                                      # 7.1.0-dev.2: the microphone is released when the app exits
     stop_updates.set(); update_task.cancel()
     watcher.stop()                 # clean shutdown of the observer + worker threads
+
+
+def _semantic_index_cleanup(attempts: int = 3, wait_s: float = 20.0, purge_only: bool = False) -> None:
+    """10.4.0-dev.2 (P0, deletion means deletion). At start (purge_only): an index made before 10.4.0-dev.2 kept the text
+    of chats and memories, so it is dropped, its files removed and Chroma's file compacted (resumed after an interrupted
+    start). Then, in the background: whatever was deleted or is no longer permitted leaves the index. A busy file is tried
+    again a little later; the purge marker makes the next start finish it otherwise. Logs never contain any text."""
+    import time as _time
+    import semantic_search
+    for n in range(attempts):
+        try:
+            if purge_only:
+                semantic_search.purge_legacy()
+            else:
+                semantic_search.prune()
+            return
+        except Exception as e:                      # noqa: BLE001 - never blocks anything; tried again
+            log.warning("semantic index cleanup %d/%d skipped: %s", n + 1, attempts, type(e).__name__)
+            _time.sleep(wait_s)
+
+
+def _prune_semantic_index() -> None:
+    """10.4.0-dev.2 (P0): a permission or the memory switch was turned off: what may no longer be searched leaves the
+    local semantic index now, not at the next search."""
+    try:
+        import semantic_search
+        semantic_search.prune()
+    except Exception as e:                          # noqa: BLE001 - the change itself is saved; start-up prunes again
+        log.warning("semantic index prune skipped: %s", type(e).__name__)
 
 
 def _start_watcher() -> dict:
@@ -344,6 +384,8 @@ class ChatRequest(BaseModel):
     regenerate: bool = Field(False, description="Answer the thread's last question again; the new answer replaces the previous one in history")
     refresh_live: bool = Field(False, description="Fetch live information again instead of using the live cache (Refresh on an answer)")
     files: list[str] = Field(default_factory=list, max_length=5, description="8.11: ids of files attached in Chat (POST /chat/files); read by local models only")
+    media_kind: Literal["transcript", "image"] | None = Field(None, description="10.4.0-dev.2 (H3): the message contains text from one of your "
+                                                                             "transcripts or images (Ask in chat): private, never sent online")
 
 
 class DefaultModelRequest(BaseModel):
@@ -505,7 +547,7 @@ async def _chat_model(req: "ChatRequest") -> tuple[str | None, str | None]:
             return None, f"{e} The default local model answered instead (nothing was sent to the cloud)."
     if not stored:
         import intelligence                                                 # 7.1: opt-in Auto router (off by default)
-        routed, why = (None, None) if req.local_only else providers.route(req.message, intelligence.detect(req.message, req.focus))
+        routed, why = (None, None) if req.local_only or getattr(req, "media_kind", None) else providers.route(req.message, intelligence.detect(req.message, req.focus))
         if routed and providers.router_settings().get("ask") and not req.online_ok:
             routed = None                                                     # 9.0: never sent online without the owner's OK
         if routed and not req.online_ok and _research_turn(req.message, req.focus):
@@ -533,6 +575,8 @@ def _research_turn(message: str, focus: str = "auto") -> bool:
 
 
 def _search_answer(req: "ChatRequest") -> str | None:
+    if getattr(req, "media_kind", None):                                        # 10.4.0-dev.2 (H3): transcript / image text is never searched online
+        return "media"
     return "ok" if req.search_ok else "declined" if req.search_local else None
 
 
@@ -584,6 +628,8 @@ async def chat(req: ChatRequest, request: Request):
     import chat_files
     file_ids = [] if guest else _chat_files(req, model)                 # 8.11: files attached in Chat
     chat_files.FILES_TURN.set(file_ids)
+    import agent as _agent
+    _agent.MEDIA_TURN.set(req.media_kind)                               # 10.4.0-dev.2 (H3): private media text stays local
     if not (model or "").startswith("@"):                              # 7.1: cloud models don't occupy Ollama
         await system.note_chat_model(model or system.active_models()["llm"])   # release the previous chat model
     extra = {**({"project_id": req.project_id} if req.project_id and not guest else {}),
@@ -657,6 +703,8 @@ async def chat_stream(req: ChatRequest, request: Request):
 
     async def events():
         realtime.CONSENT.set(search_answer)                    # 9.3 B.1: this message's answer to "Ask every time"
+        import agent as _agent
+        _agent.MEDIA_TURN.set(req.media_kind)                  # 10.4.0-dev.2 (H3): private media text stays local
         if route and route.get("command"):                     # 8.11: "switch to Groq and …": the page follows the switch first
             yield _json.dumps({"type": "model_command", **route["command"]}, ensure_ascii=False) + "\n"
         chat_files.FILES_TURN.set(file_ids)
@@ -1038,15 +1086,10 @@ class CareerAnswerIn(BaseModel):
 
 @app.post("/career/mcq", dependencies=[Depends(local_only)])
 async def career_mcq_batch(req: CareerMcqIn):
-    """One validated batch of personalised MCQs (resume/document, topic or both). Ask again for more: nothing repeats."""
-    model = None
-    if req.model:
-        try:
-            model = await system.resolve_chat_model(req.model)
-        except ValueError as e:
-            raise HTTPException(400, str(e))
-        except ConnectionError as e:
-            raise _unavailable(e)
+    """One validated batch of personalised MCQs (resume/document, topic or both). Ask again for more: nothing repeats.
+    10.4.0-dev.2: like Study, written by a model on this computer (a résumé is personal): an online model choice uses the
+    local default instead (it used to fail with "not installed")."""
+    model = await _study_model(req.model)
     try:
         return await career_mcq.generate(req.mode, req.topic, req.document, req.level, req.difficulty, req.count, model, [a[:200] for a in req.avoid])
     except ValueError as e:
@@ -1070,9 +1113,11 @@ import study  # noqa: E402
 
 
 async def _study_model(name: str | None) -> str | None:
-    """Study uses local Ollama models only: a cloud chat model choice falls back to the local default (nothing is sent online)."""
+    """Study uses local Ollama models only: a cloud chat model choice falls back to the local default (nothing is sent online).
+    10.4.0-dev.2 (H2): so does an Ollama cloud model or an Ollama on another computer."""
+    import ollama_location
     import providers
-    if not name or providers.is_cloud(name):
+    if not name or providers.is_cloud(name) or not ollama_location.on_this_pc(name):
         return None
     try:
         return await system.resolve_chat_model(name)
@@ -2869,6 +2914,77 @@ async def voice_model_choose(req: VoiceModelIn):
     return await asyncio.to_thread(tr.set_model, req.model)
 
 
+# --------------------------------------------------------------------------- 10.3 P1: Personal Vocabulary (this computer only)
+class VocabIn(BaseModel):
+    term: str = Field(..., min_length=1, max_length=60)
+    sounds_like: list[str] = Field(default_factory=list, max_length=5)
+    lang: Literal["en", "hi", "hinglish"] = "en"
+
+
+@app.get("/voice/vocab", dependencies=[Depends(local_only)])
+def vocab_list():
+    """The user's own words for speech recognition: given to the more accurate local models as a hint, and used to correct
+    words after recognition (every change is shown). Stays on this computer; never synced or sent anywhere."""
+    import voice_vocab
+    import vocab_core
+    return {"entries": voice_vocab.load(), "max": vocab_core.MAX_ENTRIES, "hint_limit": vocab_core.HINT_LIMIT}
+
+
+@app.post("/voice/vocab", dependencies=[Depends(local_only)])
+def vocab_add(req: VocabIn):
+    import voice_vocab
+    try:
+        return voice_vocab.add(req.model_dump())
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.put("/voice/vocab/{eid}", dependencies=[Depends(local_only)])
+def vocab_update(eid: str, req: VocabIn):
+    import voice_vocab
+    try:
+        return voice_vocab.update(eid[:16], req.model_dump())
+    except KeyError:
+        raise HTTPException(404, "That word is no longer in your vocabulary.")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/voice/bench/clips", dependencies=[Depends(local_only)])
+def bench_clips():
+    """10.3 (P4): the benchmark sentences and the clips recorded on this computer (counts per language, latest 50)."""
+    import voice_bench_store as vb
+    return {"sentences": vb.sentences(), **vb.summary()}
+
+
+@app.post("/voice/bench/clips", dependencies=[Depends(local_only)])
+async def bench_clip_add(file: UploadFile = File(...), sentence_id: str = Form(..., max_length=20), reference: str = Form(..., max_length=600),
+                         speaker: str = Form(..., max_length=3), speed: str = Form("normal", max_length=8), noise: str = Form("quiet", max_length=12)):
+    """10.3 (P4): saves one benchmark clip with its exact reference (stays on this computer; never uploaded or backed up)."""
+    import voice_bench_store as vb
+    audio = await file.read(vb.MAX_BYTES + 1)
+    try:
+        return vb.save(audio, file.content_type or "", sentence_id, reference, speaker, speed, noise)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/voice/bench/clips/{cid}", dependencies=[Depends(local_only)])
+def bench_clip_delete(cid: str):
+    import voice_bench_store as vb
+    if not vb.delete(cid[:80]):
+        raise HTTPException(404, "That clip is no longer there.")
+    return {"deleted": True}
+
+
+@app.delete("/voice/vocab/{eid}", dependencies=[Depends(local_only)])
+def vocab_delete(eid: str):
+    import voice_vocab
+    if not voice_vocab.delete(eid[:16]):
+        raise HTTPException(404, "That word is no longer in your vocabulary.")
+    return {"deleted": True}
+
+
 # --------------------------------------------------------------------------- 7.1.0-dev.2: wake phrase (Windows, this computer only)
 class WakeIn(BaseModel):
     enabled: bool | None = None
@@ -3594,9 +3710,12 @@ def privacy_consent():
 def set_privacy_consent(body: ConsentIn):
     import consent
     try:
-        return consent.set_grant(body.cell, body.value)
+        out = consent.set_grant(body.cell, body.value)
     except ValueError as e:
         raise HTTPException(422, str(e))
+    if not body.value:
+        _prune_semantic_index()                     # 10.4.0-dev.2 (P0): revoked = out of the index now
+    return out
 
 
 @app.post("/privacy/consent/reset", dependencies=[Depends(local_only)])
@@ -3604,7 +3723,9 @@ def reset_privacy_consent(confirm: bool = False):
     if not confirm:
         raise HTTPException(400, "Add ?confirm=true to reset your privacy choices to safe defaults")
     import consent
-    return consent.reset()
+    out = consent.reset()
+    _prune_semantic_index()                         # 10.4.0-dev.2 (P0): safe defaults = semantic search off
+    return out
 
 
 @app.get("/privacy/consent/audit", dependencies=[Depends(local_only)])
@@ -3620,7 +3741,10 @@ def get_preferences():
 
 @app.put("/preferences")
 def put_preferences(p: PrefsIn):
-    return db.set_prefs(**p.model_dump(exclude_none=True))
+    out = db.set_prefs(**p.model_dump(exclude_none=True))
+    if p.memory_enabled is False:
+        _prune_semantic_index()                     # 10.4.0-dev.2 (P0): memory turned off = memories out of the index now
+    return out
 
 
 # 8.8: speed by model (measured on this computer) and the adaptive switches.
@@ -3749,9 +3873,33 @@ def delete_all_conversations(confirm: bool = False):
 
 
 # --------------------------------------------------------------------------- setup & system
+@app.get("/models/advice", dependencies=[Depends(local_only)])
+async def models_advice():
+    """10.3 P8: the installed model that suits each kind of task on this computer, with the reasons. Recommendations only:
+    nothing is switched or downloaded; models not installed are named with their size as text."""
+    import model_advice
+    return await model_advice.current()
+
+
+@app.get("/system/perf-center", dependencies=[Depends(local_only)])
+async def perf_center(fresh: bool = False):
+    """10.2 (P5): the Performance Center's server-side numbers: how long the server took to start, its own memory, the data
+    folder's size and the GPU list (both from the hardware facts, at most a minute old unless fresh=1; their age is given).
+    Numbers only, read on this computer; nothing is sent anywhere and nothing is stored."""
+    import time as _time
+    import psutil
+    hw = await system.hardware(fresh)
+    rss = await asyncio.to_thread(lambda: psutil.Process().memory_info().rss)
+    return {"server_ready_seconds": STARTUP.get("ready_seconds"), "server_memory_mb": round(rss / 1048576, 1),
+            "data_used_mb": hw["data_used_mb"], "data_free_gb": hw["data_free_gb"], "gpus": hw["gpus"],
+            "hardware_measured_at": int(hw["measured_at"]), "hardware_age_s": hw["age_s"], "hardware_cached": hw["cached"],
+            "sampled_at": int(_time.time())}
+
+
 @app.get("/system/diagnostics", dependencies=[Depends(local_only)])
-async def diagnostics():
-    d = await system.diagnostics()
+async def diagnostics(fresh: bool = False):
+    """10.2 (P4): the hardware part may be up to a minute old (hardware_age_s says how old); fresh=1 measures it again now."""
+    d = await (system.diagnostics(fresh=True) if fresh else system.diagnostics())
     d["startup"] = STARTUP
     return d
 

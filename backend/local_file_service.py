@@ -259,7 +259,8 @@ BACKUP_INCLUDE = ("config", "data/abhify.db", "data/chroma", "data/documents", "
                   # 10.0 dev.1 (9.9.1 data safety): items the 10.0 audit found missing from backups
                   "data/reminders.json",                            # reminders
                   "data/workflows.json", "data/agent_runs.json",    # 9.7: agent workflows and their run history
-                  "data/transcripts")                               # 9.9: saved transcripts (text and times only)
+                  "data/transcripts",                               # 9.9: saved transcripts (text and times only)
+                  "data/voice_vocab.json")                          # 10.3: Personal Vocabulary (stays on this computer)
 
 # 10.0 dev.1: the data inventory. Everything the app writes into data/ is either backed up (BACKUP_INCLUDE) or listed
 # here with the reason it is left out; tests/test_data_inventory_100.py fails when a writer is in neither list.
@@ -268,6 +269,8 @@ BACKUP_EXCLUDED = {
     "data/voices": "downloaded natural voices: download them again in Settings → Voice",
     "data/model_speed.json": "measured model speeds: measured again as you use the models",
     "data/graph_corrections.json": "Knowledge Graph corrections hold only item ids and your notes; kept out of backups by design (9.2)",
+    "data/voice-bench": "voice benchmark recordings (people reading fixed test sentences): kept out of backup files so recordings "
+                        "are not copied around; delete them in Settings → Voice (10.3)",
 }
 
 

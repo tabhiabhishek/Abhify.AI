@@ -164,8 +164,13 @@ class NewsState(private val vm: AppViewModel) {
 
     /** Explicit, user-chosen save: a Knowledge item with the link (never personal memory). */
     fun bookmark(a: NewsArticle) {
-        vm.life.save("news", a.title.take(200), "${a.publisher}\n${a.url}\n\n${a.summary}".trim(), "Notes", listOf("news", a.category), "news", null)
+        // 10.4 (P2): shown as bookmarked at once (as before); now taken back, with a notice, if the save fails
+        // (a repeat tap while it saves is ignored: the article is already marked)
+        if (a.id in bookmarked) return
         bookmarked += a.id
+        vm.life.save("news", a.title.take(200), "${a.publisher}\n${a.url}\n\n${a.summary}".trim(), "Notes", listOf("news", a.category), "news", null) { e ->
+            if (e != null) { bookmarked.remove(a.id); vm.undone(e) }
+        }
     }
 
     // ---------------------------------------------------------------- source manager

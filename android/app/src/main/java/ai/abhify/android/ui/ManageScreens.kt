@@ -127,7 +127,10 @@ fun HistoryScreen(vm: AppViewModel, exportAll: () -> Unit) = Page("Conversation 
     }
     OutlinedButton(exportAll) { Text("Export all (JSON)") }                                  // 9.2 UI audit: the note under it, not squeezed beside it
     Text("Exports chats and memories only, never keys or settings.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
-    if (vm.conversations.isEmpty()) { if (vm.historyQuery.value.isBlank()) EmptyState("💬", "No conversations yet", "Your chats appear here.") else EmptyState("🔍", "Nothing matches", "Try other words or dates.") }
+    // 10.4 (P1/P5): a list-shaped skeleton until the first load; "No conversations yet" only when there really are none
+    val filtering = vm.historyQuery.value + vm.historyFrom.value + vm.historyTo.value + (vm.historyFolder.value ?: "")
+    StateView(LoadState.of(vm.historyLoaded.value, vm.conversations.size, filtering), "💬", "No conversations yet", "Your chats appear here.",
+        searchHint = "Try other words or dates.", skeleton = { SkeletonList(4) })
     vm.conversations.forEach { c ->
         Glass(onClick = { vm.loadConversation(c.id); vm.tab.value = AppViewModel.Tab.CHAT; vm.home() }) {
             if (renaming?.first == c.id) {
@@ -257,6 +260,7 @@ fun ModelsScreen(vm: AppViewModel, askNotifications: () -> Unit) = Page("Model H
     GroupTitle(if (inst == null) "Download an AI model (one time, then works offline)" else "Models for this phone")
     Text("Tap Download on a model. Each download is checked (size and SHA-256) and tested with a real answer before it is used.",
         style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+    BestForCard(vm)                                                          // 10.3 P8: advice only; nothing switches or downloads by itself
     val speeds = remember { vm.modelSpeed() }
     val bestId = (vm.bestForPhone() ?: vm.recommended())?.id
     vm.compat().forEach { c ->
@@ -357,6 +361,7 @@ fun ModelsScreen(vm: AppViewModel, askNotifications: () -> Unit) = Page("Model H
 
     // 9.1: every installed model side by side: MEASURED on this phone (Benchmark) apart from the catalog's ESTIMATES
     if (tab == 2) {
+        PerfCenterCard(vm, inst?.let { vm.g.catalog.byId(it.id)?.name ?: it.id })   // 10.2 (P5)
         val bench = remember(vm.modelRev.intValue) { ai.abhify.android.ai.BenchStats.all(vm.g.prefs) }
         val gpuCmp = remember(vm.modelRev.intValue) { ai.abhify.android.ai.BenchStats.gpuAll(vm.g.prefs) }
         val installedModels = remember(vm.modelRev.intValue) { vm.g.store.installed().filter { vm.g.store.modelFile(it.id).exists() }.mapNotNull { vm.g.catalog.byId(it.id) } }
@@ -783,7 +788,7 @@ val SETTINGS_CATS = listOf("appearance" to "🎨 Appearance", "ai" to "🧠 AI &
 /** 9.2 (owner): the groups inside each Settings category (key, label) for "Jump to:"; one group needs no jump row. */
 val SETTINGS_SECTIONS = mapOf(
     "ai" to listOf("ai_mode" to "AI", "style" to "Answer style", "custom" to "Custom instructions", "home" to "Home suggestions"),
-    "assistant" to listOf("name" to "Name", "voice" to "Voice", "wake" to "Wake word", "talk" to "Conversation", "music" to "Music"),
+    "assistant" to listOf("name" to "Name", "voice" to "Voice", "wake" to "Wake word", "talk" to "Conversation", "vocab" to "Vocabulary", "music" to "Music"),
     "docs" to listOf("processing" to "Processing", "ocr" to "Text recognition"),
     "live" to listOf("live" to "Live information", "briefing" to "Briefing"),
     "app" to listOf("storage" to "Storage & data", "diag" to "Diagnostics", "progress" to "Learning progress"))
@@ -858,5 +863,34 @@ fun PrivacyCenterGroups(vm: AppViewModel) {
         Text(listOf("• Study progress is never given to the Assistant.", "• AI tasks never read documents you didn't pick.",
             "• A backup restore can never turn online sending on.", "• Nothing is synchronised between your devices automatically.").joinToString("\n"),
             style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
+ * 10.3 P8: "Best for…": for each kind of task, the best model INSTALLED on this phone and why (installed, fits this phone,
+ * measured speed, the publisher's stated strengths). "Use this" switches only after the tap and only to an installed model;
+ * a model that isn't installed is named as text, never downloaded from here.
+ */
+@Composable
+fun BestForCard(vm: AppViewModel) {
+    val advice = remember(vm.modelRev.intValue) { runCatching { vm.taskAdvice() }.getOrDefault(emptyList()) }
+    if (advice.isEmpty()) return
+    val active = vm.g.store.activeId()
+    SettingsGroup("Best for…") {
+        Text("Advice for each kind of task from what is known on this phone. Nothing switches or downloads by itself.",
+            style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        advice.forEach { a ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(a.task.label + (if (a.installed && a.name != null) ": ${a.name}" else ""), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(a.reason, style = MaterialTheme.typography.bodySmall, color = if (a.installed) LocalExtra.current.muted else LocalExtra.current.warn)
+                }
+                when {
+                    !a.installed || a.id == null -> {}
+                    a.id == active -> Pill("in use", LocalExtra.current.ok)
+                    else -> TextButton({ vm.pickModel(ai.abhify.android.ai.ModelChoices.deviceKey(a.id)) }, enabled = !vm.generating.value && vm.modelSwitching.value == null) { Text("Use this") }
+                }
+            }
+        }
     }
 }

@@ -89,6 +89,7 @@
   /* motion */
   /* motion (6.1: the Android values): FAST 120 ms, BASE 220 ms, EMPHASIS 340 ms; standard and emphasized easing */
   --dur-fast: 120ms; --dur-base: 220ms; --dur-slow: 340ms; --dur-emphasis: 340ms; --dur-breath: 3200ms;
+  --dur-page: 120ms;   /* 10.2: page entry is a short fade with no movement (owner's choice, 2026-12-29) */
   --ease: cubic-bezier(.2, 0, 0, 1);               /* standard */
   --ease-out: cubic-bezier(.05, .7, .1, 1);        /* emphasized (enter) */
   --ease-standard: var(--ease); --ease-emphasized: var(--ease-out);
@@ -254,7 +255,7 @@ body.guest .personal { display: none !important; }   /* guest devices: cosmetic 
 .content::-webkit-scrollbar { width: 8px; }
 .content::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
 .panel { display: none; }
-.panel.active { display: block; animation: pageIn var(--dur-slow) var(--ease-out); }
+.panel.active { display: block; animation: pageIn var(--dur-page) var(--ease-out); }
 .panel-chat.active { display: flex; flex-direction: column; height: 100%; }
 #tab-chat { padding-bottom: 0; }
 body.on-chat .content { padding-bottom: var(--sp-2); }
@@ -908,7 +909,7 @@ html, body, #content { overscroll-behavior-y: contain; }
 /* ---------- 6. MOTION ---------- */
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes fadeOnly { from { opacity: 0; } to { opacity: 1; } }
-@keyframes pageIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes pageIn { from { opacity: 0; } to { opacity: 1; } }   /* 10.2: opacity only (was a 4px rise over 340 ms) */
 @keyframes popIn { from { opacity: 0; transform: translateY(4px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes slideUp { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes pulse { 50% { opacity: .7; } }
@@ -1033,7 +1034,7 @@ html.intro .header .logo, html.intro .side-brand .logo { animation: logoIn var(-
   body:has(.app.side-collapsed) .sheet-backdrop.as-page { left: calc(var(--safe-l) + var(--sp-3) + var(--rail-w) + var(--sp-5)); }
   .sheet-backdrop.as-page .sheet {
     max-width: 1080px; max-height: none; height: 100%; border-radius: var(--r-xl); background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none;
-    box-shadow: var(--elev-1); padding: var(--sp-7) var(--sp-8); animation: pageIn var(--dur-slow) var(--ease-out);
+    box-shadow: var(--elev-1); padding: var(--sp-7) var(--sp-8); animation: pageIn var(--dur-page) var(--ease-out);
   }
   .sheet-backdrop.as-page .sheet h2 { font-size: var(--fs-xl); }
   .side-btn.active { background: var(--violet-soft); color: var(--violet-2); }
@@ -1688,16 +1689,13 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
   -webkit-mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 0%, transparent 78%); mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 0%, transparent 78%); }
 @keyframes auroraDrift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(3vmax, 2vmax, 0) scale(1.06); } }
 @keyframes riseIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-#tab-home.active > * { animation: riseIn var(--dur-emphasis) var(--ease-out) both; }
-#tab-home.active > :nth-child(2) { animation-delay: 40ms; } #tab-home.active > :nth-child(3) { animation-delay: 80ms; }
-#tab-home.active > :nth-child(4) { animation-delay: 120ms; } #tab-home.active > :nth-child(5) { animation-delay: 160ms; }
-#tab-home.active > :nth-child(n+6) { animation-delay: 200ms; }
+/* 10.2: Home's sections no longer rise one after another (about 550 ms); Home fades in like every page (.panel.active) */
 .btn:active:not(:disabled), .icon-btn:active, .chip:active, .home-sc:active, .starter:active { transform: scale(.97); }
 .hero { box-shadow: var(--card-shadow), 0 0 0 1px var(--violet-ring) inset, 0 24px 60px -36px rgba(47, 107, 255, .45); }
 .hero .orb, .chat-welcome .orb, #homeBriefing > .brief-orb { filter: drop-shadow(0 0 18px rgba(47, 107, 255, .28)); }
 ::selection { background: rgba(47, 107, 255, .32); }
 html { scrollbar-color: var(--line) transparent; }
-@media (prefers-reduced-motion: reduce) { body::before { animation: none !important; } #tab-home.active > * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { body::before { animation: none !important; } }
 
 /* ---------- 10. 8.2 ONE ROW OF SHORTCUTS, NO DUPLICATE BUTTONS (owner-approved) ----------
    The header chips Tasks/Projects and the hero chips Chat/New AI task/Practise MCQs/Today's news repeated the shortcut
@@ -2155,3 +2153,67 @@ html.intro-short .launch-bar i { animation-duration: 2.6s; animation-delay: 0ms;
   :focus-visible { outline: 3px solid Highlight !important; }
   .chart-svg rect.cbar, .chart-svg path.slice, .chart-svg circle.pt { stroke: CanvasText; }
 }
+
+/* 10.2: an item's entry animation plays once, when it first appears. Showing its page again (a tab switch) restarts every
+   CSS animation inside it, so app.js marks the item .entered when its animation ends and it stays still from then on. */
+.msg.entered, .ncard.entered, .model-rec.entered, .whats-new.entered { animation: none; }
+
+/* 10.3 (P1/P2/P5/P8): understanding cards in chat, personal vocabulary, push-to-talk, per-task model advice */
+.assist-card .assist-chips { flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.assist-card .assist-chips .btn.active { outline: 2px solid var(--accent, currentColor); }
+.assist-card .assist-rw { width: 100%; min-height: 3em; margin: var(--sp-2) 0; font: inherit; resize: vertical; }
+.voice-review #vocabNote { flex: 1 1 auto; min-width: 0; }
+.vocab-list { list-style: none; margin: var(--sp-2) 0; padding: 0; }
+.vocab-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--line, rgba(127, 127, 127, .2)); flex-wrap: wrap; }
+.vocab-form .field { display: block; }
+.vocab-details summary, .task-advice summary { cursor: pointer; padding: var(--sp-1) 0; }
+#chatMic[aria-pressed="true"] { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .assist-card, .vocab-row { transition: none; animation: none; } }
+.bench-text { font-size: 1.05rem; padding: var(--sp-2); border-radius: 8px; background: var(--surface-2, rgba(124, 92, 255, .08)); }
+
+/* 10.4 (P3): Home's reserved sections while they load (a still placeholder; see homeReserve in app.js) */
+.home-skel { padding: var(--sp-2) 0; }
+.skel-line.banner-skel { display: inline-block; vertical-align: middle; width: min(70%, 420px); margin: 0; }   /* 10.4.0-dev.2: one text line */
+a.link-target { display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; }   /* 10.4.0-dev.2: WCAG 2.5.8 target size */
+[data-reserved] { contain: layout; box-sizing: border-box; }   /* the saved height is the border box */
+
+/* ---------- 10.4 (P1/P5) loading placeholders shaped like their content, and distinct "nothing here" states ----------
+   Placeholders: a title and lines (card), rows (list), paragraphs (lesson) or tiles (stats). They appear after 150 ms
+   (a fast load never flashes), shimmer gently (2.4 s, low contrast) and are still with reduced motion (system or Settings
+   → Appearance). Inside a grid they keep the grid's columns. */
+.skel-wrap { grid-column: 1 / -1; animation: skelShow 150ms steps(1, end) both; }
+@keyframes skelShow { from { visibility: hidden; } to { visibility: visible; } }
+.news-grid > .skel-wrap, .task-templates > .skel-wrap, .proj-grid > .skel-wrap, .stats > .skel-wrap { display: grid; grid-template-columns: inherit; gap: inherit; }
+.skel-wrap .skeleton { animation-duration: 2.4s; }
+.skel-wrap .skel-line { animation-duration: 2.4s; }
+.sk-card { height: auto; min-height: 104px; padding: var(--sp-4); }
+.sk-card + .sk-card, .sk-lesson + .sk-lesson { margin-top: var(--sp-3); }
+.news-grid .sk-card + .sk-card, .task-templates .sk-card + .sk-card, .proj-grid .sk-card + .sk-card { margin-top: 0; }
+.skel-line.title { height: 16px; width: 42%; margin-bottom: 14px; }
+.sk-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; }
+.sk-row + .sk-row { border-top: 1px solid var(--line-soft, var(--line)); }
+.sk-dot { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; background: var(--raised); }
+.sk-text { flex: 1 1 auto; min-width: 0; }
+.sk-text .skel-line { margin: 5px 0; }
+.sk-lesson { padding: var(--sp-2) 0; }
+.sk-lesson .skel-line:not(.title):not(.short) { width: 100%; }
+.sk-tile { padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md, 10px); min-height: 64px; }
+:root[data-motion="reduce"] .skeleton, :root[data-motion="reduce"] .skel-line { background: var(--raised) !important; }
+/* states: same card, a different sign and accent per kind; a button when there is a next step */
+.state .state-act { margin-top: var(--sp-1); }
+.state.compact .state-act { align-self: flex-start; }
+.state.offline .state-ico { background: color-mix(in srgb, var(--warn, #b7791f) 16%, transparent); color: var(--warn, #b7791f); }
+.state.offline { border-color: color-mix(in srgb, var(--warn, #b7791f) 35%, var(--line)); }
+.state.unavailable .state-ico, .state.nomatch .state-ico { background: var(--raised); color: var(--muted); }
+.state.permission .state-ico { background: var(--raised); }
+/* 10.4 (P4, WCAG 2.5.8): the Study reminder switch and checkboxes/radios in pickers are at least 24 px targets */
+.s-switch input, .s-pref-card input, .s-check input, .agent-prop input { width: 24px; height: 24px; min-height: 0; flex: none; accent-color: var(--violet); }
+.s-switch input { margin-top: 0; }
+/* 10.4 (P3): the search bar's label stays on one line (it wrapped when the install button appeared at ~600 px, which
+   made the header taller and moved the whole page) */
+.search-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.search-trigger kbd { flex: none; white-space: nowrap; }
+.search-trigger { min-width: 0; }
+/* 10.4 (P3): Home's date line keeps its line before the date is written in (it was 0 px, then pushed Home down 17 px) */
+#homeDate:empty::before { content: "\a0"; }

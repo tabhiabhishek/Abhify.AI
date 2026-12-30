@@ -208,13 +208,16 @@ class RoutingTransparencyTest {
     @Test fun explanationMatchesThePlanAndPrivacySwitches() {
         val auto = RouteExplain.explain(inputs(AiMode.AUTO), Focus.GENERAL, memoriesOnline = false, knowledgeOnline = false, historyOnline = true)
         assertEquals("Auto: Groq, then this phone (Qwen, offline) if it fails before answering", auto.route)
-        assertTrue(auto.privacy.contains("Memories and documents/knowledge stay on this phone"))
+        // 10.4.0-dev.2 (H5): the wording says what really goes online since 9.0 (the current question only)
+        assertTrue(auto.privacy.contains("Earlier messages, memories, documents/knowledge and your name stay on this phone"))
         val device = RouteExplain.explain(inputs(AiMode.DEVICE), Focus.CODING, true, true, true)
         assertEquals("Everything stays on this phone.", device.privacy)
         assertTrue(device.hint!!.contains("isn't switched for you"))                             // a hint, never a switch
         assertNull(RouteExplain.explain(inputs(AiMode.DEVICE), Focus.GENERAL, true, true, true).hint)
         assertNull(RouteExplain.explain(inputs(AiMode.DEVICE, online = false), Focus.CODING, true, true, true).hint)
-        assertTrue(RouteExplain.explain(inputs(AiMode.AUTO), Focus.GENERAL, true, true, false).privacy.contains("knowledge passages after you agree"))
+        val switchesOn = RouteExplain.explain(inputs(AiMode.AUTO), Focus.GENERAL, true, true, true).privacy
+        assertEquals(auto.privacy, switchesOn)                                                    // the old switches change nothing sent
+        assertFalse(switchesOn.contains("recent chat") || switchesOn.contains("relevant memories") || switchesOn.contains("after you agree"))
     }
 
     @Test fun focusNeverChangesWhichAiAnswers() {

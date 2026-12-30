@@ -79,7 +79,9 @@ def test_d_bulk_deletes_also_clear_the_semantic_index(migrated, monkeypatch):
     assert ("memory", str(m["id"])) in calls or ("memory", m["id"]) in calls
     consent.set_grant("search.semantic.local", False)
     calls.clear(); mem.delete_all_conversations()
-    assert calls == []                                        # search off: the index isn't even opened
+    # 10.4.0-dev.2 (P0): search off still removes them from an index that exists (remove() opens nothing when there is
+    # no index: test_memory_733 / test_semantic_purge_104)
+    assert calls == [("conversation_every", "*")]
 
 
 def test_d_connections_and_recommendations_never_use_the_network(migrated, monkeypatch):

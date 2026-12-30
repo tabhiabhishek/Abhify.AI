@@ -44,6 +44,7 @@ from pypdf import PdfReader
 import database as db
 import local_file_service as lfs
 from config import get_settings
+import net_tls  # 10.2: one shared TLS context (see net_tls.py)
 
 log = logging.getLogger(__name__)
 
@@ -55,8 +56,14 @@ splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)
 EMBED_TIMEOUT = {"connect": 10.0, "read": 600.0, "write": 120.0, "pool": 10.0}
 
 # Tests swap this for deterministic fake embeddings (no Ollama needed).
-embeddings_factory: Callable[[str], Any] = lambda model: OllamaEmbeddings(
-    model=model, base_url=get_settings().ollama_base_url, client_kwargs={"timeout": __import__("httpx").Timeout(**EMBED_TIMEOUT)})
+def _ollama_embeddings(model: str) -> Any:
+    import ollama_location                       # 10.4.0-dev.2 (H2): your documents and memories are embedded on this computer only
+    ollama_location.refuse(model, "Indexing your documents and memories")
+    return OllamaEmbeddings(model=model, base_url=get_settings().ollama_base_url,
+                            client_kwargs={"timeout": __import__("httpx").Timeout(**EMBED_TIMEOUT), "verify": net_tls.context()})
+
+
+embeddings_factory: Callable[[str], Any] = _ollama_embeddings
 
 
 # --------------------------------------------------------------------------- collection / model bookkeeping

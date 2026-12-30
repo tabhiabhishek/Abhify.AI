@@ -60,6 +60,14 @@ class Voice(private val context: Context) {
     @Volatile private var onDeviceBroken = false
     /** The configured assistant name, given to the recogniser as a hint so it is recognised (Android 13+ biasing). */
     @Volatile var nameHint: String? = null
+    /** 10.3 P1: the Personal Vocabulary terms, given as a hint too (Android 13+ biasing; recognizers that ignore it still work). */
+    @Volatile var vocabHints: List<String> = emptyList()
+    /** 10.3 P3: the "English + Hindi" setting: on Android 14+ the recognizer starts in en-IN and may switch to hi-IN by itself. */
+    @Volatile var bilingual: Boolean = false
+    /** 10.3 P3: the last final result as the recognizer returned it (up to 3 alternatives, best first) and its confidence scores
+     *  when the recognizer gives them. Only the first is used as text; the others help the vocabulary correction. Kept in memory only. */
+    @Volatile var lastResults: List<String> = emptyList(); private set
+    @Volatile var lastConfidence: List<Float> = emptyList(); private set
 
     /** 5.4: the microphone level (0..1) while listening, from the recogniser's real RMS; drives the waveform. */
     var onLevel: (Float) -> Unit = {}
@@ -94,7 +102,10 @@ class Voice(private val context: Context) {
         fun end(block: () -> Unit) { if (my != session || finished) return; finished = true; release(r); block() }
         fun retryStandard() { finished = true; release(r); onDeviceBroken = true; listen(onPartial, onResult, onError, languageTag) }
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onResults(b: Bundle?) { end { onResult(b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()) } }
+            override fun onResults(b: Bundle?) { end {
+                val all = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                lastResults = all.take(MAX_RESULTS); lastConfidence = b?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.toList()?.take(MAX_RESULTS).orEmpty()
+                onResult(all.firstOrNull().orEmpty()) } }
             override fun onPartialResults(b: Bundle?) { if (my == session && !finished) b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let(onPartial) }
             override fun onError(error: Int) {
                 if (my != session || finished) return
@@ -121,8 +132,18 @@ class Voice(private val context: Context) {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
-                nameHint?.takeIf { it.isNotBlank() && Build.VERSION.SDK_INT >= 33 }?.let { putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, arrayListOf(it)) }
+                // 10.3 P3: "English + Hindi" on Android 14+: start in Indian English and let the recognizer switch to Hindi by itself
+                val switch = bilingual && Build.VERSION.SDK_INT >= 34
+                val tag = if (switch) "en-IN" else languageTag
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, MAX_RESULTS)
+                if (switch) {
+                    putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)
+                    putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, arrayListOf("en-IN", "hi-IN"))
+                }
+                // the assistant's name and (10.3 P1) the Personal Vocabulary terms, as a hint only (Android 13+)
+                if (Build.VERSION.SDK_INT >= 33) biasing(nameHint, vocabHints).takeIf { it.isNotEmpty() }?.let { putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(it)) }
             })
         } catch (e: Exception) {
             if (onDevice) { retryStandard(); return }
@@ -325,6 +346,12 @@ class Voice(private val context: Context) {
         /** Mostly Devanagari letters (Hindi) — decides the voice (5.3). */
         fun isHindi(text: String): Boolean { val letters = text.count { it.isLetter() }; return letters > 0 && text.count { it in 'ऀ'..'ॿ' } * 2 >= letters }
         const val MAX_PART = 400
+        /** 10.3 P3: recognizer alternatives asked for (only the first is used as text). */
+        const val MAX_RESULTS = 3
+
+        /** 10.3 P1: the hint strings: the assistant's name first, then the vocabulary terms (no blanks, no repeats). */
+        fun biasing(name: String?, vocab: List<String>): List<String> =
+            (listOfNotNull(name?.trim()?.takeIf { it.isNotEmpty() }) + vocab.map { it.trim() }.filter { it.isNotEmpty() }).distinctBy { it.lowercase() }
 
         /**
          * A news briefing as read-aloud parts: one per bullet/paragraph (so Next/Previous move by item), long items split at

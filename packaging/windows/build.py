@@ -55,7 +55,8 @@ APP_ALLOW = {"backend": ["*.py", "requirements.txt", "news_sources.json",    # 6
                           "study_tracks.json", "skills_taxonomy.json",        # 7.2 Study: course outlines and the skills taxonomy
                           "privacy_cases.json",                               # 9.0: AI Privacy Firewall self-test (synthetic cases)
                           "agents.json",                                      # 9.7: workflow_core.CATALOG_FILE (agent catalogue)
-                          "interview_bank.json"],                             # 9.8: study_plus._bank (written practice-interview questions)
+                          "interview_bank.json",                              # 9.8: study_plus._bank (written practice-interview questions)
+                          "voice_sentences.json"],                            # 10.3: voice_bench_store (benchmark clip sentences)
               "desktop": ["launcher.pyw"], "frontend": ["**/*"]}
 DEV_ONLY = {"pip", "setuptools", "wheel", "pytest", "_pytest", "pluggy", "iniconfig", "py.py",
             "_distutils_hack", "distutils-precedence.pth"}

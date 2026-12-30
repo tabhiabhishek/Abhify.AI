@@ -31,8 +31,10 @@ def _fresh_model_list():
     """8.13: the remembered Ollama model list never leaks from one test into another."""
     import system_service
     system_service.invalidate_models()
+    system_service._HW.update(data=None, task=None)        # 10.2: nor the 60 s hardware facts (faked GPUs, RAM, sizes)
     yield
     system_service.invalidate_models()
+    system_service._HW.update(data=None, task=None)
 
 
 @pytest.fixture

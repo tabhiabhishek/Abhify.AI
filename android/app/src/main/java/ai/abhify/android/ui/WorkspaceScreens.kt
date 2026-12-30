@@ -58,11 +58,11 @@ fun AgentsScreen(vm: AppViewModel) {
                 0 -> AgentsTab(vm, ws)
                 1 -> {
                     val active = list.filter { WorkspaceView.isActive(it.status) }
-                    if (active.isEmpty()) Muted97("No active workflows. Make a plan in Agents.")
+                    if (active.isEmpty()) EmptyState("⏳", "No active workflows", "Make a plan in Agents.")   // 10.4 (P5)
                     active.forEach { WorkflowCard(vm, ws, it, expanded = it.id == ws.openId.value || it.status == "running") }
                 }
                 2 -> {
-                    if (approvals == 0) Muted97("Nothing is waiting for you. When an agent needs your yes (to search recent news or to save), it waits here.")
+                    if (approvals == 0) EmptyState("✋", "Nothing is waiting for you", "When an agent needs your yes (to search recent news or to save), it waits here.")
                     projectWaiting?.let { p ->
                         SettingsGroup("Project agent") {
                             Text("“${p.subject}” is waiting for your approval. Nothing has been changed yet.", style = MaterialTheme.typography.bodyMedium)
@@ -221,7 +221,7 @@ private fun HistoryTab(vm: AppViewModel, ws: WorkspaceState) {
     } }
     val (tasks, runs, acts) = remember(ws.workflows.size) { ws.otherHistory() }
     val rows = WorkspaceView.history(ws.workflows, tasks, runs, acts)
-    if (rows.isEmpty()) Muted97("Nothing here yet. Finished workflows, AI tasks, project agent runs and Abhi actions appear here.")
+    if (rows.isEmpty()) EmptyState("🕘", "Nothing here yet", "Finished workflows, AI tasks, project agent runs and Abhi actions appear here.")
     val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
     rows.take(100).forEach { r ->
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -242,7 +242,7 @@ private fun HistoryTab(vm: AppViewModel, ws: WorkspaceState) {
 @Composable
 private fun ReportsTab(ws: WorkspaceState) {
     val done = ws.workflows.filter { it.status == "completed" && it.report != null }
-    if (done.isEmpty()) Muted97("No reports yet. A workflow that finishes writes its report here.")
+    if (done.isEmpty()) EmptyState("📄", "No reports yet", "A workflow that finishes writes its report here.")
     val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
     done.forEach { w ->
         var open by rememberSaveable(w.id) { mutableStateOf(false) }

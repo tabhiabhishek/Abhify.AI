@@ -190,6 +190,11 @@ class VoiceState(private val vm: AppViewModel) {
         }
         val m = AppActions.match(text, vm.g.assistantName)
         if (m == null) {
+            // 10.3 P5/P6: the same assistant rules as typed text (ask when unsure, find-to-delete, approved apps, honest limits);
+            // a card with choices waits for a tap, so the microphone doesn't start again by itself
+            if (vm.assist.route(text) { line -> val card = vm.assist.card.value != null; if (card) noRelisten = true; say(line, listenAfter = !card) }) {
+                processing.value = false; return
+            }
             // 7.1.1: no AI set up (no model, no provider, offline…): say so, keep the words for later, don't loop the microphone
             vm.assistantProblem()?.let { why ->
                 processing.value = false; awaitingAnswer = false; noRelisten = true
@@ -207,10 +212,18 @@ class VoiceState(private val vm: AppViewModel) {
                 awaitingAnswer = false; stream?.cancel(); stream = null; noRelisten = true
                 say("I can do that. Check the card on screen and tap Do it.", listenAfter = false)
             }
+            // 10.3 P7: a follow-up for an online model is shown written out in full; nothing is sent until the tap
+            else if (vm.assist.followAsk.value != null) {
+                awaitingAnswer = false; stream?.cancel(); stream = null; noRelisten = true
+                say("That sounds like a follow-up. The online AI only sees this one message, so I wrote it out in full on screen. Tap Send, Edit or Cancel.", listenAfter = false)
+            }
             return
         }
         processing.value = false
         AppActions.validate(m)?.let { say(it); return }
+        // 10.3 P6 (owner decision 1): one named item ("delete my chat about pizza") is found and opened, never deleted here;
+        // anything broader keeps the Privacy confirmation screen below
+        if (m.spec.kind == AppActions.Kind.SENSITIVE && vm.assist.deleteInstead(text) { line -> noRelisten = true; say(line, listenAfter = false) }) return
         when (m.spec.kind) {
             AppActions.Kind.REVERSIBLE -> { pending.value = m; say(confirmQuestion(m), listenAfter = false) }
             AppActions.Kind.SENSITIVE -> { vm.go(AppViewModel.Route.PRIVACY)
@@ -218,6 +231,9 @@ class VoiceState(private val vm: AppViewModel) {
             else -> execute(m)
         }
     }
+
+    /** 10.3: a note or reminder understood by the assistant rules: the same Confirm (on screen) as a spoken app action. */
+    fun offerConfirm(m: AppActions.Match) { pending.value = m; say(confirmQuestion(m), listenAfter = false) }
 
     private fun confirmQuestion(m: AppActions.Match) = when (m.spec.id) {
         "create_task" -> "Shall I add the to-do \"${m.arg}\" to ${targetName()}? Tap Confirm or Cancel."
@@ -245,6 +261,7 @@ class VoiceState(private val vm: AppViewModel) {
         if (AppActions.typedNeedsContext(m, text, vm.messages.isNotEmpty())) return false   // the AI answers it in the conversation
         if (m.spec.id == "new_chat") { vm.newChat(); return true }            // nothing to save: just the empty new chat
         AppActions.validate(m)?.let { vm.appReply(text, it, toChat = true); return true }
+        if (m.spec.kind == AppActions.Kind.SENSITIVE && vm.assist.deleteInstead(text)) return true   // 10.3 P6: one named item is found and opened instead
         when (m.spec.kind) {
             AppActions.Kind.REVERSIBLE -> typedPending.value = text to m
             AppActions.Kind.SENSITIVE -> { vm.appReply(text, "For your safety, deleting, exporting or restoring data and changing privacy settings need your confirmation on screen. I've opened Privacy and data for you.", toChat = false)

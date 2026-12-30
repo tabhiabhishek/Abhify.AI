@@ -205,6 +205,7 @@ function click(ev) {
     const t = currentText(); if (!t) return;
     closeSheet('visionSheet'); switchTab('chat');
     const box = $('#chatText'); box.value = `About this text from ${result.name}:\n\n${t.slice(0, 6000)}\n\n`; box.focus();
+    window.abhifyMediaText = { kind: 'image', text: t.slice(0, 6000) };          // 10.4.0-dev.2 (H3): private, kept on this computer
   }
 }
 let wired = false;

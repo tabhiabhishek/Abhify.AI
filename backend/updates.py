@@ -50,6 +50,7 @@ from packaging.version import InvalidVersion, Version
 import ed25519_verify
 import local_file_service as lfs
 from version import APP_NAME, __version__
+import net_tls  # 10.2: one shared TLS context (see net_tls.py)
 
 log = logging.getLogger(__name__)
 
@@ -163,7 +164,7 @@ async def check(force: bool = False) -> dict[str, Any]:
     async with _lock:                                   # never two checks at once
         try:
             import privacy_firewall as pf                # 10.0 dev.4 (D9): the address you configured, logged by host
-            async with httpx.AsyncClient(timeout=10, follow_redirects=True, event_hooks={"request": [pf.egress_hook("updates", [pf._host(url)])]}) as client:
+            async with httpx.AsyncClient(verify=net_tls.context(), timeout=10, follow_redirects=True, event_hooks={"request": [pf.egress_hook("updates", [pf._host(url)])]}) as client:
                 r = await client.get(url, headers={"Accept": "application/json"})
                 r.raise_for_status()
             m = verify_envelope(r.content, c["trusted_keys"])
@@ -202,7 +203,7 @@ async def _fetch(url: str, part: Path, total: int) -> None:
     have = part.stat().st_size if part.exists() else 0
     headers = {"Range": f"bytes={have}-"} if have else {}
     import privacy_firewall as pf                        # 10.0 dev.4 (D9): the package address in the signed manifest
-    async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=120), follow_redirects=True, event_hooks={"request": [pf.egress_hook("updates", [pf._host(url)])]}) as client:
+    async with httpx.AsyncClient(verify=net_tls.context(), timeout=httpx.Timeout(30, read=120), follow_redirects=True, event_hooks={"request": [pf.egress_hook("updates", [pf._host(url)])]}) as client:
         async with client.stream("GET", url, headers=headers) as r:
             if r.status_code == 416:
                 return
@@ -347,7 +348,7 @@ async def check_models() -> dict[str, Any]:
     if not _internet():
         return {"error": "Offline: can't check for model updates.", "models": []}
     out = []
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with httpx.AsyncClient(verify=net_tls.context(), timeout=15) as client:
         tags = (await client.get(f"{get_settings().ollama_base_url}/api/tags")).json().get("models", [])
         for role, model in active.items():
             local = next((m.get("digest") for m in tags if system.model_installed(model, [m["name"]])), None)
@@ -375,7 +376,7 @@ async def apply_model_update(model: str, confirm: bool) -> dict[str, Any]:
         raise UpdateError("Only the models in use can be updated here.")
     base = get_settings().ollama_base_url
     backup = model.replace(":", "-") + "-abhify-backup"
-    async with httpx.AsyncClient(timeout=60) as client:
+    async with httpx.AsyncClient(verify=net_tls.context(), timeout=60) as client:
         r = await client.post(f"{base}/api/copy", json={"source": model, "destination": backup})
         if r.status_code >= 400:
             raise UpdateError("Couldn't make a backup copy of the current model; nothing was changed.")
@@ -386,7 +387,7 @@ async def apply_model_update(model: str, confirm: bool) -> dict[str, Any]:
     ok = pulled and (await system.test_inference(model) if model == system.active_models()["llm"]
                      else {"ok": await _embeds(model)}).get("ok")
     if not ok:
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=60) as client:
             await client.post(f"{base}/api/copy", json={"source": backup, "destination": model})
         raise UpdateError(f"The updated {model} didn't pass validation; the previous version was restored.")
     return {"updated": model, "backup": backup,
@@ -395,7 +396,7 @@ async def apply_model_update(model: str, confirm: bool) -> dict[str, Any]:
 
 async def _embeds(model: str) -> bool:
     from config import get_settings
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(verify=net_tls.context(), timeout=120) as client:
         r = await client.post(f"{get_settings().ollama_base_url}/api/embed", json={"model": model, "input": "test"})
     return r.status_code == 200 and bool((r.json().get("embeddings") or [[]])[0])
 
@@ -403,6 +404,6 @@ async def _embeds(model: str) -> bool:
 async def remove_model_backup(model: str) -> dict[str, Any]:
     from config import get_settings
     backup = model.replace(":", "-") + "-abhify-backup"
-    async with httpx.AsyncClient(timeout=60) as client:
+    async with httpx.AsyncClient(verify=net_tls.context(), timeout=60) as client:
         r = await client.request("DELETE", f"{get_settings().ollama_base_url}/api/delete", json={"model": backup})
     return {"removed": r.status_code < 400, "backup": backup}

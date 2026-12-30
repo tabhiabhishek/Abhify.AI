@@ -227,7 +227,7 @@ async function render() {
     if (TAB === 'skills') { const [s, p] = await Promise.all([K.skills(), K.path().catch(() => null)]); box.innerHTML = skillsView(s, p); }
     else if (TAB === 'week') box.innerHTML = weekView(await K.weekly());
     else { J = await K.jobs(); box.innerHTML = jobsView(J); }
-  } catch (e) { box.innerHTML = stateHtml('error', "Couldn't load this view", errText(e)); }
+  } catch (e) { box.innerHTML = failState(e, 'This view', false, { label: 'Try again', attr: 'data-cr-retry' }); }
 }
 
 function readForm(card) {
@@ -237,6 +237,7 @@ function readForm(card) {
 
 function click(ev) {
   const b = ev.target.closest('button'); if (!b) return;
+  if (b.hasAttribute('data-cr-retry')) { render(); return; }                // 10.4 (P5): "Try again" after a failed load
   const run = (p) => Promise.resolve().then(p).then(render).catch((e) => toast(errText(e)));
   if (b.dataset.tab) { TAB = b.dataset.tab; render(); return; }
   if (b.dataset.pathStudy !== undefined) { closeSheet('skillsSheet'); window.switchTab?.('study'); return; }   // 8.4

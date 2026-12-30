@@ -95,6 +95,8 @@ class BackgroundWakeService : Service() {
         const val ACTION_STOP = "ai.abhify.android.wake.STOP"
         /** A command that isn't music/volume: opens Abhify with it in the chat box (not sent). */
         const val EXTRA_PROMPT = "abhify_wake_prompt"
+        /** 10.3 P1: what the Personal Vocabulary changed in that command (shown under the message box; never silent). */
+        const val EXTRA_VOCAB_NOTE = "abhify_wake_vocab_note"
 
         @Volatile private var instance: BackgroundWakeService? = null
         /** The app is on screen: the service keeps its notification but doesn't use the microphone. */
@@ -214,14 +216,17 @@ class BackgroundWakeService : Service() {
         }, 300)
     }
 
-    private fun act(heard: String) {
+    private fun act(raw: String) {
         if (appVisible) { busy = false; return }
         val name = graph.assistantName
+        // 10.3 P1: the Personal Vocabulary corrects the command before it is routed (on this phone; the heard text is kept)
+        val fix = runCatching { VocabStore.of(graph.prefs).correct(raw) }.getOrNull()
+        val heard = fix?.text ?: raw
         when (val a = BackgroundWakePolicy.route(heard, name) { t -> MusicIntent.parse(t, name) { router.knows(it) } }) {
             is BackgroundWakePolicy.Action.Nothing -> done(null)
             is BackgroundWakePolicy.Action.Volume -> done(volume.handle(a.req))
             is BackgroundWakePolicy.Action.Music -> scope.launch { done(withContext(Dispatchers.IO) { router.handle(a.req) }.text) }
-            is BackgroundWakePolicy.Action.Ask -> { askNotification(a.text); done("Tap the notification to ask me that in Abhify.") }
+            is BackgroundWakePolicy.Action.Ask -> { askNotification(a.text, fix?.let { VocabCore.explain(it) }); done("Tap the notification to ask me that in Abhify.") }
         }
     }
 
@@ -241,8 +246,9 @@ class BackgroundWakeService : Service() {
         main.postDelayed({ resume() }, 15_000)                                 // never stuck if the engine stays silent
     }
 
-    private fun askNotification(text: String) {
+    private fun askNotification(text: String, vocabNote: String? = null) {
         val open = Intent(this, ai.abhify.android.ui.MainActivity::class.java).putExtra(EXTRA_PROMPT, text.take(300))
+            .apply { vocabNote?.let { putExtra(EXTRA_VOCAB_NOTE, it.take(400)) } }
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val n = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mic)
             .setContentTitle("Ask ${graph.assistantName}").setContentText("“$text”: tap to open it in Abhify (not sent yet)")

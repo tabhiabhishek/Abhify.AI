@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,7 +78,9 @@ private fun DashboardView(vm: AppViewModel, go: (CareerSection, Int?) -> Unit) =
     val s = Tracker.stats(vm.life.apps, today)
     // 4.5.1: header, six stat tiles (from the tracker on this phone), alerts, then the three next steps as tiles
     PageHeader("Career", "Applications, resumes and interview practice", Accent.CAREER, "💼")
-    listOf(listOf("Applications" to s.total, "In progress" to s.inProgress, "Interviews" to s.interviews),
+    // 10.4 (P1): placeholders until the tracker has loaded, so the tiles never show zeros that then change
+    if (!vm.life.careerLoaded.value && vm.life.apps.isEmpty()) SkeletonStats(2, 3)
+    else listOf(listOf("Applications" to s.total, "In progress" to s.inProgress, "Interviews" to s.interviews),
         listOf("Offers" to s.offers, "Rejections" to s.rejections, "Follow-ups (7 days)" to s.upcomingFollowUps)).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { (k, v) -> StatTile("$v", k, Modifier.weight(1f), accent = Accent.CAREER) } }
     }
@@ -110,7 +113,7 @@ private fun DashboardView(vm: AppViewModel, go: (CareerSection, Int?) -> Unit) =
     // MCQ practice progress: real answers from career_mcq.json (never estimated)
     val m = vm.mcq; val all = m.overallStats()
     if (all.attempted > 0) Glass(onClick = { go(CareerSection.MCQS, null) }) {
-        Text("MCQ practice (all time)", style = MaterialTheme.typography.titleSmall)
+        Text("MCQ practice (all time)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
         Text("${all.attempted} answered · ${all.correct} correct · ${all.wrong} wrong · accuracy ${all.accuracy}%", style = MaterialTheme.typography.bodyMedium)
         m.topics().take(5).forEach { (t, s) -> Text("$t: ${s.correct}/${s.attempted} correct", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted) }
     }
@@ -118,7 +121,7 @@ private fun DashboardView(vm: AppViewModel, go: (CareerSection, Int?) -> Unit) =
     LaunchedEffect(Unit) { vm.life.loadAttempts(); vm.memory.load() }
     val topics = ai.abhify.android.career.PracticeStats.byTopic(vm.life.attempts)
     if (topics.isNotEmpty()) Glass(onClick = { go(CareerSection.QUESTIONS, 2) }) {
-        Text("Interview practice", style = MaterialTheme.typography.titleSmall)
+        Text("Interview practice", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
         topics.take(6).forEach { t -> Text("${t.name}: ${t.attempts} answer(s)" + (t.average?.let { " · average %.1f/5".format(it) } ?: " · not scored") +
             (t.trend?.let { d -> if (d > 0.2) " · improving ↑" else if (d < -0.2) " · lower lately ↓" else " · steady" } ?: ""), style = MaterialTheme.typography.bodySmall) }
         val jobs = ai.abhify.android.career.PracticeStats.byJob(vm.life.attempts, vm.life.jds.associate { it.id to it.title })
@@ -128,7 +131,7 @@ private fun DashboardView(vm: AppViewModel, go: (CareerSection, Int?) -> Unit) =
     // v3.7: career goals live in Personal memory (one place); shown here read-only
     val goals = vm.memory.items.filter { it.category == "Career goals" && !it.expired() }
     Glass(onClick = { vm.memory.category.value = "Career goals"; vm.go(AppViewModel.Route.MEMORIES) }) {
-        Text("Career goals", style = MaterialTheme.typography.titleSmall)
+        Text("Career goals", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
         if (goals.isEmpty()) Note("None yet. Add one in Personal memory with the category \"Career goals\" (tap here).")
         goals.take(5).forEach { Text("• ${it.content}", style = MaterialTheme.typography.bodySmall) }
     }
@@ -146,7 +149,9 @@ private fun ResumesView(vm: AppViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GradientButton("＋ Add or import a resume", { vm.go(AppViewModel.Route.RESUME); r.open(null) }, Modifier.weight(1f))
         }
-        if (r.resumes.isEmpty()) Note("No resumes yet. Upload one (PDF, DOCX, TXT, MD or a photo) in the Resume Assistant.")
+        // 10.4 (P1/P5): a skeleton until the first load, then a clear empty state
+        if (r.resumes.isEmpty()) StateView(LoadState.of(r.loaded.value, 0), "📄", "No resumes yet",
+            "Upload one (PDF, DOCX, TXT, MD or a photo) in the Resume Assistant.", skeleton = { SkeletonList(2) })
         r.resumes.forEach { d ->
             val isActive = c.active()?.id == d.id
             Glass {

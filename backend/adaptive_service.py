@@ -18,6 +18,7 @@ from typing import Any
 
 import adaptive_core as ac
 import local_file_service as lfs
+import net_tls  # 10.2: one shared TLS context (see net_tls.py)
 
 log = logging.getLogger(__name__)
 _lock = threading.RLock()
@@ -71,7 +72,8 @@ def settings() -> dict[str, Any]:
 async def _installed() -> list[dict[str, Any]]:
     import system_service
     info = await system_service.chat_models()
-    return [{"name": m["name"], "params_b": ac.params_b(m.get("parameter_size")), "default": m.get("default")} for m in info.get("models", [])]
+    return [{"name": m["name"], "params_b": ac.params_b(m.get("parameter_size")), "default": m.get("default")} for m in info.get("models", [])
+            if m.get("where", "this_pc") == "this_pc"]                 # 10.4.0-dev.2 (H2): never routes to a remote/cloud model
 
 
 async def pick(message: str, focus: str | None) -> dict[str, Any] | None:
@@ -96,7 +98,7 @@ async def _model_limit(model: str) -> int | None:
     from config import get_settings
     limit = None
     try:
-        async with httpx.AsyncClient(timeout=5) as client:
+        async with httpx.AsyncClient(verify=net_tls.context(), timeout=5) as client:
             info = (await client.post(f"{get_settings().ollama_base_url}/api/show", json={"model": model})).json().get("model_info") or {}
         limit = next((int(v) for k, v in info.items() if k.endswith(".context_length") and isinstance(v, (int, float))), None)
     except Exception:

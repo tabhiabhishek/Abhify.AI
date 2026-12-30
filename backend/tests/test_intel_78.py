@@ -223,7 +223,7 @@ def test_chat_and_agent_behaviour_unchanged_when_off():
     """The chat path only gains a hook that returns early when actions are off; the existing project agent is untouched."""
     root = Path(__file__).parent.parent.parent
     app = (root / "frontend" / "app.js").read_text(encoding="utf-8")
-    hook = "  if (!reuse && !regenerate && await abhiAction(text)) return;"
+    hook = "  if (!reuse && !regenerate && !direct && await abhiAction(text)) return;"   # 10.3: skipped only when already routed
     i = app.index("async function sendChat(")
     assert app.index("  if (!reuse) addMsg('user', esc(text));", i) < app.index(hook, i) < app.index("  if (state.engine === 'device') return deviceChat(text, { speakAnswer });", i)
     ui = (root / "frontend" / "actions-ui.js").read_text(encoding="utf-8")

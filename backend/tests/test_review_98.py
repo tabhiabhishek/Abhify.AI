@@ -10,6 +10,7 @@ T = date(2026, 12, 22)
 def _seed(n_cards=0, n_questions=0, due=T, extra=None):
     import study
     d = study.load()
+    d["courses"].setdefault("c1", {"id": "c1", "track": None, "title": "Synthetic", "created": 0, "done": []})   # 10.4.0-dev.2: reviews of a deleted course are hidden
     for i in range(n_cards):
         d["cards"][f"f-{i:03d}"] = {"front": f"Q{i}", "back": "A", "course": "c1", "lesson": "c1/l1", "module": "m1", "title": "L",
                                     "due": due.isoformat(), "times_right": 0, "done": False}
@@ -68,6 +69,10 @@ def test_api_grade_today_and_reminder(data_root):
     import main
     import os_service
     _seed(2)
+    # 10.2: the page sends this PC's own offset (as os-ui.js does); offset 0 meant "UTC", which between midnight and
+    # 05:30 India time is still yesterday, while grading correctly uses the local date
+    from datetime import datetime
+    off = round(datetime.now().astimezone().utcoffset().total_seconds() / 60)
     with TestClient(main.app) as c:
         today = c.get("/learn/review/today").json()
         assert today["count"] == 2 and today["reminder"] is False
@@ -76,11 +81,11 @@ def test_api_grade_today_and_reminder(data_root):
         assert c.post("/learn/cards/f-001", json={}).status_code == 422
         assert c.post("/learn/cards/f-001", json={"remembered": False}).json()["lapses"] == 1
         assert c.get("/learn/review/today").json()["stats"]["today"] == 2
-        assert not [x for x in os_service.check_reminders(0)["due"] if x.get("kind") == "review"]   # off: no notice
+        assert not [x for x in os_service.check_reminders(off)["due"] if x.get("kind") == "review"]   # off: no notice
         assert c.put("/learn/review/reminder", json={"on": True}).json() == {"reminder": True}
-        first = [x for x in os_service.check_reminders(0)["due"] if x.get("kind") == "review"]
+        first = [x for x in os_service.check_reminders(off)["due"] if x.get("kind") == "review"]
         assert len(first) == 1 and first[0]["count"] == 1 and first[0]["title"] == "1 review due"
-        assert not [x for x in os_service.check_reminders(0)["due"] if x.get("kind") == "review"]   # once a day
+        assert not [x for x in os_service.check_reminders(off)["due"] if x.get("kind") == "review"]   # once a day
 
 
 def test_review_reminder_import_guard():

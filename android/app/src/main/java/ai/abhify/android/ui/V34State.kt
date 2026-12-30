@@ -46,6 +46,8 @@ class MemoryState(private val vm: AppViewModel) {
                        val conflictWith: MemoryItem? = null, val source: String = "manual")
     val pending = mutableStateOf<Pending?>(null)
     val bytes = mutableStateOf(0L)
+    /** 10.4 (P1): the first load has finished (before it the list shows a skeleton, never "No memories yet"). */
+    val loaded = mutableStateOf(false)
     /** v3.8: review decisions already made ("keep both"), so the same pair isn't suggested again. */
     val dismissed = mutableStateOf<Set<String>>(emptySet())
     val related: (String, String) -> Boolean = { a, b -> ai.abhify.android.career.SkillTaxonomy.current?.let { t ->
@@ -54,7 +56,7 @@ class MemoryState(private val vm: AppViewModel) {
     fun load() = scope.launch {
         val (l, b) = withContext(Dispatchers.IO) { g.db.memoryItems() to g.db.memoryBytes() }
         dismissed.value = withContext(Dispatchers.IO) { runCatching { g.db.dismissedMemoryPairs() }.getOrDefault(emptySet()) }
-        items.clear(); items.addAll(l); bytes.value = b
+        items.clear(); items.addAll(l); bytes.value = b; loaded.value = true
     }
     fun reviews() = ai.abhify.android.memory.MemoryReview.review(items, dismissed = dismissed.value, related = related, unusedDays = vm.memoryUnusedDays.intValue)
     /** 7.3.3 weekly "What Abhi learned about me" (at most once in 7 days; closing it records the time, nothing else). */
@@ -85,7 +87,7 @@ class MemoryState(private val vm: AppViewModel) {
         val exp = expiresInDays?.takeIf { it > 0 }?.let { System.currentTimeMillis() + it * 86_400_000L }
         if (!confirmed) {
             val clash = ai.abhify.android.memory.MemoryReview.conflictWith(c, items, related)
-            val reasons = MemoryKit.sensitive(c).map { "looks like a $it" } + listOfNotNull(MemoryKit.duplicateOf(c, items)?.let { "similar to: \"${it.content.take(80)}\"" },
+            val reasons = MemoryKit.sensitive(c).map { "looks like a $it" } + listOfNotNull(MemoryKit.duplicateOf(c, items)?.let { "is similar to: \"${it.content.take(80)}\"" },
                 clash?.let { "may contradict: \"${it.content.take(80)}\"" })
             if (reasons.isNotEmpty()) { pending.value = Pending(c, category, importance, exp, reasons, clash, source); return }
         }

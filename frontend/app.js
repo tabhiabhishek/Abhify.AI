@@ -88,6 +88,33 @@ store.set(LS.user, state.userId);
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
 
+// 10.4.0-dev.2 (H2): an Ollama cloud model or an Ollama on another computer is online: said wherever models are listed
+// 10.4.0-dev.2 (H3): the kind of private media text this message carries ('transcript' / 'image'): it contains text that
+// Ask in chat put into the box during this session (also when the message is sent again: Retry, Regenerate, an edit).
+const mediaProbes = [];
+function mediaKindOf(text) {
+  const m = window.abhifyMediaText;
+  if (m && m.text) {
+    const probe = m.text.trim().slice(0, 200);
+    if (probe && !mediaProbes.some((p) => p.probe === probe)) mediaProbes.push({ kind: m.kind, probe });
+    window.abhifyMediaText = null;
+  }
+  const s = String(text);
+  return (mediaProbes.find((p) => s.includes(p.probe)) || {}).kind || null;
+}
+function isOnlineModel(name) {
+  if (!name) return false;
+  if (String(name).startsWith('@')) return true;                                  // a connected online provider
+  const m = (state.models?.list || []).find((x) => x.name === name);
+  return Boolean(m && m.online);                                                    // an Ollama cloud model / another computer
+}
+function modelName(name) { return String(name || '').replace(/^@/, '').replace(/:/, ' ') || 'the online model'; }
+
+function ollamaWhere(m) {
+  if (!m || !m.online) return '';
+  return m.where === 'cloud' ? ' · online (Ollama cloud)' : ' · online (another computer)';
+}
+
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -218,14 +245,57 @@ function stars(diff) { const n = { easy: 2, medium: 3, hard: 5 }[diff] || 3; ret
 /** 5.6: the configured name, or '' (then greetings stay neutral). */
 function displayName() { const n = (state.userName || '').trim(); return n && n !== 'there' ? n : ''; }
 function setNameUI() { const n = displayName(), el = document.getElementById('userName'); if (el) el.textContent = n ? `Hi, ${n}` : 'Personal AI Assistant'; }
-/** 5.6 shared empty / error state (one look everywhere). kind: 'empty' | 'error'. Text is escaped here. */
-function stateHtml(kind, title, text = '', compact = false) {
-  // 8.10: loading shows a spinner (it showed the empty "∅" sign), and there is a success state (✓)
-  const ico = kind === 'error' ? '!' : kind === 'loading' ? '<span class="spin" aria-hidden="true"></span>' : kind === 'ok' ? '✓' : '∅';
-  return `<div class="state ${kind === 'error' ? 'error' : kind === 'loading' ? 'loading' : kind === 'ok' ? 'ok' : ''}${compact ? ' compact' : ''}" role="${kind === 'error' ? 'alert' : 'status'}"${kind === 'loading' ? ' aria-busy="true"' : ''}>`
-    + `${compact ? '' : `<span class="state-ico" aria-hidden="true">${ico}</span>`}<b>${esc(title)}</b>${text ? `<span>${esc(text)}</span>` : ''}</div>`;
+/** 5.6 shared state (one look everywhere). Text is escaped here. 10.4 (P5): each kind of "nothing here" looks and reads
+ *  differently, so an error is never shown as empty:
+ *  'empty' no data yet · 'nomatch' a search found nothing · 'loading' · 'offline' the app/computer can't be reached ·
+ *  'unavailable' not on this platform · 'permission' turned off or not allowed · 'error' something failed · 'ok'.
+ *  [action] {label, attr} adds one button (e.g. {label: 'Try again', attr: 'data-retry-x'}); the caller wires it. */
+const STATE_KINDS = { empty: ['∅', ''], nomatch: ['⌕', 'nomatch'], loading: ['', 'loading'], offline: ['⌁', 'offline'], unavailable: ['–', 'unavailable'],
+  permission: ['🔒', 'permission'], error: ['!', 'error'], ok: ['✓', 'ok'] };
+function stateHtml(kind, title, text = '', compact = false, action = null) {
+  const [ico0, cls] = STATE_KINDS[kind] || STATE_KINDS.empty;
+  const ico = kind === 'loading' ? '<span class="spin" aria-hidden="true"></span>' : ico0;   // 8.10: loading shows a spinner
+  const btn = action && action.label ? `<button type="button" class="btn btn-ghost btn-sm state-act" ${action.attr ? esc(action.attr) : ''}>${esc(action.label)}</button>` : '';
+  return `<div class="state ${cls}${compact ? ' compact' : ''}" data-state="${esc(kind)}" role="${kind === 'error' ? 'alert' : 'status'}"${kind === 'loading' ? ' aria-busy="true"' : ''}>`
+    + `${compact ? '' : `<span class="state-ico" aria-hidden="true">${ico}</span>`}<b>${esc(title)}</b>${text ? `<span>${esc(text)}</span>` : ''}${btn}</div>`;
 }
-function skeleton(n = 3) { return Array.from({ length: n }, () => '<div class="skeleton"></div>').join(''); }
+/** 10.4 (P5): the right state for a failed load: 'offline' when the app on the computer can't be reached, else 'error'. */
+function failState(e, what, compact = false, action = null) {
+  const off = e && (e.message === 'offline' || e.status === 0 || /failed to fetch|network/i.test(String(e.message || '')));
+  return off ? stateHtml('offline', `${what} isn't available offline`, 'Start the Abhify.AI app on your computer, or check the connection.', compact, action)
+    : stateHtml('error', `Couldn't load ${what.toLowerCase()}`, e?.message || '', compact, action);
+}
+/** Loading placeholders shaped like what is coming (10.4 P1): 'card' (default; a title and two lines), 'list' (rows with a
+ *  dot and two lines), 'lesson' (a heading and paragraphs), 'stats' (small tiles). They appear only after 150 ms, so a fast
+ *  load shows no flash, are still with reduced motion, and are announced once as "Loading". */
+function skeleton(n = 3, shape = 'card') {
+  const line = (w = '') => `<span class="skel-line${w ? ` ${w}` : ''}"></span>`;
+  const one = { card: () => `<div class="skeleton sk-card">${line('title')}${line()}${line('short')}</div>`,
+    list: () => `<div class="sk-row"><span class="sk-dot"></span><span class="sk-text">${line()}${line('short')}</span></div>`,
+    lesson: () => `<div class="sk-lesson">${line('title')}${line()}${line()}${line()}${line('short')}</div>`,
+    stats: () => '<div class="sk-tile"><span class="skel-line short"></span><span class="skel-line title"></span></div>' }[shape] || (() => '<div class="skeleton"></div>');
+  const body = Array.from({ length: Math.max(1, n) }, one).join('');
+  return `<div class="skel-wrap sk-${shape}" role="status" aria-busy="true" aria-label="Loading">${body}</div>`;
+}
+/** 10.4 (P2) safe optimistic update, for small reversible switches only (lesson done, exercise done, pin). Never for
+ *  deleting, restoring, exporting, permanent changes or anything sensitive: those keep their confirmations and wait.
+ *  apply() shows the new state at once; commit() saves it; if saving fails, revert() puts the old state back and the
+ *  error is shown and announced. One save per key at a time: a second tap while one is saving is ignored (no duplicate
+ *  submissions; the control is marked busy). Resolves true when saved, false when rolled back or ignored. */
+const optimisticBusy = new Set();
+async function optimistic({ key, el = null, apply, commit, revert, failText = "Couldn't save that" }) {
+  if (key && optimisticBusy.has(key)) return false;
+  if (key) optimisticBusy.add(key);
+  el?.setAttribute('aria-busy', 'true');
+  try { apply(); } catch { /* the view will refresh from what was saved */ }
+  try { await commit(); return true; }
+  catch (e) {
+    try { revert(); } catch { /* ignore */ }
+    const why = e?.message === 'offline' ? 'the app on your computer is not reachable' : String(e?.message || e).trim().replace(/[.!。।]+$/u, '');   // 10.4.0-dev.2: no ".."
+    toast(`${failText}: ${why}. Nothing was changed.`, 6000);
+    return false;
+  } finally { if (key) optimisticBusy.delete(key); el?.removeAttribute('aria-busy'); }
+}
 function timeAgo(ts) {
   const m = Math.round((Date.now() - ts) / 60000);
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
@@ -249,8 +319,39 @@ function authHeaders(h = {}) {
   return t ? { ...h, Authorization: `Bearer ${t}` } : h;
 }
 
+/* 10.2 (P5): Performance Center measurements, kept in this app's storage on this device only (perf-core.js describes the
+   entries; at most 400). Written at most every 2 s and when the page is hidden. Request times are kept in memory only, per
+   request path (the last 20 of each). Nothing is ever sent anywhere. */
+const PERF = { buf: null, timer: 0, api: new Map(), started: false };
+function perfMark(k, v, x = null) {
+  if (!Number.isFinite(v)) return;
+  try {
+    PERF.buf ??= store.json('abhify_perf_history', []);
+    if (!Array.isArray(PERF.buf)) PERF.buf = [];
+    PERF.buf.push(x ? { k, v: Math.round(v * 10) / 10, t: Date.now(), x } : { k, v: Math.round(v * 10) / 10, t: Date.now() });
+    if (PERF.buf.length > 400) PERF.buf.splice(0, PERF.buf.length - 400);
+    clearTimeout(PERF.timer); PERF.timer = setTimeout(perfFlush, 2000);
+  } catch { /* measuring never breaks the app */ }
+}
+function perfFlush() { clearTimeout(PERF.timer); if (PERF.buf) { try { store.setJson('abhify_perf_history', PERF.buf); } catch { /* storage full: keep in memory */ } } }
+function perfClear() { PERF.buf = []; PERF.api.clear(); perfFlush(); }
+function perfApi(path, ms) {
+  const key = String(path).split('?')[0].replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|$)/gi, '/:id')
+    .replace(/\/[0-9a-f]{12,}(?=\/|$)/gi, '/:id').replace(/\/\d+(?=\/|$)/g, '/:n');
+  const a = PERF.api.get(key) || []; a.push(Math.round(ms)); if (a.length > 20) a.shift(); PERF.api.set(key, a);
+}
+Object.assign(window, { PERF, perfMark, perfFlush, perfClear });
+addEventListener('pagehide', perfFlush);
+
+/* 10.2 (P1/P3): when anything was last changed through the app (any request that isn't a GET, from any page). Home and
+   Study keep showing what they loaded only while nothing changed since; a change elsewhere makes them load again. */
+let dataChangedAt = 0;
+const NOT_A_CHANGE = ['/chat/warm', '/os/reminders/check', '/voice/wake', '/system/presence'];   // routine housekeeping, nothing a page shows
 async function api(path, { method = 'GET', body, form, timeout = 120000 } = {}) {
   if (state.apiBase === null) throw new Error('offline');
+  const writes = method !== 'GET' && !NOT_A_CHANGE.some((p) => path.startsWith(p));
+  if (writes) dataChangedAt = Date.now();
+  const t0 = performance.now(); let answered = false;                // 10.2 (P5): local API response time
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
   try {
@@ -261,6 +362,7 @@ async function api(path, { method = 'GET', body, form, timeout = 120000 } = {}) 
       body: form || (body ? JSON.stringify(body) : undefined),
     });
     const data = await res.json().catch(() => ({}));
+    answered = true;
     if (res.status === 401) recheckSoon();                         // token missing / revoked: show "Not paired"
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
     return data;
@@ -268,7 +370,7 @@ async function api(path, { method = 'GET', body, form, timeout = 120000 } = {}) 
     if (e.name === 'AbortError') throw new Error('The request timed out');
     if (e instanceof TypeError) { setOnline(false); throw new Error('offline'); }  // network failure
     throw e;
-  } finally { clearTimeout(timer); }
+  } finally { clearTimeout(timer); if (writes) dataChangedAt = Date.now(); if (answered) perfApi(path, performance.now() - t0); }
 }
 
 /** POST [body] to a newline-delimited JSON stream (e.g. /chat/stream) and call onEvent for every event as it arrives.
@@ -276,6 +378,7 @@ async function api(path, { method = 'GET', body, form, timeout = 120000 } = {}) 
 const STREAM_STALL_MS = 330000;
 async function apiStream(path, body, onEvent, signal) {
   if (state.apiBase === null) throw new Error('offline');
+  dataChangedAt = Date.now();                                      // 10.2: a chat adds to Recent chats on Home
   let res;
   try {
     res = await fetch(state.apiBase + path, { method: 'POST', signal, headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
@@ -399,8 +502,11 @@ function setOnline(on, health) {
   $('#offlineText').innerHTML = banner;
   $('#offlineBanner').classList.toggle('hidden', on);
   if (health && health.knowledge_chunks != null) $('#kbInfo').textContent = `📚 ${health.knowledge_chunks} chunks`;
-  if (on && !was) { flushQueue(); refreshProgress(); if (!state.remote) { loadModels().then(() => { if (current === 'home') renderHome(); warmAtStartup(); }); loadProviders().catch(() => {}); /* 9.0: router settings for Ask before sending online */ } else { state.models.forbidden = true; state.models.loaded = true; renderModelChip(); startupReady('remote'); } }
-  if (current === 'home' && (changed || health)) renderHome();
+  if (on && !was) { flushQueue(); refreshProgress(); if (!state.remote) { loadModels().then(() => { if (current === 'home') renderHomeStatus(); warmAtStartup(); }); loadProviders().catch(() => {}); /* 9.0: router settings for Ask before sending online */ } else { state.models.forbidden = true; state.models.loaded = true; renderModelChip(); startupReady('remote'); } }
+  // 10.2 (P1): a routine connection check (every 30 s) used to redraw all of Home and fetch its 7 cards again. Now: the AI
+  // coming or going reloads the cards once (their content depends on it); any other change updates the status parts only;
+  // fresh health refreshes the cards only when they are over a minute old.
+  if (current === 'home') { if (on !== was) refreshHome(true); else if (changed) renderHomeStatus(); else if (health) refreshHome(false); }
   updateOrb();
 }
 
@@ -423,7 +529,7 @@ async function loadNews(refresh = false) {
   } catch (e) {
     if (cached?.items?.length) renderNews(cached.items, `Offline · saved ${timeAgo(cached.at)}`);
     else if (window.MOCK?.news?.length) renderNews(window.MOCK?.news, 'Offline · sample stories');
-    else { renderNews([], 'Offline · no saved stories yet'); $('#newsList').innerHTML = stateHtml('empty', 'No news saved on this device yet', 'News needs a connection the first time.'); }
+    else { renderNews([], 'Offline · no saved stories yet'); $('#newsList').innerHTML = stateHtml('offline', 'No news saved on this device yet', 'News needs a connection the first time.'); }
     if (refresh && e.message !== 'offline') toast(`News unavailable: ${e.message}`);
   } finally { state.busy.news = false; btn.disabled = false; }
 }
@@ -994,7 +1100,7 @@ function chatRetryHtml(text, regenerate = false) {
   return `<button type="button" class="tool-btn chat-retry" data-retry="${esc(text)}"${regenerate ? ' data-regen="1"' : ''}>↻ Retry</button>`;
 }
 
-async function sendChat(text, { speakAnswer = false, regenerate = false, reuse = null, refreshLive = false, summary = false, interrupt = false } = {}) {
+async function sendChat(text, { speakAnswer = false, regenerate = false, reuse = null, refreshLive = false, summary = false, interrupt = false, routed = false } = {}) {
   if (!store.get('abhify_has_chatted')) { store.set('abhify_has_chatted', '1'); $('#homeHero')?.classList.add('compact'); }   // 8.10: compact Home after the first chat
   text = String(text || '').trim();
   if (text && state.busy.chat && interrupt && state.chatCtrl) {           // 8.13 two-way voice: you spoke again, so the running answer stops
@@ -1002,14 +1108,28 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
     for (let k = 0; k < 60 && state.busy.chat; k++) await new Promise((r) => setTimeout(r, 50));
   }
   if (!text || state.busy.chat) return;
+  // 10.4.0-dev.2 (H3): text from your transcripts and images (Ask in chat) is private. It never goes online: with an online
+  // model chosen, say so and ask first; the model on this computer answers instead, and nothing is looked up online.
+  const media = mediaKindOf(text);
+  if (media && state.engine !== 'device' && isOnlineModel(state.chatModel)) {
+    const what = media === 'image' ? 'text read from your image' : 'your transcript';
+    const ok = confirm(`This message contains ${what}.\n\nThe AI Privacy Firewall keeps it on this computer, so ${modelName(state.chatModel)} will not see it. `
+      + `The model on this computer answers instead, and nothing is looked up online.\n\nOK = answer on this computer · Cancel = don't send`);
+    if (!ok) { const box = $('#chatText'); if (box && !box.value) { box.value = text; box.dispatchEvent(new Event('input')); } return; }
+  }
   if (speakAnswer && shouldSpeak(speakAnswer)) prepareBargeMic();        // 8.13: listening for an interruption starts at once
   switchTab('chat');
   const fileIds = state.engine === 'device' ? [] : chatFileIds();        // 8.11: files attached to this chat
   if (!reuse) addMsg('user', esc(text));
   if (!reuse && summary) [...$$('#chatLog .msg.user .bubble')].pop().innerHTML = `📎 ${esc(state.chatFiles.filter((f) => f.status === 'ready').map((f) => f.name).join(', '))}: summarise`;   // 8.11: short label
-  if (!reuse && !regenerate && await commandCenter(text, speakAnswer)) return;   // 10.0 dev.3: open a page, search, or a proposal
-  if (!reuse && !regenerate && await abhiAction(text)) return;          // 7.8: Abhi actions (off unless you turned them on)
-  if (!reuse && !regenerate && await agentOffer(text, speakAnswer)) return;   // 9.7: "ask the research agent to …" offers a workflow
+  // 10.3 (P5–P7): typed and spoken requests are understood the same way first: a question when unsure, delete = find and open
+  // (Abhi deletes nothing), honest "can't", web vs your own things, follow-ups for online models shown to you before sending
+  const routeTo = !reuse && !regenerate && !routed && !summary ? await assistRoute(text, speakAnswer) : null;
+  if (routeTo === 'handled') return;
+  const direct = routed || routeTo === 'chat';
+  if (!reuse && !regenerate && !direct && await commandCenter(text, speakAnswer)) return;   // 10.0 dev.3: open a page, search, or a proposal
+  if (!reuse && !regenerate && !direct && await abhiAction(text)) return;          // 7.8: Abhi actions (off unless you turned them on)
+  if (!reuse && !regenerate && !direct && await agentOffer(text, speakAnswer)) return;   // 9.7: "ask the research agent to …" offers a workflow
   if (state.engine === 'device') return deviceChat(text, { speakAnswer });
   $$('#chatLog .msg-regen').forEach((b) => b.remove());                 // 6.1: only the newest answer offers Regenerate
   if (!state.online) {
@@ -1036,7 +1156,7 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
     const focusSel = $('#focusSel'); if (focusSel && focusSel.value !== 'auto') body.focus = focusSel.value;   // 5.2: same focuses as Android (6.1: + modes)
     // 9.0 Ask before sending online: when Auto routing would send this message to a cloud model, ask first (provider, why, what
     // is sent). No = answered on this computer. The backend never routes online without this OK while "Ask" is on.
-    if (!state.chatModel && !regenerate && prov.data?.router?.auto) {
+    if (!state.chatModel && !regenerate && !media && prov.data?.router?.auto) {
       try {
         const chk = await api('/router/check', { method: 'POST', body: { message: text, focus: body.focus || 'auto', thread_id: state.threadId }, timeout: 8000 });
         if (chk.route && chk.ask) {
@@ -1059,6 +1179,10 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
     } catch { /* can't check (e.g. a guest device): with "Ask every time" the server then looks nothing up */ }
     if (regenerate && state.threadId) body.regenerate = true;              // 6.1: the new answer replaces the last one in history
     if (fileIds.length) body.files = fileIds;                              // 8.11: read on this computer only
+    if (media) {                                                            // 10.4.0-dev.2 (H3): see the start of sendChat
+      body.media_kind = media; body.local_only = true;
+      if (isOnlineModel(state.chatModel)) delete body.model;           // the model on this computer answers (asked above)
+    }
     // The answer is shown while it is written (/chat/stream); a server that can't stream (guest device, older app) answers in one piece.
     try {
       await apiStream('/chat/stream', body, (ev) => {
@@ -1084,6 +1208,9 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
     }
     cancelAnimationFrame(paint);
     if (!data) throw new Error(acc ? 'The answer was interrupted before it finished.' : 'No answer was received.');
+    const sp = data.stats;                                            // 10.2 (P5): Ollama's own numbers for this answer (numbers only)
+    if (sp && Number.isFinite(sp.tokens_per_second)) perfMark('model', sp.tokens_per_second, { model: sp.model || data.served_by || data.model || '',
+      ttft_s: Math.round(((sp.load_seconds || 0) + (sp.prompt_seconds || 0)) * 100) / 100, total_s: sp.total_seconds, load_s: sp.load_seconds });
     state.threadId = data.thread_id; store.set(LS.thread, data.thread_id);
     if (data.model_command) applyModelCommand(data.model_command); else if (data.model_switch) applyModelCommand(data.model_switch); else rememberThreadModel();   // 7.0; 8.11
     if (data.model_notice) toast(data.model_notice, 7000);
@@ -1096,6 +1223,7 @@ async function sendChat(text, { speakAnswer = false, regenerate = false, reuse =
         + (data.cloud_disclosure ? `<p class="muted small cloud-note" role="note">☁ ${esc(data.cloud_disclosure)}</p>` : '')   // 9.3 B.1
         + msgTools(data.answer, { text, regen: !data.guest }) + followUps(data.answer, data.focus) + actionBar(data.answer);
     if (feed) feed.finish(data.answer, acc); else if (shouldSpeak(speakAnswer)) speak(data.answer);
+    lastTurn = { q: text, a: String(data.answer || '') };              // 10.3 (P7): for "which one is faster?" 
   } catch (e) {
     cancelAnimationFrame(paint); paint = 0;                              // a pending paint must not overwrite the message below
     if (!ctrl.interrupted) feed?.cancel();
@@ -1422,7 +1550,8 @@ async function deviceChat(text, { speakAnswer = false } = {}) {
     const cm = await consentMod();                                          // 7.3 M1: read for this answer (a revoke applies now)
     const useMem = cm.allows('assistant.memories.local'), useName = cm.allows('assistant.preferences.local');
     const [history, allMemories] = await Promise.all([od.local.history(cid), useMem ? od.local.memories() : Promise.resolve([])]);
-    const memories = (allMemories || []).filter((m) => !(m.expires_at && m.expires_at < Date.now())).slice(-20);   // 7.3.3
+    const live = (allMemories || []).filter((m) => !(m.expires_at && m.expires_at < Date.now()));   // 7.3.3
+    const memories = mk ? mk.relevantMemories(text, live) : live.slice(-8);       // 10.4.0-dev.2 (B7): only the relevant ones
     memories.forEach((m) => { od.local.updateMemory(m.id, { last_used_at: Date.now(), use_count: (m.use_count || 0) + 1 }).catch(() => {}); localMemEvent('used', m.id, 'assistant'); });
     const msgs = od.buildMessages(text, history, memories, useName ? displayName() : '', state.assistantName);
     msgs[0].content += await appGuideBlock(text);                          // 8.9: questions about the app get the matching guide sections
@@ -1512,16 +1641,17 @@ async function clearDeviceChats() {
    is hidden, or when the microphone disappears. The transcript is put in the message box to check, edit, send or discard;
    only Hands-free conversation (off by default) sends it directly and listens again after the answer has been read. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const CACHE_HINT = 'v10.1.0-dev.3';                                      // 7.1.0: one reload per update
+const CACHE_HINT = 'v10.4.0-dev.2';                                      // 7.1.0: one reload per update
 const voice = { rec: null, mediaRec: null, chunks: [], listening: false, starting: false, mode: 'command', stream: null, ctx: null, meter: 0, maxTimer: 0,
   status: null, statusAt: 0, poll: 0, conversation: false, pendingSpeak: false, discard: false };
 const VOICE_LS = { engine: 'abhify_voice_engine', mic: 'abhify_mic', speak: 'abhify_speak', ttsVoice: 'abhify_tts_voice', handsFree: 'abhify_handsfree',
-  srOk: 'abhify_sr_consent', speechLang: 'abhify_speech_lang' };
+  srOk: 'abhify_sr_consent', speechLang: 'abhify_speech_lang', ptt: 'abhify_ptt_key' };
 /** 9.9 dev.3: the language you speak (Settings → Voice): 'auto' (the browser's language; this computer's Whisper detects it),
  *  'en' or 'hi'. Used by the microphone in Chat, Voice-first mode and Study's mock interview, on Windows and the Web. */
 function speechLang() {
   const c = store.get(VOICE_LS.speechLang) || 'auto', nav = navigator.language || 'en-US';
   if (c === 'hi') return { choice: 'hi', browser: 'hi-IN', whisper: 'hi' };
+  if (c === 'hinglish') return { choice: 'hinglish', browser: 'en-IN', whisper: 'hinglish' };   // 10.3 (P3): mixed, never translated
   if (c === 'en') return { choice: 'en', browser: /^en\b/i.test(nav) ? nav : 'en-IN', whisper: 'en' };
   return { choice: 'auto', browser: nav, whisper: null };
 }
@@ -1810,6 +1940,7 @@ async function voiceStatus(force = false) {
 /** mode: 'command' (floating button) or 'dictate' (chat mic) */
 async function startListening(mode) {
   if (voice.listening) { stopListening(); return; }
+  vocabReady();                                                      // 10.3 (P1): your words are ready when the text arrives
   if (voice.starting) return;                                        // 7.1.1: a second click while the first is still starting
   stopBargeIn(); voskStop(); releaseKeptMic();                        // 8.11: the watchers hand the microphone over
   if (reader.state === 'playing' && reader.owner !== 'news') reader.stop();          // talking over an answer interrupts it
@@ -2139,17 +2270,88 @@ function voiceCommand(raw) {
 /** 7.1: where a transcript goes. Hands-free conversation: sent at once. Otherwise: a command runs; anything else is put in the
  *  message box to check, edit and send (or discard), and its answer is read aloud. */
 function deliverTranscript(raw) {
-  const text = String(raw || '').trim();
+  const fix = vocabApply(String(raw || '').trim());                   // 10.3 (P1): corrected with your words; the heard text is kept
+  const text = fix.text.trim();
+  voice.lastHeard = fix.heard;
+  if (fix.note && (voice.first || voice.conversation || voice.mode === 'command')) toast(fix.note, 8000, 'info');   // every change is shown
   if (voice.first) { voiceFirstTurn(text); return; }                  // 8.0 Voice-first mode (stop phrases, silence limit)
   if (!text) return;
   if (voice.mode === 'command' && voiceCommand(text)) { voice.conversation = false; return; }
   if (voice.conversation) { setVoicePhase('processing'); return sendChat(text, { speakAnswer: true, interrupt: true }); }   // 8.11: phase shown; 8.13: replaces a running answer
   switchTab('chat');
   const ta = $('#chatText');
-  ta.value = ta.value.trim() ? `${ta.value.trim()} ${text}` : text;
+  const before = ta.value.trim();
+  ta.value = before ? `${before} ${text}` : text;
   ta.dispatchEvent(new Event('input')); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   voice.pendingSpeak = true;
   $('#voiceReview').classList.remove('hidden');
+  const note = $('#vocabNote'), useHeard = $('#vocabUseHeard');      // 10.3 (P1): what was corrected, and a way back
+  if (note) { note.textContent = fix.note; note.classList.toggle('hidden', !fix.note); }
+  if (useHeard) {
+    useHeard.classList.toggle('hidden', !fix.note);
+    useHeard.onclick = () => {
+      ta.value = before ? `${before} ${fix.heard}` : fix.heard; ta.dispatchEvent(new Event('input')); ta.focus();
+      note?.classList.add('hidden'); useHeard.classList.add('hidden');
+    };
+  }
+}
+/* ---------- 10.3 (P1) personal vocabulary: see vocab-ui.js ---------- */
+let vocabModule = null;
+function vocabReady() {
+  if (!vocabModule) import('./vocab-ui.js').then((m) => { vocabModule = m; return m.load(); }).catch(() => {});
+}
+function vocabApply(text) {
+  try { return vocabModule ? vocabModule.apply(text) : { text, heard: text, note: '' }; } catch { return { text, heard: text, note: '' }; }
+}
+/* ---------- 10.3 (P2) push-to-talk ----------
+   A shortcut you hold while you speak (Settings → Voice; Ctrl+Shift+Space by default, Ctrl+Alt+Space, or Off; neither is used by
+   Abhify.AI or the browser), and press-and-hold on the Chat microphone. Listening starts only on the key press or the press of
+   the button, and stops when you let go. Nothing listens in the background because of it. */
+const ptt = { active: false, timer: 0, held: false, suppressClick: false };
+const pttKey = () => { const v = store.get(VOICE_LS.ptt); return v === null || v === undefined ? 'ctrl+shift+space' : v; };
+/** Pure: does a key event match the chosen shortcut ('' = off)? */
+function pttMatch(e, key) {
+  if (!key || e.code !== 'Space') return false;
+  const want = { ctrl: key.includes('ctrl'), shift: key.includes('shift'), alt: key.includes('alt') };
+  return e.ctrlKey === want.ctrl && e.shiftKey === want.shift && e.altKey === want.alt && !e.metaKey;
+}
+function pttStart(mode) {
+  if (ptt.active || voice.listening || voice.starting) return;
+  ptt.active = true; voice.conversation = false;
+  startListening(mode);
+}
+function pttStop() {
+  if (!ptt.active) return;
+  ptt.active = false;
+  const until = Date.now() + 4000;                                   // the microphone may still be opening: stop as soon as it listens
+  (function stopWhenListening() {
+    if (voice.listening) { stopListening(); return; }
+    if (voice.starting && Date.now() < until) setTimeout(stopWhenListening, 100);
+  })();
+}
+function wirePushToTalk() {
+  document.addEventListener('keydown', (e) => {
+    if (!pttMatch(e, pttKey())) return;
+    e.preventDefault();
+    if (!e.repeat) pttStart('command');
+  });
+  document.addEventListener('keyup', (e) => {
+    if (!ptt.active || ptt.held) return;
+    if (e.code === 'Space' || e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt') { e.preventDefault(); pttStop(); }
+  });
+  window.addEventListener('blur', () => { if (ptt.active && !ptt.held) pttStop(); });   // focus lost while holding: stop
+  const mic = $('#chatMic');
+  mic.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || voice.listening || voice.starting) return;
+    clearTimeout(ptt.timer);
+    ptt.timer = setTimeout(() => { ptt.held = true; ptt.suppressClick = true; mic.setAttribute('aria-pressed', 'true'); pttStart('dictate'); }, 350);
+  });
+  const release = () => {
+    clearTimeout(ptt.timer);
+    if (!ptt.held) return;
+    ptt.held = false; mic.setAttribute('aria-pressed', 'false'); pttStop();
+  };
+  mic.addEventListener('pointerup', release); mic.addEventListener('pointercancel', release); mic.addEventListener('pointerleave', release);
 }
 function clearVoiceReview(discard = false) {
   voice.pendingSpeak = false; $('#voiceReview')?.classList.add('hidden');
@@ -2240,16 +2442,23 @@ async function startBargeIn() {
 }
 /* 8.13 (owner): Standard (base) doesn't understand Hindi well (measured: wrong script or translated into English). When it hears
    Hindi, Urdu-script or another Indian language, Abhi offers once to switch to More accurate; nothing downloads unless you agree. */
+/* 10.2 (owner: "desktop doesn't hear my voice as accurately as the phone"): the same one-time offer also comes after
+   UNSURE_LIMIT clips in a row that Whisper itself was unsure about (confidence below UNSURE_BELOW) on Standard. */
 const SUGGEST_LS = 'abhify_suggest_accurate_v1';
-function suggestAccurate(status, r, asked) {                              // pure (tested)
-  return Boolean(status && status.model === 'base' && !asked && r && r.text && ['hi', 'ur', 'mr', 'pa', 'bn', 'gu'].includes(r.language));
+const UNSURE_BELOW = -0.75, UNSURE_LIMIT = 3;
+function suggestAccurate(status, r, asked, unsure = 0, limit = 3) {       // pure (tested); limit = UNSURE_LIMIT
+  if (!(status && status.model === 'base' && !asked && r && r.text)) return false;
+  return ['hi', 'ur', 'mr', 'pa', 'bn', 'gu'].includes(r.language) || unsure >= limit;
 }
 function maybeSuggestAccurate(r) {
-  if (!suggestAccurate(voice.status, r, store.get(SUGGEST_LS))) return;
+  if (r && r.text) voice.unsure = (typeof r.confidence === 'number' && r.confidence < UNSURE_BELOW) ? (voice.unsure || 0) + 1 : 0;
+  if (!suggestAccurate(voice.status, r, store.get(SUGGEST_LS), voice.unsure || 0, UNSURE_LIMIT)) return;
   store.set(SUGGEST_LS, '1');
   const small = (voice.status.choices || []).find((c) => c.model === 'small');
+  const hindi = ['hi', 'ur', 'mr', 'pa', 'bn', 'gu'].includes(r.language);
   const el = addMsg('bot', '');
-  el.querySelector('.bubble').innerHTML = `<div class="app-reply" role="status"><p>🎙 I heard Hindi. The <b>More accurate</b> speech model understands Hindi and Hinglish much better than Standard and still works offline${small && !small.installed ? ` (one-time download, about ${small.mb} MB)` : ''}.</p>
+  el.querySelector('.bubble').innerHTML = `<div class="app-reply" role="status"><p>🎙 ${hindi ? 'I heard Hindi. The <b>More accurate</b> speech model understands Hindi and Hinglish much better than Standard'
+    : "I wasn't sure what I heard a few times. The <b>More accurate</b> speech model understands accents, names and fast speech much better than Standard"} and still works offline${small && !small.installed ? ` (one-time download, about ${small.mb} MB)` : ''}.${hindi ? '' : ' Setting the language you speak in Settings → Voice also helps.'}</p>
     <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-stt-accurate="yes">Switch to More accurate</button><button type="button" class="btn btn-ghost btn-sm" data-stt-accurate="no">Not now</button></div></div>`;
 }
 document.addEventListener('click', async (e) => {
@@ -2448,7 +2657,7 @@ function bindNaturalVoice() {
 
 async function renderVoiceSettings() {
   const box = $('#voiceSettings'); if (!box || $('#settingsSheet').classList.contains('hidden')) return;
-  $('#setVoiceEngine').value = state.voiceEngine; $('#setSpeak').value = state.speakMode; $('#setHandsFree').checked = state.handsFree; if ($('#setSpeechLang')) $('#setSpeechLang').value = speechLang().choice; if ($('#setBargeIn')) $('#setBargeIn').checked = bargeOn();
+  $('#setVoiceEngine').value = state.voiceEngine; $('#setSpeak').value = state.speakMode; $('#setHandsFree').checked = state.handsFree; if ($('#setSpeechLang')) $('#setSpeechLang').value = speechLang().choice; if ($('#setPttKey')) $('#setPttKey').value = pttKey(); if ($('#setBargeIn')) $('#setBargeIn').checked = bargeOn();
   const backend = transcriberReachable();
   const st = backend ? await voiceStatus() : null;
   const line = $('#voiceEngineStatus'), dl = $('#voiceSetDl');
@@ -2517,7 +2726,7 @@ async function testPrivacyFirewall() {
 
 /* 8.13 "What's new": once after an update (a browser that already held Abhify.AI data), never on a new install.
    9.2 (owner): this version's features, shown once for every new build (rev = the build). */
-const WHATS_NEW = { version: '10.1', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };
+const WHATS_NEW = { version: '10.4', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };
 function whatsNewDue(seen, hadData, version = WHATS_NEW.version) { return seen !== version && (Boolean(seen) || hadData); }   // pure (tested)
 function initWhatsNew() {
   const card = $('#whatsNew'); if (!card) return;
@@ -2527,7 +2736,7 @@ function initWhatsNew() {
   $('#whatsNewVer').textContent = WHATS_NEW.version; card.classList.remove('hidden');
   const done = () => { store.set(WHATS_NEW.key, WHATS_NEW.rev); card.classList.add('hidden'); };
   $('#whatsNewOk').addEventListener('click', done);
-  $('#whatsNewVoice').addEventListener('click', () => { done(); store.set('abhify_set_cat', 'data'); openSettings(); });   // 10.1: Security and Recovery
+  $('#whatsNewVoice').addEventListener('click', () => { done(); store.set('abhify_set_cat', 'personal'); openSettings(); });   // 10.4: Settings → Personalization → Appearance (Reduce animations)
 }
 
 /** 8.13: Settings → Voice → Speech model (Standard / More accurate / Most accurate). Choosing saves; Download fetches it. */
@@ -2552,7 +2761,8 @@ function bindVoice() {
   bindNaturalVoice();
   $('#setWhisperModel')?.addEventListener('change', (e) => chooseWhisper(e.target.value));   // 8.13                                                   // 8.9 natural voice (Piper) settings
   $('#voiceFab').addEventListener('click', () => startListening('command'));
-  $('#chatMic').addEventListener('click', () => startListening('dictate'));
+  $('#chatMic').addEventListener('click', () => { if (ptt.suppressClick) { ptt.suppressClick = false; return; } startListening('dictate'); });   // 10.3: a hold is not also a click
+  wirePushToTalk();
   $('#voiceStop').addEventListener('click', () => { voice.conversation = false; stopListening(); });
   $('#voiceCancelRec')?.addEventListener('click', () => { voice.conversation = false; stopListening(true); });
   $('#voiceDl').addEventListener('click', downloadVoiceModel);
@@ -2581,6 +2791,10 @@ function bindVoice() {
   $('#setTtsVoice').addEventListener('change', (e) => { saveVoiceProfile({ voiceURI: e.target.value }); renderVoiceProfile(); });
   $('#setBargeIn')?.addEventListener('change', (e) => { store.set(BARGE_LS, e.target.checked ? '1' : '0'); if (!e.target.checked) stopBargeIn(); });   // 8.11
   $('#setSpeechLang')?.addEventListener('change', (e) => { store.set(VOICE_LS.speechLang, e.target.value); voice.lastLang = null; });   // 9.9
+  $('#setPttKey')?.addEventListener('change', (e) => store.set(VOICE_LS.ptt, e.target.value));   // 10.3 (P2)
+  $('#benchDetails')?.addEventListener('toggle', (e) => { if (e.target.open) import('./bench-ui.js').then((m) => m.render()).catch(() => {}); });   // 10.3 (P4)
+  if (PLATFORM === 'web') $('#benchDetails')?.classList.add('hidden');
+  $('#vocabDetails')?.addEventListener('toggle', (e) => { if (e.target.open) import('./vocab-ui.js').then((m) => { vocabModule = m; return m.render(); }).catch(() => {}); });   // 10.3 (P1)
   $('#setHandsFree').addEventListener('change', (e) => { state.handsFree = e.target.checked; store.set(VOICE_LS.handsFree, state.handsFree ? '1' : '0'); if (!state.handsFree) voice.conversation = false; });
   $('#voiceTestTts').addEventListener('click', () => speak(previewText(), 'test'));
   navigator.mediaDevices?.addEventListener?.('devicechange', () => renderVoiceSettings());
@@ -2631,7 +2845,7 @@ function providerCardHtml(p, { compact = false, busy = '', err = '' } = {}) {
       <p class="small">${esc(p.cost_note || '')}</p><p class="muted small">${esc(p.privacy_note || '')}</p>
       <label class="field small">API key<input class="input" type="password" data-prov-in="key" placeholder="${esc(p.key_hint || '')}" autocomplete="off" spellcheck="false"></label>
       ${error}<div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-prov-act="connect" ${isBusy ? 'disabled' : ''}>${isBusy ? 'Testing the key…' : 'Test and save'}</button>
-      ${p.get_key_url ? `<a class="small" href="${esc(p.get_key_url)}" target="_blank" rel="noopener noreferrer">Get a key</a>` : ''}</div></div>`;
+      ${p.get_key_url ? `<a class="small link-target" href="${esc(p.get_key_url)}" target="_blank" rel="noopener noreferrer">Get a key</a>` : ''}</div></div>`;
   }
   const opts = (p.models || []).slice(0, 300).map((m) => `<option value="${esc(m.id)}" ${m.id === p.model ? 'selected' : ''}>${esc(m.id)}${m.note ? ` (${esc(m.note)})` : ''}</option>`).join('');
   const when = p.last_check || p.last_ok;
@@ -2687,12 +2901,12 @@ function rerenderProviders() {
 const DATASYNC_VISIBLE = false;
 let dataSyncModule = null;
 async function openDataSync() {
-  closePages?.(); openSheet('dataSyncSheet'); $('#dataSyncBody').innerHTML = skeleton(3);
+  closePages?.(); openSheet('dataSyncSheet'); $('#dataSyncBody').innerHTML = skeleton(4, 'list');
   try { dataSyncModule ??= await import('./datasync-ui.js'); dataSyncModule.bind(); await dataSyncModule.open(); }
   catch (e) { $('#dataSyncBody').innerHTML = stateHtml('error', "Couldn't open Data & Sync", e.message); }
 }
 async function openProviders() {
-  closePages?.(); openSheet('providersSheet'); $('#providersBody').innerHTML = skeleton(3);
+  closePages?.(); openSheet('providersSheet'); $('#providersBody').innerHTML = skeleton(4, 'list');
   await loadProviders(); rerenderProviders();
 }
 async function providerAction(card, act) {
@@ -2910,11 +3124,24 @@ async function wakeTick() {
   voskManage();                                                             // 8.11: Vosk listens through this window
   if (!$('#settingsSheet').classList.contains('hidden')) renderWakeSettings();
 }
+/* 10.2 (P2): once a second while the wake word is on (detection speed unchanged), while a wake-started interaction or a
+   wake test runs, and while Settings is open (its wake section shows the live state); otherwise every 15 s, which is
+   enough for the chip. Turning the wake word on (wakeSave) and opening Settings restart the loop at once. One timer only. */
+const WAKE_FAST_MS = 1000, WAKE_IDLE_MS = 15000;
+function wakeDelay() {
+  const on = Boolean(wake.status?.settings?.enabled) || wake.active || wake.testing || !$('#settingsSheet').classList.contains('hidden');
+  return on ? WAKE_FAST_MS : WAKE_IDLE_MS;
+}
 function wakeLoop() {
-  clearInterval(wake.poll); wake.poll = 0;
+  clearTimeout(wake.poll); wake.poll = 0;
   if (!wakeHere()) return;
-  wakeTick();
-  wake.poll = setInterval(() => { if (!document.hidden) wakeTick(); }, 1000);
+  const step = async () => {
+    if (!document.hidden) { try { await wakeTick(); } catch { /* shown on the next tick */ } }
+    if (!wakeHere()) { wake.poll = 0; return; }
+    wake.poll = setTimeout(step, wakeDelay());
+  };
+  wake.poll = -1;                                                           // running: the first tick is in flight
+  step();
 }
 /** After a wake-started interaction ends (not listening, not speaking, no answer pending), the engine listens again. */
 function wakeMaybeResume() {
@@ -3350,6 +3577,7 @@ function applyServerProgress(p) {
 }
 
 function openSettings() {
+  if (wake.poll) setTimeout(wakeLoop, 0);                                   // 10.2 (P2): the wake section shows the live state
   buildSettingsCats(); showSettingsCat(store.get('abhify_set_cat') || 'personal'); renderAppearance();   // 8.12
   renderPrivacyFirewall().catch(() => {});                              // 9.0
   $('#setName').value = state.userName;
@@ -3484,8 +3712,19 @@ function syncTabUrl(name) {
   } catch { /* file:// or a locked-down browser: the page still works */ }
 }
 
-function switchTab(name) {
+const TAB_SCROLL = {};                                          // 10.2 (P1/P3): Home and Study keep their place
+/** 10.4 (P6): after a keyboard switch the new page's heading takes focus (a screen reader reads where you are, and Tab
+ *  continues from the top of the page). A mouse or touch switch leaves focus alone; Assistant focuses its message box. */
+function focusPageHeading(name) {
+  const h = document.querySelector(`#tab-${name} h1, #tab-${name} h2`); if (!h) return;
+  if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1');
+  h.focus({ preventScroll: true });
+}
+function switchTab(name, opts = {}) {
+  const tSwitch = performance.now();                              // 10.2 (P5): until the page is drawn (two frames later)
+  requestAnimationFrame(() => requestAnimationFrame(() => perfMark('switch', performance.now() - tSwitch, { tab: name })));
   if (name !== 'news' && reader.owner === 'news') reader.stop();   // leaving News ends its read-aloud (documented behaviour)
+  if (current === 'home' || current === 'study') TAB_SCROLL[current] = $('#content').scrollTop;
   current = name;
   syncTabUrl(name);
   const primary = (name === 'interview' || name === 'mcq') ? 'study' : name;   // next build: QB and MCQs live under Study
@@ -3493,8 +3732,8 @@ function switchTab(name) {
   $$('.panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${name}`));
   document.body.classList.toggle('on-chat', name === 'chat');
   closePages();                                                   // a tab click leaves a full-page section
-  $('#content').scrollTop = 0;
-  if (name === 'home') renderHome();
+  $('#content').scrollTop = name === 'home' || name === 'study' ? (TAB_SCROLL[name] || 0) : 0;
+  if (name === 'home') refreshHome(false);
   if (name === 'interview' && !loaded.interview) {
     loaded.interview = true; renderQuestions();
     if (!state.questions.length && state.online) generateQuestions();
@@ -3505,11 +3744,18 @@ function switchTab(name) {
   if (name === 'chat') {
     if (!loaded.chat) { loaded.chat = true; loadChatHistory(); }
     setTimeout(() => $('#chatText').focus({ preventScroll: true }), 50);
-  }
+  } else if (opts.keyboard) requestAnimationFrame(() => focusPageHeading(name));
 }
 
+/* 10.2: entry animations play once per item (styles.css .entered): a tab switch no longer replays the chat bubbles,
+   news cards or Home's cards, which used to slide in again on every visit. New items still animate when they arrive. */
+const ENTRY_ANIMS = new Set(['msgIn', 'wnIn']);
+document.addEventListener('animationend', (e) => {
+  if (ENTRY_ANIMS.has(e.animationName) && e.target.matches?.('.msg, .ncard, .model-rec, .whats-new')) e.target.classList.add('entered');
+});
+
 function bindEvents() {
-  $$('.tab').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  $$('.tab').forEach((b) => b.addEventListener('click', (e) => switchTab(b.dataset.tab, { keyboard: e.detail === 0 })));   // 10.4: detail 0 = Enter/Space
   bindStudyMore();
   bindShell(); bindHome(); watchPages();
   $('#newsRefresh').addEventListener('click', () => (news.query ? newsSearch(news.query) : newsOpen(news.cat, true)));
@@ -3615,6 +3861,10 @@ async function boot() {
   setNameUI();
   updateProgressPill();
   bindEvents();
+  homeReserve();                                                      // 10.4 (P3): before Home is first drawn
+  // 10.4 (P3): Home's local-only sections (shortcuts, Today with Abhi, Your review) start drawing now, while the
+  // connection check runs, instead of after it; refreshHome draws them again with the same content.
+  if ($('#tab-home')?.classList.contains('active')) { renderHub(); renderHome80(); }
   tickClock(); setInterval(tickClock, 15000);
 
   // Service worker (needs http/https; skipped when opened as a local file)
@@ -3915,28 +4165,41 @@ async function samplePerf() {
     const g = p.gpus[0];
     const tile = (acc, k, v, sub) => `<div class="perf-tile" data-acc="${acc}"><span class="k">${k}</span><b>${v}</b><small class="muted">${sub}</small>
       <span class="meter"><i style="width:${Math.min(100, Math.max(0, parseFloat(v) || 0))}%"></i></span></div>`;
-    $('#perfStats').innerHTML = tile('chat', 'CPU', `${Math.round(p.cpu_percent)}%`, 'all cores') +
+    putHtml($('#perfStats'), tile('chat', 'CPU', `${Math.round(p.cpu_percent)}%`, 'all cores') +
       tile('docs', 'RAM', `${Math.round(p.ram_percent)}%`, `${p.ram_used_gb} of ${p.ram_total_gb} GB`) +
       (g ? tile('study', 'GPU', `${g.util_percent}%`, esc(g.name)) + tile('memory', 'VRAM', `${Math.round(g.vram_used_gb / g.vram_total_gb * 100)}%`, `${g.vram_used_gb} of ${g.vram_total_gb} GB`)
-        : '<div class="perf-tile"><span class="k">GPU</span><b>–</b><small class="muted">No NVIDIA GPU reported (nvidia-smi not found)</small></div>');
-    $('#perfLoaded').innerHTML = !p.ollama ? '<div class="muted small">Ollama isn\'t reachable.</div>'
+        : '<div class="perf-tile"><span class="k">GPU</span><b>–</b><small class="muted">No NVIDIA GPU reported (nvidia-smi not found)</small></div>'));
+    putHtml($('#perfLoaded'), !p.ollama ? '<div class="muted small">Ollama isn\'t reachable.</div>'
       : p.loaded.length ? p.loaded.map((m) => `<div class="list-item"><div class="text"><b>${esc(m.name)}</b>${m.chat ? '' : ' <span class="tag">embedding</span>'}
           <div class="meta">${m.vram_gb} GB in GPU memory of ${m.size_gb} GB · unloads ${m.unloads_at ? new Date(m.unloads_at).toLocaleTimeString() : 'when Ollama decides'}</div></div></div>`).join('')
-      : '<div class="muted small">No model is loaded right now (Ollama loads one on the next question).</div>';
+      : '<div class="muted small">No model is loaded right now (Ollama loads one on the next question).</div>');
     const l = p.last_inference;
-    $('#perfLast').innerHTML = l ? `<b>${esc(l.model)}</b> · ${l.tokens_per_second} tokens/s · ${l.output_tokens} tokens · ${l.total_seconds} s total` +
-      (l.load_seconds > 0.5 ? ` (of which ${l.load_seconds} s loading the model)` : '') : 'No answer yet since the backend started.';
+    putHtml($('#perfLast'), l ? `<b>${esc(l.model)}</b> · ${l.tokens_per_second} tokens/s · ${l.output_tokens} tokens · ${l.total_seconds} s total` +
+      (l.load_seconds > 0.5 ? ` (of which ${l.load_seconds} s loading the model)` : '')
+      + `<br>First words after ${Math.round(((l.load_seconds || 0) + (l.prompt_seconds || 0)) * 100) / 100} s (model preparation ${l.load_seconds ?? '–'} s, reading the question ${l.prompt_seconds ?? '–'} s) · ${esc(new Date(l.at * 1000).toLocaleTimeString())}`
+      : 'No answer yet since the backend started.');
     const sp = await api('/models/speed', { timeout: 5000 }).catch(() => null);          // 8.8 speed by model
     const rows = Object.entries(sp?.models || {}).sort((a, b) => (b[1].tps || 0) - (a[1].tps || 0));
-    $('#perfSpeed').innerHTML = rows.length ? rows.map(([name, m]) => `<div class="list-item"><div class="text"><b>${esc(name)}</b>
+    putHtml($('#perfSpeed'), rows.length ? rows.map(([name, m]) => `<div class="list-item"><div class="text"><b>${esc(name)}</b>
         <div class="meta">${m.tps} tokens/s · first words after ${m.first_s ?? '–'} s · ${m.answers} answer${m.answers === 1 ? '' : 's'} measured</div></div></div>`).join('')
-      : '<div class="muted small">No speeds measured yet. Each local answer adds one.</div>';
-  } catch (e) { $('#perfStats').innerHTML = `<p class="small err">${esc(e.message)}</p>`; }
+      : '<div class="muted small">No speeds measured yet. Each local answer adds one.</div>');
+  } catch (e) { putHtml($('#perfStats'), `<p class="small err">${esc(e.message)}</p>`); }
 }
-function openPerf() {
-  if (!openPerf.wired) { openPerf.wired = true; $('#perfSpeedClear')?.addEventListener('click', async () => { if (confirm('Reset the measured speeds of all models?')) { await api('/models/speed', { method: 'DELETE' }).catch((e) => toast(e.message)); samplePerf(); } }); }
-  closePages(); openSheet('perfSheet'); samplePerf();                // one page at a time, from any path (Settings, launcher, System)
-  clearInterval(perfTimer); perfTimer = setInterval(() => { if ($('#perfSheet').classList.contains('hidden')) { clearInterval(perfTimer); perfTimer = null; } else samplePerf(); }, 3000);
+let perfModule = null;   // 10.2 (P5): the Performance Center (perf-ui.js)
+async function openPerf() {
+  closePages(); openSheet('perfSheet');                              // one page at a time, from any path (Settings, launcher, System)
+  try {
+    perfModule ??= await import('./perf-ui.js');
+    if (!openPerf.wired) {
+      openPerf.wired = true; perfModule.wirePerfCenter();
+      $('#perfSpeedClear')?.addEventListener('click', async () => { if (confirm('Reset the measured speeds of all models?')) { await api('/models/speed', { method: 'DELETE' }).catch((e) => toast(e.message)); samplePerf(); } });
+    }
+    perfModule.renderPerfCenter();
+  } catch (e) { toast(`Couldn't open the Performance Center: ${e.message}`); }
+  clearInterval(perfTimer); perfTimer = null;
+  if (PLATFORM === 'web' || state.engine === 'device' || state.apiBase === null || state.remote) return;   // the computer's live numbers: Windows only
+  samplePerf();
+  perfTimer = setInterval(() => { if ($('#perfSheet').classList.contains('hidden')) { clearInterval(perfTimer); perfTimer = null; } else samplePerf(); }, 3000);
 }
 
 /* ---------- 7f. THE AI ORB (dev.8) ----------
@@ -4347,6 +4610,12 @@ async function agentOffer(text, speakAnswer) {
 
 let commandModule = null;
 /** 10.0 dev.3: the command center (command-ui.js); true when the message was a command. A failure never blocks the chat. */
+/** 10.3: the last question and answer of this chat (the raw answer text), for follow-ups; reset with a new chat. */
+let lastTurn = null;
+let assistModule = null;
+async function assistRoute(text, speakAnswer) {
+  try { assistModule ??= await import('./assist-ui.js'); return await assistModule.route(text, { speakAnswer, prev: lastTurn }); } catch { return null; }
+}
 async function commandCenter(text, speakAnswer) {
   try { commandModule ??= await import('./command-ui.js'); return await commandModule.handle(text, speakAnswer); } catch { return false; }
 }
@@ -4380,7 +4649,7 @@ async function openTasks(preset = null) {
   $('#taskTemplates').innerHTML = tasks.templates.map((t) => `<button class="task-tpl" role="radio" aria-checked="${tasks.tpl === t.id}" data-tpl="${t.id}" data-acc="${acc[t.id]}">
       <b>${esc(t.title)}</b><small>${t.steps.map(esc).join(' → ')}</small></button>`).join('');
   $('#taskModel').innerHTML = `<option value="">Default (${esc(state.models.def || 'configured model')})</option>` +
-    state.models.list.map((m) => `<option value="${esc(m.name)}" ${state.chatModel === m.name ? 'selected' : ''}>${esc(m.name)}${m.parameter_size ? ` · ${esc(m.parameter_size)}` : ''}</option>`).join('');
+    state.models.list.map((m) => `<option value="${esc(m.name)}" ${state.chatModel === m.name ? 'selected' : ''}>${esc(m.name)}${m.parameter_size ? ` · ${esc(m.parameter_size)}` : ''}${ollamaWhere(m)}</option>`).join('');
   renderTaskHistory();
   if (tasks.preset) { $('#taskView').classList.add('hidden'); pickTemplate(tasks.preset.template || 'summary'); }
 }
@@ -4576,6 +4845,7 @@ async function mediaAct(e) {
     closeSheet('knowledgeSheet'); newChat(); switchTab('chat');
     const box = $('#chatText');
     box.value = `Summarize this transcript of "${r.name}" and list the key points and any action items:\n\n${r.text.slice(0, 12000)}`;
+    window.abhifyMediaText = { kind: 'transcript', text: r.text.slice(0, 12000) };   // 10.4.0-dev.2 (H3): private, kept on this computer
     box.dispatchEvent(new Event('input')); box.focus();
   }
 }
@@ -4867,43 +5137,127 @@ function homeStatusHtml(h, models) {
     + cell('Knowledge', h.knowledge_chunks != null ? `${h.knowledge_chunks} sections` : 'not connected', h.knowledge_chunks > 0 ? true : null)
     + cell('Internet', h.internet ? 'available' : 'offline', !!h.internet);
 }
-async function renderHome() {
+/* 10.2 (P1): Home loads its cards once and then at most once a minute on its own (a revisit or a connection check within a
+   minute shows what is there and updates only the status parts). renderHome() itself still reloads at once: it is what an
+   action that changes a card calls (Abhi actions, Undo, the hub sheet, a new name). Overlapping loads are merged: a load
+   asked for while one runs waits for it and, if forced, runs once more after it. */
+const HOME_TTL = 60000;
+const homeLoad = { at: 0, running: null, again: false, count: 0 };
+// the Web app's Home reads this browser's own records (no requests), so it is simply drawn again on each visit, as before
+const homeLocalOnly = () => PLATFORM === 'web' || state.engine === 'device' || state.apiBase === null;
+function refreshHome(force = false) {
+  if (!$('#tab-home')) return Promise.resolve();
+  if (homeLoad.running) { if (force) homeLoad.again = true; return homeLoad.running; }
+  if (!force && !homeLocalOnly() && homeLoad.at > dataChangedAt && Date.now() - homeLoad.at < HOME_TTL) { renderHomeStatus(); return Promise.resolve(); }
+  homeLoad.running = (async () => {
+    const t0 = performance.now(), started = Date.now();
+    try {
+      await renderHomeNow(); homeLoad.at = started; homeLoad.count++; perfMark('home', performance.now() - t0);
+      if (homeLoad.count === 1) homeSettle();                            // 10.4 (P3)
+      // 10.2 (P5): start-up = from opening the window until Home first showed its cards (performance.now() starts at 0)
+      if (!PERF.started && (homeLocalOnly() || state.online)) { PERF.started = true; perfMark('startup', performance.now()); }
+    }
+    finally { homeLoad.running = null; }
+    if (homeLoad.again) { homeLoad.again = false; await refreshHome(true); }
+  })();
+  return homeLoad.running;
+}
+function renderHome() { return refreshHome(true); }
+/* 10.4 (P3) Home keeps its shape while it loads. The sections that fill in after start-up (shortcuts, Today with Abhi, the
+   review, the cards' lists, the briefing) used to start empty and push everything below them down (layout shift 0.2-0.7 at
+   600 px and wider). Home now reserves the height each section had the last time at this width (heights only, never
+   content: nothing private is copied into browser storage) with a still placeholder, and lets go once the real content
+   is in. A first start (nothing remembered yet) behaves as before. */
+const HOME_SHAPE_LS = 'abhify_home_shape_v1';
+const HOME_SHAPE_IDS = ['offlineBanner','homeShortcuts','homeHub','homeReview','homeRecent','planOut','homeProjectsList','homeNews','briefingOut'];   // keep in step with index.html
+/** The element whose content replaces the placeholder: the banner's text, or the section itself. */
+const homeShapeBox = (id) => (id === 'offlineBanner' ? document.getElementById('offlineText') : document.getElementById(id));
+const homeShape = { reserved: false, settled: false };
+/** Pure: the width band heights are remembered for (40 px steps of the Home page's width). */
+function homeShapeBand(width) { return String(Math.round(Math.max(0, Number(width) || 0) / 40)); }
+function homeReserve() {
+  const home = $('#tab-home'); if (!home || homeShape.reserved) return;
+  homeShape.reserved = true;
+  if (document.documentElement.dataset.homeReserved) return;          // index.html already did it before the first paint
+  const saved = store.json(HOME_SHAPE_LS, {})[homeShapeBand(home.clientWidth || innerWidth)];
+  if (!saved) return;
+  for (const id of HOME_SHAPE_IDS) {
+    const el = document.getElementById(id), h = Number(saved[id]) || 0;
+    if (!el || h < 8 || el.classList.contains('user-hidden') || el.closest('.user-hidden')) continue;
+    el.style.minHeight = `${Math.min(h, 1600)}px`; el.dataset.reserved = '1'; el.setAttribute('aria-busy', 'true');
+    if (el.classList.contains('hidden')) { el.classList.remove('hidden'); el.dataset.wasHidden = '1'; }
+    const box = homeShapeBox(id);
+    if (box && (id === 'offlineBanner' || !box.textContent.trim())) box.innerHTML = '<div class="home-skel" aria-hidden="true"><span class="skel-line"></span><span class="skel-line short"></span></div>';
+  }
+}
+/** After Home's first load: let go of the reserved space and remember each section's real height for next time. */
+async function homeSettle() {
+  if (homeShape.settled) return; homeShape.settled = true;
+  const home = $('#tab-home'); if (!home) return;
+  const until = Date.now() + 4000;                                    // sections that finish a little later (the review)
+  while (Date.now() < until && HOME_SHAPE_IDS.some((id) => homeShapeBox(id)?.querySelector(':scope > .home-skel'))) await new Promise((r) => setTimeout(r, 150));
+  const heights = {};
+  for (const id of HOME_SHAPE_IDS) {
+    const el = document.getElementById(id); if (!el) continue;
+    if (el.dataset.reserved) {
+      el.style.minHeight = ''; delete el.dataset.reserved; el.removeAttribute('aria-busy');
+      const box = homeShapeBox(id);
+      if (box?.querySelector(':scope > .home-skel')) { box.innerHTML = ''; if (el.dataset.wasHidden) el.classList.add('hidden'); }   // nothing came: as before
+      delete el.dataset.wasHidden;
+    }
+    heights[id] = el.classList.contains('hidden') || el.classList.contains('user-hidden') ? 0 : Math.round(el.getBoundingClientRect().height);
+  }
+  if (!home.clientWidth) return;                                     // Home wasn't on screen: nothing true to remember
+  const all = store.json(HOME_SHAPE_LS, {}); all[homeShapeBand(home.clientWidth)] = heights;
+  const keys = Object.keys(all); if (keys.length > 16) delete all[keys[0]];
+  store.set(HOME_SHAPE_LS, JSON.stringify(all));
+}
+/** Sets innerHTML only when the markup changed, so an unchanged card keeps its nodes (focus, open menus, scroll). */
+function putHtml(el, html) { if (!el || el._html === html) return; el.innerHTML = html; el._html = html; }
+/** The parts of Home that need no request: greeting, date, the status card, counts and saved headlines. */
+function renderHomeStatus() {
   if (!$('#tab-home')) return;
   const n = displayName();
   $('#homeGreet').textContent = n ? `${greeting()}, ${n}` : greeting();
   $('#homeDate').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  renderHub();                                                          // 7.5: Today with Abhi (desktop and Web)
-  renderHome80();                                                       // 8.0: shortcuts + model recommendation
   const p = state.progress;
   $('#homeQuizScore').textContent = `${p.mcq_correct || 0} / ${p.mcq_total || 0} correct`;
   $('#homeQuizMeta').textContent = p.streak_days > 1 ? `${p.streak_days}-day streak · start a new round` : 'Start a round of multiple-choice questions';
   $('#homeInterviewCount').textContent = state.questions.length ? `${state.questions.length} saved question${state.questions.length === 1 ? '' : 's'}` : 'Questions with model answers';
   const cached = store.json(LS.news, null);
   const items = (news.result && news.result.articles && news.result.articles.length) ? news.result.articles : (cached && cached.items) || [];
-  $('#homeNews').innerHTML = items.length ? items.slice(0, 3).map((x) => `<li>${esc(x.title)}</li>`).join('')
-    : '<li class="muted">No saved headlines yet. Open News to load them.</li>';
+  putHtml($('#homeNews'), items.length ? items.slice(0, 3).map((x) => `<li>${esc(x.title)}</li>`).join('')
+    : '<li class="muted">No saved headlines yet. Open News to load them.</li>');
   const h = state.health;
   $('#homeKnowledgeCount').textContent = h && h.knowledge_chunks != null ? `${h.knowledge_chunks} indexed sections` : 'Not connected';
   $('#homeStatusText').textContent = state.engine === 'device' ? 'Runs in this browser' : $('#statusText').textContent;
-  $('#homeStatusGrid').innerHTML = state.engine === 'device' ? '' : homeStatusHtml(h, state.models);
+  putHtml($('#homeStatusGrid'), state.engine === 'device' ? '' : homeStatusHtml(h, state.models));
   $('#homeStatusModel').textContent = state.engine === 'device' ? 'Abhify Lite' : (h ? '' : 'Start the Abhify.AI app on your computer to see its models.');
   $('#homeModel').textContent = state.engine === 'device' ? 'Starts a new chat in this browser.' : `Starts a new chat${state.models.def ? ` with ${state.models.def}` : ''} · runs on this computer.`;
+}
+/** Everything on Home, cards included (call refreshHome / renderHome rather than this). */
+async function renderHomeNow() {
+  if (!$('#tab-home')) return;
+  renderHomeStatus();
+  const side = [renderHub(), renderHome80()];                          // 7.5 Today with Abhi; 8.0 shortcuts + model recommendation
   if (state.engine !== 'device' && state.apiBase !== null && !state.remote) {
-    try {
-      const conversations = ((await api('/conversations')).conversations || []).filter((c) => c.messages !== 0);   // 6.1: a chat stopped before its first answer is empty
-      $('#homeRecent').innerHTML = homeRecentHtml(conversations);
+    // the cards' requests run side by side (they used to wait for one another)
+    const [conv, proj] = await Promise.allSettled([api('/conversations'), api('/projects?archived=false', { timeout: 8000 })]);
+    if (conv.status === 'fulfilled') {
+      const conversations = (conv.value.conversations || []).filter((c) => c.messages !== 0);   // 6.1: a chat stopped before its first answer is empty
+      putHtml($('#homeRecent'), homeRecentHtml(conversations));
       $('#homeContinue').dataset.thread = conversations[0] ? conversations[0].id : '';
-    } catch { $('#homeRecent').innerHTML = stateHtml('error', "Couldn't read your chats", 'The app on your computer is not reachable.', true); }
-    try { $('#homeProjectsList').innerHTML = homeProjectsHtml((await api('/projects?archived=false', { timeout: 8000 })).projects); }
-    catch { $('#homeProjectsList').innerHTML = stateHtml('empty', 'Projects are not available here', '', true); }
-    renderPlan();
-    renderHomeSuggestions();
-    renderBriefing();
+    } else putHtml($('#homeRecent'), failState(conv.reason, 'Your chats', true));          // 10.4 (P5): offline or an error, never "empty"
+    putHtml($('#homeProjectsList'), proj.status === 'fulfilled' ? homeProjectsHtml(proj.value.projects) : failState(proj.reason, 'Projects', true));
+    await Promise.allSettled([renderPlan(), renderHomeSuggestions(), renderBriefing(), ...side]);
   } else {
     const note = state.engine === 'device' ? 'Available with the Abhify.AI app on your computer.' : 'Connect to the Abhify.AI app on your computer.';
-    ['#homeRecent', '#homeProjectsList', '#planOut'].forEach((id) => { $(id).innerHTML = stateHtml('empty', 'Not available offline', note, true); });
+    // 10.4 (P5): on-device mode says "on your computer only" (unavailable here); no connection says offline
+    const kind = state.engine === 'device' ? 'unavailable' : 'offline', title = state.engine === 'device' ? 'On your computer only' : 'Not available offline';
+    ['#homeRecent', '#homeProjectsList', '#planOut'].forEach((id) => putHtml($(id), stateHtml(kind, title, note, true)));
     if (PLATFORM === 'web') renderWebBriefing();                          // 7.5: the Web app's own briefing from this browser's records
-    else $('#briefingOut').innerHTML = stateHtml('empty', 'Not available offline', note, true);
+    else $('#briefingOut').innerHTML = stateHtml(kind, title, note, true);
+    await Promise.allSettled(side);
   }
 }
 /* ---------- next build: Study → Discover, More, News language, briefing, universal search ---------- */
@@ -4942,7 +5296,7 @@ function renderMore() {
       ['MCQs', 'Practise from topics, your resume or any subject', () => switchTab('mcq'), 'study']]],
     ['AI & System', [['AI models', 'Installed models and what fits this computer', () => LAUNCH.models(), 'docs'],
       ['AI providers', 'Ollama (local) and optional cloud AI: Gemini, Groq, OpenRouter, custom', () => openProviders(), 'docs'],
-      ['Performance', 'CPU, memory, GPU and answer speed, measured live', () => openPerf(), 'docs'],
+      ['Performance', 'Start-up, page speed, response times and AI speed, measured on this device', () => openPerf(), 'docs'],
       ['System & data', 'Backups, updates, companion access and data folder', () => $('#openSystem').click(), 'docs']]],
     ['Settings & privacy', [['Settings', 'Your name, answer style, theme and connection', () => $('#settingsBtn').click(), 'chat'],
       ['AI personalization', 'Assistant name, voice & speech, wake word', () => openPersonalization(), 'chat'],
@@ -4954,9 +5308,9 @@ function renderMore() {
 }
 async function renderPlan() {
   const out = $('#planOut'); if (!out) return;
-  let p; try { p = await api('/plan', { timeout: 8000 }); } catch { out.innerHTML = stateHtml('error', "Couldn't read today's plan", '', true); return; }
-  out.innerHTML = p.entries.length ? `<ul class="b-list">${p.entries.slice(0, 5).map((e) => `<li>${esc(e.title)} <span class="muted">· ${esc(e.project)}</span></li>`).join('')}</ul><p class="muted small">${esc(p.note)}</p>`
-    : stateHtml('empty', 'Nothing planned', 'Next actions and open issues from your projects appear here.', true);
+  let p; try { p = await api('/plan', { timeout: 8000 }); } catch { putHtml(out, stateHtml('error', "Couldn't read today's plan", '', true)); return; }
+  putHtml(out, p.entries.length ? `<ul class="b-list">${p.entries.slice(0, 5).map((e) => `<li>${esc(e.title)} <span class="muted">· ${esc(e.project)}</span></li>`).join('')}</ul><p class="muted small">${esc(p.note)}</p>`
+    : stateHtml('empty', 'Nothing planned', 'Next actions and open issues from your projects appear here.', true));
 }
 async function renderSkills() {
   const out = $('#skillsOut'); if (!out) return;
@@ -5061,7 +5415,7 @@ async function localPersonalSearch(q) {
   const cm = await consentMod();
   if (!cm.allows('search.semantic.local')) return null;
   const od = await onDevice();
-  const words = q.toLowerCase().match(/[a-z0-9]{2,}/g) || [];
+  const words = q.toLowerCase().match(/[\p{L}\p{M}\p{N}]{2,}/gu) || [];     // 10.4.0-dev.2 (B8): Hindi and other scripts too
   const score = (text) => { const t = String(text || '').toLowerCase(); return words.filter((w) => t.includes(w)).length / (words.length || 1); };
   const prev = (text) => { const t = String(text || ''); const i = Math.max(0, t.toLowerCase().indexOf(words[0] || '') - 40); return (i ? '…' : '') + t.slice(i, i + 160); };
   const out = [];
@@ -5161,7 +5515,7 @@ function bindHomeSuggestions() {
 }
 function openConversation(id) {
   if (!id) { switchTab('chat'); return; }
-  state.threadId = id; store.set(LS.thread, id);
+  state.threadId = id; store.set(LS.thread, id); lastTurn = null;   // 10.3: follow-ups refer to the open chat only
   $('#chatLog').querySelectorAll('.msg').forEach((m, i) => { if (i > 0) m.remove(); });
   loadChatFiles(id);                                                           // 8.11
   loaded.chat = false; switchTab('chat');
@@ -5172,7 +5526,7 @@ async function openChatHistory() {
   if (!pop.classList.contains('hidden')) { pop.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); return; }
   pop.innerHTML = '<div class="pop-head">Recent conversations</div><div class="pad"><span class="skel-line"></span><span class="skel-line short"></span></div>';
   pop.classList.remove('hidden'); btn.setAttribute('aria-expanded', 'true');
-  if (state.engine === 'device' || state.apiBase === null || state.remote) { pop.innerHTML = '<div class="pop-head">Recent conversations</div>' + stateHtml('empty', 'History lives on your computer', 'Open Abhify.AI on the computer to see past chats.', true); return; }
+  if (state.engine === 'device' || state.apiBase === null || state.remote) { pop.innerHTML = '<div class="pop-head">Recent conversations</div>' + stateHtml('unavailable', 'History lives on your computer', 'Open Abhify.AI on the computer to see past chats.', true); return; }
   pop.innerHTML = `<div class="pop-head">Conversations</div>
     <div class="pad"><input type="search" id="histQ" placeholder="Search chat titles" aria-label="Search chat titles" maxlength="200"></div>
     <div id="histList"></div>`;
@@ -5184,13 +5538,14 @@ const histItem = (c) => `<button type="button" class="model-opt hist-item" role=
       <span class="opt-main"><b>${esc(c.title)}</b><small>${esc(`${c.messages} messages · ${agoText(c.updated_at)}`)}</small></span></button>`;
 async function loadHistoryPage(reset) {
   const box = $('#histList'); if (!box) return;
-  if (reset) { hist.next = 0; box.innerHTML = '<div class="pad"><span class="skel-line"></span></div>'; }
+  if (reset) { hist.next = 0; box.innerHTML = skeleton(4, 'list'); }           // 10.4 (P1): rows like the chat list
   let r;
   try { r = await api(`/conversations?limit=30&offset=${hist.next}${hist.q ? `&q=${encodeURIComponent(hist.q)}` : ''}`, { timeout: 8000 }); }
-  catch (e) { box.innerHTML = stateHtml('error', "Couldn't read your chats", e.message, true); return; }
+  catch (e) { box.innerHTML = failState(e, 'Your chats', true, { label: 'Try again', attr: 'data-hist-retry' }); return; }
   const items = (r.conversations || []).filter((c) => c.messages !== 0).map(histItem).join('');
   $('#histMore')?.remove();
-  if (reset) box.innerHTML = items || stateHtml('empty', hist.q ? 'No chat title matches' : 'No chats yet', '', true);
+  if (reset) box.innerHTML = items || (hist.q ? stateHtml('nomatch', 'No chat title matches', `Nothing found for "${hist.q}".`, true)
+    : stateHtml('empty', 'No chats yet', 'Your conversations will appear here.', true));
   else box.insertAdjacentHTML('beforeend', items);
   hist.next = r.next_offset;
   if (hist.next != null) box.insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-ghost btn-sm" id="histMore">Show older (${r.total - hist.next} more)</button>`);
@@ -5199,7 +5554,10 @@ document.addEventListener('input', (e) => {
   if (e.target.id !== 'histQ') return;
   clearTimeout(hist.timer); hist.timer = setTimeout(() => { hist.q = e.target.value.trim(); loadHistoryPage(true); }, 250);
 });
-document.addEventListener('click', (e) => { if (e.target.id === 'histMore') { e.stopPropagation(); loadHistoryPage(false); } });
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'histMore') { e.stopPropagation(); loadHistoryPage(false); }
+  else if (e.target.closest('[data-hist-retry]')) { e.stopPropagation(); loadHistoryPage(true); }
+});
 function bindActions() {
   $('#chatLog').addEventListener('click', async (e) => {
     const copy = e.target.closest('[data-copy]');
@@ -5384,7 +5742,7 @@ function renderModelPop() {
   } else {
     html += m.list.map((x) => {
       const sel = cur && (x.name === cur || x.name === `${cur}:latest`);
-      const meta = [x.parameter_size, x.quantization, x.size_gb ? `${x.size_gb} GB` : null].filter(Boolean).join(' · ');
+      const meta = [x.parameter_size, x.quantization, x.size_gb ? `${x.size_gb} GB` : null].filter(Boolean).join(' · ') + ollamaWhere(x);
       // 7.0: only what Ollama reports: in memory now (/api/ps), its capabilities (/api/show); "good for" only for known families
       const caps = (x.capabilities || []).filter((c) => ['vision', 'tools', 'thinking'].includes(c)).map((c) => `<span class="cap">${esc(c)}</span>`).join('');
       return `<button type="button" class="model-opt" role="option" aria-selected="${sel ? 'true' : 'false'}" data-model="${esc(x.name)}">
@@ -5520,6 +5878,22 @@ function renderModelAvail() {
     + (too.length ? `<details><summary class="small">Too large for this computer (${too.length})</summary>${too.map((r) => row(r, false)).join('')}</details>` : '');
 }
 
+/** 10.3 (P8): the best installed model for each kind of work (GET /models/advice). Shown, never applied: Use picks it for this chat. */
+async function renderTaskAdvice() {
+  const box = $('#taskAdviceBody'); if (!box) return;
+  if (PLATFORM === 'web' || state.apiBase === null || state.remote) { $('#taskAdvice')?.classList.add('hidden'); return; }
+  box.innerHTML = '<p class="muted small">Checking your models…</p>';
+  let a; try { a = await api('/models/advice', { timeout: 10000 }); } catch (e) { box.innerHTML = `<p class="muted small">Couldn't check your models: ${esc(e.message)}</p>`; return; }
+  box.innerHTML = (a.tasks || []).map((t) => `<div class="lib-row"><div class="lib-main"><span class="lib-title"><b>${esc(t.label)}</b>
+      ${t.pick ? `<span class="mono">${esc(t.pick.name)}</span>` : '<span class="muted">No installed model suits this</span>'}</span>
+      ${t.pick ? `<small class="muted">${esc((t.pick.reasons || []).join(' · '))}</small>` : ''}
+      ${t.not_installed ? `<small class="muted">Not installed: ${esc(t.not_installed.name)} (download ${t.not_installed.download_gb} GB) · ${esc(t.not_installed.reason || '')}</small>` : ''}
+      ${t.note ? `<small class="muted">${esc(t.note)}</small>` : ''}</div>
+      <div class="lib-acts">${t.pick ? `<button type="button" class="btn btn-ghost btn-sm" data-advice-use="${esc(t.pick.name)}" aria-label="Use ${esc(t.pick.name)} for this chat">Use</button>` : ''}</div></div>`).join('')
+    || '<p class="muted small">No local models are installed yet.</p>';
+  box.querySelectorAll('[data-advice-use]').forEach((b) => b.addEventListener('click', () => pickChatModel(b.dataset.adviceUse)));
+}
+
 function renderModelLib() {
   renderModelAvail();
   const m = state.models, list = $('#modelLibList'); if (!list) return;
@@ -5599,6 +5973,7 @@ function bindModelLib() {
     const f = b.dataset.hubF; hub.f.has(f) ? hub.f.delete(f) : hub.f.add(f); b.setAttribute('aria-pressed', String(hub.f.has(f))); b.classList.toggle('active', hub.f.has(f)); renderModelAvail();
   }));
   $('#modelLibRefresh').addEventListener('click', () => loadModels(true).then(() => { renderModelLib(); toast('Model list refreshed'); }));
+  $('#taskAdvice')?.addEventListener('toggle', (e) => { if (e.target.open) renderTaskAdvice(); });   // 10.3 (P8): checked when opened
   $('#modelLibSetup').addEventListener('click', () => { closeSheet('modelLibSheet'); $('#rerunSetup').click(); });
   $('#modelLibList').addEventListener('click', async (e) => {
     const act = e.target.closest('[data-lib-act]')?.dataset.libAct, name = e.target.closest('[data-lib]')?.dataset.lib;
@@ -5653,7 +6028,7 @@ function renderDefaultModelSetting() {
   f.classList.toggle('hidden', !show);
   if (!show) return;
   const sel = $('#setModel');
-  sel.innerHTML = m.list.map((x) => `<option value="${esc(x.name)}" ${x.default ? 'selected' : ''}>${esc(x.name)}${x.parameter_size ? ` · ${esc(x.parameter_size)}` : ''}</option>`).join('');
+  sel.innerHTML = m.list.map((x) => `<option value="${esc(x.name)}" ${x.default ? 'selected' : ''}>${esc(x.name)}${x.parameter_size ? ` · ${esc(x.parameter_size)}` : ''}${ollamaWhere(x)}</option>`).join('');
   sel.disabled = !m.list.length || m.locked;
   $('#setModelInfo').textContent = m.ollama === false ? (m.error || 'Ollama isn\'t reachable.')
     : !m.list.length ? 'No chat model installed. Install one in Models & setup.'
@@ -5704,6 +6079,7 @@ async function loadChatHistory() {
 }
 
 function newChat(project = null) {
+  lastTurn = null;                                                     // 10.3: follow-ups refer to this chat only
   state.threadId = null; store.set(LS.thread, ''); store.set(LS.deviceThread, '');
   state.chatModel = null; renderModelChip();                                   // new chats start on the default model
   clearChatFiles();                                                            // 8.11: a new chat starts without files
@@ -6042,7 +6418,7 @@ async function resetConsent() {
 /* -- memory & history manager -- */
 async function openMemory() {
   closeSheet('settingsSheet'); closePages(); openSheet('memorySheet');
-  $('#memoryList').innerHTML = skeleton(1);
+  $('#memoryList').innerHTML = skeleton(4, 'list');
   const local = consentIsLocal();
   ['#prefMemory', '#prefHistory', '#prefRetention'].forEach((s) => { const l = $(s)?.closest('label'); if (l) l.hidden = local; });
   if (local && $('#prefEarlierChats')) $('#prefEarlierChats').checked = store.get(LS.earlierChats) !== '0';     // 9.6 dev.2: this browser's
@@ -6057,7 +6433,7 @@ async function openMemory() {
       $('#prefRetention').value = String(prefs.history_retention_days);
     }
     await refreshMemories();
-  } catch (e) { $('#memoryList').innerHTML = `<p class="empty">Memory couldn't be loaded (${esc(e.message)}).</p>`; }
+  } catch (e) { $('#memoryList').innerHTML = failState(e, 'Memory', false, { label: 'Try again', attr: 'data-mem-retry' }); }   // 10.4.0-dev.2: offline or an error, with Try again
 }
 
 /* -- 7.3.3 personal memory management: one adapter (the computer's API, or this browser's store for the Web app) -- */
@@ -6162,7 +6538,7 @@ function renderMemories(list, local = false) {
         ${m.why && !m.purpose ? `<div class="meta">💡 ${esc(m.why)}</div>` : ''}
         <div class="meta mem-history" hidden></div></div>
       <div class="actions">
-        ${local ? '' : `<button class="mini-btn ${m.pinned ? 'on' : ''}" data-mem="pin" title="${m.pinned ? 'Unpin' : 'Pin: always use'}" aria-label="${m.pinned ? 'Unpin' : 'Pin'}">📌</button>`}
+        ${local ? '' : `<button class="mini-btn ${m.pinned ? 'on' : ''}" data-mem="pin" title="Pin: always use" aria-label="Pin" aria-pressed="${Boolean(m.pinned)}">📌</button>`}
         <button class="mini-btn" data-mem="edit" title="Edit" aria-label="Edit memory">✏️</button>
         <button class="mini-btn" data-mem="purpose" title="Purpose: why it is kept" aria-label="Set purpose">🎯</button>
         <select class="select mem-keep" data-mem-keep="1" aria-label="How long to keep this memory">
@@ -6170,7 +6546,7 @@ function renderMemories(list, local = false) {
         <button class="mini-btn" data-mem="history" title="History" aria-label="Show history">🕘</button>
         <button class="mini-btn" data-mem="delete" title="Delete" aria-label="Delete memory">🗑️</button>
       </div>
-    </div>`; }).join('') : '<p class="empty">No memories yet. Add one above, or say "remember that…" in chat.</p>';
+    </div>`; }).join('') : stateHtml('empty', 'No memories yet', 'Add one above, or say "remember that…" in chat.');   // 10.4.0-dev.2: the shared empty state
 }
 
 async function memoryAction(el) {
@@ -6180,7 +6556,9 @@ async function memoryAction(el) {
       if (!confirm('Delete this memory?')) return;
       await s.remove(id);
     } else if (el.dataset.mem === 'pin') {
-      await s.update(id, { pinned: !el.classList.contains('on') });
+      // 10.4 (P2): the pin flips at once; a failed save flips it back and says so
+      const on = el.classList.contains('on'), flip = (v) => { el.classList.toggle('on', v); el.setAttribute('aria-pressed', String(v)); };
+      if (!await optimistic({ key: `mem-pin:${id}`, el, apply: () => flip(!on), revert: () => flip(on), commit: () => s.update(id, { pinned: !on }), failText: "Couldn't pin that memory" })) return;
     } else if (el.dataset.mem === 'edit') {
       const cur = item.querySelector('.mem-text').textContent;
       const next = prompt('Edit memory', cur);
@@ -6213,7 +6591,7 @@ async function savePref(body) {
 /* -- system & data -- */
 async function openSystem() {
   closeSheet('settingsSheet'); closePages(); openSheet('systemSheet');
-  $('#systemInfo').innerHTML = skeleton(1);
+  $('#systemInfo').innerHTML = skeleton(4, 'stats');
   if (state.remote) {
     $('#systemInfo').innerHTML = '<p class="empty">System details, backups and model setup are only available on the computer running Abhify.AI. Your AI runs there; this device only shows the app.</p>';
     $('#dataRoot').textContent = ''; $('#backupList').innerHTML = '';
@@ -6230,7 +6608,9 @@ async function openSystem() {
       stat('Internet', d.internet ? 'connected' : 'offline', d.internet ? 'ok' : 'warn'),
       stat('GPU', gpu, d.gpus.length ? 'ok' : 'warn'),
       stat('RAM', d.ram.total_gb ? `${d.ram.total_gb} GB` : '?'),
-      stat('Data size', `${d.disk.data_used_mb} MB · ${d.disk.data_free_gb} GB free`),
+      stat('Data size', `${d.disk.data_used_mb ?? '?'} MB · ${d.disk.data_free_gb ?? '?'} GB free`),
+      // 10.2 (P4): GPU and sizes are re-measured at most once a minute; say how old they are
+      ...(d.hardware_age_s != null ? [stat('Hardware checked', d.hardware_age_s < 5 ? 'just now' : `${Math.round(d.hardware_age_s)} s ago`)] : []),
       // 9.6 dev.4: the start-up integrity check (read-only report; nothing is repaired or deleted)
       ...(integ ? [stat('Integrity', integ.ok ? 'all checks passed' : integ.items.filter((i) => !i.ok).map((i) => `${i.name}: ${i.detail}`).join(' · '), integ.ok ? 'ok' : 'bad')] : []),
     ].join('');
@@ -6445,7 +6825,10 @@ function bindV2Events() {
   $('#setupFinish').addEventListener('click', finishSetup);
 
   // memory
-  $('#memoryList').addEventListener('click', (e) => { const el = e.target.closest('[data-mem]'); if (el) memoryAction(el); });
+  $('#memoryList').addEventListener('click', (e) => {
+    if (e.target.closest('[data-mem-retry]')) { e.stopPropagation(); openMemory(); return; }       // 10.4.0-dev.2
+    const el = e.target.closest('[data-mem]'); if (el) memoryAction(el);
+  });
   $('#memoryForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const content = $('#memoryText').value.trim(); if (!content) return;

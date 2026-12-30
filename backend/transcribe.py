@@ -40,9 +40,45 @@ NAME_PROMPT = "Abhify, Abhi."
 HOTWORDS = "Abhify Abhi PyTorch TensorFlow scikit-learn"
 
 
-def hint_options(name: str) -> dict:
-    """The name hint for a model (pure, tested)."""
-    return {"initial_prompt": NAME_PROMPT} if name in ("tiny", "base") else {"hotwords": HOTWORDS}
+def hint_options(name: str, personal: tuple[str, ...] = ()) -> dict:
+    """The name hint for a model (pure, tested). 10.2 (owner: "desktop doesn't hear me as accurately as the phone"): the
+    more accurate models also get the user's own saved name, so it is written correctly. "base" keeps its short prompt
+    (8.13 measurements: hotwords make it invent text)."""
+    if name in ("tiny", "base"):
+        return {"initial_prompt": NAME_PROMPT}
+    extra = " ".join(w for w in personal if w and w.lower() not in HOTWORDS.lower().split())
+    return {"hotwords": f"{HOTWORDS} {extra}".strip()[:HOTWORDS_MAX]}
+
+
+HOTWORDS_MAX = 400            # 10.3: Whisper's prompt budget is small; the user's vocabulary is cut to fit
+# 10.3 (experimental, not yet measured with real clips): "Hinglish" asks Whisper for Hindi in Latin letters by giving it
+# an example in that style. Only on the more accurate models (base invents text with long prompts, 8.13).
+HINGLISH_PROMPT = "Haan, main kal subah office jaunga. Kya aap mujhe reminder bhej sakte ho? Theek hai, thank you."
+
+
+def language_options(name: str, language: str | None) -> tuple[str | None, dict]:
+    """(Whisper's language, extra options) for the app's speech language. Pure (tested)."""
+    if language == "hinglish":
+        return "hi", ({"initial_prompt": HINGLISH_PROMPT} if name not in ("tiny", "base") else {})
+    return language, {}
+
+
+PERSONAL_MAX = 40
+
+
+def personal_words() -> tuple[str, ...]:
+    """10.2: the user's saved name (Settings → Personalization) as a hint for the local speech model, only when the
+    assistant may use preferences (consent). It stays on this computer: speech recognition is local."""
+    try:
+        import consent
+        import database as db
+        if not consent.allows("assistant.preferences.local"):
+            return ()
+        name = " ".join(str(dict(db.get_prefs()).get("user_name") or "").split())[:PERSONAL_MAX]
+        name = "".join(ch for ch in name if ch.isalpha() or ch in " -'")
+        return tuple(w for w in name.split() if len(w) > 1)
+    except Exception:  # noqa: BLE001 - a hint is optional; never stop transcription for it
+        return ()
 
 
 def _choice_file():
@@ -211,10 +247,12 @@ def _words(t: str) -> list[str]:
     return "".join(ch for ch in t.lower() if ch.isalnum() or ch == " ").split()
 
 
-def drop_prompt_echo(text: str) -> str:
-    """8.13: Whisper can repeat its name hint on a clip without speech ("Abhify, Abhi."); that is never a request. Pure."""
+def drop_prompt_echo(text: str, personal: tuple[str, ...] = ()) -> str:
+    """8.13: Whisper can repeat its name hint on a clip without speech ("Abhify, Abhi."); that is never a request. Pure.
+    10.2: also the hint with the user's name added to it."""
     w = _words(text)
-    if w and (w in (_words(NAME_PROMPT), _words(HOTWORDS)) or set(w) <= {"abhify", "abhi"}):
+    with_name = _words(" ".join((HOTWORDS, *personal)))
+    if w and (w in (_words(NAME_PROMPT), _words(HOTWORDS), with_name) or set(w) <= {"abhify", "abhi"}):
         return ""                                            # 8.13: only the hint's names (e.g. "Abhify.") is never a request
     return text
 
@@ -233,7 +271,14 @@ def transcribe(audio: bytes, language: str | None = None, hint: str | None = Non
     7.1.0: when the clip holds no speech (silence, a muted or wrong microphone), the text is empty and `speech` is False,
     so the app says the microphone didn't pick up a voice instead of acting on words Whisper invented."""
     model = _load()
-    opts = dict(beam_size=5, vad_filter=True, condition_on_previous_text=False, without_timestamps=True, **hint_options(_loaded_name or model_name()))   # 8.13
+    import voice_vocab
+    vocab = voice_vocab.hint_terms()                                      # 10.3 P1: the user's own words
+    personal = personal_words() + vocab
+    name = _loaded_name or model_name()
+    language, lang_opts = language_options(name, language)
+    opts = dict(beam_size=5, vad_filter=True, condition_on_previous_text=False, without_timestamps=True,
+                **hint_options(name, personal))   # 8.13; 10.2: + the user's saved name; 10.3: + vocabulary
+    opts.update(lang_opts)
     segments, info = model.transcribe(io.BytesIO(audio), language=language, **opts)
     segs = list(segments)
     hinted = False
@@ -243,11 +288,17 @@ def transcribe(audio: bytes, language: str | None = None, hint: str | None = Non
         info2.language_probability = getattr(info, "language_probability", None)
         info = info2
     speech_s = float(getattr(info, "duration_after_vad", info.duration) or 0.0)
-    kept = [s.text.strip() for s in segs if keep_segment(s.text, getattr(s, "no_speech_prob", 0.0), getattr(s, "avg_logprob", 0.0))]
-    text = drop_prompt_echo(" ".join(kept).strip()) if speech_s >= MIN_SPEECH_S else ""
+    kept_segs = [s for s in segs if keep_segment(s.text, getattr(s, "no_speech_prob", 0.0), getattr(s, "avg_logprob", 0.0))]
+    kept = [s.text.strip() for s in kept_segs]
+    text = drop_prompt_echo(" ".join(kept).strip(), personal) if speech_s >= MIN_SPEECH_S else ""
+    # 10.2: how sure Whisper was (mean log-probability of the kept text; about -0.3 is clear, below -0.75 is unsure)
+    confidence = round(sum(float(getattr(s, "avg_logprob", 0.0) or 0.0) for s in kept_segs) / len(kept_segs), 3) if kept_segs and text else None
     return {"text": text, "language": info.language, "duration": round(info.duration, 2), "speech": speech_s >= MIN_SPEECH_S,
             "speech_seconds": round(speech_s, 2), "dropped": len(segs) - len(kept),
-            "language_probability": round(float(getattr(info, "language_probability", 0.0) or 0.0), 3), "hinted": hinted}
+            "language_probability": round(float(getattr(info, "language_probability", 0.0) or 0.0), 3), "hinted": hinted,
+            "confidence": confidence,
+            # 10.3: was the user's vocabulary given to the model as a hint? (only the more accurate models take one)
+            "vocab_hint": bool(vocab) and "hotwords" in opts}
 
 
 # --------------------------------------------------------------------------- 8.7 transcribe an audio or video file

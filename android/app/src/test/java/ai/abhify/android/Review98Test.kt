@@ -34,7 +34,9 @@ class Review98Test {
     private fun card(due: String?, timesRight: Int = 0, done: Boolean = false) = JSONObject().put("front", "F").put("back", "B").put("course", "c1")
         .put("lesson", "c1/l1").put("module", "m1").put("title", "L").put("due", due ?: JSONObject.NULL).put("times_right", timesRight).put("done", done)
     private fun seed(cards: Map<String, JSONObject>, reviews: Map<String, JSONObject> = emptyMap()) =
-        file.writeText(JSONObject().put("schema", 1).put("cards", JSONObject(cards)).put("reviews", JSONObject(reviews)).toString())
+        file.writeText(JSONObject().put("schema", 1).put("cards", JSONObject(cards)).put("reviews", JSONObject(reviews))
+            .put("courses", JSONObject().put("c1", JSONObject().put("id", "c1").put("title", "Synthetic").put("created", 0).put("done", org.json.JSONArray())))   // 10.4.0-dev.2: reviews of a deleted course are hidden
+            .toString())
     private fun missed(due: String) = JSONObject().put("question", JSONObject().put("q", "Missed?").put("options", org.json.JSONArray(listOf("a", "b"))).put("answer", 0))
         .put("skill", "SQL").put("course", "c1").put("due", due).put("times_right", 0).put("done", false).put("lapses", 1)
 

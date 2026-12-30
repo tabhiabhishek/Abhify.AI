@@ -5,7 +5,7 @@ find a section. The same file is used on Windows, Web and Android.
 
 ## About Abhify.AI
 keys: abhify, about abhify, version, private, offline, platforms, what can you do
-Abhify.AI is a private personal AI that runs on your own device: a Windows app, an Android app and a Web app. They are separate: nothing syncs between them automatically. Abhi is the assistant's name (you can rename it). Chats, memories and documents stay on the device unless you allow an online provider in the Privacy Center.
+Abhify.AI is a private personal AI that runs on your own device: a Windows app, an Android app and a Web app. They are separate: nothing syncs between them automatically. Abhi is the assistant's name (you can rename it). Chats, memories and documents stay on the device. If you allow an online provider in the Privacy Center, it gets only your current question (and public live results it needs), never your chats, memories, documents or name (the AI Privacy Firewall).
 
 ## Chat and models
 keys: chat, model, models, ollama, qwen, llama, switch, default, answer, mode, focus, stop, regenerate
@@ -21,7 +21,7 @@ Tap the microphone to talk. Windows recognises speech on the computer (Whisper; 
 
 ## Memory
 keys: memory, memories, remember, forget, personal, review
-Memory saves things you ask Abhi to remember and uses only the relevant ones in answers. Open Memory to see, edit, pin or delete them; a weekly review suggests what to keep. Turn memory off in Memory or Settings. Online providers get memories only if you allow it in the Privacy Center.
+Memory saves things you ask Abhi to remember and uses only the relevant ones in answers. Open Memory to see, edit, pin or delete them; a weekly review suggests what to keep. Turn memory off in Memory or Settings. Online providers never get your memories (the AI Privacy Firewall).
 
 ## Knowledge and documents
 keys: knowledge, documents, document, pdf, files, folder, upload, search, semantic, rag, index
@@ -46,6 +46,14 @@ Say or type "switch to Groq", "use Gemini for this question: …", "use the fast
 ## Interrupting Abhi while it speaks
 keys: interrupt, interrupting, barge, talk over, cut off, stop talking, stop speaking, speaking, speaks, echo
 In a voice conversation, just start talking while Abhi speaks: it stops at once, drops the rest of the answer and listens to your new request (same conversation). Echo cancellation keeps it from hearing itself. Turn it off in Settings → Voice (Windows: "Interrupt by speaking"; Android: Voice & Conversation → Allow interrupting). Tapping the core or Stop always works.
+
+## Personal vocabulary, push-to-talk and Hinglish
+keys: vocabulary, my words, names, technical terms, sounds like, push to talk, hold to talk, shortcut, hinglish, benchmark, clips, misheard
+My words (Windows and Web: Settings → Voice → My words; phone: Settings → Assistant → Vocabulary): add a word or phrase as it should be written, optionally how it sounds (for example "pie torch" for PyTorch) and its language. On Windows the more accurate speech models also get the words as a hint. After recognition your words are corrected and the change is shown; "Use as heard" puts back what was heard. A sound-alike that could mean two of your words, or a common word, is never changed. The words stay on this device. Push-to-talk: hold Ctrl + Shift + Space (Settings → Voice: Ctrl + Alt + Space, or Off), or press and hold the microphone in Chat, and let go when you are done. Hinglish (experimental) is a speech language for Hindi and English mixed, kept as you said it. Windows: Settings → Voice → Record benchmark clips records test sentences (with what was actually said) on this computer, to measure recognition; they are not uploaded or backed up.
+
+## When Abhi asks, and what it never does
+keys: clarify, which one, follow up, delete, find, search the web, best model, model for coding, model for hindi
+When a request could mean different things ("find transformers": your own notes, an answer, or the web?), Abhi asks one short question with choices. "Search the web for …" looks it up online (with "Ask every time" it asks first). "Delete my note about …" finds the item and opens it so you can delete it with its own Delete button: Abhi deletes nothing. Follow-ups like "which one is faster?" sent to an online model are first shown to you as a full question to send, edit or cancel, because online models only get the current message. AI models → Best installed model for each task (Windows; the phone: Chat models) shows which installed model suits conversation, reasoning, coding, documents, summaries, research, Hindi & Hinglish and translation, and why; nothing switches or downloads by itself.
 
 ## Wake word
 keys: wake word, wake phrase, hey abhi, hey abhify, vosk, hands free start, listen for my name
@@ -101,11 +109,11 @@ Integrations lists every outside connection the app can make, whether it is on, 
 
 ## Adaptive AI and performance
 keys: adaptive, speed, performance, fastest, context, tokens per second, best model, fallback, online
-Performance (Windows) and AI models (Android) show each model's speed measured on your device. Windows Settings → Adaptive AI (off by default): pick the best model for each question, and size the context to the model. Online fallback (8.9, off by default): when the local model is missing or fails, an online provider you set up answers and the answer says so.
+Performance (Windows) and AI models (Android) show each model's speed measured on your device. 10.2: the Performance Center (More → Performance; on the phone AI models → In use) also shows start-up and page times, response times and memory use, with a history you can clear; nothing is sent anywhere. Windows Settings → Adaptive AI (off by default): pick the best model for each question, and size the context to the model. Online fallback (8.9, off by default): when the local model is missing or fails, an online provider you set up answers and the answer says so.
 
 ## Privacy Center and online providers
 keys: privacy, consent, permission, online, provider, gemini, groq, openrouter, api key, cloud
-Privacy Center lists every switch for what Abhi may use (memories, documents, projects, search, actions) and whether anything may go online. Online providers (Gemini, Groq, OpenRouter, your own server) use your own keys and are off until you add one. Memories and documents are never sent online unless you allow it.
+Privacy Center lists every switch for what Abhi may use (memories, documents, projects, search, actions) and whether anything may go online. Online providers (Gemini, Groq, OpenRouter, your own server) use your own keys and are off until you add one. Memories, documents, earlier messages and your name are never sent online: online providers get only your current question (the AI Privacy Firewall). An Ollama cloud model, or an Ollama on another computer, counts as an online provider (Windows).
 
 ## Backups, storage and updates
 keys: backup, restore, export, storage, delete, data, update, install, upgrade
@@ -115,6 +123,10 @@ System & data (Windows) or More → Backup & restore (Android): make a backup fi
 ## Accessibility and personalization
 keys: accessibility, high contrast, contrast, reduce animations, motion, text size, personalization, appearance, talkback, screen reader
 Settings > Personalization (phone: Settings > Appearance and Personalization) has the theme, text size, high contrast, reduce animations, answer style and Abhi's name. High contrast and reduced motion also follow your system settings.
+
+## Loading, empty and offline screens
+keys: loading, skeleton, placeholder, empty, nothing here, offline, error, try again, undone, jumping, layout
+While a page loads you see grey placeholders shaped like what is coming; a quick load shows none. Each "nothing here" is labelled: nothing yet, no match for your search, offline, not available on this device, or couldn't load (with Try again). An error is never shown as empty. Small switches (lesson done, exercise done, pin, archive, favourites) show at once; if saving fails the change is undone and a message says so. Deleting and restoring still ask first and wait. Home keeps its shape while its cards load, so nothing jumps. After switching pages with the keyboard, focus moves to the page heading.
 
 ## Backup of the Web app
 keys: web backup, browser backup, export, restore, passphrase

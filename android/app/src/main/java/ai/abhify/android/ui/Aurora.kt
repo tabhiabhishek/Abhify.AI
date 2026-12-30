@@ -216,12 +216,12 @@ fun AiOrb(state: OrbState, size: Int = 48, modifier: Modifier = Modifier, still:
  * 8.8 dynamic pages: each page body (PageBody) counts its top-level groups and cards, so they rise in one after another
  * (45 ms apart, at most 6 steps) when the page opens. Draw phase only (graphicsLayer); instant with reduced motion.
  */
-class Stagger { var next = 0 }
+class Stagger(val animate: Boolean = true) { var next = 0 }      // 10.4 (P6): animate = false on a page already shown
 val LocalStagger = androidx.compose.runtime.compositionLocalOf<Stagger?> { null }
 
 fun Modifier.enterRise(): Modifier = composed {
     val st = LocalStagger.current ?: return@composed this
-    val reduced = reducedMotion()
+    val reduced = reducedMotion() || !st.animate                         // 10.4: no replay when returning to a page
     val index = remember { st.next++ }.coerceAtMost(6)
     val a = remember { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(Unit) {

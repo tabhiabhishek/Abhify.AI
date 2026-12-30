@@ -241,6 +241,8 @@ def connect() -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(lfs.db_path(), timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    # 10.4.0-dev.2 (P0, deletion means deletion): deleted rows are overwritten with zeros, not left in free pages
+    conn.execute("PRAGMA secure_delete = ON")
     try:
         yield conn
         conn.commit()
@@ -249,6 +251,20 @@ def connect() -> Iterator[sqlite3.Connection]:
         raise
     finally:
         conn.close()
+
+
+def scrub_after_delete() -> None:
+    """10.4.0-dev.2 (P0): after a delete, older copies of the deleted pages can still sit in the write-ahead log (WAL)
+    until it is checkpointed. Checkpoint it into the database (where secure_delete has zeroed the rows) and truncate it.
+    Best effort: a busy log is left to SQLite's own checkpoint (the delete itself is already saved)."""
+    try:
+        conn = sqlite3.connect(lfs.db_path(), timeout=5)
+        try:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        finally:
+            conn.close()
+    except Exception as e:                                       # noqa: BLE001
+        log.info("WAL checkpoint after a delete skipped: %s", type(e).__name__)
 
 
 def current_version(conn: sqlite3.Connection) -> int:

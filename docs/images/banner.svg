@@ -47,8 +47,8 @@
   </g>
 
   <text x="372" y="138" font-size="66" font-weight="700" fill="#EEF3FF" letter-spacing="-1">Abhify<tspan fill="url(#brand)">.AI</tspan></text>
-  <rect x="742" y="96" width="158" height="34" rx="17" fill="#0F2418" stroke="#3E9B1F"/>
-  <text x="821" y="119" text-anchor="middle" font-size="16" font-weight="600" fill="#A8EC8A">v8.2.0 · stable</text>
+  <rect x="742" y="96" width="240" height="34" rx="17" fill="#0F2418" stroke="#3E9B1F"/>
+  <text x="862" y="119" text-anchor="middle" font-size="16" font-weight="600" fill="#A8EC8A">v10.5.0-dev.1 · validated</text>
   <text x="374" y="184" font-size="24" fill="#AEB9DA">Private personal AI on your own device: Windows, Android and the browser</text>
 
   <g font-size="15" font-weight="600">

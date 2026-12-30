@@ -132,9 +132,10 @@ class StudyData(
         /** A string field, or null when missing or JSON null. */
         fun str(o: JSONObject, k: String): String? = if (o.isNull(k)) null else o.optString(k)
         fun strs(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { if (a.isNull(it)) null else a.optString(it) }
-        private fun stats(m: Map<String, Stat>) = JSONObject().apply { m.forEach { (k, v) -> put(k, JSONObject().put("answered", v.answered).put("correct", v.correct)) } }
+        private fun stats(m: Map<String, Stat>) = JSONObject().apply { m.forEach { (k, v) ->
+            put(k, JSONObject().put("answered", v.answered).put("correct", v.correct).apply { if (v.recent.isNotEmpty()) put("recent", v.recent) }) } }
         private fun statsFrom(o: JSONObject?): Map<String, Stat> = LinkedHashMap<String, Stat>().apply {
-            o?.keys()?.forEach { k -> o.optJSONObject(k)?.let { put(k, Stat(it.optInt("answered"), it.optInt("correct"))) } }
+            o?.keys()?.forEach { k -> o.optJSONObject(k)?.let { put(k, Stat(it.optInt("answered"), it.optInt("correct"), it.optString("recent"))) } }
         }
 
         fun Course.toJson(): JSONObject = JSONObject().put("id", id).put("track", track ?: JSONObject.NULL).put("title", title)

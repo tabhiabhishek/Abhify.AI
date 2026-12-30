@@ -74,14 +74,27 @@ def _read_pdf(path: Path) -> list[Document]:
     return docs
 
 
+def _read_office(path: Path) -> list[Document]:
+    """10.5.0 (X1): Word, PowerPoint and Excel files, read with the chat files readers (standard library, zip limits)."""
+    import chat_files
+    try:
+        parts = chat_files.extract(path.name, path.read_bytes())["parts"]
+    except chat_files.FileError as e:
+        raise SkipFile(str(e)) from e
+    return [Document(page_content=p["text"], metadata={"ref": p["ref"]}) for p in parts]
+
+
 PARSERS: dict[str, Callable[[Path], list[Document]]] = {
     ".pdf": _read_pdf,
+    ".docx": _read_office,
+    ".pptx": _read_office,
+    ".xlsx": _read_office,
     ".txt": _read_text,
     ".md": _read_text,
     ".markdown": _read_text,
     ".py": _read_text,
 }
-TEXT_TYPES = {".txt", ".md", ".markdown", ".py"}
+TEXT_TYPES = {".txt", ".md", ".markdown", ".py", ".docx", ".pptx", ".xlsx"}    # scanned for secrets before indexing
 
 
 # --------------------------------------------------------------------------- exclusions
@@ -295,6 +308,5 @@ def extract_for_rebuild(doc: dict) -> list[Document]:
         matches = list(lfs.uploads_dir().glob(f"{doc['sha256'][:12]}-*"))
         if not matches:
             raise FileNotFoundError(f"original upload missing: {doc['path']}")
-        p = matches[0]
-        return knowledge.pdf_pages(p) if p.suffix.lower() == ".pdf" else _read_text(p)
+        return knowledge.upload_docs(matches[0])
     return extract(Path(doc["path_key"]))

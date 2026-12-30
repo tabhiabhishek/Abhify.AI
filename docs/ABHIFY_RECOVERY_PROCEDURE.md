@@ -1,4 +1,4 @@
-# Abhify.AI: backups and recovery (10.1)
+# Abhify.AI: backups and recovery (10.1; Personal Recovery Kit in 10.4)
 
 This page says how to make a backup you can trust, where the files are, how to restore, and what can and can't be recovered. It
 covers the three independent apps: Windows, Android and Web. **Each one keeps its own data**, and a backup of one is restored
@@ -102,6 +102,8 @@ The file is written, then **read back and checked**: same bytes, opens with the 
 1. Save a backup to a file and copy it to the new phone (or upload it to Drive, encrypted).
 2. Install the same app on the new phone (same signing key), then restore.
 
+For a reinstall or a new device, a **Personal Recovery Kit** (section 5) is the simplest: it holds everything and says how to restore it.
+
 ---
 
 ## 3. Web (the standalone browser app)
@@ -109,14 +111,15 @@ The file is written, then **read back and checked**: same bytes, opens with the 
 Go to Settings → **Privacy & data** → **System & your data** → **Backup of this browser**.
 
 **Making a backup:**
-- The file is encrypted with your passphrase (8+ characters, 600,000 rounds; files from 10.0 with 310,000 rounds still open).
+- The file is encrypted with your passphrase (10+ characters since 10.4.0-dev.3, 600,000 rounds; files from 10.0 with 310,000 rounds still open).
 - Before the download is offered, the file is opened again with the passphrase and compared.
 - The connection to a computer (its address and key) is never in the file.
 
 **Restoring:**
 1. The file is opened first and the app shows its date and how many saved items, chat messages and memories it holds.
 2. Before anything changes, a backup of what is in the browser now is downloaded.
-3. Only Abhify's own saved items are restored. **Never restored:** the connection to a computer, consents and online switches, and the privacy log. Those stay a fresh choice in each browser.
+3. New items are added; items that differ keep this browser's version (since 10.4.0-dev.3), and everything is written at once or not at all.
+4. Only Abhify's own saved items are restored. **Never restored:** the connection to a computer, consents and online switches, and the privacy log. Those stay a fresh choice in each browser.
 
 Downloaded AI models are not in the backup: download them again in the app.
 
@@ -128,3 +131,48 @@ Downloaded AI models are not in the backup: download them again in the app.
 - **A reused key:** if an old copy of a key is used after a renewal, the phone is stopped as a likely copied key. The PC lists it under **Expired or revoked** with the reason, and offers **Pair again**.
 - **Moving or reinstalling the PC:** pair the phones again.
 - **The local network:** served only over HTTPS, with this computer's own certificate. Compare the fingerprint shown on the PC the first time. **Make a new certificate** changes the fingerprint, and phones warn once more.
+
+---
+
+## 5. Personal Recovery Kit (10.4.0-dev.3, all three apps)
+
+The kit is the backup to keep **offline, for a reinstall or a new device of the same kind**. Windows: Settings > System &
+data > Personal Recovery Kit. Web: Settings > Privacy & Security. Android: More > Personal Recovery Kit.
+
+**Making a kit.** Choose a folder, ideally on a USB drive (not inside the app's own folders or Windows). The app writes a
+new kit folder (its name has the platform, date and time; an existing kit is never overwritten) with four files:
+
+| File | What it is |
+|---|---|
+| `AbhifyAI_Encrypted_Backup.abk` | everything the app keeps, encrypted (the same format as that app's ordinary encrypted backup) |
+| `AbhifyAI_Backup_Manifest.json` | dates, versions, counts and file checksums only: no personal content, no key |
+| `AbhifyAI_Recovery_Guide.txt` | how to restore, to print and keep with the kit: never a key or password |
+| `AbhifyAI_Integrity_Report.txt` | the checks made when the kit was written |
+
+The kit is read back and opened again with the key before the app says it is ready. A kit that fails is removed.
+
+**The Recovery Key.** By default the app makes a Recovery Key (36 characters in 9 groups), shows it **once**, and asks for
+two of its groups back. Write it down or print it. Abhify keeps only its **Key ID** (8 characters), which is printed in
+the guide so you can tell which key opens which kit. You can use your own passphrase (at least 12 characters) instead.
+**If the key is lost, nobody can open the kit.** Keep the kit and the key in different places.
+
+**Never in a kit:** online provider keys (add them again after a restore), phone pairings and companion access (pair
+again), downloaded AI models, and the Windows search index (rebuilt by itself after a restore).
+
+**Checking a kit.** *Check a kit* confirms that the four files are complete and unchanged (no key needed), and with the
+key that the backup opens. *Kit details* shows what the manifest says. *Recovery guide* makes the guide again.
+
+**Restoring after a reinstall** (same kind of app only: a Windows kit into Windows, and so on):
+1. Install the app, then choose *Restore from a kit* and pick the kit folder (or its four files on the Web).
+2. Every file is checked first. A changed, damaged or missing file, a wrong key, a kit from another platform or from a
+   newer app version is refused, and nothing changes.
+3. Enter the Recovery Key (or passphrase). The app shows what the kit holds.
+4. - **Windows:** tick *I understand* to replace this app's data with the kit. An encrypted safety copy of the current data
+     is made first (on a new install that holds no data yet, none is needed). The restore is applied when the app starts
+     again, then search is rebuilt.
+   - **Android:** what the kit holds is **added** (as an ordinary restore). A safety copy of the phone's data is saved to
+     the folder you choose first. The kit's settings are used only if you choose them.
+   - **Web:** new items are added and identical ones skipped. Items that differ keep this browser's version unless you
+     tick *Use the kit's version* for that kind of data. A safety backup of the browser is downloaded first, and
+     everything is written at once or not at all.
+5. The kit itself is never changed, so it can be used again.

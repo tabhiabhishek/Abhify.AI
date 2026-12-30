@@ -2217,3 +2217,25 @@ a.link-target { display: inline-flex; align-items: center; min-height: 24px; min
 .search-trigger { min-width: 0; }
 /* 10.4 (P3): Home's date line keeps its line before the date is written in (it was 0 px, then pushed Home down 17 px) */
 #homeDate:empty::before { content: "\a0"; }
+
+/* 10.4.0-dev.3: Personal Recovery Kit (recovery-kit-ui.js) */
+.rk-actions .btn, .rk-item, .rk-choice input, .rk-table input { min-height: 24px; }
+.rk-actions { flex-wrap: wrap; }
+.rk-three summary { cursor: pointer; min-height: 24px; }
+.rk-list { display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow: auto; margin: 6px 0; }
+.rk-item { justify-content: flex-start; text-align: left; width: 100%; }
+.rk-choices { border: 0; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
+.rk-choice { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; cursor: pointer; }
+.rk-choice input { min-width: 24px; min-height: 24px; margin: 0; }
+.rk-key { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 1.3rem; letter-spacing: .08em; padding: 12px; border: 1px solid var(--border, #8884); border-radius: 10px; user-select: all; }
+.rk-key span { white-space: nowrap; }
+.rk-form .field input.mono { letter-spacing: .06em; }
+.rk-err, .rk-warn { border-left: 3px solid currentColor; padding-left: 8px; }
+.rk-table { width: 100%; border-collapse: collapse; font-size: .9rem; margin: 8px 0; }
+.rk-table th, .rk-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border, #8884); }
+.rk-guide { max-height: 40vh; overflow: auto; white-space: pre-wrap; border: 1px solid var(--border, #8884); border-radius: 8px; padding: 8px; }
+.rk-print { display: none; }
+@media print {
+  body.rk-printing > *:not(#rkPrint) { display: none !important; }
+  body.rk-printing #rkPrint { display: block !important; white-space: pre-wrap; font: 14pt/1.5 monospace; color: #000; background: #fff; }
+}

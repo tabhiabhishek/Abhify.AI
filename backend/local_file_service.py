@@ -274,8 +274,15 @@ BACKUP_EXCLUDED = {
 }
 
 
-def create_backup(label: str = "manual", dest_dir: Path | None = None, schema_version: int | None = None) -> Path:
-    """Zip the user's data (DBs copied consistently). Excludes backups/, logs/, cache/."""
+def create_backup(label: str = "manual", dest_dir: Path | None = None, schema_version: int | None = None,
+                  exclude: tuple[str, ...] = (), strip_pairing: bool = False,
+                  extra_manifest: dict[str, Any] | None = None) -> Path:
+    """Zip the user's data (DBs copied consistently). Excludes backups/, logs/, cache/.
+
+    10.4 (Personal Recovery Kit), all off by default so every other backup is unchanged: `exclude` leaves out items of
+    BACKUP_INCLUDE (the kit leaves out data/chroma, rebuilt after a restore); `strip_pairing` removes the phone pairing
+    hashes from the COPY (never from the live data), so phones pair again after a restore; `extra_manifest` adds fields
+    to backup-manifest.json under "recovery_kit"."""
     dest_dir = dest_dir or backups_dir()
     dest_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -286,7 +293,7 @@ def create_backup(label: str = "manual", dest_dir: Path | None = None, schema_ve
         tmp_root = Path(tmp)
         for rel in BACKUP_INCLUDE:
             src = root() / rel
-            if not src.exists():
+            if rel in exclude or not src.exists():
                 continue
             dst = tmp_root / rel
             if src.is_file() and src.suffix in (".db", ".sqlite3"):
@@ -298,8 +305,12 @@ def create_backup(label: str = "manual", dest_dir: Path | None = None, schema_ve
                 shutil.copytree(src, dst, ignore=_ignore_sqlite_journals, dirs_exist_ok=True)
                 for db in src.rglob("*.sqlite3"):           # re-copy live sqlite files consistently
                     _sqlite_copy(db, dst / db.relative_to(src))
+        if strip_pairing:
+            _strip_pairing(tmp_root)
         manifest = {"app": APP_ID, "app_version": __version__, "schema_version": schema_version,
                     "created": datetime.now().isoformat(), "label": label}
+        if extra_manifest:
+            manifest["recovery_kit"] = extra_manifest
         (tmp_root / "backup-manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             for f in tmp_root.rglob("*"):
@@ -307,6 +318,43 @@ def create_backup(label: str = "manual", dest_dir: Path | None = None, schema_ve
                     z.write(f, f.relative_to(tmp_root).as_posix())
     log.info("Backup written: %s", out)
     return out
+
+
+def _strip_pairing(copy_root: Path) -> None:
+    """10.4 Recovery Kit (D10): remove phone pairings from a backup COPY. Companion access is switched off in the copied
+    settings, and every paired device and invitation in the copied database loses its hash and is marked revoked; the
+    copy is then vacuumed (with secure_delete) so the old hashes don't stay in free pages. The live data is not touched."""
+    import sqlite3
+    sp = copy_root / "config" / "settings.json"
+    if sp.is_file():
+        try:
+            s = json.loads(sp.read_text(encoding="utf-8"))
+        except ValueError:
+            s = None
+        if isinstance(s, dict):
+            comp = s.get("companion") if isinstance(s.get("companion"), dict) else {}
+            s["companion"] = {**comp, "enabled": False, "token_sha256": None, "created_at": None, "lan_access": False}
+            sp.write_text(json.dumps(s, indent=2), encoding="utf-8")
+    dbp = copy_root / "data" / "abhify.db"
+    if not dbp.is_file():
+        return
+    con = sqlite3.connect(dbp)
+    try:
+        con.execute("PRAGMA secure_delete = ON")
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if "members" in tables:
+            con.execute("UPDATE members SET token_sha256 = 'removed-' || id, "
+                        "revoked_at = COALESCE(revoked_at, datetime('now'))")
+        if "invitations" in tables:
+            con.execute("UPDATE invitations SET code_sha256 = 'removed-' || id, "
+                        "revoked_at = COALESCE(revoked_at, datetime('now'))")
+        if "member_tokens" in tables:
+            con.execute("UPDATE member_tokens SET prev_token_sha256 = NULL, prev_token_until = NULL, "
+                        "stop_reason = COALESCE(stop_reason, 'revoked')")
+        con.commit()
+        con.execute("VACUUM")
+    finally:
+        con.close()
 
 
 def _ignore_sqlite_journals(_dir: str, names: list[str]) -> list[str]:
@@ -401,14 +449,22 @@ def apply_pending_restore() -> dict[str, Any] | None:
     scope = "database" if manifest.get("scope") == "database" else "full"
     items = _restore_items(scope)
     copy = None
+    no_copy_needed = False
     if any((root() / rel).exists() for rel in items):
         try:
             copy = safety_copy.create_full("pre-restore") if scope == "full" else safety_copy.create_database("pre-restore")
         except Exception as e:                                   # never apply a restore without the encrypted copy
-            log.error("Restore not applied: the encrypted safety copy failed (%s)", type(e).__name__)
-            shutil.rmtree(staging, ignore_errors=True)
-            pending.unlink(missing_ok=True)
-            return {"applied": False, "error": RESTORE_NOT_APPLIED, "restored": None, "previous_data": None}
+            # 10.4 Recovery Kit (§13 #4, B2): on a brand-new install the Windows account key may not be usable yet. Only
+            # for a Recovery Kit restore, and only when the current data is the empty first-start state (checked by
+            # content), there is nothing to keep, so the restore goes ahead without a copy and says so.
+            if manifest.get("recovery_kit") and scope == "full" and is_first_start_state():
+                log.warning("No safety copy was needed: this install holds no data yet (%s)", type(e).__name__)
+                no_copy_needed = True
+            else:
+                log.error("Restore not applied: the encrypted safety copy failed (%s)", type(e).__name__)
+                shutil.rmtree(staging, ignore_errors=True)
+                pending.unlink(missing_ok=True)
+                return {"applied": False, "error": RESTORE_NOT_APPLIED, "restored": None, "previous_data": None}
     old = cache_dir() / f"restore-previous-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
     old.mkdir(parents=True)
     moved_out: list[str] = []
@@ -438,8 +494,66 @@ def apply_pending_restore() -> dict[str, Any] | None:
     ensure_layout()
     log.warning("Restored backup from %s; previous data kept in the encrypted safety copy %s", manifest.get("created"),
                 copy.name if copy else "(there was none)")
-    return {"applied": True, "restored": manifest, "scope": scope, "previous_data": str(copy) if copy else None,
-            "safety_copy": copy.name if copy else None}
+    out = {"applied": True, "restored": manifest, "scope": scope, "previous_data": str(copy) if copy else None,
+           "safety_copy": copy.name if copy else None}
+    if no_copy_needed:
+        out["safety_copy_note"] = "No safety copy was made: this installation held no data yet."
+    kit = manifest.get("recovery_kit")
+    if isinstance(kit, dict) and kit.get("key_id"):              # 10.4: the restored settings predate this kit's Key ID:
+        try:                                                     # remember it (the identifier only, never the key)
+            rk_now = load_settings().get("recovery_kit")
+            update_settings(recovery_kit={**(rk_now if isinstance(rk_now, dict) else {}), "key_id": str(kit["key_id"])})
+        except Exception as e:                                   # noqa: BLE001 - never undoes an applied restore
+            log.warning("The kit's Key ID couldn't be remembered after the restore: %s", type(e).__name__)
+    if manifest.get("recovery_kit"):                             # 10.4: the search indexes are rebuilt from the restored data
+        (cache_dir() / "recovery-kit-reindex.json").write_text(json.dumps({"restored": manifest.get("created")}),
+                                                               encoding="utf-8")
+    return out
+
+
+def is_first_start_state() -> bool:
+    """10.4 (B2): True only when this installation holds no user content: no documents, memory files or transcripts, no
+    JSON store with any list item, and no row in any database table except migration bookkeeping and full-text-search
+    internals. Anything unreadable counts as content (conservative)."""
+    import sqlite3
+    try:
+        for rel in BACKUP_INCLUDE:
+            p = root() / rel
+            if rel in ("config", "data/abhify.db", "data/chroma") or not p.exists():
+                continue
+            if p.is_dir():
+                if any(f.is_file() for f in p.rglob("*")):
+                    return False
+            elif p.suffix == ".json":
+                if _has_items(json.loads(p.read_text(encoding="utf-8") or "null")):
+                    return False
+            else:
+                return False
+        dbp = db_path()
+        if dbp.exists():
+            con = sqlite3.connect(f"file:{dbp.as_posix()}?mode=ro", uri=True)
+            try:
+                rows = con.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'").fetchall()
+                virtual = [n for n, sql in rows if (sql or "").upper().startswith("CREATE VIRTUAL TABLE")]
+                for name, _sql in rows:
+                    if name.startswith("sqlite_") or name == "schema_migrations" or name in virtual \
+                            or any(name.startswith(v + "_") for v in virtual):
+                        continue
+                    if con.execute(f'SELECT 1 FROM "{name}" LIMIT 1').fetchone():   # names come from sqlite_master
+                        return False
+            finally:
+                con.close()
+        return True
+    except Exception:                                            # unreadable: assume there is data to keep
+        return False
+
+
+def _has_items(v: Any) -> bool:
+    if isinstance(v, list):
+        return len(v) > 0
+    if isinstance(v, dict):
+        return any(_has_items(x) for x in v.values())
+    return False
 
 
 # --------------------------------------------------------------------------- relocation

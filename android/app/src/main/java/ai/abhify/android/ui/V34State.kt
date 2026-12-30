@@ -541,6 +541,15 @@ class BackupState(private val vm: AppViewModel) {
     }
     fun retryWithPassphrase() { loaded.value?.let { load(it.bytes, it.name) } }
 
+    /** Restored settings (whitelisted ones only, see [Backup.SETTINGS_WHITELIST]). 10.4.0-dev.3: one function, also used by
+     *  the Personal Recovery Kit; the rules are unchanged. */
+    fun applyRestoredSettings(settings: Map<String, Any?>) {
+        settings.filterKeys { it != "consent_v1" && it != "online_history" }.forEach { (k, v) -> g.prefs.edit().apply { when (v) { is Boolean -> putBoolean(k, v); is Number -> putLong(k, v.toLong()); null -> {}; else -> putString(k, v.toString()) } }.apply() }
+        // 7.3 M1: consent last; online permissions (incl. chat history) can only stay or turn off on restore
+        settings["consent_v1"]?.let { g.consent.restoreFrom(it.toString()) }
+            ?: settings["online_history"]?.let { v -> if (v == false) runCatching { g.consent.set("assistant.chat_history.online", false) } }
+    }
+
     /** Additive restore of the chosen categories (existing rows are kept; duplicates skipped). Settings only if asked. */
     fun restore(categories: List<String>, applySettings: Boolean) = scope.launch {
         val l = loaded.value ?: return@launch; val p = l.parsed ?: return@launch
@@ -549,12 +558,7 @@ class BackupState(private val vm: AppViewModel) {
             val tables = categories.flatMap { Backup.CATEGORIES[it].orEmpty() }.toSet()
             val r = withContext(Dispatchers.IO) { BackupIo.restore(AndroidRows(g.db.writableDatabase), p, tables) }
             val files = if ("App files" in categories) withContext(Dispatchers.IO) { ai.abhify.android.backup.restoreAppFiles(g, p) } else null
-            if (applySettings) {
-                r.settings.filterKeys { it != "consent_v1" && it != "online_history" }.forEach { (k, v) -> g.prefs.edit().apply { when (v) { is Boolean -> putBoolean(k, v); is Number -> putLong(k, v.toLong()); null -> {}; else -> putString(k, v.toString()) } }.apply() }
-                // 7.3 M1: consent last; online permissions (incl. chat history) can only stay or turn off on restore
-                r.settings["consent_v1"]?.let { g.consent.restoreFrom(it.toString()) }
-                    ?: r.settings["online_history"]?.let { v -> if (v == false) runCatching { g.consent.set("assistant.chat_history.online", false) } }
-            }
+            if (applySettings) applyRestoredSettings(r.settings)
             result.value = "Restored: " + r.inserted.filterValues { it > 0 }.entries.joinToString { "${it.value} ${it.key}" }.ifEmpty { "nothing new" } +
                 ". Already present (skipped): " + r.skipped.values.sum() + (if (applySettings && r.settings.isNotEmpty()) ". Settings applied (restart the app to see all of them)." else ".") +
                 (files?.let { " $it. Restart the app to load them." } ?: "")

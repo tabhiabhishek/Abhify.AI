@@ -24,6 +24,7 @@ def test_whisper_download_passes_the_gate(monkeypatch, tmp_path):
     import local_file_service as lfs
     import transcribe
     monkeypatch.setattr(lfs, "logs_dir", lambda: tmp_path)
+    monkeypatch.setattr(transcribe, "_download", dict(transcribe._download))   # 10.5.0 (B-T1): the "error" state stays in this test
     seen = []
     monkeypatch.setattr(pf, "egress", lambda purpose, url, **k: seen.append((purpose, url)) or (_ for _ in ()).throw(pf.PrivacyBlocked(pf.Decision(False, pf.PUBLIC, ["X"]), purpose, "h")))
     transcribe._run_download("base")

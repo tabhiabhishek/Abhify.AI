@@ -76,7 +76,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ navigation
     enum class Route { WELCOME, PROFILE, LOGIN, REGISTER, FORGOT, LINK, HOME, HISTORY, MEMORIES, MODELS, PROVIDERS, SETTINGS, ACCOUNT, SYNC, PRIVACY, ABOUT, SETUP, RESUME,
-        DRIVE, STORAGE, BACKUP, SEMANTIC, SEARCH, CONNECTION, TASKS, PROJECTS, CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT, AGENTS, TRANSCRIPTS, CHART, RUNNING, INTEGRATIONS }   // AGENTS: 9.7; CALENDAR, FOCUS: 7.4; GOALS: 7.5; SKILLS, RESEARCH, ACTIONS: 7.6-7.8; OVERVIEW, IMAGE_TEXT: 8.0/7.9 (appended)
+        DRIVE, STORAGE, BACKUP, SEMANTIC, SEARCH, CONNECTION, TASKS, PROJECTS, CALENDAR, FOCUS, GOALS, SKILLS, RESEARCH, ACTIONS, OVERVIEW, IMAGE_TEXT, AGENTS, TRANSCRIPTS, CHART, RUNNING, INTEGRATIONS, RECOVERY_KIT }   // RECOVERY_KIT: 10.4.0-dev.3; AGENTS: 9.7; CALENDAR, FOCUS: 7.4; GOALS: 7.5; SKILLS, RESEARCH, ACTIONS: 7.6-7.8; OVERVIEW, IMAGE_TEXT: 8.0/7.9 (appended)
     /** The five main areas (v3). News moved into Learn. */
     /** v3.2 main areas; Settings opens from the header ⚙ (not in the bottom bar). Work tools live in My Knowledge. */
     /** 4.6.2 navigation: Home · Chat · Study · News · More in the bar; Documents (moved from the bar), Career, Knowledge and Settings open from More/Home. */
@@ -145,6 +145,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val briefingOpen = mutableStateOf(false)
     fun openBriefing() { briefingOpen.value = true }
     val backup = BackupState(this)
+    val recoveryKit = RecoveryKitState(this)                       // 10.4.0-dev.3: Personal Recovery Kit
     val storage = StorageState(this)
     fun go(r: Route) { if (route != r) { stack += r; countUse(r) } }
     /** 8.8 Quick access (More): how often each page was opened on this phone (counts only, in preferences; never sent). */
@@ -373,9 +374,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ privacy and sync settings
     val onlineAllowed = mutableStateOf(g.onlineAllowed)
-    val shareMemories = mutableStateOf(g.shareMemoriesOnline)
-    fun setOnlineAllowed(on: Boolean) { g.onlineAllowed = on; onlineAllowed.value = on; if (!on) { g.shareMemoriesOnline = false; shareMemories.value = false } }
-    fun setShareMemories(on: Boolean) { g.shareMemoriesOnline = on; shareMemories.value = g.shareMemoriesOnline; consentVersion.value++ }
+    fun setOnlineAllowed(on: Boolean) { g.onlineAllowed = on; onlineAllowed.value = on }     // 10.5.0: the memories switch is retired
 
     // 7.3 M1 Privacy Center: one consent policy; the screens read it through consentVersion so they redraw after a change
     val consentVersion = mutableStateOf(0)
@@ -388,7 +387,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val privacyMessage = mutableStateOf<String?>(null)
     fun setConsent(cell: String, on: Boolean) {
         val r = runCatching { g.consent.set(cell, on) }
-        shareMemories.value = g.shareMemoriesOnline
         knowledgeOnline.value = g.consent.allows("assistant.documents.online")
         onlineHistory.value = g.consent.allows("assistant.chat_history.online")
         consentVersion.value++

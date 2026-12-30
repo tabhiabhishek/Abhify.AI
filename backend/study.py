@@ -233,6 +233,23 @@ async def custom_course(topic: str, model: str | None = None) -> dict:
     return create_course(outline=validate_outline(o, topic))
 
 
+async def notes_course(notes: Any, name: Any = "", model: str | None = None) -> dict:
+    """10.5.0 (S1): a course outline made by the local model from the user's own notes or a file's text. Only the outline
+    is saved, never the notes; the course history says where it came from. Long notes are cut (notes_cut tells the page)."""
+    r = sc.notes_for_outline(notes, sc.NOTES_BUDGET["windows"])
+    if not r["ok"]:
+        raise StudyError(r["error"])
+    o = await _json(sc.notes_prompt(r["text"]), model)
+    hint = (str(o.get("title") or "").strip() if isinstance(o, dict) else "") or r["text"].split("\n", 1)[0]
+    c = create_course(outline=validate_outline(o, hint[:120]))
+    nm = Path(str(name or "")).name[:80]
+    with _lock:
+        d = load()
+        _history(d, c["id"], "notes", "Outline made from your notes" + (f" ({nm})" if nm else ""))
+        save(d)
+    return {**c, "notes_cut": r["cut"]}
+
+
 # --------------------------------------------------------------------------- Custom tab: courses you write or edit yourself
 def own_course(title: Any, modules: Any) -> dict:
     """A course with the modules and lessons the user typed (no AI needed). Rules: course_edit.clean_outline."""
@@ -417,6 +434,10 @@ async def course_mcq(cid: str, round_: int, level: str = "junior", difficulty: s
         m = next((x for x in mods if x["id"] == w[round_ % len(w)]), m) if w else m
     if level == "auto":
         level = {"beginner": "fresher", "intermediate": "junior", "advanced": "senior"}.get(pr["level_key"], "mid-level")
+    adapt = {"difficulty": difficulty, "reason": ""}
+    if difficulty == "auto":                                     # 10.5.0 (S2): practice follows the module's last answers
+        adapt = sc.adaptive_difficulty(((c.get("scores") or {}).get(m["id"]) or {}).get("recent"))
+    difficulty = adapt["difficulty"]
     import career_mcq
     topic = f"{m['title']} ({c['title']})"[:120]
     out = await career_mcq.generate("topic", topic, None, level, difficulty, count, model, (avoid or [])[-40:])
@@ -428,6 +449,8 @@ async def course_mcq(cid: str, round_: int, level: str = "junior", difficulty: s
         q["course_id"] = cid
     out["module"] = m["title"]
     out["module_id"] = m["id"]
+    out["difficulty"] = difficulty
+    out["difficulty_reason"] = adapt["reason"]
     return out
 
 
@@ -447,6 +470,7 @@ def answer(skill: str, question: dict, correct: bool, today: date | None = None,
             ms = c.setdefault("scores", {}).setdefault(module_id, {"answered": 0, "correct": 0})
             ms["answered"] += 1
             ms["correct"] += bool(correct)
+            ms["recent"] = sc.push_recent(ms.get("recent"), bool(correct))     # 10.5.0 (S2): the last 10, for practice difficulty
             if not correct:
                 c["wrong"] = (c.get("wrong", []) + [{**question, "at": today.isoformat()}])[-200:]
         key = str(question.get("key") or sc_hash(question.get("q") or question.get("question") or ""))
@@ -1047,6 +1071,45 @@ EXPORT_FORMAT = "abhify-study-export-1"
 
 def export_data() -> dict:
     return {"format": EXPORT_FORMAT, "exported_at": datetime.now().isoformat(timespec="seconds"), "data": load()}
+
+
+def _copy_stamps(folder: Path) -> list[int]:
+    """Time stamps of the study.before-import-<ms>.json copies (other names are never touched)."""
+    out = []
+    for q in folder.glob("study.before-import-*.json"):
+        s = q.name[len("study.before-import-"):-len(".json")]
+        if s.isdigit():
+            out.append(int(s))
+    return out
+
+
+def import_copies() -> dict:
+    """10.5.0 (S3, owner decision P2): the safety copies kept by imports: how many, their size, and how many are older than
+    the newest 3. Nothing is removed automatically."""
+    folder = _file().parent
+    stamps = _copy_stamps(folder)
+    size = 0
+    for t in stamps:
+        try:
+            size += (folder / f"study.before-import-{t}.json").stat().st_size
+        except OSError:
+            pass
+    return {"count": len(stamps), "bytes": size, "older": len(sc.prune_copies(stamps)), "keep": sc.KEEP_BEFORE_IMPORT}
+
+
+def remove_older_copies() -> dict:
+    """Removes the copies older than the newest 3, only when the user asks (the page asks first). Other files are never
+    touched."""
+    gone = 0
+    with _lock:
+        folder = _file().parent
+        for t in sc.prune_copies(_copy_stamps(folder)):
+            try:
+                (folder / f"study.before-import-{t}.json").unlink()
+                gone += 1
+            except OSError:
+                pass
+    return {"removed": gone, **import_copies()}
 
 
 def import_data(body: dict) -> dict:

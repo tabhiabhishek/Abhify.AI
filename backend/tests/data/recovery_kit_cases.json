@@ -1,0 +1,106 @@
+{
+  "_comment": "10.4.0-dev.3 Personal Recovery Kit shared cases (Python, Kotlin, JavaScript). TEST-ONLY keys from fixed bytes; never real keys.",
+  "key_id_domain": "abhify-recovery-key-id|",
+  "min_kit_passphrase": 12,
+  "min_backup_passphrase": 10,
+  "file_names": {
+    "abk": "AbhifyAI_Encrypted_Backup.abk",
+    "manifest": "AbhifyAI_Backup_Manifest.json",
+    "guide": "AbhifyAI_Recovery_Guide.txt",
+    "report": "AbhifyAI_Integrity_Report.txt"
+  },
+  "folder_prefix": "AbhifyAI_Personal_Recovery_",
+  "kit_format": "abhify-recovery-kit",
+  "kit_version": 1,
+  "keys": [
+    {
+      "raw_hex": "000102030405060708090a0b0c0d0e0f10111213",
+      "canonical": "000G40R40M30E209185GR38E1W8124GKWYQB",
+      "display": "000G-40R4-0M30-E209-185G-R38E-1W81-24GK-WYQB",
+      "typed_forms": [
+        "000g-40r4-0m30-e209-185g-r38e-1w81-24gk-wyqb",
+        "000G 40R4 0M30 E209 185G R38E 1W81 24GK WYQB",
+        "OOOG4OR4OM3OE2O9l85GR38ElW8l24GKWYQB"
+      ],
+      "key_id": "E64AAF85"
+    },
+    {
+      "raw_hex": "ffffffffffffffffffffffffffffffffffffffff",
+      "canonical": "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZKA6W",
+      "display": "ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-KA6W",
+      "typed_forms": [
+        "zzzz-zzzz-zzzz-zzzz-zzzz-zzzz-zzzz-zzzz-ka6w",
+        "ZZZZ ZZZZ ZZZZ ZZZZ ZZZZ ZZZZ ZZZZ ZZZZ KA6W",
+        "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZKA6W"
+      ],
+      "key_id": "4C79B3F1"
+    },
+    {
+      "raw_hex": "6465666768696a6b6c6d6e6f7071727374757677",
+      "canonical": "CHJPCSV8D5N6PV3DDSQQ0WBJEDT7AXKQT433",
+      "display": "CHJP-CSV8-D5N6-PV3D-DSQQ-0WBJ-EDT7-AXKQ-T433",
+      "typed_forms": [
+        "chjp-csv8-d5n6-pv3d-dsqq-0wbj-edt7-axkq-t433",
+        "CHJP CSV8 D5N6 PV3D DSQQ 0WBJ EDT7 AXKQ T433",
+        "CHJPCSV8D5N6PV3DDSQQOWBJEDT7AXKQT433"
+      ],
+      "key_id": "06151DD0"
+    }
+  ],
+  "manifest_required_fields": [
+    "kit_format",
+    "kit_version",
+    "backup_id",
+    "created",
+    "app",
+    "app_version",
+    "platform",
+    "data_schema",
+    "container",
+    "cipher",
+    "kdf",
+    "kdf_rounds",
+    "secret",
+    "categories_included",
+    "categories_excluded",
+    "files"
+  ],
+  "manifest_forbidden_fields": [
+    "key",
+    "recovery_key",
+    "passphrase",
+    "password",
+    "salt",
+    "token",
+    "counts",
+    "conversations",
+    "messages",
+    "memories",
+    "titles"
+  ],
+  "guide_must_contain": [
+    "contains no key",
+    "Recovery Key",
+    "Backup ID",
+    "Key ID",
+    "AES-256-GCM",
+    "HOW TO RESTORE",
+    "AFTER THE RESTORE",
+    "WARNINGS",
+    "TROUBLESHOOTING",
+    "Get-FileHash",
+    "certutil",
+    "pair your phone again"
+  ],
+  "guide_must_contain_any_case": true,
+  "typo_cases": [
+    {
+      "change": "one character of group 3",
+      "expect": "typo"
+    },
+    {
+      "change": "35 characters",
+      "expect": "typo"
+    }
+  ]
+}

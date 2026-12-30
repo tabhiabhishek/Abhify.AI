@@ -25,7 +25,7 @@ Memory saves things you ask Abhi to remember and uses only the relevant ones in 
 
 ## Knowledge and documents
 keys: knowledge, documents, document, pdf, files, folder, upload, search, semantic, rag, index
-Windows: Knowledge watches a folder you choose and indexes PDFs and notes so chat can answer from them, with sources. Android: Knowledge has Documents (import PDFs, Word files or photos), Saved items and Projects; Knowledge Center has semantic search and corrections. Search by meaning needs the small embedding model.
+Windows: Knowledge watches a folder you choose and indexes PDFs, notes and (since 10.5) Word, PowerPoint and Excel files so chat can answer from them, with sources; a file that looks like it holds a password or key is skipped. Android: Knowledge has Documents (import PDFs, Word files or photos), Saved items and Projects; Knowledge Center has semantic search and corrections. Search by meaning needs the small embedding model.
 
 ## Transcribe audio or video
 keys: transcribe, transcript, audio, video, recording, mp3, mp4, subtitles, scenes
@@ -73,7 +73,7 @@ Goals & habits: goals with milestones, habits with check-ins, streaks and option
 
 ## Study, skills and career
 keys: study, course, lesson, quiz, mcq, flashcards, interview, skills, learning path, career, jobs, resume
-Study: courses, lessons, practice questions, flashcards, interview plan and STAR stories. Skills & jobs (My skills): a score per skill from your practice, the weekly report, saved jobs with match, and Your learning path (next steps with reasons). Android Career has resumes and job matching.
+Study: courses, lessons, practice questions, flashcards, interview plan and STAR stories. Custom → Make a course from my notes: paste notes (or read a file: Windows PDF, Word, PowerPoint, Excel or text; Web and Android .txt or .md) and the AI on your device drafts the outline; the notes are never sent online and only the outline is saved. Practice questions get harder after 8 of your last 10 are right and easier after 4 or fewer, and the page says so; module tests stay at the same level. Each import keeps a copy of your earlier Study data; the data card shows how many, and Remove older copies (asks first) keeps the newest 3. Skills & jobs (My skills): a score per skill from your practice, the weekly report, saved jobs with match, and Your learning path (next steps with reasons). Android Career has resumes and job matching.
 
 ## AI tasks and routines
 keys: task, tasks, ai tasks, summary, study plan, quiz from document, briefing, routine, routines, schedule, automation, repeat
@@ -120,6 +120,9 @@ keys: backup, restore, export, storage, delete, data, update, install, upgrade
 System & data (Windows) or More → Backup & restore (Android): make a backup file, restore, see storage, clear cache. Backups are encrypted with your passphrase and checked before they count as saved; a file without encryption is a separate choice after a warning. If you forget the passphrase, nobody can open that backup. Restoring on Windows shows what the file holds first; on Android a restore only adds. The Windows installer makes a safety copy before every update; since 10.1 safety copies are encrypted for your Windows account (no passphrase, they open only on this PC) and restore with Check & restore…. Deleting data is in the Privacy Center.
 
 
+## Personal Recovery Kit
+keys: recovery kit, recovery key, usb, reinstall, new computer, restore after reinstall, key id, lost key
+Windows: Settings > System & data > Personal Recovery Kit. Web: Settings > Privacy & Security. Android: More > Personal Recovery Kit. Make a kit saves four files into a folder you choose (a USB drive is best): the encrypted backup (.abk), a manifest (counts and checks only), a recovery guide to print, and an integrity report. It is read back and opened again before it says ready. By default a Recovery Key is made and shown once: write it down or print it, then type back two of its groups. Abhify never stores it, only its Key ID. You can use your own passphrase of at least 12 characters instead. Keep the kit and the key in different places: without the key nobody can open the kit, not even Abhify. Provider keys, phone pairings and the search index are never in the kit; add your keys again after a restore. Check a kit tells whether its files are unchanged, with or without the key. Restore from a kit (after a reinstall, on the same platform only): Windows shows what it holds, makes a safety copy and replaces this app's data at the next start, then rebuilds search; Android adds what the kit holds after saving a safety copy; the Web app adds new items and keeps this browser's version of items that differ unless you tick Use the kit's version.
 ## Accessibility and personalization
 keys: accessibility, high contrast, contrast, reduce animations, motion, text size, personalization, appearance, talkback, screen reader
 Settings > Personalization (phone: Settings > Appearance and Personalization) has the theme, text size, high contrast, reduce animations, answer style and Abhi's name. High contrast and reduced motion also follow your system settings.
@@ -130,7 +133,7 @@ While a page loads you see grey placeholders shaped like what is coming; a quick
 
 ## Backup of the Web app
 keys: web backup, browser backup, export, restore, passphrase
-Web app: Settings > Privacy & data > Backup of this browser saves an encrypted file of everything the app keeps in this browser (not the downloaded AI models). Restoring shows what the file holds, then first saves a backup of what is there now. The connection to a computer and your privacy choices are never restored.
+Web app: Settings > Privacy & data > Backup of this browser saves an encrypted file of everything the app keeps in this browser (not the downloaded AI models). The passphrase needs at least 10 characters. Restoring shows what the file holds, then first saves a backup of what is there now; new items are added and items that differ keep this browser's version. The connection to a computer and your privacy choices are never restored.
 ## Settings overview
 keys: settings, setup, appearance, theme, dark, light, text size, diagnostics, run setup
 Settings has AI mode, personality and answer style, appearance (theme, text size), voice, adaptive AI, diagnostics and setup again. Windows: the gear at the top right; Android: More → Settings. Run setup again walks through models, providers and privacy without resetting anything.

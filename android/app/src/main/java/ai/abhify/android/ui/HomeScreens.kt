@@ -418,7 +418,7 @@ private fun ChatContextBar(vm: AppViewModel) {
         text = { Column {
             Text("Your current question is always sent when an online provider answers. Choose what else may go with it:", style = MaterialTheme.typography.bodySmall)
             SwitchRow("Recent messages of this chat", "Off: the provider sees only the question.", vm.onlineHistory.value) { vm.setOnlineHistory(it) }
-            SwitchRow("Relevant personal memories", "Kept on this phone whatever this says: online AI gets only your question (AI Privacy Firewall).", vm.shareMemories.value, enabled = vm.onlineAllowed.value) { vm.setShareMemories(it) }
+            Text("Your personal memories always stay on this phone (AI Privacy Firewall).", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
             Text("Selected documents: always asked first (\"Send document passages online?\").", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
             Text("The phone's model is used without any of this leaving the phone.", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
             // 5.1 routing transparency: the unchanged routing rules, explained

@@ -364,7 +364,7 @@ async function api(path, { method = 'GET', body, form, timeout = 120000 } = {}) 
     const data = await res.json().catch(() => ({}));
     answered = true;
     if (res.status === 401) recheckSoon();                         // token missing / revoked: show "Not paired"
-    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    if (!res.ok) { const err = new Error(data.detail || `HTTP ${res.status}`); if (data.code) err.code = data.code; throw err; }   // 10.4.0-dev.3: + the reason code
     return data;
   } catch (e) {
     if (e.name === 'AbortError') throw new Error('The request timed out');
@@ -1641,7 +1641,7 @@ async function clearDeviceChats() {
    is hidden, or when the microphone disappears. The transcript is put in the message box to check, edit, send or discard;
    only Hands-free conversation (off by default) sends it directly and listens again after the answer has been read. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const CACHE_HINT = 'v10.4.0-dev.2';                                      // 7.1.0: one reload per update
+const CACHE_HINT = 'v10.5.0-dev.1';                                      // 7.1.0: one reload per update
 const voice = { rec: null, mediaRec: null, chunks: [], listening: false, starting: false, mode: 'command', stream: null, ctx: null, meter: 0, maxTimer: 0,
   status: null, statusAt: 0, poll: 0, conversation: false, pendingSpeak: false, discard: false };
 const VOICE_LS = { engine: 'abhify_voice_engine', mic: 'abhify_mic', speak: 'abhify_speak', ttsVoice: 'abhify_tts_voice', handsFree: 'abhify_handsfree',
@@ -2726,7 +2726,7 @@ async function testPrivacyFirewall() {
 
 /* 8.13 "What's new": once after an update (a browser that already held Abhify.AI data), never on a new install.
    9.2 (owner): this version's features, shown once for every new build (rev = the build). */
-const WHATS_NEW = { version: '10.4', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };
+const WHATS_NEW = { version: '10.5', rev: CACHE_HINT, key: 'abhify_whatsnew_seen' };
 function whatsNewDue(seen, hadData, version = WHATS_NEW.version) { return seen !== version && (Boolean(seen) || hadData); }   // pure (tested)
 function initWhatsNew() {
   const card = $('#whatsNew'); if (!card) return;
@@ -3343,7 +3343,7 @@ function bindAppearance() {
   if (PLATFORM === 'web') {                                                   // 10.0 dev.5 (D11): a backup file of this browser
     $('#webBackupBox')?.classList.remove('hidden');
     $('#webBackupExport')?.addEventListener('click', async () => {
-      const pass = prompt('Choose a passphrase for this backup (at least 8 characters). Without it the file cannot be opened, so keep it safe.'); if (!pass) return;
+      const pass = prompt('Choose a passphrase for this backup (at least 10 characters). Without it the file cannot be opened, so keep it safe.'); if (!pass) return;
       try { const m = await import('./web-backup.js'); await m.exportBackup(pass); toast('Backup checked and saved (encrypted)'); } catch (e) { toast(e.message, 7000); }
     });
     $('#webBackupFile')?.addEventListener('change', async (e) => {
@@ -3355,8 +3355,10 @@ function bindAppearance() {
         const when = info.created ? new Date(info.created).toLocaleString() : 'an unknown time';
         if (!confirm(`Restore this backup from ${when}?\n\n${info.settings} saved items, ${info.messages} chat messages and ${info.memories} memories.`
           + `${info.skipped ? `\n${info.skipped} items are left as they are (the connection to a computer and your privacy choices are never restored).` : ''}`
-          + '\n\nA backup of what is in this browser now is saved first.')) return;
-        const r = await m.importBackup(f, pass, backup); toast(`Restored ${r.settings} saved items and ${r.rows} chats and memories. Reloading…`, 4000); m.reloadSoon();
+          + '\n\nNew items are added and identical ones skipped. Anything different keeps what is in this browser now (to use the backup\'s version, restore it as a Personal Recovery Kit). A backup of what is in this browser now is saved first.')) return;
+        const r = await m.importBackup(f, pass, backup);
+        const kept = Object.values(r.kept || {}).reduce((a, b) => a + b, 0);
+        toast(`Restored ${r.settings} saved items and ${r.rows} chats and memories${kept ? `; ${kept} different items kept this browser's version` : ''}. Reloading…`, 5000); m.reloadSoon();
       } catch (err) { toast(err.message, 8000); }
     });
   }
@@ -3369,7 +3371,7 @@ const SET_CATS = [
   ['ai', 'AI & models', '🧠', ['AI & models', 'Adaptive AI', 'AI providers']],
   ['voice', 'Voice', '🎙️', ['Voice & audio']],
   ['live', 'Live info', '🌐', ['Live information']],
-  ['data', 'Privacy & data', '🔒', ['AI Privacy Firewall', 'System & your data']],
+  ['data', 'Privacy & data', '🔒', ['AI Privacy Firewall', 'System & your data', 'Privacy & Security: Personal Recovery Kit']],   // 10.4.0-dev.3
   ['app', 'App & connection', '⚙️', ['General', 'Application']],
 ];
 function buildSettingsCats() {
@@ -3576,10 +3578,17 @@ function applyServerProgress(p) {
   store.setJson(LS.progress, state.progress); updateProgressPill();
 }
 
+/* 10.4.0-dev.3 (owner-approved): the Personal Recovery Kit, loaded when Settings opens (recovery-kit-ui.js). */
+let recoveryKitModule = null;
+async function loadRecoveryKit() {
+  try { recoveryKitModule ??= await import('./recovery-kit-ui.js'); recoveryKitModule.bind(); await recoveryKitModule.refreshCard(); }
+  catch (e) { const l = $('#rkLast'); if (l) l.textContent = `The Recovery Kit couldn't load: ${e.message}`; }
+}
 function openSettings() {
   if (wake.poll) setTimeout(wakeLoop, 0);                                   // 10.2 (P2): the wake section shows the live state
   buildSettingsCats(); showSettingsCat(store.get('abhify_set_cat') || 'personal'); renderAppearance();   // 8.12
   renderPrivacyFirewall().catch(() => {});                              // 9.0
+  loadRecoveryKit();                                                    // 10.4.0-dev.3: the Personal Recovery Kit card
   $('#setName').value = state.userName;
   $('#setApi').value = store.get(LS.api) || '';
   $('#setToken').value = store.get(LS.token) || '';

@@ -227,6 +227,25 @@ def _safe_name(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9._ -]", "_", name)[:120] or "upload"
 
 
+UPLOAD_TYPES = {".pdf", ".txt", ".md", ".markdown", ".docx", ".pptx", ".xlsx"}     # 10.5.0 (X1): + Word, PowerPoint, Excel
+
+
+def upload_docs(path: Path) -> list[Document]:
+    """An uploaded file's text: PDF pages, Office parts (10.5.0, X1: the chat files readers, with their size and zip
+    limits) or plain text. Also used to re-read uploads when the index is rebuilt."""
+    ext = path.suffix.lower()
+    if ext == ".pdf":
+        return pdf_pages(path)
+    if ext in {".docx", ".pptx", ".xlsx"}:
+        import chat_files
+        try:
+            parts = chat_files.extract(path.name, path.read_bytes())["parts"]
+        except chat_files.FileError:
+            return []
+        return [Document(page_content=p["text"], metadata={"ref": p["ref"]}) for p in parts]
+    return [Document(page_content=path.read_bytes().decode("utf-8", errors="ignore"))]
+
+
 def add_upload(data: bytes, filename: str, progress=None) -> dict:
     """Index an uploaded file once. Returns {filename, chunks, duplicate}."""
     if rebuild_required():
@@ -240,8 +259,7 @@ def add_upload(data: bytes, filename: str, progress=None) -> dict:
     lfs.uploads_dir().mkdir(parents=True, exist_ok=True)
     stored = lfs.uploads_dir() / f"{sha[:12]}-{name}"
     stored.write_bytes(data)                                  # keep the original for rebuilds
-    docs = pdf_pages(stored) if Path(name).suffix.lower() == ".pdf" else \
-        [Document(page_content=data.decode("utf-8", errors="ignore"))]
+    docs = upload_docs(stored)
     n = replace_document("upload", name, name, sha, docs, progress=progress)
     db.save_document("upload", name, path=name, sha256=sha, size=len(data), chunks=n,
                      status="indexed" if n else "failed", error=None if n else "No extractable text",

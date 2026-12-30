@@ -14,15 +14,15 @@ import androidx.compose.ui.unit.dp
  * build. 9.2 (owner): the card shows THIS version's features and comes back once for every new build (REV changes per build).
  */
 object WhatsNew {
-    const val VERSION = "10.4"
+    const val VERSION = "10.5"
     /** The card's revision, stored when "Got it" is pressed: the app version, so each new build shows its news once. */
     val REV: String = ai.abhify.android.BuildConfig.VERSION_NAME
     const val PREF = "whats_new_seen"
-    val ITEMS = listOf(            // 10.4.0: UI/UX & accessibility (10.1's backup news kept)
-        "Steadier pages" to "loading placeholders look like what is coming, and History, Memory, Study, Career and Search no longer flash \"nothing here\" before they load. Offline and errors look different from empty, with Try again.",
-        "Quicker switches" to "lesson and exercise done, pin, archive and favourites show at once; if saving fails the change is undone and you're told. Deleting still asks first. Reduce animations keeps pages still.",
+    val ITEMS = listOf(            // 10.5.0: Study (10.4's Recovery Kit and privacy news and 10.1's backup news kept)
+        "Course from my notes" to "Study → Custom: paste your notes or read a .txt or .md file, and the AI on this phone drafts the course outline. Your notes are never sent online; only the outline is saved.",
+        "Practice that adapts" to "practice questions get harder when you get most right and easier when you miss many, and the page tells you why. Module tests stay at the same level.",
         "Encrypted backups" to "unchanged from 10.1: a backup needs a passphrase (or an explicit \"Save without encryption\") and is checked before it says saved.",
-        "Forgot the passphrase?" to "nobody can open that backup, not even Abhify. Keep it somewhere safe, apart from the file.",
+        "Personal Recovery Kit" to "More → Personal Recovery Kit saves an encrypted backup and a printable guide to a folder you choose, with a Recovery Key shown once. Lose the key and nobody can open the kit, not even Abhify.",   // 10.4.0-dev.3
         "Clearer privacy" to "online AI gets your current question only, and the settings now say so. Deleting a course also clears its Due today items.",   // 10.4.0-dev.2
     )
 

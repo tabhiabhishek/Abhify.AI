@@ -32,7 +32,7 @@ console.log(JSON.stringify({{ same: JSON.stringify(back) === JSON.stringify(obj)
     r = json.loads(out.stdout)
     assert r["same"] and not r["plainVisible"]
     assert r["wrong"] == "The passphrase is wrong, or the file was changed." and r["changed"] == r["wrong"]
-    assert "at least 8" in r["short"] and "newer version" in r["newer"] and "isn't an Abhify" in r["notBackup"]
+    assert "at least 10" in r["short"] and "newer version" in r["newer"] and "isn't an Abhify" in r["notBackup"]
     assert r["env"] == ["format", "version", "kdf", "rounds", "salt", "iv", "data"]
 
 
@@ -41,4 +41,4 @@ def test_it_is_offered_in_the_web_app_only():
     assert "if (PLATFORM === 'web') {                                                   // 10.0 dev.5 (D11)" in app
     assert "'./web-backup.js'" in (ROOT / "frontend" / "sw.js").read_text(encoding="utf-8")
     src = (ROOT / "frontend" / "web-backup.js").read_text(encoding="utf-8")
-    assert "fetch(" not in src and "await exportBackup(pass, 'before-restore')" in src            # nothing sent; current data saved first
+    assert "fetch(" not in src and "await exportBackup(safety?.pass || pass, 'before-restore'" in src   # nothing sent; current data saved first

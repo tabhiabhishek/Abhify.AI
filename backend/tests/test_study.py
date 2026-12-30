@@ -387,7 +387,9 @@ def test_concurrent_answers_are_all_counted(data_root):
     [t.join() for t in ts]
     d = study.load()
     assert d["mcq"]["Python"] == {"answered": 40, "correct": 20}
-    assert d["courses"]["c-swe"]["scores"]["swe-dsa"] == {"answered": 40, "correct": 20}
+    sc_ = d["courses"]["c-swe"]["scores"]["swe-dsa"]
+    assert {k: sc_[k] for k in ("answered", "correct")} == {"answered": 40, "correct": 20}
+    assert len(sc_["recent"]) == 10 and set(sc_["recent"]) <= {"0", "1"}      # 10.5.0 (S2): the last 10 answers
 
 
 def _set_overview(study, cid, optional):

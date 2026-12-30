@@ -68,7 +68,8 @@ def test_the_page_checks_then_asks_before_restoring():
     src = (ROOT / "frontend" / "web-backup.js").read_text(encoding="utf-8")
     assert "const text = await encryptChecked(" in src                      # opened again before the download
     imp = src.split("export async function importBackup")[1].split("\n}\n")[0]
-    assert "restorable(k)" in imp and imp.index("await exportBackup(pass, 'before-restore')") < imp.index("localStorage.setItem")
+    # 10.4.0-dev.3: the backup of this browser first, then one IndexedDB transaction, then the saved items (only restorable ones)
+    assert "restorable(k)" in imp and imp.index("await exportBackup(") < imp.index("writeIdbAtomic(") < imp.index("applySettings(")
     app = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
     web = app.split("if (PLATFORM === 'web') {                                                   // 10.0 dev.5 (D11)")[1].split("\n  }\n")[0]
     assert web.index("previewBackup(") < web.index("confirm(") < web.index("importBackup(")

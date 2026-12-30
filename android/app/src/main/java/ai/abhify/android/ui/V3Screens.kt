@@ -776,6 +776,7 @@ fun SettingsTab(vm: AppViewModel) {
             NavRow("⚙", "Settings", "AI mode, answer style, appearance, voice, performance, diagnostics") { vm.go(AppViewModel.Route.SETTINGS) }
             NavRow("🔒", "Privacy & data deletion", if (vm.onlineAllowed.value) "Online AI allowed" else "Local only") { vm.go(AppViewModel.Route.PRIVACY) }
             NavRow("♻", "Backup & restore", "Local file or Google Drive · restore adds only") { vm.go(AppViewModel.Route.BACKUP) }
+            NavRow("🔑", "Personal Recovery Kit", "Your data, your drive, your key · works after a reinstall") { vm.go(AppViewModel.Route.RECOVERY_KIT) }   // 10.4.0-dev.3
             NavRow("☁", "Google Drive", if (vm.drive.connected.value) "Connected · ${vm.drive.account.value?.label ?: "your Google account"}" else "Not connected · optional") { vm.go(AppViewModel.Route.DRIVE) }
             NavRow("🗄", "Storage & data", "Space used by type, safe cleanup") { vm.go(AppViewModel.Route.STORAGE) }
             NavRow("👤", "Abhify account", (acct as? ai.abhify.android.cloud.Account.SignedIn)?.session?.email ?: "Not signed in · not needed for your own keys") { vm.go(AppViewModel.Route.ACCOUNT) }

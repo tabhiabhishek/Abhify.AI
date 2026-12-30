@@ -101,6 +101,7 @@ class StudyState(private val vm: AppViewModel) {
     val practice = mutableStateListOf<PracticeQ>()
     val practiceModule = mutableStateOf<String?>(null)
     val practiceWeak = mutableStateOf(false)
+    val practiceReason = mutableStateOf("")                      // 10.5.0 (S2): why the questions got harder or easier
     val practiceBusy = mutableStateOf(false)
     val practiceError = mutableStateOf<String?>(null)
     val practiceRight = mutableIntStateOf(0)
@@ -192,6 +193,23 @@ class StudyState(private val vm: AppViewModel) {
     fun addTrack(trackId: String) = task(null) { val c = io { service.createCourse(trackId) }; openCourse(c.id) }
     fun customCourse(topic: String) = task("Writing a course outline for \"${topic.trim().take(60)}\"…") {
         val c = io { service.customCourse(topic) }; openCourse(c.id)
+    }
+    /** 10.5.0 (S1): a course from the user's notes (pasted, or a text file read on the phone). */
+    val notesDraft = mutableStateOf("")
+    var notesName = ""
+    fun notesCourse() = task("Making a course outline from your notes…") {
+        val r = io { service.notesCourse(notesDraft.value, notesName) }
+        notesDraft.value = ""; notesName = ""
+        if (r.cut) message.value = "Your notes were long, so the outline was made from the first part."
+        openCourse(r.course.id)
+    }
+    fun notesFrom(uri: android.net.Uri, name: String) = task("Reading the file…") {
+        val text = io { g.context.contentResolver.openInputStream(uri)?.use { s -> val buf = ByteArray(400_000); var n = 0
+            while (n < buf.size) { val k = s.read(buf, n, buf.size - n); if (k < 0) break; n += k }
+            String(buf, 0, n, Charsets.UTF_8) } ?: throw StudyError("Couldn't read the file.") }
+        if (text.take(2000).contains('\u0000')) throw StudyError("Choose a text file (.txt or .md), or paste your notes.")
+        notesDraft.value = text.take(100_000); notesName = name
+        message.value = "Read $name. Check the text, then press Make the course."
     }
     fun deleteCourse(id: String) = task(null) { io { service.deleteCourse(id) }; message.value = "Course deleted"; screen.value = Screen.HOME; refresh() }
 
@@ -332,8 +350,9 @@ class StudyState(private val vm: AppViewModel) {
         practiceJob = vm.viewModelScope.launch {
             var again = false
             try {
-                val b = io { service.courseMcq(id, round, practice.map { it.q.q }.takeLast(40), practiceModule.value, practiceWeak.value) }
+                val b = io { service.courseMcq(id, round, practice.map { it.q.q }.takeLast(40), practiceModule.value, practiceWeak.value, difficulty = "auto") }
                 practiceRound = round + 1; emptyRuns = 0
+                practiceReason.value = b.difficultyReason
                 practice.addAll(b.questions.map { PracticeQ(it) })
             } catch (e: CancellationException) { throw e }
             catch (e: NoNewQuestions) {
@@ -576,11 +595,18 @@ class StudyState(private val vm: AppViewModel) {
         io { val json = service.exportJson(); g.context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) } ?: throw StudyError("Couldn't write the file.") }
         message.value = "Study data exported"
     }
+    /** 10.5.0 (S3): the copies kept by imports, and removing the older ones when the user asks. */
+    val copies = mutableStateOf<StudyService.Copies?>(null)
+    fun loadCopies() = vm.viewModelScope.launch { copies.value = runCatching { io { service.importCopies() } }.getOrNull() }
+    fun removeOlderCopies() = task(null) {
+        val n = io { service.removeOlderCopies() }
+        message.value = "Removed $n older ${if (n == 1) "copy" else "copies"}"; copies.value = io { service.importCopies() }
+    }
     fun importFrom(uri: android.net.Uri) = task("Importing…") {
         val text = io { g.context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: throw StudyError("Couldn't read the file.") }
         val r = io { service.importJson(text) }
         message.value = "Imported ${r.courses} course${if (r.courses == 1) "" else "s"}, ${r.stories} stor${if (r.stories == 1) "y" else "ies"} and ${r.cards} flashcard${if (r.cards == 1) "" else "s"}."
-        screen.value = Screen.HOME; refresh()
+        screen.value = Screen.HOME; refresh(); copies.value = io { service.importCopies() }
     }
 
     // ------------------------------------------------------------------ STAR stories

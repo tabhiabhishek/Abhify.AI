@@ -48,6 +48,40 @@ if ($cfg.mode -eq "upgrade") {
     $h1 = StartApp
     Step "new_version_runs" ($h1 -and $h1.version -eq $cfg.version) "version=$($h1.version)"
     Phase "verify" "$out\ui"                                         # kept, no duplicates, nothing corrupted
+} elseif ($cfg.mode -eq "kit") {
+    # 10.4.0-dev.3: Personal Recovery Kit end to end: install, seed, make a kit on C:\kitusb, uninstall, wipe this Sandbox's
+    # app data, reinstall, restore from the kit, restart (the restore applies), compare with the seed snapshot.
+    Start-Process $cfg.installer -ArgumentList "/S" -Wait
+    $h = StartApp
+    Step "fresh_install_starts" ($h -and $h.version -eq $cfg.version) "version=$($h.version)"
+    Phase "seed" "$out\ui"
+    Phase "kitcreate" "$out\kit"
+    StopApp
+    $reg = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Abhify.AI" -ErrorAction SilentlyContinue
+    $un = "$($reg.UninstallString)".Trim('"')
+    if ($un -and (Test-Path $un)) { Start-Process $un -ArgumentList "/S" -Wait }
+    for ($i = 0; $i -lt 120 -and (Test-Path "$inst\runtime\python.exe"); $i++) { Start-Sleep 1 }
+    Step "uninstalled" (-not (Test-Path "$inst\runtime\python.exe")) $un
+    if ($env:USERNAME -eq "WDAGUtilityAccount") {                    # only ever inside Windows Sandbox
+        Remove-Item -Recurse -Force "$env:LOCALAPPDATA\AbhifyAI" -ErrorAction SilentlyContinue }
+    Step "sandbox_app_data_wiped" (-not (Test-Path "$env:LOCALAPPDATA\AbhifyAI")) "user=$env:USERNAME"
+    Start-Process $cfg.installer -ArgumentList "/S" -Wait
+    $h = StartApp
+    Step "reinstall_starts" ($h -and $h.version -eq $cfg.version) "version=$($h.version)"
+    Phase "kitrestore" "$out\kit"
+    StopApp
+    $h = StartApp                                                    # the staged restore is applied at this start
+    Step "restart_applies_restore" ($h -and $h.version -eq $cfg.version) "version=$($h.version)"
+    Phase "verify" "$out\kit"
+    Phase "kitafter" "$out\kit"
+    StopApp
+    Copy-Item "$env:LOCALAPPDATA\AbhifyAI\logs\*.log" $out -ErrorAction SilentlyContinue
+    $res.finished = (Get-Date).ToString("s")
+    $res.passed = @($res.steps.Values | Where-Object { $_.ok }).Count
+    $res.total = $res.steps.Count
+    $res | ConvertTo-Json -Depth 6 | Out-File -Encoding utf8 "$out\result.json"
+    "DONE" | Out-File "$out\done.txt"
+    return
 } else {
     Start-Process $cfg.installer -ArgumentList "/S" -Wait
     $h = StartApp

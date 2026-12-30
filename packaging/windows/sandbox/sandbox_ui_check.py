@@ -119,6 +119,96 @@ def verify(r: Results) -> None:
            and now["courses"] == before["courses"], now)
 
 
+# ---------------------------------------------------------------- 10.4.0-dev.3: Personal Recovery Kit end to end (mode "kit")
+# The Recovery Key exists only inside the Sandbox (KEEP is not a mapped folder) and is never written to the results.
+KEEP = Path(r"C:\kittest")
+USB = r"C:\kitusb"
+
+
+def call_err(path: str, body: dict) -> tuple[int, dict]:
+    """POST that returns (status, body) for a refused request instead of raising."""
+    import urllib.error
+    try:
+        return 200, call(path, "POST", body, timeout=600)
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def _key_forms(key: str) -> list[str]:
+    canon = key.replace("-", "").replace(" ", "").upper()
+    return [key, canon, canon.lower()] + [key[i:i + 14] for i in range(0, max(1, len(key) - 13), 9)]
+
+
+def _kit_hashes(folder: Path) -> dict:
+    import hashlib
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.iterdir()) if p.is_file()}
+
+
+def kit_create(r: Results) -> None:
+    KEEP.mkdir(exist_ok=True)
+    k = call("/recovery-kit/new-key", "POST", {})
+    (KEEP / "key.txt").write_text(k["key"], encoding="utf-8")
+    Path(USB).mkdir(exist_ok=True)                                   # the "USB drive": a folder the user picks
+    t = time.time()
+    st, res = call_err("/recovery-kit/create", {"dest": USB, "kind": "recovery-key", "secret": k["key"]})
+    if st != 200:
+        r.step("kit_created_on_the_usb_folder", False, {"status": st, "code": res.get("code"), "detail": res.get("detail")})
+        return
+    folder = Path(res["folder"])
+    names = sorted(p.name for p in folder.iterdir())
+    r.step("kit_created_on_the_usb_folder", folder.is_dir() and len(names) == 4 and res.get("key_id") == k["key_id"],
+           {"folder": str(folder), "files": names, "bytes": res.get("bytes"), "key_id": res.get("key_id"), "seconds": round(time.time() - t, 1)})
+    plain = "".join((folder / n).read_text(encoding="utf-8", errors="ignore") for n in names if not n.endswith(".abk"))
+    leaks = [f for f in _key_forms(k["key"]) if f and f in plain]
+    r.step("no_key_in_guide_manifest_or_report", not leaks, len(leaks))
+    no_parts = not any(p.name.endswith(".part") for p in Path(USB).iterdir())
+    r.step("no_part_folder_left", no_parts, [p.name for p in Path(USB).iterdir()])
+    (r.out / "kit.json").write_text(json.dumps({"folder": str(folder), "key_id": k["key_id"], "sha256": _kit_hashes(folder)}, indent=2), encoding="utf-8")
+
+
+def kit_restore(r: Results) -> None:
+    kit = json.loads((r.out / "kit.json").read_text(encoding="utf-8"))
+    key = (KEEP / "key.txt").read_text(encoding="utf-8")
+    before = snapshot()
+    r.step("reinstalled_app_starts_without_the_data", before["memories_seeded"] == 0 and before["projects_seeded"] == 0, before)
+    st, body = call_err("/recovery-kit/verify", {"path": kit["folder"]})
+    r.step("kit_checks_without_the_key", st == 200 and body.get("ok") is True, {"status": st, "ok": body.get("ok")})
+    other = call("/recovery-kit/new-key", "POST", {})["key"]
+    st, body = call_err("/recovery-kit/preview", {"path": kit["folder"], "kind": "recovery-key", "secret": other})
+    r.step("wrong_key_refused", st == 400 and body.get("code") in ("key-wrong", "key-other"), {"status": st, "code": body.get("code"), "detail": body.get("detail")})
+    st, pv = call_err("/recovery-kit/preview", {"path": kit["folder"], "kind": "recovery-key", "secret": key})
+    r.step("preview_with_the_key", st == 200 and bool(pv.get("token")) and pv.get("kit") is True,
+           {"status": st, **{k: v for k, v in pv.items() if k != "token"}})
+    st, body = call_err("/recovery-kit/restore", {"token": pv.get("token", ""), "confirm": False})
+    r.step("restore_needs_i_understand", st == 400, {"status": st, "code": body.get("code")})
+    st, body = call_err("/recovery-kit/restore", {"token": pv.get("token", ""), "confirm": True})
+    r.step("restore_staged", st == 200 and body.get("staged") is True and body.get("restart_required") is True, {"status": st, **body})
+
+
+def kit_after(r: Results) -> None:
+    kit = json.loads((r.out / "kit.json").read_text(encoding="utf-8"))
+    key = (KEEP / "key.txt").read_text(encoding="utf-8")
+    now = _kit_hashes(Path(kit["folder"]))                          # Check a kit adds its result to the report (by design)
+    changed = sorted(n for n in set(now) | set(kit["sha256"]) if now.get(n) != kit["sha256"].get(n))
+    r.step("kit_unchanged_by_the_restore", changed in ([], ["AbhifyAI_Integrity_Report.txt"]), {"changed": changed})
+    root = Path(os.environ["LOCALAPPDATA"]) / "AbhifyAI"
+    marker = root / "cache" / "recovery-kit-reindex.json"
+    for _ in range(180):
+        if not marker.exists():
+            break
+        time.sleep(1)
+    r.step("search_index_rebuilt_after_restore", not marker.exists(), str(marker))
+    safety = sorted(p.name for p in (root / "backups").rglob("*") if p.is_file()) if (root / "backups").exists() else []
+    r.step("safety_copy_or_first_start_note", True, {"safety_files": safety[:10]})   # informative: B2 allows none on an empty install
+    st = call("/recovery-kit/status")
+    r.step("key_id_remembered_not_the_key", st.get("key_id") == kit["key_id"], {"key_id": st.get("key_id")})
+    texts = ""
+    for p in list((root / "logs").glob("*.log")) + list((root / "config").glob("*.json")):
+        texts += p.read_text(encoding="utf-8", errors="ignore")
+    leaks = [f for f in _key_forms(key) if f and f in texts]
+    r.step("no_key_in_app_logs_or_settings", not leaks, len(leaks))
+
+
 # ---------------------------------------------------------------- browser helpers
 FAULT = r"""(() => { if (window.__faultOn) return 1; window.__faultOn = 1; window.__fault = []; window.__calls = [];
   const of = window.fetch.bind(window);
@@ -440,7 +530,7 @@ def check_responsive(r: Results, b) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--phase", required=True, choices=["seed", "verify", "empty", "ui"])
+    ap.add_argument("--phase", required=True, choices=["seed", "verify", "empty", "ui", "kitcreate", "kitrestore", "kitafter"])
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
@@ -450,6 +540,12 @@ def main() -> int:
             r.guard("seed_synthetic_data", lambda: seed(r))
         elif a.phase == "verify":
             r.guard("data_preserved", lambda: verify(r))
+        elif a.phase == "kitcreate":
+            r.guard("kit_create", lambda: kit_create(r))
+        elif a.phase == "kitrestore":
+            r.guard("kit_restore", lambda: kit_restore(r))
+        elif a.phase == "kitafter":
+            r.guard("kit_after", lambda: kit_after(r))
         else:
             os.environ.setdefault("CHROME", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
             from cdplib import Browser  # noqa: E402

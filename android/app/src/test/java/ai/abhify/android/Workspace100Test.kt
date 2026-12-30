@@ -24,6 +24,8 @@ class Workspace100Test {
         }
         val hub = File("src/main/java/ai/abhify/android/ui/LifeScreens.kt").readText()
         for (r in listOf("SEMANTIC", "TRANSCRIPTS", "RESEARCH", "MEMORIES", "OVERVIEW")) assertTrue(r, "vm.go(AppViewModel.Route.$r)" in hub)
-        assertEquals(AppViewModel.Route.INTEGRATIONS, AppViewModel.Route.entries.last())                // appended
+        // appended: 10.4.0-dev.3 adds RECOVERY_KIT after INTEGRATIONS (earlier routes keep their places)
+        assertEquals(AppViewModel.Route.INTEGRATIONS, AppViewModel.Route.entries[AppViewModel.Route.entries.size - 2])
+        assertEquals(AppViewModel.Route.RECOVERY_KIT, AppViewModel.Route.entries.last())
     }
 }

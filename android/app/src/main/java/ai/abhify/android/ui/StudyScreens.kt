@@ -304,6 +304,32 @@ private fun TodayView(vm: AppViewModel) {
     }
 }
 
+/** 10.5.0 (S1): a course from my notes. Pasted text or a .txt/.md file picked by the user (Storage Access Framework: no
+ *  permission). The phone's model reads the notes; only the outline is saved. */
+@Composable
+private fun NotesCourseCard(vm: AppViewModel) {
+    val s = vm.study
+    var open by rememberSaveable { mutableStateOf(false) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) s.notesFrom(uri, uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "notes") }
+    Glass {
+        Row(Modifier.fillMaxWidth().heightIn(min = Dimens.touch).clickable(onClickLabel = if (open) "Hide" else "Show") { open = !open },
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Make a course from my notes", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(if (open || s.notesDraft.value.isNotEmpty()) "▲" else "▼")
+        }
+        if (open || s.notesDraft.value.isNotEmpty()) {
+            OutlinedTextField(s.notesDraft.value, { s.notesDraft.value = it.take(100_000) }, Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                label = { Text("Paste your notes") }, placeholder = { Text("Your class notes, a syllabus or a chapter list") }, minLines = 4, maxLines = 10)
+            OutlinedButton({ pick.launch(arrayOf("text/plain", "text/markdown", "text/x-markdown")) }, Modifier.fillMaxWidth().heightIn(min = Dimens.touch),
+                enabled = s.busy.value == null) { Text("Read a text file (.txt or .md)") }
+            Muted("The AI on this phone reads your notes; they are never sent online. Only the course outline is saved, not the notes. " +
+                "The first ${StudyCore.NOTES_BUDGET.getValue("android")} characters are used.")
+            GradientButton("Make the course", { s.notesCourse() }, Modifier.fillMaxWidth(),
+                enabled = s.notesDraft.value.trim().length >= StudyCore.NOTES_MIN && s.busy.value == null)
+        }
+    }
+}
+
 /** Export / import of Study data as a file the user picks (Storage Access Framework: no permission, nothing synced). */
 @Composable
 private fun ExportImport(vm: AppViewModel) {
@@ -318,6 +344,16 @@ private fun ExportImport(vm: AppViewModel) {
     }
     pending?.let { uri -> StudyConfirm("Import study data?", "Your current study data on this phone is replaced by the file's. A copy of it is kept on the phone first.", "Import",
         { s.importFrom(uri) }) { pending = null } }
+    // 10.5.0 (S3, owner decision P2): the copies kept by imports; the older ones go only when you ask
+    LaunchedEffect(Unit) { s.loadCopies() }
+    var askRemove by remember { mutableStateOf(false) }
+    s.copies.value?.takeIf { it.count > 0 }?.let { c ->
+        val size = if (c.bytes >= 1_048_576) "%.1f MB".format(c.bytes / 1_048_576.0) else "${maxOf(1, c.bytes / 1024)} KB"
+        Muted("${c.count} earlier ${if (c.count == 1) "copy" else "copies"} kept by imports ($size).")
+        if (c.older > 0) TextButton({ askRemove = true }, Modifier.heightIn(min = Dimens.touch)) { Text("Remove older copies (keeps the newest ${c.keep})") }
+        if (askRemove) StudyConfirm("Remove older copies?", "${c.older} older ${if (c.older == 1) "copy" else "copies"} of your Study data will be removed. The newest ${c.keep} are kept, and your current Study data is not changed.",
+            "Remove", { s.removeOlderCopies() }) { askRemove = false }
+    }
 }
 
 // ---------------------------------------------------------------------- 9.8 dev.5: Learning progress (Compose Canvas charts, each with a text summary)
@@ -696,7 +732,9 @@ private fun LazyListScope.practice(vm: AppViewModel, det: StudyService.CourseDet
                 FilterChip(s.practiceWeak.value, { s.startPractice(null, true) }, { Text("Weak topics first") })
                 det.modules.forEach { m -> FilterChip(s.practiceModule.value == m.module.id, { s.startPractice(m.module.id, false) }, { Text(m.module.title) }) }
             }
-            Muted("Questions keep coming as you scroll. Level follows your course goal. AI-generated: not independently verified.")
+            Muted("Questions keep coming as you scroll. Level follows your course goal; questions get harder or easier with your answers. AI-generated: not independently verified.")
+            if (s.practiceReason.value.isNotEmpty()) Text(s.practiceReason.value, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
     }
     itemsIndexed(s.practice, key = { i, p -> "q-$i-" + p.q.key }) { i, p ->
@@ -1504,6 +1542,7 @@ private fun CustomView(vm: AppViewModel) {
             OutlinedButton({ s.customCourse(topic) }, Modifier.fillMaxWidth().heightIn(min = Dimens.touch), enabled = topic.trim().length >= 2 && s.busy.value == null) {
                 Text("Draft with AI") }
         }
+        NotesCourseCard(vm)
         val st = s.st.value
         if (st == null) { if (s.loading.value) Busy("Loading your courses…"); return@PageBody }
         SectionTitle("Your own courses")

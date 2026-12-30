@@ -257,7 +257,38 @@ def is_encrypted(path: Path) -> bool:
 
 # --------------------------------------------------------------------------- restore preview (nothing changes until applied)
 PREVIEW_TTL = 15 * 60
+PREVIEW_PREFIX = "restore-preview-"
 _PREVIEWS: dict[str, dict[str, Any]] = {}
+
+
+def peek_preview(token: str) -> Path:
+    """10.4 (Recovery Kit): the previewed plain zip, read in place (the preview stays usable). BackupError when unknown."""
+    import time
+    _expire_previews(time.time())
+    p = _PREVIEWS.get(token or "")
+    if not p:
+        raise BackupError("That preview has expired. Choose the backup again.", "expired")
+    return Path(p["zip"])
+
+
+def cancel_preview(token: str) -> bool:
+    """10.4 (R6): the user cancelled: the decrypted copy is deleted now instead of after PREVIEW_TTL."""
+    p = _PREVIEWS.pop(token or "", None)
+    if p:
+        Path(p["zip"]).unlink(missing_ok=True)
+    return bool(p)
+
+
+def cleanup_stale_previews() -> int:
+    """10.4 (R6): at start, decrypted preview copies left by a stop mid-preview are deleted (no preview survives a
+    restart: the tokens lived in memory). Only this app's own cache folder, only files with the preview prefix."""
+    import local_file_service as lfs
+    n = 0
+    for f in lfs.cache_dir().glob(f"{PREVIEW_PREFIX}*.zip"):
+        if str(f) not in {p["zip"] for p in _PREVIEWS.values()}:
+            f.unlink(missing_ok=True)
+            n += 1
+    return n
 
 
 def _summary(zip_path: Path) -> dict[str, Any]:
@@ -304,7 +335,7 @@ def preview(upload: Path, passphrase: str | None, max_schema: int) -> dict[str, 
     _expire_previews(now)
     for token in list(_PREVIEWS):                                   # one preview at a time: an older one is dropped
         Path(_PREVIEWS.pop(token)["zip"]).unlink(missing_ok=True)
-    fd, name = tempfile.mkstemp(suffix=".zip", dir=lfs.cache_dir())
+    fd, name = tempfile.mkstemp(prefix=PREVIEW_PREFIX, suffix=".zip", dir=lfs.cache_dir())   # 10.4 (R6): found at start
     os.close(fd)
     work = Path(name)
     try:

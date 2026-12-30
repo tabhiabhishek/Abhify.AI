@@ -185,9 +185,8 @@ class AppGraph(val context: Context) {
         set(v) { runCatching { consent.set("providers.access.online", v) } }
     // 7.3 M1: one consent policy for every module (Privacy Center); the 7.2.1 switches below are views of its cells
     val consent by lazy { ai.abhify.android.brain.ConsentStore(prefs, { memoriesEnabled }) }
-    var shareMemoriesOnline: Boolean
-        get() = consent.allows("assistant.memories.online")
-        set(v) { runCatching { consent.set("assistant.memories.online", v) } }
+    /** 10.5.0 (owner decision 2): retired, always off; the stored value is left as it was and never written again. */
+    val shareMemoriesOnline: Boolean get() = false
     // ------------------------------------------------------------------ personal provider keys (this device only)
     private val providerKv = object : KeyValue {
         private val p = context.getSharedPreferences("abhify_providers", Context.MODE_PRIVATE)    // app-private; backups disabled app-wide

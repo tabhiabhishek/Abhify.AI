@@ -534,6 +534,24 @@ Total: 213 method+path entries in 35 groups.
 | POST | `/backup/restore/preview-local` | this computer only | 10.1: the same check for a backup already in this PC's backups folder, by its listed name only (e.g. a safety copy, which opens with this Windows account and no passphrase) |
 | POST | `/backup/restore` | this computer only |  |
 
+#### `/recovery-kit`
+
+10.4.0-dev.3 (owner-approved): the Personal Recovery Kit. The Recovery Key or passphrase is only ever sent in a request
+body to this computer, never echoed back, never logged; responses are `Cache-Control: no-store`.
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/recovery-kit/status` | this computer only | The last kit made on this PC (date, folder, size, verified time) and the remembered Key ID (an identifier, never the key) |
+| POST | `/recovery-kit/browse` | this computer only | The drives (removable first) or the folders inside one path; no files are listed. Says whether a kit may be written there (never into the app's data, the app's folder, Windows or Program Files) |
+| POST | `/recovery-kit/new-key` | this computer only | A new Recovery Key (160 random bits from the operating system), shown once; not stored |
+| POST | `/recovery-kit/create` | this computer only | Makes a new kit folder in the chosen folder: encrypted backup (without the search index and phone pairings), manifest, guide and integrity report; read back and fully decrypted before success |
+| POST | `/recovery-kit/info` | this computer only | What a kit is, from its plain files only (no key, nothing decrypted) |
+| POST | `/recovery-kit/verify` | this computer only | File hashes against the manifest; with the key, also the full decryption, the sealed-manifest match and the database check |
+| POST | `/recovery-kit/preview` | this computer only | Validates, unlocks and shows what a kit holds (counts only after the key opened it); returns a one-use token, nothing changes |
+| POST | `/recovery-kit/cancel` | this computer only | Deletes the decrypted preview copy at once |
+| POST | `/recovery-kit/restore` | this computer only | With `confirm=true`: stages the previewed kit through the existing restore (encrypted safety copy first, applied at the next start) |
+| POST | `/recovery-kit/guide` | this computer only | The Recovery Guide again, made from the kit's plain manifest (never a secret) |
+
 #### `/briefing`
 
 | Method | Path | Access | Purpose |
@@ -689,6 +707,8 @@ Total: 213 method+path entries in 35 groups.
 | POST | `/learn/courses` | this computer only |  |
 | DELETE | `/learn/courses/{cid}` | this computer only |  |
 | POST | `/learn/courses/own` | this computer only | Custom tab: a course with the modules and lessons the user typed (no AI). |
+| POST | `/learn/courses/notes` | this computer only | 10.5: a course outline from the user's own notes (`notes`, `name`), by a local model only; only the outline is saved. |
+| POST | `/learn/notes/extract` | this computer only | 10.5: the text of a PDF, Word, PowerPoint, Excel or text file for "Course from my notes" (read here, nothing kept). |
 | PUT | `/learn/courses/{cid}/outline` | this computer only | Custom tab: save an edited outline of a custom course (ready-made courses are refused). |
 | POST | `/learn/courses/{cid}/test` | this computer only | MCQs: save a finished module test (10 questions; 70% passes; the best score is kept). |
 | POST | `/learn/lesson` | this computer only |  |
@@ -707,6 +727,8 @@ Total: 213 method+path entries in 35 groups.
 | POST | `/learn/courses/{cid}/capstone` | this computer only |  |
 | POST | `/learn/courses/{cid}/capstone/step` | this computer only |  |
 | POST | `/learn/courses/{cid}/tutor` | this computer only |  |
+| GET | `/learn/copies` | this computer only | 10.5: the safety copies kept by Study imports (count, size, older than the newest 3). |
+| POST | `/learn/copies/remove` | this computer only | 10.5: removes the copies older than the newest 3, only when the user asks. |
 | GET | `/learn/export` | this computer only | Your Study data as one JSON file (courses, progress, lessons, cards, plan, stories). Saved where you choose. |
 | POST | `/learn/import` | this computer only |  |
 | GET | `/learn/brain/sources` | this computer only | What can be shared with a course (goal memories, other memories, projects). Nothing is shared until chosen. |

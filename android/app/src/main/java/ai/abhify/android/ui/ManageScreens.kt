@@ -826,7 +826,7 @@ fun PrivacyCenterGroups(vm: AppViewModel) {
     val prov = store.provenance()
     val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
     fun origin(cell: String): String = prov[cell]?.let { (by, t) -> "Set by: $by" + (t?.let { " · " + fmt.format(java.util.Date(it)).replace(' ', '\u00A0').replace('\u202F', '\u00A0') } ?: "") } ?: "Set by: kept from the previous version"
-    val cells = ai.abhify.android.brain.ConsentPolicy.offered()
+    val cells = ai.abhify.android.brain.ConsentPolicy.shown()                  // 10.5.0: retired switches are not listed
     // 7.3.2 permission review: what is on, what is off, what is sensitive, and recent changes (no prompts; open it when you like)
     SettingsGroup("🔎 Review your permissions") {
         val on = cells.filter { grants[it] == true }; val off = cells.filter { grants[it] == false }; val open = cells.filter { grants[it] == null }

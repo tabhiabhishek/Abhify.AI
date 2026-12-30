@@ -1,4 +1,4 @@
-# Abhify.AI 10.4.0-dev.2: user guide
+# Abhify.AI 10.5.0-dev.1: user guide
 
 This guide is made from the app's own help (`frontend/app-guide.md`), which Abhi also uses to answer "how do I ..." questions. Android, Windows and the Web are separate apps; where a part works only on one of them, the text says so.
 
@@ -22,7 +22,7 @@ Tap the microphone to talk. Windows recognises speech on the computer (Whisper; 
 Memory saves things you ask Abhi to remember and uses only the relevant ones in answers. Open Memory to see, edit, pin or delete them; a weekly review suggests what to keep. Turn memory off in Memory or Settings. Online providers never get your memories (the AI Privacy Firewall).
 
 ## Knowledge and documents
-Windows: Knowledge watches a folder you choose and indexes PDFs and notes so chat can answer from them, with sources. Android: Knowledge has Documents (import PDFs, Word files or photos), Saved items and Projects; Knowledge Center has semantic search and corrections. Search by meaning needs the small embedding model.
+Windows: Knowledge watches a folder you choose and indexes PDFs, notes and (since 10.5) Word, PowerPoint and Excel files so chat can answer from them, with sources; a file that looks like it holds a password or key is skipped. Android: Knowledge has Documents (import PDFs, Word files or photos), Saved items and Projects; Knowledge Center has semantic search and corrections. Search by meaning needs the small embedding model.
 
 ## Transcribe audio or video
 Windows: Knowledge > Transcribe audio or video. Uses the speech model on the computer; the file isn't kept. Choose the language, and for a video tick "also find the scenes". Then Save to Transcripts, ask Abhi about it, copy or download it. Phone: Transcripts > Transcribe a recording or video works on Android 13 or later when the phone's own on-device recognizer accepts audio files; other phones add a subtitle file instead. The Web app adds subtitle files.
@@ -58,7 +58,7 @@ Abhi overview: Today, This week (compared with last week), the monthly review, g
 Goals & habits: goals with milestones, habits with check-ins, streaks and optional reminder times. Focus: Pomodoro or custom sessions with totals. Calendar: import an .ics file; events stay on the device.
 
 ## Study, skills and career
-Study: courses, lessons, practice questions, flashcards, interview plan and STAR stories. Skills & jobs (My skills): a score per skill from your practice, the weekly report, saved jobs with match, and Your learning path (next steps with reasons). Android Career has resumes and job matching.
+Study: courses, lessons, practice questions, flashcards, interview plan and STAR stories. Custom → Make a course from my notes: paste notes (or read a file: Windows PDF, Word, PowerPoint, Excel or text; Web and Android .txt or .md) and the AI on your device drafts the outline; the notes are never sent online and only the outline is saved. Practice questions get harder after 8 of your last 10 are right and easier after 4 or fewer, and the page says so; module tests stay at the same level. Each import keeps a copy of your earlier Study data; the data card shows how many, and Remove older copies (asks first) keeps the newest 3. Skills & jobs (My skills): a score per skill from your practice, the weekly report, saved jobs with match, and Your learning path (next steps with reasons). Android Career has resumes and job matching.
 
 ## AI tasks and routines
 AI tasks run multi-step workflows on a document, the news or your text. Routines (Windows, Android): open a finished task and choose Repeat as routine (Android: Repeat), pick a time and days. It runs while the app is open; each run is a normal AI task. Pause, Run now or Delete in AI tasks.
@@ -94,6 +94,8 @@ Privacy Center lists every switch for what Abhi may use (memories, documents, pr
 System & data (Windows) or More → Backup & restore (Android): make a backup file, restore, see storage, clear cache. Backups are encrypted with your passphrase and checked before they count as saved; a file without encryption is a separate choice after a warning. If you forget the passphrase, nobody can open that backup. Restoring on Windows shows what the file holds first; on Android a restore only adds. The Windows installer makes a safety copy before every update; since 10.1 safety copies are encrypted for your Windows account (no passphrase, they open only on this PC) and restore with Check & restore…. Deleting data is in the Privacy Center.
 
 
+## Personal Recovery Kit
+Windows: Settings > System & data > Personal Recovery Kit. Web: Settings > Privacy & Security. Android: More > Personal Recovery Kit. Make a kit saves four files into a folder you choose (a USB drive is best): the encrypted backup (.abk), a manifest (counts and checks only), a recovery guide to print, and an integrity report. It is read back and opened again before it says ready. By default a Recovery Key is made and shown once: write it down or print it, then type back two of its groups. Abhify never stores it, only its Key ID. You can use your own passphrase of at least 12 characters instead. Keep the kit and the key in different places: without the key nobody can open the kit, not even Abhify. Provider keys, phone pairings and the search index are never in the kit; add your keys again after a restore. Check a kit tells whether its files are unchanged, with or without the key. Restore from a kit (after a reinstall, on the same platform only): Windows shows what it holds, makes a safety copy and replaces this app's data at the next start, then rebuilds search; Android adds what the kit holds after saving a safety copy; the Web app adds new items and keeps this browser's version of items that differ unless you tick Use the kit's version.
 ## Accessibility and personalization
 Settings > Personalization (phone: Settings > Appearance and Personalization) has the theme, text size, high contrast, reduce animations, answer style and Abhi's name. High contrast and reduced motion also follow your system settings.
 
@@ -101,6 +103,6 @@ Settings > Personalization (phone: Settings > Appearance and Personalization) ha
 While a page loads you see grey placeholders shaped like what is coming; a quick load shows none. Each "nothing here" is labelled: nothing yet, no match for your search, offline, not available on this device, or couldn't load (with Try again). An error is never shown as empty. Small switches (lesson done, exercise done, pin, archive, favourites) show at once; if saving fails the change is undone and a message says so. Deleting and restoring still ask first and wait. Home keeps its shape while its cards load, so nothing jumps. After switching pages with the keyboard, focus moves to the page heading.
 
 ## Backup of the Web app
-Web app: Settings > Privacy & data > Backup of this browser saves an encrypted file of everything the app keeps in this browser (not the downloaded AI models). Restoring shows what the file holds, then first saves a backup of what is there now. The connection to a computer and your privacy choices are never restored.
+Web app: Settings > Privacy & data > Backup of this browser saves an encrypted file of everything the app keeps in this browser (not the downloaded AI models). The passphrase needs at least 10 characters. Restoring shows what the file holds, then first saves a backup of what is there now; new items are added and items that differ keep this browser's version. The connection to a computer and your privacy choices are never restored.
 ## Settings overview
 Settings has AI mode, personality and answer style, appearance (theme, text size), voice, adaptive AI, diagnostics and setup again. Windows: the gear at the top right; Android: More → Settings. Run setup again walks through models, providers and privacy without resetting anything.

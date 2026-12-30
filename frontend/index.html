@@ -143,9 +143,10 @@
         <section class="card card--raised whats-new hidden" id="whatsNew" aria-labelledby="whatsNewTitle">
           <div class="card-head"><h3 class="card-title" id="whatsNewTitle"><span class="wn-badge">New</span> What's new in Abhify.AI <span id="whatsNewVer"></span></h3></div>
           <ul class="wn-list">
-            <li><b>Steadier pages</b> · Home keeps its shape while it loads, so cards no longer jump as they fill in. Loading placeholders look like what is coming and appear only when a load takes a moment.</li>
+            <li><b>Course from my notes</b> · Study → Custom: paste your notes or read a file, and the AI on your device drafts the course outline. Your notes are never sent online; only the outline is saved.</li>
+            <li><b>Practice that adapts</b> · practice questions get harder when you get most right and easier when you miss many, and the page tells you why. Knowledge on Windows now reads Word, PowerPoint and Excel files too.</li>
+            <li><b>Personal Recovery Kit</b> · Settings → Privacy &amp; Security: save an encrypted backup with a printable guide to a USB drive, protected by a Recovery Key shown once and never stored. It restores after a reinstall, without the internet.</li>
             <li><b>Clearer "nothing here"</b> · no data yet, no search match, offline, not on this platform and a failed load each look different, and a failed load offers Try again. An error is never shown as empty.</li>
-            <li><b>Quicker switches</b> · marking a lesson or exercise done and pinning a memory show at once; if saving fails, the change is undone and you're told. Deleting still asks first.</li>
             <li><b>Easier to use</b> · keyboard users land on the page heading after switching pages, small checkboxes are bigger, and Reduce animations (Settings → Personalization → Appearance) or your system setting keeps everything still.</li>
             <li><b>Privacy fixes</b> · deleted memories and chats leave search too; transcript and image text, and Ollama models online or on another computer, are kept behind the AI Privacy Firewall; deleting a course clears its Due today items.</li>
           </ul>
@@ -322,9 +323,9 @@
             <button class="chip" id="chatHistoryBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="historyPop" title="Recent conversations"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg><span>History</span></button>
             <button class="chip" id="chatAgentBtn" title="Run a multi-step AI task (agent)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22,5.18L10.59,16.6l-4.24-4.24l1.41-1.41l2.83,2.83l10-10L22,5.18z M19.79,10.22C19.92,10.79,20,11.39,20,12 c0,4.42-3.58,8-8,8s-8-3.58-8-8c0-4.42,3.58-8,8-8c1.58,0,3.04,0.46,4.28,1.25l1.44-1.44C16.1,2.67,14.13,2,12,2C6.48,2,2,6.48,2,12 c0,5.52,4.48,10,10,10s10-4.48,10-10c0-1.19-0.22-2.33-0.6-3.39L19.79,10.22z"/></svg><span>Agent</span></button>
             <button class="chip" id="newChat" title="Start a new conversation">＋ New</button>
-            <label class="chip personal" for="kbFile" title="Add a PDF, .txt or .md file to your knowledge base" aria-label="Add a file to your knowledge base">📎 <span>Add file</span></label>
+            <label class="chip personal" for="kbFile" title="Add a PDF, Word, PowerPoint, Excel, .txt or .md file to your knowledge base" aria-label="Add a file to your knowledge base">📎 <span>Add file</span></label>
           </span>
-          <input type="file" id="kbFile" accept=".pdf,.txt,.md" hidden>
+          <input type="file" id="kbFile" accept=".pdf,.docx,.pptx,.xlsx,.txt,.md" hidden>
         </div>
         <div id="chatLog" class="chat-log" aria-live="polite">
           <div class="msg bot welcome">
@@ -574,6 +575,25 @@
       <div class="card hidden" id="webBackupBox"><p class="small"><b>Backup of this browser</b>: everything this app keeps in this browser, encrypted with your passphrase, in a file you save. Downloaded AI models are not included.</p>
         <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="webBackupExport">Save a backup…</button><label class="btn btn-ghost btn-sm">Restore a backup…<input type="file" id="webBackupFile" accept=".json,application/json" class="sr-only"></label></div>
         <p class="muted small">Restoring first saves a backup of what is in this browser now, then puts the backup's settings back and adds its chats and memories.</p></div>
+      <!-- 10.4.0-dev.3 (owner-approved): Privacy & Security > Personal Recovery Kit (recovery-kit-ui.js) -->
+      <h3 class="set-h" id="rkHead">Privacy &amp; Security: Personal Recovery Kit</h3>
+      <div class="card" id="rkCard" aria-labelledby="rkHead">
+        <p class="small">A folder you keep on <span id="rkWhere">a USB drive or disk you choose</span>. It brings your data back after a reinstall or on a new device, with only your Recovery Key. Nothing goes online.</p>
+        <details class="rk-three"><summary class="small">Three different things</summary>
+          <ul class="small">
+            <li><b>The backup file</b> (.abk): your data, locked. Useless without the key.</li>
+            <li><b>Your Recovery Key</b>: the only way to unlock it. Write it down, print it or save it in a password manager. <b>Keep it apart from the backup.</b> Abhify.AI can't show it again or recover it.</li>
+            <li><b>The Recovery Guide</b> (.txt): instructions. Safe to read; it contains no secrets.</li>
+          </ul></details>
+        <p class="small muted" id="rkLast" aria-live="polite"></p>
+        <div class="row-tight rk-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-rk-open="create">Create Personal Backup</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-rk-open="restore">Restore Personal Backup</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-rk-open="info">View Backup Information</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-rk-open="verify">Verify Backup Integrity</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-rk-open="guide">Export Recovery Guide</button>
+        </div>
+      </div>
       <h3 class="set-h">General</h3>
       <label class="field">Your name
         <input id="setName" maxlength="24" autocomplete="nickname">
@@ -755,6 +775,15 @@
 
   <!-- 7.0 Model Library: the chat models installed in Ollama, downloads (only after you confirm), removal -->
   <!-- 7.1 AI providers (cloud, optional) -->
+  <!-- 10.4.0-dev.3: Personal Recovery Kit wizards (recovery-kit-ui.js) -->
+  <div class="sheet-backdrop as-page hidden" id="rkSheet">
+    <div class="sheet glass sheet-tall" role="dialog" aria-labelledby="rkTitle">
+      <div class="lib-head"><div><h2 id="rkTitle">Personal Recovery Kit</h2>
+        <p class="muted small">Your data, your drive, your key. Nothing here goes online.</p></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="rkClose">Close</button></div>
+      <div id="rkBody" aria-live="polite"></div>
+    </div>
+  </div>
   <div class="sheet-backdrop as-page hidden" id="dataSyncSheet">
     <div class="sheet glass sheet-tall" role="dialog" aria-labelledby="dataSyncTitle">
       <div class="lib-head"><div><h2 id="dataSyncTitle">Data &amp; Sync</h2>
@@ -1210,6 +1239,7 @@
 
   <div class="toast hidden" id="toast" role="status"></div>
 
+  <pre id="rkPrint" class="rk-print" aria-hidden="true"></pre>
   <script src="mock-data.js"></script>
   <script src="app.js"></script>
   <script src="study-ui.js"></script>

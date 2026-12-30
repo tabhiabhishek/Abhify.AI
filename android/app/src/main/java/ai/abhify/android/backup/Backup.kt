@@ -43,18 +43,23 @@ object Backup {
         "personality", "system_prompt", "system_prompt_enabled", "fallback_device", "fallback_providers", "online_history", "creativity", "text_size", "doc_sort",
         "consent_v1")      // 7.3 M1: restored through ConsentStore.restoreFrom (online permissions can't be turned on by a restore)
 
-    data class Parsed(val createdAt: Long, val appVersion: String, val tables: Map<String, JSONArray>, val integrity: Map<String, Boolean>, val categories: List<String>) {
+    /** 10.4.0-dev.3: [kitManifest] is the Personal Recovery Kit's manifest sealed inside the backup (null for other backups). */
+    data class Parsed(val createdAt: Long, val appVersion: String, val tables: Map<String, JSONArray>, val integrity: Map<String, Boolean>, val categories: List<String>,
+                      val kitManifest: JSONObject? = null) {
         val intact get() = integrity.values.all { it }
         fun count(table: String) = tables[table]?.length() ?: 0
     }
 
     fun sha256(b: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
 
-    fun encode(tables: Map<String, JSONArray>, categories: List<String>, appVersion: String, now: Long = System.currentTimeMillis()): ByteArray {
+    fun encode(tables: Map<String, JSONArray>, categories: List<String>, appVersion: String, now: Long = System.currentTimeMillis(),
+               kitManifest: JSONObject? = null): ByteArray {
         val sums = JSONObject(); val data = JSONObject()
         tables.forEach { (t, rows) -> data.put(t, rows); sums.put(t, sha256(rows.toString().toByteArray(Charsets.UTF_8))) }
         return JSONObject().put("format", FORMAT).put("version", VERSION).put("created_at", now).put("app_version", appVersion)
-            .put("categories", JSONArray(categories)).put("checksums", sums).put("tables", data).toString().toByteArray(Charsets.UTF_8)
+            .put("categories", JSONArray(categories)).put("checksums", sums).put("tables", data)
+            .apply { if (kitManifest != null) put("kit_manifest", kitManifest) }                 // 10.4.0-dev.3: only in a Recovery Kit
+            .toString().toByteArray(Charsets.UTF_8)
     }
 
     /** Reads a backup (decrypting with [passphrase] when needed) and checks every table against its checksum. */
@@ -70,7 +75,7 @@ object Backup {
         val tables = t.keys().asSequence().associateWith { t.getJSONArray(it) }
         val integrity = tables.mapValues { (k, rows) -> sums.optString(k) == sha256(rows.toString().toByteArray(Charsets.UTF_8)) }
         val cats = o.optJSONArray("categories")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
-        return Parsed(o.optLong("created_at"), o.optString("app_version"), tables, integrity, cats)
+        return Parsed(o.optLong("created_at"), o.optString("app_version"), tables, integrity, cats, o.optJSONObject("kit_manifest"))
     }
 
     /** 10.1 (owner): new files use 600,000 rounds; files from 9.x (210,000) still open. A round count outside

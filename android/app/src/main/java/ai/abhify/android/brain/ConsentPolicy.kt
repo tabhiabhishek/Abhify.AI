@@ -73,6 +73,13 @@ object ConsentPolicy {
 
     fun offered(platform: String = PLATFORM): List<String> = CELLS.filterValues { platform in it }.keys.toList()
 
+    /** 10.5.0 (owner decision 2): switches retired because they changed nothing. Since 9.0 the AI Privacy Firewall sends an
+     *  online AI only the current question, so "share memories online" had no effect. The cell stays in [CELLS] and its
+     *  stored value stays readable (older backups and the shared consent cases are unchanged), but it is never shown,
+     *  never written again and always counts as off. */
+    val RETIRED = setOf("assistant.memories.online")
+    fun shown(platform: String = PLATFORM): List<String> = offered(platform).filter { it !in RETIRED }
+
     fun memoryGated(cell: String): Boolean { val p = cell.split("."); return p.getOrNull(1) == "memories" || p.getOrNull(0) == "study" }
 
     /** Grants that reproduce the 7.2.1 behaviour of [platform]. [legacy]: the 7.2.1 switches (only the stored ones). */

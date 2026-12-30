@@ -2,10 +2,11 @@
 # Host side: Windows Sandbox UI validation of a RELEASED installer (10.4.0-dev.2 validation brief).
 #   powershell -ExecutionPolicy Bypass -File packaging\windows\sandbox\run-sandbox-ui.ps1 -Version 10.4.0-dev.1 -Mode fresh
 #   ... -Mode upgrade -PreviousVersion 10.3.0-dev.1
+#   ... -Mode kit   (10.4.0-dev.3: Personal Recovery Kit made, app uninstalled and its Sandbox data wiped, reinstalled, restored)
 # Installers are read from release\Abhify.AI-<v>\windows\installer\ (mapped read-only). Networking is disabled. Only
 # synthetic data is created, inside the Sandbox. Results: build\sandbox-ui\<version>-<mode>\ (result.json, ui\*.json, shots).
 # =====================================================================
-param([Parameter(Mandatory = $true)][string]$Version, [ValidateSet("fresh", "upgrade")][string]$Mode = "fresh",
+param([Parameter(Mandatory = $true)][string]$Version, [ValidateSet("fresh", "upgrade", "kit")][string]$Mode = "fresh",
       [string]$PreviousVersion = "", [int]$TimeoutMinutes = 45)
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..\..\..").Path

@@ -175,6 +175,7 @@ def test_tokens_are_never_in_status_lists_or_logs(on, caplog):
 # names, a checked whitelist or "?" placeholders, never user text. A new one fails this test until it is reviewed.
 REVIEWED_DYNAMIC_SQL = {
     ("backup_crypto.py", "_summary"),              # fixed table names
+    ("local_file_service.py", "is_first_start_state"),   # 10.4.0-dev.3: names read from sqlite_master of the app's own database, quoted; SELECT 1 ... LIMIT 1 only
     ("database.py", "migrate"),                    # the migration list and an integer version
     ("database.py", "find_document_by_hash"),      # fixed fragments + placeholders
     ("database.py", "save_document"),              # columns checked against DOC_FIELDS

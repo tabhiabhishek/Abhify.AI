@@ -153,6 +153,29 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     if (mods.length < 3) throw new StudyError("The AI's course outline was too short. Try again, or choose one of the ready-made courses.");
     return createCourse({ outlineData: { title: (String(o.title || topic).trim() || topic).slice(0, 120), modules: mods } });
   }
+  /* ---- 10.5.0 (S1): a course outline from the user's own notes, by the on-device model. Only the outline is saved. ---- */
+  async function notesCourse(body) {
+    const r = sc.notesForOutline(body?.notes, sc.NOTES_BUDGET.web);
+    if (!r.ok) throw new StudyError(r.error);
+    const o = await aiJson(sc.notesPrompt(r.text));
+    if (!o || !Array.isArray(o.modules)) throw new StudyError("The AI didn't return a course outline. Try again.");
+    const hint = (String(o.title || '').trim() || r.text.split('\n')[0]).slice(0, 120);
+    const tax = await taxonomy();
+    const mods = [];
+    o.modules.slice(0, 8).forEach((m, i) => {
+      if (!m || !String(m.title || '').trim()) return;
+      const lessons = (m.lessons || []).map((x) => String(x).trim().slice(0, 120)).filter(Boolean).slice(0, 6);
+      if (lessons.length < 2) return;
+      const mid = `m${i + 1}`;
+      mods.push({ id: mid, title: String(m.title).trim().slice(0, 120), skills: sc.findSkills(`${hint} ${m.title}`, tax).slice(0, 4),
+        lessons: lessons.map((t, j) => ({ id: `${mid}-${j + 1}`, title: t })) });
+    });
+    if (mods.length < 3) throw new StudyError("The AI's course outline was too short. Try again, or choose one of the ready-made courses.");
+    const c = await createCourse({ outlineData: { title: (String(o.title || hint).trim() || hint).slice(0, 120), modules: mods } });
+    const name = String(body?.name || '').split(/[\\/]/).pop().slice(0, 80);
+    const d = load(); history(d, c.id, 'notes', `Outline made from your notes${name ? ` (${name})` : ''}`); save(d);
+    return { ...c, notes_cut: r.cut };
+  }
   /* ---- Custom tab: courses you write or edit yourself (rules: sc.cleanOutline, the same as backend/course_edit.py) ---- */
   async function ownCourse(body) {
     const r = sc.cleanOutline(body?.title, body?.modules, null, await taxonomy());
@@ -246,6 +269,8 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     if (moduleId) m = mods.find((x) => x.id === moduleId) || m;
     else if (weak) { const w = weakModules(c, mods); if (w.length) m = mods.find((x) => x.id === w[round % w.length]) || m; }
     if (level === 'auto') level = { beginner: 'fresher', intermediate: 'junior', advanced: 'senior' }[pr.level_key] || 'mid-level';
+    const adapt = difficulty === 'auto' ? sc.adaptiveDifficulty(c.scores?.[m.id]?.recent) : { difficulty, reason: '' };   // 10.5.0 (S2)
+    difficulty = adapt.difficulty;
     const topic = `${m.title} (${c.title})`.slice(0, 120);
     const seen = [...d.seen, ...avoid.map(normQ)];
     const prompt = `Write ${count} ${difficulty} multiple-choice interview questions for a ${level} candidate about the topic "${topic}". `
@@ -266,7 +291,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     }
     if (!out.length) throw new StudyError("The AI's questions didn't pass the checks this time. Scroll again for a new batch.");
     const d2 = load(); d2.seen = [...d2.seen, ...out.map((x) => normQ(x.q))].slice(-3000); save(d2);
-    return { questions: out, module: m.title, module_id: m.id, scope: `topic:${topic}` };
+    return { questions: out, module: m.title, module_id: m.id, scope: `topic:${topic}`, difficulty, difficulty_reason: adapt.reason };
   }
   function answer({ skill, question, correct, course_id: courseId, module_id: moduleId }) {
     const d = load(), t = today();
@@ -277,6 +302,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       (c.days ??= {})[t] ??= 0;                                    // an active day for the course streak (no time added)
       const m = (c.scores ??= {})[moduleId] ??= { answered: 0, correct: 0 };
       m.answered += 1; m.correct += correct ? 1 : 0;
+      m.recent = sc.pushRecent(m.recent, correct);                 // 10.5.0 (S2): the last 10, for practice difficulty
       if (!correct) c.wrong = [...(c.wrong || []), { ...question, at: t }].slice(-200);
     }
     const key = String(question.key || qKey(question.q || ''));
@@ -709,6 +735,24 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     return { courses: Object.keys(n.courses).length, stories: n.stories.length, cards: Object.keys(n.cards).length };
   }
 
+  /* 10.5.0 (S3, owner decision P2): the copies kept by imports. Nothing is removed automatically; "Remove older copies"
+     keeps the newest 3, only when the user asks. */
+  const copyStamps = () => {
+    const pre = `${KEY}.before-import-`, out = [];
+    for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k?.startsWith(pre) && /^\d+$/.test(k.slice(pre.length))) out.push(Number(k.slice(pre.length))); }
+    return out;
+  };
+  function importCopies() {
+    const st = copyStamps();
+    const bytes = st.reduce((n, t) => n + 2 * (storage.getItem(`${KEY}.before-import-${t}`) || '').length, 0);   // UTF-16 in the browser
+    return { count: st.length, bytes, older: sc.pruneCopies(st).length, keep: sc.KEEP_BEFORE_IMPORT };
+  }
+  function removeOlderCopies() {
+    let removed = 0;
+    for (const t of sc.pruneCopies(copyStamps())) { storage.removeItem(`${KEY}.before-import-${t}`); removed++; }
+    return { removed, ...importCopies() };
+  }
+
   /** The /learn/* routes, answered locally. Same paths, bodies and results as main.py. */
   async function handle(method, path, body = {}) {
     const [p, qs] = path.split('?');
@@ -725,6 +769,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       case 'DELETE /courses/:id': return deleteCourse(arg);
       case 'POST /courses/:id':                                                             // Custom tab: a course you typed
         if (arg === 'own') return ownCourse(body);
+        if (arg === 'notes') return notesCourse(body);                                     // 10.5.0 (S1)
         throw new StudyError('Not available in this version.', 404);
       case 'PUT /courses/:id/outline': return editCourse(arg, body);
       case 'POST /courses/:id/test': return recordTest(arg, body);
@@ -770,6 +815,8 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       case 'DELETE /mock/:id': { const d = load(), n = (d.mocks || []).length; d.mocks = (d.mocks || []).filter((m) => m.id !== arg); if (d.mocks.length === n) throw new StudyError('Unknown interview session.', 404); save(d); return { deleted: arg }; }
       case 'GET /export': return { format: 'abhify-study-export-1', exported_at: new Date(ms()).toISOString(), data: load() };
       case 'POST /import': return importData(body);
+      case 'GET /copies': return importCopies();
+      case 'POST /copies/remove': return removeOlderCopies();
       default: throw new StudyError('Not available in this version.', 404);
     }
   }

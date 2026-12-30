@@ -88,7 +88,8 @@ class StudyService(
     class ModuleView(val module: Module, val lessons: List<LessonView>)
     class CourseDetail(val course: Course, val modules: List<ModuleView>)
     class LessonResult(val entry: LessonEntry, val cached: Boolean)
-    class McqBatch(val questions: List<Question>, val module: String, val moduleId: String, val dropped: Int)
+    class McqBatch(val questions: List<Question>, val module: String, val moduleId: String, val dropped: Int,
+                   val difficulty: String = "medium", val difficultyReason: String = "")     // 10.5.0 (S2)
     class Assessment(val answered: Int, val correct: Int, val percent: Int?)
     class MasteryRow(val mastery: StudyCore.Mastery, val title: String, val optional: Boolean, val test: CourseEdit.Record? = null)   // test: best module test
     class Revision(val cardsDue: Int, val questionsDue: Int, val wrongThisWeek: Int)
@@ -233,6 +234,21 @@ class StudyService(
             "Use 4 to 6 modules with 3 to 5 lessons each, ordered from basics to advanced. Lesson titles only, no content.")
         val (title, mods) = validateOutline(o, topic, taxonomy())
         return edit { d -> Course(newId("c-"), null, title, mods, now()).also { d.courses[it.id] = it } }
+    }
+
+    /** 10.5.0 (S1): a course outline made by the phone's model from the user's own notes. Only the outline is saved, never
+     *  the notes; the course history says where it came from. [Notes.cut] = the notes were long and only the first part was read. */
+    class NotesCourse(val course: Course, val cut: Boolean)
+    suspend fun notesCourse(notes: String, name: String = ""): NotesCourse {
+        val r = StudyCore.notesForOutline(notes, StudyCore.NOTES_BUDGET.getValue("android"))
+        if (!r.ok) throw StudyError(r.error!!)
+        val o = aiJson(StudyCore.notesPrompt(r.text))
+        val hint = ((o as? JSONObject)?.optString("title")?.trim().orEmpty().ifEmpty { r.text.substringBefore('\n') }).take(120)
+        val (title, mods) = validateOutline(o, hint, taxonomy())
+        val nm = name.substringAfterLast('/').substringAfterLast('\\').take(80)
+        val c = edit { d -> Course(newId("c-"), null, title, mods, now()).also { d.courses[it.id] = it
+            history(d, it.id, "notes", "Outline made from your notes" + if (nm.isNotEmpty()) " ($nm)" else "") } }
+        return NotesCourse(c, r.cut)
     }
 
     // ------------------------------------------------------------------ Custom tab: courses you write or edit yourself (CourseEdit rules)
@@ -552,15 +568,17 @@ class StudyService(
         val (c, seen) = read { d -> course(d, cid) to d.seen.toSet() }
         val m = mcqModule(c, round, moduleId, weak)
         val level = mapOf("beginner" to "fresher", "intermediate" to "junior", "advanced" to "senior")[prefsOf(c).levelKey] ?: "mid-level"
+        val adapt = if (difficulty == "auto") StudyCore.adaptiveDifficulty(c.scores[m.id]?.recent) else StudyCore.Difficulty(difficulty, "")   // 10.5.0 (S2)
+        val level2 = adapt.difficulty
         val topic = "${m.title} (${c.title})".take(120)
-        val o = aiJson("Write $count $difficulty multiple-choice interview questions for a $level candidate about the topic \"$topic\". " +
+        val o = aiJson("Write $count $level2 multiple-choice interview questions for a $level candidate about the topic \"$topic\". " +
             "Each has exactly 4 different options and one correct answer that is a well-established fact. " +
             (if (avoid.isNotEmpty()) "Do not repeat these earlier questions: ${avoid.takeLast(15).joinToString(" | ") { it.take(70) }}. " else "") +
             "Answer ONLY with JSON: {\"questions\": [{\"q\": question, \"options\": [4 strings], \"answer\": index 0-3, \"explanation\": why}]}.")
-        val batch = validateMcq(o, seen + avoid.map(::normQ), count, topic, difficulty, m.skills.firstOrNull() ?: c.title, m, cid, random)
+        val batch = validateMcq(o, seen + avoid.map(::normQ), count, topic, level2, m.skills.firstOrNull() ?: c.title, m, cid, random)
         if (batch.questions.isEmpty()) throw NoNewQuestions()
         edit { d -> d.seen += batch.questions.map { normQ(it.q) }; while (d.seen.size > 3000) d.seen.removeAt(0) }
-        return batch
+        return McqBatch(batch.questions, batch.module, batch.moduleId, batch.dropped, level2, adapt.reason)
     }
 
     /** Records an answer: per skill, per module of its course, the wrong-answer list, and the review schedule. */
@@ -571,7 +589,7 @@ class StudyService(
         val c = courseId?.let { d.courses[it] }
         if (c != null && moduleId != null) {
             val m = c.scores[moduleId] ?: Stat()
-            c.scores[moduleId] = Stat(m.answered + 1, m.correct + if (correct) 1 else 0)
+            c.scores[moduleId] = Stat(m.answered + 1, m.correct + if (correct) 1 else 0, StudyCore.pushRecent(m.recent, correct))   // 10.5.0 (S2)
             c.days.putIfAbsent(t.toString(), 0)                  // an active day for the course streak (no time added)
             if (!correct) { c.wrong += Wrong(q, t.toString()); while (c.wrong.size > 200) c.wrong.removeAt(0) }
         }
@@ -681,6 +699,22 @@ class StudyService(
 
     suspend fun exportJson(): String = read { d ->
         JSONObject().put("format", EXPORT_FORMAT).put("exported_at", java.time.LocalDateTime.now().withNano(0).toString()).put("data", d.toJson()).toString()
+    }
+
+    /** 10.5.0 (S3, owner decision P2): the copies kept by imports. Nothing is removed automatically; [removeOlderCopies]
+     *  keeps the newest 3 and runs only when the user asks (the screen asks first). Other files are never touched. */
+    class Copies(val count: Int, val bytes: Long, val older: Int, val keep: Int = StudyCore.KEEP_BEFORE_IMPORT)
+    private fun copyStamps(): List<Long> = file.parentFile?.listFiles()?.mapNotNull { f ->
+        val n = f.name
+        if (n.startsWith("study.before-import-") && n.endsWith(".json")) n.removePrefix("study.before-import-").removeSuffix(".json")
+            .takeIf { it.isNotEmpty() && it.all(Char::isDigit) }?.toLongOrNull() else null
+    }.orEmpty()
+    fun importCopies(): Copies {
+        val st = copyStamps()
+        return Copies(st.size, st.sumOf { File(file.parentFile, "study.before-import-$it.json").length() }, StudyCore.pruneCopies(st).size)
+    }
+    suspend fun removeOlderCopies(): Int = lock.withLock {
+        StudyCore.pruneCopies(copyStamps()).count { File(file.parentFile, "study.before-import-$it.json").delete() }
     }
 
     /** Restores an export. The current file is kept first as study.before-import-<millis>.json; nothing is merged silently. */

@@ -135,6 +135,11 @@ def prepare_storage() -> dict:
     info["legacy_companion_token_migrated"] = membership.migrate_legacy_token()   # dev.5 -> dev.6
     info["devices_adopted_for_key_expiry"] = membership.ensure_tables()          # 10.1: additive side table, no schema change
     info["purged_conversations"] = mem.purge_expired_history()
+    try:                                            # 10.4 (R6): decrypted restore previews left by a stop mid-preview
+        import backup_crypto
+        info["stale_previews_removed"] = backup_crypto.cleanup_stale_previews()
+    except Exception as e:                          # noqa: BLE001 - housekeeping never blocks the start
+        log.warning("preview cleanup skipped: %s", type(e).__name__)
     _add_file_log()
     return info
 
@@ -195,6 +200,8 @@ async def lifespan(_: FastAPI):
             await asyncio.to_thread(_start_watcher)
         except Exception as e:                    # a bad folder setting must never stop the app
             log.warning("Knowledge watcher not started: %s", e)
+    if (lfs.cache_dir() / "recovery-kit-reindex.json").exists():   # 10.4: a kit restore was applied at this start
+        asyncio.get_running_loop().run_in_executor(None, _reindex_after_kit_restore)
     STARTUP["update_result"] = updates.record_startup()       # did an update we started finish?
     stop_updates = asyncio.Event()
     update_task = asyncio.create_task(updates.periodic(stop_updates))   # only checks if the owner enabled it
@@ -247,6 +254,27 @@ def _prune_semantic_index() -> None:
         semantic_search.prune()
     except Exception as e:                          # noqa: BLE001 - the change itself is saved; start-up prunes again
         log.warning("semantic index prune skipped: %s", type(e).__name__)
+
+
+def _reindex_after_kit_restore() -> None:
+    """10.4 (D5): the kit leaves the search index out, so the Knowledge index is rebuilt from the restored documents
+    (as Settings > Rebuild does, with the watcher paused). Semantic search rebuilds itself at the next search."""
+    import recovery_kit
+
+    def rebuild():
+        if knowledge.REBUILD.get("status") == "running":
+            raise RuntimeError("a rebuild is already running")
+        was_running = watcher.running
+        watcher.pause()
+        try:
+            r = knowledge.rebuild_index()
+        finally:
+            if was_running:
+                watcher.resume()
+                watcher.request_rescan()
+        if r.get("status") == "failed":
+            raise RuntimeError("rebuild failed")
+    recovery_kit.reindex_after_restore(rebuild)
 
 
 def _start_watcher() -> dict:
@@ -1289,6 +1317,38 @@ def study_own_course(req: StudyOutlineIn):
     return _study_call(study.own_course, req.title, req.modules)
 
 
+class StudyNotesIn(BaseModel):                                    # 10.5.0 (S1): a course from the user's own notes
+    notes: str = Field(..., max_length=200_000)
+    name: str = Field("", max_length=200)
+    model: str | None = Field(None, max_length=200)
+
+
+@app.post("/learn/courses/notes", dependencies=[Depends(local_only)])
+async def study_notes_course(req: StudyNotesIn):
+    """10.5.0 (S1): a course outline from the user's notes, by a model on this computer only (Study's rule: an online
+    choice falls back to the local default, so the notes never go online). Only the outline is saved."""
+    try:
+        return await study.notes_course(req.notes, req.name, await _study_model(req.model))
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise _study_err(e)
+
+
+@app.post("/learn/notes/extract", dependencies=[Depends(local_only)])
+async def study_notes_extract(file: UploadFile = File(...)):
+    """10.5.0 (S1): a file's text for "Course from my notes", read on this computer with the chat files readers (PDF,
+    Word, PowerPoint, Excel, text). Nothing is kept: the text goes back to the page, which shows it before it is used."""
+    import chat_files
+    name = Path(file.filename or "notes").name
+    data = await file.read(chat_files.MAX_BYTES + 1)
+    try:
+        r = await asyncio.to_thread(chat_files.extract, name, data)
+    except chat_files.FileError as e:
+        raise HTTPException(400, str(e))
+    return {"name": name, "kind": r["kind"], "text": "\n\n".join(p["text"] for p in r["parts"])[:100_000], "warnings": r["warnings"]}
+
+
 @app.put("/learn/courses/{cid}/outline", dependencies=[Depends(local_only)])
 def study_edit_course(cid: str, req: StudyOutlineIn):
     """Custom tab: save an edited outline of a custom course (ready-made courses are refused)."""
@@ -1431,6 +1491,18 @@ def study_capstone_step(cid: str, req: StudyStepIn):
 @app.post("/learn/courses/{cid}/tutor", dependencies=[Depends(local_only)])
 async def study_tutor(cid: str, req: StudyTutorIn):
     return await _study_ai(study.tutor(cid, req.lesson_id, req.question, await _study_model(req.model)))
+
+
+@app.get("/learn/copies", dependencies=[Depends(local_only)])
+def study_copies():
+    """10.5.0: the safety copies kept by Study imports (count, size, how many are older than the newest 3)."""
+    return study.import_copies()
+
+
+@app.post("/learn/copies/remove", dependencies=[Depends(local_only)])
+def study_copies_remove():
+    """10.5.0: removes the copies older than the newest 3, only when the user asks (the page asks first)."""
+    return study.remove_older_copies()
 
 
 @app.get("/learn/export", dependencies=[Depends(local_only)])
@@ -3438,8 +3510,8 @@ async def voice(request: Request, file: UploadFile = File(...), thread_id: str |
 @app.post("/knowledge/upload")
 async def upload_knowledge(file: UploadFile = File(...), background: bool = False):
     name = Path(file.filename or "upload").name
-    if Path(name).suffix.lower() not in {".pdf", ".txt", ".md", ".markdown"}:
-        raise HTTPException(415, "Only .pdf, .txt and .md files are supported")
+    if Path(name).suffix.lower() not in knowledge.UPLOAD_TYPES:                     # 10.5.0 (X1): + Word, Excel, PowerPoint
+        raise HTTPException(415, "Only PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), .txt and .md files are supported")
     data = await file.read()
     if len(data) > settings.max_upload_mb * 1024 * 1024:
         raise HTTPException(413, f"File too large (max {settings.max_upload_mb} MB)")
@@ -4205,6 +4277,110 @@ async def restore_backup(body: RestoreIn):
     return {"staged": manifest, "restart_required": True,
             "note": "Restart Abhify.AI to apply. Your current data is first saved as an encrypted safety copy "
                     "(abhify-backup-pre-restore-*.abz)."}
+
+
+# --------------------------------------------------------------------------- 10.4.0-dev.3: Personal Recovery Kit
+# All local only. The Recovery Key or passphrase is only ever in a request body (never a URL), never echoed back, never
+# logged; responses are not cached. Design: docs/ABHIFY_PERSONAL_RECOVERY_KIT_DESIGN.md.
+class KitPathIn(BaseModel):
+    path: str | None = Field(default=None, max_length=1024)
+
+
+class KitSecretIn(BaseModel):
+    path: str = Field(..., max_length=1024)
+    kind: str | None = Field(default=None, max_length=20)              # recovery-key | passphrase
+    secret: str | None = Field(default=None, max_length=1024)
+
+
+class KitCreateIn(BaseModel):
+    dest: str = Field(..., max_length=1024)
+    kind: str = Field(..., max_length=20)
+    secret: str = Field(..., max_length=1024)
+    replace_key: bool = False
+
+
+class KitTokenIn(BaseModel):
+    token: str = Field(..., max_length=128)
+    confirm: bool = False
+
+
+def _kit(fn, *a, **kw):
+    import recovery_kit
+    try:
+        out = fn(*a, **kw)
+    except recovery_kit.KitError as e:
+        return JSONResponse({"detail": str(e), "code": e.code}, status_code=400, headers={"Cache-Control": "no-store"})
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/recovery-kit/status", dependencies=[Depends(local_only)])
+def kit_status():
+    import recovery_kit
+    return _kit(recovery_kit.status)
+
+
+@app.post("/recovery-kit/browse", dependencies=[Depends(local_only)])
+async def kit_browse(body: KitPathIn):
+    import recovery_kit
+    return await asyncio.to_thread(_kit, recovery_kit.browse, body.path)
+
+
+@app.post("/recovery-kit/new-key", dependencies=[Depends(local_only)])
+def kit_new_key():
+    """A new Recovery Key, shown once on the user's screen (not stored, not logged)."""
+    import recovery_kit
+    return _kit(recovery_kit.new_key)
+
+
+@app.post("/recovery-kit/create", dependencies=[Depends(local_only)])
+async def kit_create(body: KitCreateIn):
+    import recovery_kit
+    return await asyncio.to_thread(_kit, recovery_kit.create, body.dest, body.kind, body.secret, db.SCHEMA_VERSION,
+                                   body.replace_key)
+
+
+@app.post("/recovery-kit/info", dependencies=[Depends(local_only)])
+async def kit_info(body: KitPathIn):
+    import recovery_kit
+    return await asyncio.to_thread(_kit, recovery_kit.info, body.path)
+
+
+@app.post("/recovery-kit/verify", dependencies=[Depends(local_only)])
+async def kit_verify(body: KitSecretIn):
+    import recovery_kit
+    return await asyncio.to_thread(_kit, recovery_kit.verify, body.path, body.kind, body.secret, db.SCHEMA_VERSION)
+
+
+@app.post("/recovery-kit/preview", dependencies=[Depends(local_only)])
+async def kit_preview(body: KitSecretIn):
+    import recovery_kit
+    return await asyncio.to_thread(_kit, recovery_kit.preview, body.path, body.kind, body.secret or "", db.SCHEMA_VERSION)
+
+
+@app.post("/recovery-kit/cancel", dependencies=[Depends(local_only)])
+def kit_cancel(body: KitTokenIn):
+    import recovery_kit
+    return {"cancelled": recovery_kit.cancel(body.token)}
+
+
+@app.post("/recovery-kit/restore", dependencies=[Depends(local_only)])
+async def kit_restore(body: KitTokenIn):
+    import recovery_kit
+    return await asyncio.to_thread(_kit, recovery_kit.restore, body.token, body.confirm, db.SCHEMA_VERSION)
+
+
+@app.post("/recovery-kit/guide", dependencies=[Depends(local_only)])
+async def kit_guide(body: KitPathIn):
+    """The Recovery Guide again, made from the kit's plain manifest (it never holds a secret)."""
+    import recovery_kit
+
+    def guide(path):
+        folder, _abk = recovery_kit._locate(path)
+        m = recovery_kit._read_manifest(folder)
+        if m is None:
+            raise recovery_kit.KitError("This kit's manifest is missing, so its guide can't be made again.", "missing")
+        return {"name": recovery_kit.GUIDE, "text": recovery_kit.guide_text(m)}
+    return await asyncio.to_thread(_kit, guide, body.path)
 
 
 @app.post("/system/data-location", dependencies=[Depends(local_only)])

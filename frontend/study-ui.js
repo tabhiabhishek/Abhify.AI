@@ -170,10 +170,21 @@
       <div class="card s-data"><span class="card-title">Your study data</span>
         <p class="muted small">${remote() ? 'Saved on this computer and included in Abhify backups.' : 'Saved only in this browser. Export a copy now and then: clearing browser data removes it.'} Nothing is synced between devices.</p>
         <div class="row-tight"><button type="button" class="btn btn-sm" data-s="export">Export</button><button type="button" class="btn btn-sm" data-s="import">Import…</button>
-        <input type="file" id="s-import-file" accept="application/json,.json" hidden></div></div>
+        <input type="file" id="s-import-file" accept="application/json,.json" hidden></div><p class="muted small" id="s-copies" aria-live="polite"></p></div>
       ${started ? '' : `<div class="card s-empty"><h3>Start preparing</h3><p class="muted">Pick a course to learn step by step, or paste a job description to get a day-by-day interview plan.</p>
         <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" data-s="courses">Choose a course</button><button type="button" class="btn btn-sm" data-s="plan">Make an interview plan</button></div></div>`}`, quiet);
+    fillCopies();
     await renderQuality(quiet);
+  }
+
+  /* 10.5.0 (S3, owner decision P2): the safety copies kept by imports; older ones are removed only when the user asks. */
+  async function fillCopies() {
+    const el = $('#s-copies'); if (!el) return;
+    let c; try { c = await sApi('/learn/copies'); } catch { el.textContent = ''; return; }
+    if (!c.count) { el.textContent = ''; return; }
+    const size = c.bytes >= 1048576 ? `${(c.bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(c.bytes / 1024))} KB`;
+    el.innerHTML = `${c.count} earlier ${c.count === 1 ? 'copy' : 'copies'} kept by imports (${size}).`
+      + (c.older ? ` <button type="button" class="link-btn" data-s="copies-remove" data-n="${c.older}">Remove older copies</button> <span>(keeps the newest ${c.keep})</span>` : '');
   }
 
   /* ---------- 9.8 review statistics, the next 7 days and the reminder (off by default) ---------- */
@@ -632,7 +643,7 @@
     const more = $('#s-prac-more');
     more.innerHTML = busyHtml('Writing new questions…');
     try {
-      const b = await sApi('/learn/mcq', { method: 'POST', body: { course_id: P.cid, round: P.round, level: 'auto', count: 5, avoid: P.asked.slice(-40),
+      const b = await sApi('/learn/mcq', { method: 'POST', body: { course_id: P.cid, round: P.round, level: 'auto', difficulty: 'auto', count: 5, avoid: P.asked.slice(-40),
         ...(P.moduleId ? { module_id: P.moduleId } : {}), ...(P.weak ? { weak: true } : {}), ...model() } });
       if (S.practice !== P) return;
       P.round += 1;
@@ -643,6 +654,11 @@
         P.ended = true;
         more.innerHTML = `${stateHtml('empty', 'No new questions for this module right now', 'Try another module or come back later.', true)}<button type="button" class="btn btn-sm" data-s="prac-retry">Try once more</button>`;
         return;
+      }
+      if (b.difficulty_reason && b.difficulty_reason !== P.reason) {     // 10.5.0 (S2): why the questions got harder or easier
+        P.reason = b.difficulty_reason;
+        const note = document.createElement('p'); note.className = 'muted small s-diff'; note.setAttribute('role', 'status'); note.textContent = b.difficulty_reason;
+        list.appendChild(note);
       }
       for (const q of fresh) {
         P.asked.push(q.q);
@@ -713,6 +729,33 @@
     }
     if (confirm(`No ready-made course covers "${skill}". Create a course on it with the AI?`)) createCustom(skill);
   }
+  /* 10.5.0 (S1): a course from the user's own notes. A file is read first (Windows: on this computer, by the app; Web: text
+     files in the browser), and its text is shown in the box before anything is made. */
+  async function notesFile(input) {
+    const f = input.files?.[0]; input.value = '';
+    if (!f) return;
+    try {
+      let text;
+      if (remote()) { const fd = new FormData(); fd.append('file', f); text = (await api('/learn/notes/extract', { method: 'POST', form: fd, timeout: 120000 })).text; }
+      else if (/\.(txt|md|markdown)$/i.test(f.name)) text = await f.text();
+      else throw new Error('Choose a .txt or .md file, or paste your notes.');
+      S.notesDraft = String(text || ''); S.notesName = f.name;
+      const box = $('#s-notes-text'); if (box) { box.value = S.notesDraft; box.focus(); }
+      toast(`Read ${f.name}. Check the text, then press Make the course.`);
+    } catch (e) { toast(e.message, 7000); }
+  }
+  async function createFromNotes() {
+    const notes = $('#s-notes-text').value;
+    S.notesDraft = notes;
+    show('custom');
+    $('#sv-custom').innerHTML = busyHtml('Making a course outline from your notes…');
+    try {
+      const c = await sApi('/learn/courses/notes', { method: 'POST', body: { notes, name: S.notesName || '', ...model() } });
+      S.notesDraft = ''; S.notesName = '';
+      if (c.notes_cut) toast('Your notes were long, so the outline was made from the first part.', 7000);
+      openCourse(c.id, 'roadmap');
+    } catch (e) { toast(e.message, 7000); renderCustom(); }
+  }
   async function createCustom(topic, where = 'courses') {
     show(where);
     $(`#sv-${where}`).innerHTML = busyHtml(`Writing a course outline for "${topic}"…`);
@@ -737,7 +780,14 @@
         <button type="button" class="btn btn-primary btn-sm" data-s="custom-new">Write my own course</button>
         <form class="s-custom" id="s-custom-ai-form"><label class="field"><span>Or let the AI draft it from a topic</span>
           <input class="input" id="s-custom-ai-topic" maxlength="120" placeholder="e.g. Kafka, Spring AI, System design for fintech" required></label>
-          <button class="btn btn-sm" type="submit">Draft with AI</button></form></div>
+          <button class="btn btn-sm" type="submit">Draft with AI</button></form>
+        <details class="s-notes"${S.notesDraft ? ' open' : ''}><summary>Or make a course from my notes or a file</summary>
+          <form class="s-custom" id="s-notes-form"><label class="field"><span>Paste your notes</span>
+            <textarea class="input" id="s-notes-text" rows="6" maxlength="100000" placeholder="Your class notes, a syllabus or a chapter list">${esc(S.notesDraft || '')}</textarea></label>
+            <label class="field"><span>Or read a file (${remote() ? 'PDF, Word, PowerPoint, Excel or text' : '.txt or .md'})</span>
+              <input type="file" class="input" id="s-notes-file" accept="${remote() ? '.pdf,.docx,.pptx,.xlsx,.csv,.txt,.md' : '.txt,.md,.markdown'}"></label>
+            <p class="muted small">The AI on this ${remote() ? 'computer' : 'device'} reads your notes; they are never sent online. Only the course outline is saved, not the notes.</p>
+            <button class="btn btn-sm" type="submit">Make the course</button></form></details></div>
       <h3 class="set-h">Your own courses</h3>
       ${mine.length ? mine.map((c) => `<div class="card s-row-flex"><button type="button" class="s-row" data-s="open-course" data-cid="${esc(c.id)}">
           <b>${esc(c.title)}</b><span class="muted small">${c.done} of ${c.total} lessons</span></button>
@@ -825,6 +875,7 @@
   }
   function onInput(e) {
     const t = e.target, E = S.edit;
+    if (t.id === 's-notes-text') { S.notesDraft = t.value; return; }   // 10.5.0: kept if making the course fails
     if (!E?.modules || !t.dataset?.ce) return;
     if (t.dataset.ce === 'title') E.title = t.value;
     else if (t.dataset.ce === 'mod') E.modules[+t.dataset.mi].title = t.value;
@@ -1274,6 +1325,11 @@
           setTimeout(() => URL.revokeObjectURL(a2.href), 5000); toast('Study data exported'); break;
         }
         case 'import': $('#s-import-file').click(); break;
+        case 'copies-remove': {
+          if (!confirm(`Remove ${b.dataset.n} older ${b.dataset.n === '1' ? 'copy' : 'copies'} of your Study data? The newest 3 are kept, and your current Study data is not changed.`)) break;
+          const r = await sApi('/learn/copies/remove', { method: 'POST' });
+          toast(`Removed ${r.removed} older ${r.removed === 1 ? 'copy' : 'copies'}`); fillCopies(); break;
+        }
         case 'copy-improved': if (await copyText(b.previousElementSibling.textContent)) toast('Copied'); break;
         case 'quality': {
           b.disabled = true; b.textContent = 'Checking (3 short prompts)…';
@@ -1314,6 +1370,7 @@
   }
   async function onChange(e) {
     const t = e.target;
+    if (t.id === 's-notes-file') { notesFile(t); return; }
     try {
       if (t.dataset.s === 'plan-item') {
         const [day, index] = t.dataset.key.split(':').map(Number);
@@ -1344,6 +1401,7 @@
     e.preventDefault();
     if (f.id === 's-custom-form') createCustom($('#s-custom-topic').value.trim());
     if (f.id === 's-custom-ai-form') createCustom($('#s-custom-ai-topic').value.trim(), 'custom');
+    if (f.id === 's-notes-form') createFromNotes();
     if (f.id === 's-ce-form') saveEditor(f.querySelector('button[type="submit"]'));
     if (f.id === 's-story-form') saveStory(false);
     if (f.id === 's-plan-form') {

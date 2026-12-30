@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "about": "9.7 Agent Workspace catalogue. Identical copies: backend/agents.json, android/app/src/main/assets/agents.json, frontend/agents.json (a test checks they match). Read-only: agents cannot change it.",
+  "limits": {
+    "max_steps": 8,
+    "max_delegations": 3,
+    "max_depth": 1,
+    "step_timeout_s": 300,
+    "workflow_timeout_s": 1800,
+    "max_title": 120,
+    "max_arg": 2000,
+    "max_args": 8,
+    "delegate_chars": 4000
+  },
+  "risks": {
+    "read": {"approval": false, "label": "reads your data on this device"},
+    "draft": {"approval": false, "label": "writes text inside the workflow"},
+    "delegate": {"approval": false, "label": "hands a small task to another agent"},
+    "online": {"approval": true, "label": "goes online (public search words only)"},
+    "reversible": {"approval": true, "label": "saves or creates something (can be undone)"},
+    "consequential": {"approval": true, "label": "changes something you already have"}
+  },
+  "step_types": {
+    "read_source": {"risk": "read", "label": "Read the source"},
+    "find_docs": {"risk": "read", "label": "Find documents"},
+    "search_memory": {"risk": "read", "label": "Search memories"},
+    "search_notes": {"risk": "read", "label": "Search notes and chats"},
+    "read_study": {"risk": "read", "label": "Read study progress"},
+    "read_career": {"risk": "read", "label": "Read career profile"},
+    "read_agenda": {"risk": "read", "label": "Read agenda"},
+    "read_goals": {"risk": "read", "label": "Read goals and habits"},
+    "plan_questions": {"risk": "draft", "label": "Plan the questions", "prompt": "List the 3 to 5 questions that must be answered to do the task well. One short line each."},
+    "compare": {"risk": "draft", "label": "Compare", "prompt": "Compare the options or findings in the inputs side by side: what they have in common, how they differ, and which fits the task best and why."},
+    "summarise": {"risk": "draft", "label": "Summarise", "prompt": "Summarise the inputs for the task in short bullet points. Keep facts exactly as they are written."},
+    "answer": {"risk": "draft", "label": "Answer", "prompt": "Answer the task from the inputs. Name the document and page, sheet or slide for each fact when the inputs show it."},
+    "write_report": {"risk": "draft", "label": "Write the report", "prompt": "Write a clear report for the task: a one-line answer first, then sections with short paragraphs or bullets, then what is still unknown."},
+    "check_citations": {"risk": "draft", "label": "Check sources", "prompt": "Check the report in the inputs: list every claim that has no source number like [1] next to it, and every source number that does not exist."},
+    "plan_study": {"risk": "draft", "label": "Make a study plan", "prompt": "Make a short study plan for the task: 3 to 7 steps in order, each with what to learn and a small exercise."},
+    "lesson": {"risk": "draft", "label": "Write a lesson", "prompt": "Write a short lesson for the first step of the plan: a plain explanation, one example and one exercise."},
+    "quiz": {"risk": "draft", "label": "Make a quiz", "prompt": "Write a quiz of 5 multiple-choice questions on the inputs. Mark the right answer of each and explain it in one line."},
+    "skill_gap": {"risk": "draft", "label": "Find skill gaps", "prompt": "Compare the job description with the career profile in the inputs. List the skills the job asks for that the profile does not show, most important first, and what the profile already covers."},
+    "interview_questions": {"risk": "draft", "label": "Practice interview questions", "prompt": "Write 8 practice interview questions for the job in the inputs, with what a strong answer should mention for each."},
+    "plan_day": {"risk": "draft", "label": "Plan the day or week", "prompt": "Plan the day or week for the task from the agenda, goals and habits in the inputs: a short timed list, most important first. Propose new to-dos only as suggestions."},
+    "find_duplicates": {"risk": "draft", "label": "Find duplicates", "prompt": "List items in the inputs that say the same thing or contradict each other, with the exact wording of each. Do not merge or change anything."},
+    "suggest_links": {"risk": "draft", "label": "Suggest links", "prompt": "Suggest which items in the inputs are related and why, one pair per line. Do not change anything."},
+    "explain_code": {"risk": "draft", "label": "Explain the code", "prompt": "Explain what the code in the inputs does, step by step, in plain words."},
+    "review_code": {"risk": "draft", "label": "Review the code", "prompt": "Review the code in the inputs: bugs, risky parts and unclear names, most serious first, each with a suggested fix."},
+    "write_code": {"risk": "draft", "label": "Write code (as text)", "prompt": "Write the improved or requested code as text, in a code block, with a short note on what changed. It will not be run."},
+    "delegate": {"risk": "delegate", "label": "Ask another agent"},
+    "web_search": {"risk": "online", "label": "Search the web"},
+    "save_report": {"risk": "reversible", "label": "Save the report"},
+    "create_cards": {"risk": "reversible", "label": "Create flashcards"},
+    "create_task": {"risk": "reversible", "label": "Create to-dos"},
+    "create_goal": {"risk": "reversible", "label": "Create a goal"},
+    "create_event": {"risk": "reversible", "label": "Add calendar events"},
+    "save_note": {"risk": "reversible", "label": "Save a note"},
+    "update_item": {"risk": "consequential", "label": "Update a saved item"}
+  },
+  "never": ["delete_data", "change_settings", "change_privacy", "send_message", "upload_personal", "spend_money", "run_code"],
+  "agents": [
+    {
+      "id": "research", "name": "Research", "glyph": "🔎",
+      "purpose": "Researches a question, compares what it finds and writes a report with its sources.",
+      "does": ["Plans the questions to answer", "Searches the web with public words only, after you agree each time", "Uses your documents when you allow it", "Writes a report where every claim names its source"],
+      "never_does": ["Sends your documents, memories or chats online", "Saves the report without asking"],
+      "steps": ["plan_questions", "web_search", "find_docs", "read_source", "compare", "summarise", "write_report", "check_citations", "delegate", "save_report"],
+      "delegates": ["documents"],
+      "online": "ask_each_time",
+      "min_model_b": 1.5,
+      "platforms": ["android", "windows", "web"],
+      "keywords": ["research", "compare", "comparison", "find out", "investigate", "report on", "pros and cons", "which is better", "best options"],
+      "template": [
+        {"id": "q", "type": "plan_questions", "title": "Plan the questions"},
+        {"id": "s", "type": "web_search", "title": "Search the web", "after": ["q"]},
+        {"id": "c", "type": "compare", "title": "Compare what was found", "after": ["s"]},
+        {"id": "r", "type": "write_report", "title": "Write the report", "after": ["c"]},
+        {"id": "k", "type": "check_citations", "title": "Check every claim has a source", "after": ["r"]}
+      ]
+    },
+    {
+      "id": "documents", "name": "Documents", "glyph": "📄",
+      "purpose": "Finds the right documents, reads them and answers with page or sheet references.",
+      "does": ["Finds documents by words and meaning", "Summarises and compares documents", "Answers with page, sheet or slide references"],
+      "never_does": ["Goes online", "Changes or deletes your documents"],
+      "steps": ["find_docs", "read_source", "summarise", "compare", "answer", "write_report", "save_report"],
+      "delegates": [],
+      "online": "never",
+      "min_model_b": 0.5,
+      "platforms": ["android", "windows"],
+      "keywords": ["document", "documents", "pdf", "file", "files", "contract", "invoice", "summarise my", "summarize my", "in my notes"],
+      "template": [
+        {"id": "f", "type": "find_docs", "title": "Find the documents"},
+        {"id": "r", "type": "read_source", "title": "Read them", "after": ["f"]},
+        {"id": "a", "type": "answer", "title": "Answer with references", "after": ["r"]}
+      ]
+    },
+    {
+      "id": "learning", "name": "Learning", "glyph": "🎓",
+      "purpose": "Turns a goal or a Study course into a plan, lessons, a quiz and flashcards.",
+      "does": ["Uses your Study courses and progress", "Writes lessons and quizzes", "Creates flashcards after you approve"],
+      "never_does": ["Goes online", "Changes your study progress by itself"],
+      "steps": ["read_study", "read_source", "plan_study", "lesson", "quiz", "summarise", "create_cards", "save_report"],
+      "delegates": [],
+      "online": "never",
+      "min_model_b": 0.5,
+      "platforms": ["android", "windows", "web"],
+      "keywords": ["learn", "study", "teach me", "course", "lesson", "quiz", "flashcards", "revise", "exam", "padhai", "seekhna"],
+      "template": [
+        {"id": "s", "type": "read_study", "title": "Read your study progress"},
+        {"id": "p", "type": "plan_study", "title": "Make a study plan", "after": ["s"]},
+        {"id": "l", "type": "lesson", "title": "Write the first lesson", "after": ["p"]},
+        {"id": "z", "type": "quiz", "title": "Make a short quiz", "after": ["l"]}
+      ]
+    },
+    {
+      "id": "career", "name": "Career", "glyph": "💼",
+      "purpose": "Compares a job description with your skills, lists the gaps and prepares you for the interview.",
+      "does": ["Reads your career profile and a job description you give it", "Lists missing skills", "Asks the Learning agent for a study plan", "Writes practice interview questions"],
+      "never_does": ["Goes online", "Applies for jobs or sends anything"],
+      "steps": ["read_career", "read_source", "skill_gap", "interview_questions", "delegate", "write_report", "save_report"],
+      "delegates": ["learning"],
+      "online": "never",
+      "min_model_b": 1.5,
+      "platforms": ["android", "windows", "web"],
+      "keywords": ["job", "career", "interview", "resume", "cv", "job description", "skills gap", "skill gap", "naukri"],
+      "template": [
+        {"id": "c", "type": "read_career", "title": "Read your career profile"},
+        {"id": "j", "type": "read_source", "title": "Read the job description"},
+        {"id": "g", "type": "skill_gap", "title": "Find the skill gaps", "after": ["c", "j"]},
+        {"id": "i", "type": "interview_questions", "title": "Practice interview questions", "after": ["g"]}
+      ]
+    },
+    {
+      "id": "productivity", "name": "Productivity", "glyph": "🗓",
+      "purpose": "Plans your day or week from your goals, agenda and habits, and proposes to-dos and events.",
+      "does": ["Reads your goals, agenda and habits", "Plans the day or week", "Proposes to-dos, goals and events, each created only after you approve"],
+      "never_does": ["Goes online", "Deletes or moves anything you planned"],
+      "steps": ["read_agenda", "read_goals", "plan_day", "create_task", "create_goal", "create_event", "save_report"],
+      "delegates": [],
+      "online": "never",
+      "min_model_b": 0.5,
+      "platforms": ["android", "windows", "web"],
+      "keywords": ["plan my day", "plan my week", "schedule", "agenda", "to-do", "todo", "goals", "habits", "productive", "organise my", "organize my"],
+      "template": [
+        {"id": "a", "type": "read_agenda", "title": "Read your agenda"},
+        {"id": "g", "type": "read_goals", "title": "Read your goals and habits"},
+        {"id": "p", "type": "plan_day", "title": "Plan the day", "after": ["a", "g"]}
+      ]
+    },
+    {
+      "id": "knowledge", "name": "Knowledge", "glyph": "🧠",
+      "purpose": "Keeps your memories and notes tidy: finds duplicates and related items and suggests links.",
+      "does": ["Finds duplicate or contradicting memories and notes", "Suggests links between related items", "Saves what it found as a note you can edit"],
+      "never_does": ["Goes online", "Deletes or merges anything by itself"],
+      "steps": ["search_memory", "search_notes", "find_duplicates", "suggest_links", "summarise", "save_note"],
+      "delegates": [],
+      "online": "never",
+      "min_model_b": 0.5,
+      "platforms": ["android", "windows", "web"],
+      "keywords": ["memories", "my notes", "duplicates", "organise my knowledge", "organize my knowledge", "tidy", "clean up my notes", "related notes"],
+      "template": [
+        {"id": "m", "type": "search_memory", "title": "Read your memories"},
+        {"id": "n", "type": "search_notes", "title": "Read your notes"},
+        {"id": "d", "type": "find_duplicates", "title": "Find duplicates", "after": ["m", "n"]},
+        {"id": "l", "type": "suggest_links", "title": "Suggest links", "after": ["d"]}
+      ]
+    },
+    {
+      "id": "coding", "name": "Coding", "glyph": "💻",
+      "purpose": "Explains, reviews and writes code from a file you attach or paste.",
+      "does": ["Explains what code does", "Reviews code for bugs and clarity", "Writes code and changes as text for you to copy"],
+      "never_does": ["Runs code", "Changes your files", "Goes online"],
+      "steps": ["read_source", "explain_code", "review_code", "write_code", "write_report", "save_report"],
+      "delegates": [],
+      "online": "never",
+      "min_model_b": 1.5,
+      "platforms": ["android", "windows", "web"],
+      "keywords": ["code", "coding", "function", "bug", "debug", "python", "javascript", "kotlin", "script", "program", "refactor"],
+      "template": [
+        {"id": "r", "type": "read_source", "title": "Read the code"},
+        {"id": "v", "type": "review_code", "title": "Review it", "after": ["r"]},
+        {"id": "w", "type": "write_code", "title": "Write the improved version", "after": ["v"]}
+      ]
+    }
+  ]
+}

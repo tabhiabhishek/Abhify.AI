@@ -4,6 +4,7 @@
    on-device engine (injected as ai(prompt, {json, maxTokens})). Nothing leaves this browser.
    ===================================================================== */
 import * as sc from './study-core.js';
+import * as lc from './learning-core.js';
 
 const KEY = 'abhify.study.v1';
 export const SCHEMA = 1;
@@ -96,6 +97,30 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     .filter((x) => x && !KEYS.has(x.toLowerCase())).slice(0, n);
 
   /* ---- courses ---- */
+  /** 10.1.0-dev.3 (owner: "keep the progress"): a course made from a module of a retired bundle (a hidden track such as "AI Agents
+   *  in Practice") starts with what you did in that bundle's course: lessons done, exercises, module tests, practice scores
+   *  and the written lessons. The bundle's course is not changed (its flashcards stay with it). Same as study.py. */
+  async function carryOver(d, c) {
+    const mods = (await track(c.track)).modules;
+    const mids = new Set(mods.map((m) => m.id)), lids = new Set(mods.flatMap((m) => m.lessons.map((l) => l.id)));
+    for (const t of (await tracks()).tracks) {
+      if (!t.hidden || ![...mids].every((x) => t.modules.some((m) => m.id === x))) continue;
+      const old = Object.values(d.courses).find((x) => x.track === t.id);
+      if (!old) continue;
+      c.done = (old.done || []).filter((x) => lids.has(x));
+      if ((old.exercises || []).some((x) => lids.has(x))) c.exercises = old.exercises.filter((x) => lids.has(x));
+      for (const key of ['tests', 'scores']) {
+        const part = Object.fromEntries(Object.entries(old[key] || {}).filter(([k]) => mids.has(k)).map(([k, v]) => [k, JSON.parse(JSON.stringify(v))]));
+        if (Object.keys(part).length) c[key] = part;
+      }
+      for (const lid of lids) {
+        const src = d.lessons[`${old.id}/${lid}`];
+        if (src && !d.lessons[`${c.id}/${lid}`]) d.lessons[`${c.id}/${lid}`] = { ...JSON.parse(JSON.stringify(src)), ...(src.course ? { course: c.id } : {}) };
+      }
+      if (c.done.length || c.tests) c.history = [{ at: ms(), kind: 'carried', detail: `Progress carried over from ${t.title}` }];
+      return;
+    }
+  }
   async function createCourse({ trackId, outlineData }) {
     const d = load();
     let c;
@@ -104,6 +129,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       const existing = Object.values(d.courses).find((x) => x.track === trackId);
       if (existing) return existing;
       c = { id: `c-${trackId}`, track: trackId, title: t.title, created: ms(), done: [] };
+      await carryOver(d, c);
     } else c = { id: id('c-'), track: null, title: outlineData.title, modules: outlineData.modules, created: ms(), done: [] };
     d.courses[c.id] = c; save(d); return c;
   }
@@ -127,12 +153,76 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     if (mods.length < 3) throw new StudyError("The AI's course outline was too short. Try again, or choose one of the ready-made courses.");
     return createCourse({ outlineData: { title: (String(o.title || topic).trim() || topic).slice(0, 120), modules: mods } });
   }
+  /* ---- 10.5.0 (S1): a course outline from the user's own notes, by the on-device model. Only the outline is saved. ---- */
+  async function notesCourse(body) {
+    const r = sc.notesForOutline(body?.notes, sc.NOTES_BUDGET.web);
+    if (!r.ok) throw new StudyError(r.error);
+    const o = await aiJson(sc.notesPrompt(r.text));
+    if (!o || !Array.isArray(o.modules)) throw new StudyError("The AI didn't return a course outline. Try again.");
+    const hint = (String(o.title || '').trim() || r.text.split('\n')[0]).slice(0, 120);
+    const tax = await taxonomy();
+    const mods = [];
+    o.modules.slice(0, 8).forEach((m, i) => {
+      if (!m || !String(m.title || '').trim()) return;
+      const lessons = (m.lessons || []).map((x) => String(x).trim().slice(0, 120)).filter(Boolean).slice(0, 6);
+      if (lessons.length < 2) return;
+      const mid = `m${i + 1}`;
+      mods.push({ id: mid, title: String(m.title).trim().slice(0, 120), skills: sc.findSkills(`${hint} ${m.title}`, tax).slice(0, 4),
+        lessons: lessons.map((t, j) => ({ id: `${mid}-${j + 1}`, title: t })) });
+    });
+    if (mods.length < 3) throw new StudyError("The AI's course outline was too short. Try again, or choose one of the ready-made courses.");
+    const c = await createCourse({ outlineData: { title: (String(o.title || hint).trim() || hint).slice(0, 120), modules: mods } });
+    const name = String(body?.name || '').split(/[\\/]/).pop().slice(0, 80);
+    const d = load(); history(d, c.id, 'notes', `Outline made from your notes${name ? ` (${name})` : ''}`); save(d);
+    return { ...c, notes_cut: r.cut };
+  }
+  /* ---- Custom tab: courses you write or edit yourself (rules: sc.cleanOutline, the same as backend/course_edit.py) ---- */
+  async function ownCourse(body) {
+    const r = sc.cleanOutline(body?.title, body?.modules, null, await taxonomy());
+    if (!r.ok) throw new StudyError(r.error);
+    return createCourse({ outlineData: { title: r.title, modules: r.modules } });
+  }
+  async function editCourse(cid, body) {
+    const tax = await taxonomy(), d = load(), c = course(d, cid);
+    if (c.track) throw new StudyError("Ready-made courses can't be edited. Create your own course in the Custom tab instead.");
+    const r = sc.cleanOutline(body?.title, body?.modules, c.modules || [], tax);
+    if (!r.ok) throw new StudyError(r.error);
+    const gone = new Set(r.removed_lessons), stale = new Set(r.renamed_lessons), goneM = new Set(r.removed_modules);
+    c.title = r.title; c.modules = r.modules;
+    c.done = (c.done || []).filter((x) => !gone.has(x));
+    if (c.exercises) c.exercises = c.exercises.filter((x) => !gone.has(x));
+    for (const k of ['scores', 'tests']) if (c[k]) for (const m of Object.keys(c[k])) if (goneM.has(m)) delete c[k][m];
+    if (c.overview) {                                                       // the overview may only name modules that still exist
+      const ids = new Set(r.modules.map((m) => m.id));
+      c.overview.optional = (c.overview.optional || []).filter((x) => ids.has(x));
+      c.overview.focus = Object.fromEntries(Object.entries(c.overview.focus || {}).filter(([k]) => ids.has(k)));
+    }
+    for (const k of Object.keys(d.lessons)) { const [kc, kl] = k.split(/\/(.*)/s); if (kc === cid && (gone.has(kl) || stale.has(kl))) delete d.lessons[k]; }
+    for (const [k, v] of Object.entries(d.cards)) if (v.course === cid && gone.has(String(v.lesson || '').split('/').slice(1).join('/'))) delete d.cards[k];
+    history(d, cid, 'edit', `Outline edited: ${r.modules.length} modules, ${r.modules.reduce((n, m) => n + m.lessons.length, 0)} lessons`);
+    save(d); return c;
+  }
+  async function recordTest(cid, body) {
+    const answers = Array.isArray(body?.answers) ? body.answers : [];
+    if (!answers.length || answers.length > 2 * sc.TEST_SIZE) throw new StudyError("Answer the test's questions first.");
+    const d = load(), c = course(d, cid), m = (await outline(c)).modules.find((x) => x.id === body.module_id);
+    if (!m) throw new StudyError('Unknown module.');
+    const res = sc.moduleTest(answers.map((a) => a === true)), t = today();
+    const rec = sc.testRecord((c.tests || {})[m.id], res, t);
+    (c.tests ??= {})[m.id] = rec;
+    (c.days ??= {})[t] ??= 0;
+    history(d, cid, 'test', `${m.title}: ${res.percent}%${res.passed ? ' (passed)' : ''}`);
+    touch(d); save(d);
+    return { ...res, record: rec, module: m.id, module_title: m.title };
+  }
   function deleteCourse(cid) {
     const d = load();
     if (!d.courses[cid]) throw new StudyError('Unknown course.', 404);
     delete d.courses[cid];
     for (const k of Object.keys(d.lessons)) if (k.startsWith(`${cid}/`)) delete d.lessons[k];
     for (const [k, v] of Object.entries(d.cards)) if (v.course === cid) delete d.cards[k];
+    for (const [k, v] of Object.entries(d.reviews || {})) if (v.course === cid) delete d.reviews[k];   // 10.4.0-dev.2 (B1): Due today
+    d.mocks = (d.mocks || []).filter((m) => m.course_id !== cid);                                     // and practice interviews
     save(d); return { deleted: cid };
   }
   async function courseDetail(cid) {
@@ -141,7 +231,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     return { ...c, modules: o.modules.map((m) => ({ ...m, lessons: m.lessons.map((l) => ({ ...l, done: c.done.includes(l.id), ready: cached.has(l.id) })) })) };
   }
 
-  const LANG = { cloud: 'Terraform, Bash or Python', ds: 'Python (pandas) or SQL', behav: 'no' };
+  const LANG = { cloud: 'Terraform, Bash or Python', ds: 'Python (pandas) or SQL', behav: 'no', 'agt-springai': 'Java (Spring Boot)', 'agt-fullstack': 'Java (Spring Boot) or TypeScript (React)' };
   const DEPTH = { beginner: "Keep 'Advanced' short; spend most words on the simple explanation and the example.",
     intermediate: 'Balance all sections.', advanced: "Keep 'In simple words' to 2-3 sentences; spend most words on production trade-offs, scale and architecture." };
   async function lesson(cid, lid, refresh) {
@@ -179,6 +269,8 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     if (moduleId) m = mods.find((x) => x.id === moduleId) || m;
     else if (weak) { const w = weakModules(c, mods); if (w.length) m = mods.find((x) => x.id === w[round % w.length]) || m; }
     if (level === 'auto') level = { beginner: 'fresher', intermediate: 'junior', advanced: 'senior' }[pr.level_key] || 'mid-level';
+    const adapt = difficulty === 'auto' ? sc.adaptiveDifficulty(c.scores?.[m.id]?.recent) : { difficulty, reason: '' };   // 10.5.0 (S2)
+    difficulty = adapt.difficulty;
     const topic = `${m.title} (${c.title})`.slice(0, 120);
     const seen = [...d.seen, ...avoid.map(normQ)];
     const prompt = `Write ${count} ${difficulty} multiple-choice interview questions for a ${level} candidate about the topic "${topic}". `
@@ -199,7 +291,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     }
     if (!out.length) throw new StudyError("The AI's questions didn't pass the checks this time. Scroll again for a new batch.");
     const d2 = load(); d2.seen = [...d2.seen, ...out.map((x) => normQ(x.q))].slice(-3000); save(d2);
-    return { questions: out, module: m.title, module_id: m.id, scope: `topic:${topic}` };
+    return { questions: out, module: m.title, module_id: m.id, scope: `topic:${topic}`, difficulty, difficulty_reason: adapt.reason };
   }
   function answer({ skill, question, correct, course_id: courseId, module_id: moduleId }) {
     const d = load(), t = today();
@@ -210,14 +302,22 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       (c.days ??= {})[t] ??= 0;                                    // an active day for the course streak (no time added)
       const m = (c.scores ??= {})[moduleId] ??= { answered: 0, correct: 0 };
       m.answered += 1; m.correct += correct ? 1 : 0;
+      m.recent = sc.pushRecent(m.recent, correct);                 // 10.5.0 (S2): the last 10, for practice difficulty
       if (!correct) c.wrong = [...(c.wrong || []), { ...question, at: t }].slice(-200);
     }
     const key = String(question.key || qKey(question.q || ''));
     const r = d.reviews[key];
-    if (r || !correct) d.reviews[key] = { ...(r || { question, skill, course: courseId || null }), ...sc.nextReview(r?.times_right || 0, t, correct, r?.lapses || 0) };
+    if (r || !correct) {                                         // 9.8: the four-button scheduler (right = Good, wrong = Again)
+      const g = lc.legacyGrade(correct), nxt = lc.reviewFields(r || {}, g, t, true);
+      d.reviews[key] = { ...(r || { question, skill, course: courseId || null }), ...nxt };
+      logReview(d, t, g, nxt.interval, 'question');
+    }
     touch(d); save(d); return { skill, ...s };
   }
-  const dueReviews = (d, t, cid = null) => Object.entries(d.reviews)
+  // 10.4.0-dev.2 (B1): items of a course deleted before 10.4.0-dev.2 stay on disk but are never shown
+  const orphan = (d, cid) => Boolean(cid) && !d.courses[cid];
+  const liveReviews = (d) => Object.entries(d.reviews).filter(([, v]) => !orphan(d, v.course));
+  const dueReviews = (d, t, cid = null) => liveReviews(d)
     .filter(([, v]) => !v.done && v.due && v.due <= t && (cid === null || v.course === cid)).map(([k, v]) => ({ key: k, ...v }));
 
   /* ---- prep plan ---- */
@@ -327,7 +427,8 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       seconds: c.seconds || 0, seconds_week: Object.entries(c.days || {}).filter(([k]) => k >= weekAgo).reduce((n, [, v]) => n + v, 0),
       assessment: { answered, correct, percent: answered ? sc.pyRound(100 * correct / answered) : null },
       exercises_done: (c.exercises || []).length,
-      mastery: rows.map((r) => ({ ...r, title: titles[r.module], optional: pr.optional.includes(r.module) })),
+      mastery: rows.map((r) => ({ ...r, title: titles[r.module], optional: pr.optional.includes(r.module), test: (c.tests || {})[r.module] || null })),
+      editable: !c.track,
       weak: weakModules(c, mods).map((m) => ({ id: m, title: titles[m] })),
       revision: { cards_due: Object.values(d.cards).filter((v) => v.course === cid && !v.done && (v.due || '') <= t).length,
         questions_due: dueReviews(d, t, cid).length, wrong_this_week: (c.wrong || []).filter((w) => (w.at || '') >= weekAgo).length },
@@ -369,11 +470,43 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     }
     return { cards: Object.entries(d.cards).filter(([, v]) => !v.done && (v.due || '') <= t && (cid === null || v.course === cid)).map(([k, v]) => ({ id: k, ...v })) };
   }
-  function gradeCard(cardId, remembered) {
-    const d = load(), v = d.cards[cardId];
+  /** 9.8: Again / Hard / Good / Easy; the two-button answer still works ("I remembered" = Good). */
+  function gradeCard(cardId, body) {
+    const g = body.grade ?? (body.remembered == null ? null : lc.legacyGrade(Boolean(body.remembered)));
+    if (!lc.GRADES.includes(g)) throw new StudyError('Grade must be Again, Hard, Good or Easy.', 422);
+    const d = load(), v = d.cards[cardId], t = today();
     if (!v) throw new StudyError('Unknown flashcard.');
-    Object.assign(v, sc.nextReview(remembered ? (v.times_right || 0) : 0, today(), remembered, v.lapses || 0));
+    Object.assign(v, lc.reviewFields(v, g, t));
+    logReview(d, t, g, v.interval, 'card');
     touch(d); save(d); return { id: cardId, ...v };
+  }
+  /** 9.8 dev.5: the Learning progress page from this browser's records (learning-core dashboard); read-only. */
+  async function progress() {
+    const d = load(), courses = [], lessonDays = [];
+    for (const [k, c] of Object.entries(d.courses)) {
+      let mods; try { mods = (await outline(c)).modules; } catch { continue; }
+      const ids = new Set(mods.flatMap((m) => m.lessons.map((l) => l.id)));
+      courses.push({ id: k, title: c.title, done: (c.done || []).filter((x) => ids.has(x)).length, total: ids.size });
+      for (const h of c.history || []) if (h.kind === 'done' && h.at) lessonDays.push(sc.todayIso(new Date(h.at)));
+    }
+    const items = [...Object.entries(d.cards).map(([k, v]) => ({ id: `card:${k}`, due: v.due ?? null, retired: Boolean(v.done) })),
+      ...liveReviews(d).map(([k, v]) => ({ id: `q:${k}`, due: v.due ?? null, retired: Boolean(v.done) || !v.due }))];
+    const interviews = (d.mocks || []).filter((m) => m.course_id && !orphan(d, m.course_id)).map((m) => ({ course: m.course_id, title: m.course || null, day: sc.todayIso(new Date(m.created)), percent: m.summary?.percent ?? null }));
+    return { ...lc.dashboard({ courses, review_items: items, review_log: d.review_log || [], lesson_days: lessonDays, interviews, active_days: d.activity || [] }, today()), skills: null };
+  }
+  function logReview(d, t, grade, interval, kind) { d.review_log = lc.logAppend(d.review_log || [], { day: t, grade, interval, kind }); }
+  /** 9.8 one Due today queue (cards and missed questions, at most 50 a day), the forecast, statistics and the reminder. */
+  function reviewToday() {
+    const d = load(), t = today();
+    const items = [...Object.entries(d.cards).map(([k, v]) => ({ id: `card:${k}`, due: v.due ?? null, retired: Boolean(v.done) })),
+      ...liveReviews(d).map(([k, v]) => ({ id: `q:${k}`, due: v.due ?? null, retired: Boolean(v.done) || !v.due }))];
+    const q = lc.dueQueue(items, t), cards = [], due = [];
+    for (const i of q.today) {
+      const k = i.slice(i.indexOf(':') + 1);
+      if (i.startsWith('card:')) cards.push({ id: k, ...d.cards[k] }); else due.push({ key: k, ...d.reviews[k] });
+    }
+    return { cards, due, count: q.today.length, waiting: q.waiting, cap: lc.DAILY_CAP, forecast: lc.forecast(items, t, 30),
+      stats: lc.reviewStats(d.review_log || [], t), reminder: Boolean(d.settings?.review_reminder) };
   }
   async function makeCapstone(cid) {
     const d = load(), c = course(d, cid), pr = prefsOf(c), mods = (await outline(c)).modules;
@@ -531,7 +664,29 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
   }
 
   /* ---- mock interview ---- */
-  async function mockStart({ count = 6, skills = [] }) {
+  /** 9.8: the last 20 sessions of each course, and the last 20 general ones. */
+  function keepMocks(mocks) {
+    const seen = {}, out = [];
+    for (const m of [...mocks].reverse()) { const k = m.course_id || ''; seen[k] = (seen[k] || 0) + 1; if (seen[k] <= 20) out.push(m); }
+    return out.reverse();
+  }
+  let bankCache = null;
+  /** 9.8 dev.3: a practice interview on a course or one module, with written questions (no model needed to start). */
+  async function courseMockStart(courseId, moduleId, count = 6) {
+    const d = load(), c = course(d, courseId), mods = (await outline(c)).modules;
+    if (moduleId && !mods.some((m) => m.id === moduleId)) throw new StudyError("That module isn't part of this course.");
+    const earlier = (d.mocks || []).filter((m) => m.course_id === courseId);
+    const asked = earlier.flatMap((m) => m.questions.map((q) => q.qid).filter(Boolean));
+    const plan = lc.interviewQuestions((bankCache ??= await loadJson('interview-bank.json')), c.track || null, mods, moduleId || null, count, asked,
+      (await tracks()).competencies, earlier.length);
+    const s = { id: id('m-'), created: ms(), source: 'course', job: null, course_id: courseId, course: c.title, module_id: moduleId || null,
+      module: mods.find((m) => m.id === moduleId)?.title || null, finished: false, summary: null,
+      questions: plan.map((q, i) => ({ i, kind: q.kind, skill: q.skill ?? null, competency: q.competency ?? null, question: q.question, qid: q.id ?? null,
+        module: q.module ?? null, outline: q.outline || [], answer: null, seconds: null, feedback: null })) };
+    const d2 = load(); d2.mocks = keepMocks([...(d2.mocks || []), s]); touch(d2); save(d2); return s;
+  }
+  async function mockStart({ count = 6, skills = [], course_id: courseId = null, module_id: moduleId = null }) {
+    if (courseId) return courseMockStart(courseId, moduleId, count);
     const d = load();
     let sk = (skills || []).filter(Boolean);
     if (!sk.length) sk = d.plan ? d.plan.gaps.map((g) => g.skill) : Object.entries(d.mcq).sort((a, b) => a[1].correct / Math.max(1, a[1].answered) - b[1].correct / Math.max(1, b[1].answered)).map((x) => x[0]);
@@ -545,7 +700,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     }
     const s = { id: id('m-'), created: ms(), source: d.plan ? 'plan' : 'practice', job: d.plan?.jd_title || null, finished: false, summary: null,
       questions: plan.map((q, i) => ({ i, ...q, question: q.kind === 'behavioural' ? q.question : (written[q.skill] || `Explain ${q.skill} and describe how you have used it in a real project.`), answer: null, seconds: null, feedback: null })) };
-    const d2 = load(); d2.mocks = [...(d2.mocks || []), s].slice(-20); touch(d2); save(d2); return s;
+    const d2 = load(); d2.mocks = keepMocks([...(d2.mocks || []), s]); touch(d2); save(d2); return s;
   }
   const mockOf = (d, sid) => { const s = (d.mocks || []).find((m) => m.id === sid); if (!s) throw new StudyError('Unknown interview session.'); return s; };
   async function mockAnswer(sid, { i, answer, seconds = 0 }) {
@@ -560,7 +715,7 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     const d = load(), s = mockOf(d, sid);
     Object.assign(s.questions[i], { answer, seconds: Math.max(0, Math.min(3600, Math.trunc(seconds) || 0)), feedback: fb });
     touch(d); save(d);
-    return { feedback: fb, note: fb ? null : "The AI's scores weren't usable this time; your answer is saved. Try scoring again." };
+    return { feedback: fb, outline: q.outline || [], note: fb ? null : "The AI's scores weren't usable this time; your answer is saved. Try scoring again." };
   }
   function mockFinish(sid) {
     const d = load(), s = mockOf(d, sid);
@@ -580,6 +735,24 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
     return { courses: Object.keys(n.courses).length, stories: n.stories.length, cards: Object.keys(n.cards).length };
   }
 
+  /* 10.5.0 (S3, owner decision P2): the copies kept by imports. Nothing is removed automatically; "Remove older copies"
+     keeps the newest 3, only when the user asks. */
+  const copyStamps = () => {
+    const pre = `${KEY}.before-import-`, out = [];
+    for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k?.startsWith(pre) && /^\d+$/.test(k.slice(pre.length))) out.push(Number(k.slice(pre.length))); }
+    return out;
+  };
+  function importCopies() {
+    const st = copyStamps();
+    const bytes = st.reduce((n, t) => n + 2 * (storage.getItem(`${KEY}.before-import-${t}`) || '').length, 0);   // UTF-16 in the browser
+    return { count: st.length, bytes, older: sc.pruneCopies(st).length, keep: sc.KEEP_BEFORE_IMPORT };
+  }
+  function removeOlderCopies() {
+    let removed = 0;
+    for (const t of sc.pruneCopies(copyStamps())) { storage.removeItem(`${KEY}.before-import-${t}`); removed++; }
+    return { removed, ...importCopies() };
+  }
+
   /** The /learn/* routes, answered locally. Same paths, bodies and results as main.py. */
   async function handle(method, path, body = {}) {
     const [p, qs] = path.split('?');
@@ -594,6 +767,12 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       case 'GET /courses/:id': return courseDetail(arg);
       case 'POST /courses': return body.track ? createCourse({ trackId: body.track }) : customCourse(body.topic);
       case 'DELETE /courses/:id': return deleteCourse(arg);
+      case 'POST /courses/:id':                                                             // Custom tab: a course you typed
+        if (arg === 'own') return ownCourse(body);
+        if (arg === 'notes') return notesCourse(body);                                     // 10.5.0 (S1)
+        throw new StudyError('Not available in this version.', 404);
+      case 'PUT /courses/:id/outline': return editCourse(arg, body);
+      case 'POST /courses/:id/test': return recordTest(arg, body);
       case 'PUT /courses/:id/prefs': return setPrefs(arg, body);
       case 'POST /courses/:id/overview': return buildOverview(arg);
       case 'GET /courses/:id/dashboard': return dashboard(arg);
@@ -609,6 +788,9 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
         avoid: body.avoid || [], moduleId: body.module_id, weak: body.weak });
       case 'POST /mcq/answer': return answer(body);
       case 'GET /review': { const d = load(); return { due: dueReviews(d, today()) }; }
+      case 'GET /review/today': return reviewToday();
+      case 'GET /progress': return progress();
+      case 'PUT /review/reminder': { const d = load(); (d.settings ??= {}).review_reminder = Boolean(body.on); save(d); return { reminder: Boolean(body.on) }; }
       case 'POST /plan': return makePlan(body);
       case 'DELETE /plan': { const d = load(); d.plan = null; save(d); return { plan: null }; }
       case 'POST /plan/item': return planItem(body);
@@ -617,21 +799,24 @@ export function createLocal({ storage, ai, loadJson, now = () => new Date(), mem
       case 'DELETE /stories/:id': { const d = load(), n = d.stories.length; d.stories = d.stories.filter((x) => x.id !== arg); if (d.stories.length === n) throw new StudyError('Unknown story.', 404); save(d); return { deleted: arg }; }
       case 'POST /stories/:id/coach': return coach(arg);
       case 'GET /cards': return dueCards(q.get('course_id'), q.get('weekly') === 'true');
-      case 'POST /cards/:id': return gradeCard(arg, Boolean(body.remembered));
+      case 'POST /cards/:id': return gradeCard(arg, body || {});
       case 'GET /brain/sources': return brainSources();
       case 'PUT /courses/:id/brain': return setBrain(arg, body);
       case 'GET /quality': return { result: (load().quality || {})[q.get('model') || 'on-device'] || null };
       case 'POST /quality': return qualityCheck(body.model_label);
       case 'POST /resume/tailor': return tailor(body);
       case 'POST /mock': return mockStart(body);
-      case 'GET /mock': return { sessions: [...(load().mocks || [])].reverse().map((m) => ({ id: m.id, created: m.created, job: m.job, questions: m.questions.length,
-        answered: m.questions.filter((x) => x.answer).length, summary: m.summary })) };
+      case 'GET /mock': return { sessions: [...(load().mocks || [])].reverse().filter((m) => !q.get('course_id') || m.course_id === q.get('course_id'))
+        .map((m) => ({ id: m.id, created: m.created, job: m.job, questions: m.questions.length, answered: m.questions.filter((x) => x.answer).length, summary: m.summary,
+          course_id: m.course_id || null, course: m.course || null, module_id: m.module_id || null, module: m.module || null })) };
       case 'GET /mock/:id': return mockOf(load(), arg);
       case 'POST /mock/:id/answer': return mockAnswer(arg, body);
       case 'POST /mock/:id/finish': return mockFinish(arg);
       case 'DELETE /mock/:id': { const d = load(), n = (d.mocks || []).length; d.mocks = (d.mocks || []).filter((m) => m.id !== arg); if (d.mocks.length === n) throw new StudyError('Unknown interview session.', 404); save(d); return { deleted: arg }; }
       case 'GET /export': return { format: 'abhify-study-export-1', exported_at: new Date(ms()).toISOString(), data: load() };
       case 'POST /import': return importData(body);
+      case 'GET /copies': return importCopies();
+      case 'POST /copies/remove': return removeOlderCopies();
       default: throw new StudyError('Not available in this version.', 404);
     }
   }

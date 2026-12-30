@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-LVSD7mR/LPVTpofrvXnSb23VBFloKe/3Oz0HQEa9bhA=' 'sha256-fkmNE4uXWlqDaVYVPxaYmepHjBYXHVIlZFZIxpP+/Q8=' 'sha256-pZP/3+QMTAvVkWvfOynyxu5xLHxcmY9wugfLSCNYqEw=' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; font-src 'self' data:; media-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <!-- viewport-fit=cover lets us paint under the iPhone notch; safe-area padding keeps content clear of it -->
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Abhify.AI</title>
@@ -27,11 +28,43 @@
        short logo reveal in styles.css (html.intro). Both are best effort: storage may be blocked. */
     (function () {
       try { var t = localStorage.getItem('abhify_theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
-      try { if (!sessionStorage.getItem('abhify_intro')) { document.documentElement.classList.add('intro'); sessionStorage.setItem('abhify_intro', '1'); } } catch (e) {}
+      try { if (!sessionStorage.getItem('abhify_intro')) { document.documentElement.classList.add('intro'); sessionStorage.setItem('abhify_intro', '1');
+        if (localStorage.getItem('abhify_intro_full')) document.documentElement.classList.add('intro-short');   // 8.13: returning users: a shorter opening
+        else localStorage.setItem('abhify_intro_full', '1'); } } catch (e) {}
     })();
   </script>
 </head>
 <body>
+  <!-- 8.12 opening: once per session (html.intro). The halo of dots gathers around the official mark, the name is revealed,
+       and the tagline travels the logo's blue-to-green gradient word by word. 8.13: 2.4-4.5 s while Abhi gets ready, click to skip. -->
+  <div class="launch" id="launch" role="img" aria-label="Abhify.AI. Think. Learn. Create. Achieve.">
+    <div class="launch-mark">
+      <span class="launch-light" aria-hidden="true"></span>
+      <svg class="launch-halo" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88"/></svg>
+      <img src="brand/logo-mark-96.png" alt="" width="96" height="96" decoding="async">
+    </div>
+    <div class="launch-name" aria-hidden="true">Abhify<span>.AI</span></div>
+    <div class="launch-tag" aria-hidden="true"><span>Think.</span> <span>Learn.</span> <span>Create.</span> <span>Achieve.</span></div>
+    <div class="launch-bar" aria-hidden="true"><i></i></div>
+    <p class="launch-status" id="launchStatus" aria-live="polite">Starting Abhi…</p>
+  </div>
+  <script>
+    /* 8.12: the opening leaves on a timer (never only on CSS animations, which "reduce motion" switches off); a click skips it.
+       8.13 (owner): the first launch gets the complete introduction (at least 2.4 s, until the app says it's ready, at most 4.5 s);
+       returning users a shorter one (1.2 s, at most 3 s); reduced motion: a still lockup (1.2 s / 0.6 s). Click, Enter, Space or
+       Escape skips it at once. Ready (window.abhifyReady) = backend found, models listed, the chat model warming. */
+    (function () {
+      var l = document.getElementById('launch'); if (!l || !document.documentElement.classList.contains('intro')) return;
+      var r = false; try { r = (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || localStorage.getItem('abhify_motion') === 'reduce'; } catch (e) {}
+      function done() { l.classList.add('done'); setTimeout(function () { if (l.parentNode) l.parentNode.removeChild(l); }, 400); }
+      var short = document.documentElement.classList.contains('intro-short');
+      var t0 = Date.now(), min = short ? (r ? 600 : 1200) : (r ? 1200 : 2400), max = short ? 3000 : 4500, over = false;
+      function end() { if (over) return; over = true; done(); document.removeEventListener('keydown', key, true); }
+      function key(e) { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); end(); } }
+      l.addEventListener('click', end); document.addEventListener('keydown', key, true);
+      (function tick() { if (over) return; var t = Date.now() - t0; if (t >= max || (window.abhifyReady && t >= min)) end(); else setTimeout(tick, 100); })();
+    })();
+  </script>
   <!-- 7.0 Synapse core, 8.1 logo orb: gradients shared by every orb on the page (the orbs reference them with CSS fill: url(#…)).
        Disc and glow colours come from the theme tokens (--core-disc, --core-blue, …), so light mode gets a white disc. -->
   <svg class="core-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
@@ -89,7 +122,7 @@
       </div>
       <!-- 7.0 Synapse: the other sections, one click from the sidebar (desktop/tablet; phones reach them from More) -->
       <span class="side-label side-only side-ws-label">Workspace</span>
-      <div class="side-group side-only" role="group" aria-label="Workspace"><button type="button" class="side-btn side-go side-only" data-go="overview"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Abhi overview</span></button><button type="button" class="side-btn side-go side-only" data-go="tasks"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg><span>AI tasks</span></button><button type="button" class="side-btn side-go side-only" data-go="calendar"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Calendar</span></button><button type="button" class="side-btn side-go side-only" data-go="focus"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span>Focus</span></button><button type="button" class="side-btn side-go side-only" data-go="goals"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="5"/></svg><span>Goals &amp; habits</span></button><button type="button" class="side-btn side-go side-only" data-go="skills"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Skills &amp; jobs</span></button><button type="button" class="side-btn side-go side-only" data-go="research"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M8 11h6"/></svg><span>Research</span></button><button type="button" class="side-btn side-go side-only" data-go="actions"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>Abhi actions</span></button><button type="button" class="side-btn side-go side-only" data-go="voicefirst"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Voice-first mode</span></button><button type="button" class="side-btn side-go side-only" data-go="vision"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 7"/></svg><span>Ask about an image</span></button><button type="button" class="side-btn side-go side-only" data-go="projects"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Projects</span></button><button type="button" class="side-btn side-go side-only" data-go="documents"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6M8 11h6"/></svg><span>Knowledge</span></button><button type="button" class="side-btn side-go side-only" data-go="models"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span>AI models</span></button><button type="button" class="side-btn side-go side-only" data-go="system"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span>System</span></button></div>
+      <div class="side-group side-only" role="group" aria-label="Workspace"><button type="button" class="side-btn side-go side-only" data-go="overview"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Abhi overview</span></button><button type="button" class="side-btn side-go side-only" data-go="tasks"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg><span>AI tasks</span></button><button type="button" class="side-btn side-go side-only" data-go="agents"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-3 2.2-5 5-5s5 2 5 5M11 20c0-3 2.2-5 5-5s5 2 5 5"/></svg><span>Agents</span></button><button type="button" class="side-btn side-go side-only" data-go="calendar"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Calendar</span></button><button type="button" class="side-btn side-go side-only" data-go="focus"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span>Focus</span></button><button type="button" class="side-btn side-go side-only" data-go="goals"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="5"/></svg><span>Goals &amp; habits</span></button><button type="button" class="side-btn side-go side-only" data-go="skills"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Skills &amp; jobs</span></button><button type="button" class="side-btn side-go side-only" data-go="research"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M8 11h6"/></svg><span>Research</span></button><button type="button" class="side-btn side-go side-only" data-go="actions"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>Abhi actions</span></button><button type="button" class="side-btn side-go side-only" data-go="voicefirst"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Voice-first mode</span></button><button type="button" class="side-btn side-go side-only" data-go="vision"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 7"/></svg><span>Ask about an image</span></button><button type="button" class="side-btn side-go side-only" data-go="projects"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Projects</span></button><button type="button" class="side-btn side-go side-only" data-go="documents"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6M8 11h6"/></svg><span>Knowledge</span></button><button type="button" class="side-btn side-go side-only" data-go="models"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span>AI models</span></button><button type="button" class="side-btn side-go side-only" data-go="system"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span>System &amp; data</span></button></div>
       <div class="side-spacer side-only"></div>
       <div class="side-model side-only" id="sideModel" role="status" aria-live="polite"><span class="eyebrow">Active model</span><span class="sm-name" id="sideModelName">…</span><span class="sm-state"><span class="dot" id="sideModelDot"></span><span id="sideModelText">Checking…</span></span></div>
       <button type="button" class="side-btn side-only" data-open="settingsBtn" data-acc="system"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
@@ -107,6 +140,19 @@
           <div><p class="eyebrow" id="homeDate"></p><h2 id="homeGreet">Hello</h2></div>
           <div class="row-tight home-tools scroll-x"><button class="chip" id="openTasks" title="AI tasks"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22,5.18L10.59,16.6l-4.24-4.24l1.41-1.41l2.83,2.83l10-10L22,5.18z M19.79,10.22C19.92,10.79,20,11.39,20,12 c0,4.42-3.58,8-8,8s-8-3.58-8-8c0-4.42,3.58-8,8-8c1.58,0,3.04,0.46,4.28,1.25l1.44-1.44C16.1,2.67,14.13,2,12,2C6.48,2,2,6.48,2,12 c0,5.52,4.48,10,10,10s10-4.48,10-10c0-1.19-0.22-2.33-0.6-3.39L19.79,10.22z"/></svg>Tasks</button><button class="chip" id="openProjects" title="Projects"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2zm10 14H4V8h16v10zm-8-8h6v2h-6zm0 3h6v2h-6zM6 10h4v5H6z"/></svg>Projects</button><button class="chip" id="paletteBtn" title="Search and commands (Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>Search</button><button class="chip" id="homeCustomize">Customize</button></div>
         </div>
+        <!-- 8.13: shown once after an update (never on a new install); Got it hides it for good -->
+        <section class="card card--raised whats-new hidden" id="whatsNew" aria-labelledby="whatsNewTitle">
+          <div class="card-head"><h3 class="card-title" id="whatsNewTitle"><span class="wn-badge">New</span> What's new in Abhify.AI <span id="whatsNewVer"></span></h3></div>
+          <ul class="wn-list">
+            <li><b>Course from my notes</b> · Study → Custom: paste your notes or read a file, and the AI on your device drafts the course outline. Your notes are never sent online; only the outline is saved.</li>
+            <li><b>Practice that adapts</b> · practice questions get harder when you get most right and easier when you miss many, and the page tells you why. Knowledge on Windows now reads Word, PowerPoint and Excel files too.</li>
+            <li><b>Personal Recovery Kit</b> · Settings → Privacy &amp; Security: save an encrypted backup with a printable guide to a USB drive, protected by a Recovery Key shown once and never stored. It restores after a reinstall, without the internet.</li>
+            <li><b>Clearer "nothing here"</b> · no data yet, no search match, offline, not on this platform and a failed load each look different, and a failed load offers Try again. An error is never shown as empty.</li>
+            <li><b>Easier to use</b> · keyboard users land on the page heading after switching pages, small checkboxes are bigger, and Reduce animations (Settings → Personalization → Appearance) or your system setting keeps everything still.</li>
+            <li><b>Privacy fixes</b> · deleted memories and chats leave search too; transcript and image text, and Ollama models online or on another computer, are kept behind the AI Privacy Firewall; deleting a course clears its Due today items.</li>
+          </ul>
+          <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="whatsNewOk">Got it</button><button type="button" class="btn btn-ghost btn-sm" id="whatsNewVoice">Open appearance settings</button></div>
+        </section>
         <div class="hero" id="homeHero">
           <div class="orb" id="homeOrb" data-state="idle" role="img" aria-label="Abhify.AI: ready"><svg class="core" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="core-glow" cx="60" cy="60" r="58"/><g class="core-r3"><circle class="core-dots" cx="60" cy="60" r="54"/></g><g class="core-r2"><circle class="core-dots" cx="60" cy="60" r="46"/></g><g class="core-r1"><circle class="core-dots" cx="60" cy="60" r="38.5"/></g><g class="core-face"><circle class="core-sphere" cx="60" cy="60" r="30"/><path class="core-a1" d="M50 76 L60 44"/><path class="core-a2" d="M60 44 L70 76"/><path class="core-swoosh" d="M43 71 Q60 82 79 62"/></g></svg></div>
           <div class="hero-main"><h3>Ask <span data-assistant-name>Abhify</span></h3><span class="hero-state" id="homeOrbState">Ready</span><p class="hero-tag">Your personal AI assistant, powered by Abhify.AI. Private by default: it runs on your own device.</p></div>
@@ -165,6 +211,7 @@
             <small class="muted">Generated on this computer</small>
           </button>
         </div>
+        <section class="card home-review hidden" id="homeReview" aria-label="Your review"></section>
         <div class="home-lower">
           <div class="home-companion" id="homeBriefing" aria-label="Your briefing">
             <div class="orb brief-orb" id="briefOrb" data-state="idle" role="img" aria-label="Abhify.AI: ready"><svg class="core" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="core-glow" cx="60" cy="60" r="58"/><g class="core-r3"><circle class="core-dots" cx="60" cy="60" r="54"/></g><g class="core-r2"><circle class="core-dots" cx="60" cy="60" r="46"/></g><g class="core-r1"><circle class="core-dots" cx="60" cy="60" r="38.5"/></g><g class="core-face"><circle class="core-sphere" cx="60" cy="60" r="30"/><path class="core-a1" d="M50 76 L60 44"/><path class="core-a2" d="M60 44 L70 76"/><path class="core-swoosh" d="M43 71 Q60 82 79 62"/></g></svg></div>
@@ -178,6 +225,31 @@
           </div>
         </div>
       </section>
+      <script>
+        /* 10.4 (P3): keep Home's shape while it loads. The heights each section had last time (per window width, heights only,
+           no content; saved by app.js homeSettle) are reserved here, before the first paint, so nothing jumps when the
+           cards fill in. The same rules as app.js homeReserve, which then skips what is done here. Best effort. */
+        (function () {
+          try {
+            var all = JSON.parse(localStorage.getItem('abhify_home_shape_v1') || 'null'); if (!all) return;
+            var home = document.getElementById('tab-home'), w = (home && home.clientWidth) || window.innerWidth;
+            var saved = all[String(Math.round(w / 40))]; if (!saved) return;
+            var ids = ['offlineBanner', 'homeShortcuts', 'homeHub', 'homeReview', 'homeRecent', 'planOut', 'homeProjectsList', 'homeNews', 'briefingOut'];
+            var skel = '<div class="home-skel" aria-hidden="true"><span class="skel-line"></span><span class="skel-line short"></span></div>';
+            for (var i = 0; i < ids.length; i++) {
+              var el = document.getElementById(ids[i]), h = Number(saved[ids[i]]) || 0;
+              if (!el || h < 8) continue;
+              el.style.minHeight = Math.min(h, 1600) + 'px'; el.setAttribute('data-reserved', '1'); el.setAttribute('aria-busy', 'true');
+              if (el.classList.contains('hidden')) { el.classList.remove('hidden'); el.setAttribute('data-was-hidden', '1'); }
+              var box = ids[i] === 'offlineBanner' ? document.getElementById('offlineText') : el;
+              // 10.4.0-dev.2: the banner gets one short line, the height of its real text (two lines made it jump by ~28 px)
+              if (box && ids[i] === 'offlineBanner') box.innerHTML = '<span class="skel-line banner-skel" aria-hidden="true"></span>';
+              else if (box && !box.textContent.trim()) box.innerHTML = skel;
+            }
+            document.documentElement.setAttribute('data-home-reserved', '1');
+          } catch (e) { /* storage blocked: Home draws as before */ }
+        })();
+      </script>
 
       <!-- NEWS CENTER (dev.8): categories, search, images, Read more to the publisher, AI briefing; never personal memory -->
       <section id="tab-news" class="panel" role="tabpanel" data-acc="docs">
@@ -252,9 +324,9 @@
             <button class="chip" id="chatHistoryBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="historyPop" title="Recent conversations"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg><span>History</span></button>
             <button class="chip" id="chatAgentBtn" title="Run a multi-step AI task (agent)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22,5.18L10.59,16.6l-4.24-4.24l1.41-1.41l2.83,2.83l10-10L22,5.18z M19.79,10.22C19.92,10.79,20,11.39,20,12 c0,4.42-3.58,8-8,8s-8-3.58-8-8c0-4.42,3.58-8,8-8c1.58,0,3.04,0.46,4.28,1.25l1.44-1.44C16.1,2.67,14.13,2,12,2C6.48,2,2,6.48,2,12 c0,5.52,4.48,10,10,10s10-4.48,10-10c0-1.19-0.22-2.33-0.6-3.39L19.79,10.22z"/></svg><span>Agent</span></button>
             <button class="chip" id="newChat" title="Start a new conversation">＋ New</button>
-            <label class="chip personal" for="kbFile" title="Add a PDF, .txt or .md file to your knowledge base" aria-label="Add a file to your knowledge base">📎 <span>Add file</span></label>
+            <label class="chip personal" for="kbFile" title="Add a PDF, Word, PowerPoint, Excel, .txt or .md file to your knowledge base" aria-label="Add a file to your knowledge base">📎 <span>Add file</span></label>
           </span>
-          <input type="file" id="kbFile" accept=".pdf,.txt,.md" hidden>
+          <input type="file" id="kbFile" accept=".pdf,.docx,.pptx,.xlsx,.txt,.md" hidden>
         </div>
         <div id="chatLog" class="chat-log" aria-live="polite">
           <div class="msg bot welcome">
@@ -291,11 +363,23 @@
             🗂 <span id="projectLabel"></span> <span aria-hidden="true">✕</span><span class="sr-only">Leave the project</span></button>
         </div>
         <div class="voice-review hidden" id="voiceReview" role="status"><span>🎙 Transcribed: check or edit it, then press Send. The answer will be read aloud.</span>
+          <span class="small hidden" id="vocabNote"></span><button type="button" class="mini-btn hidden" id="vocabUseHeard">Use as heard</button>
           <button type="button" class="mini-btn" id="voiceReviewDiscard">Discard</button></div>
+        <!-- 8.11: files attached to this chat (read on this computer; never sent online) -->
+        <div id="chatFiles" class="chat-files hidden" aria-live="polite" aria-label="Attached files"></div>
+        <input type="file" id="chatFileInput" multiple accept=".pdf,.docx,.txt,.md,.markdown,.csv,.xlsx,.pptx" hidden>
         <form id="chatForm" class="chat-input">
+          <button type="button" class="icon-btn" id="chatAttach" aria-label="Attach files to this chat (PDF, Word, text, CSV, Excel, PowerPoint)" title="Attach files"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>
           <button type="button" class="icon-btn mic" id="chatMic" aria-label="Speak your question"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg></button>
           <button type="button" class="icon-btn" id="chatImage" aria-label="Ask about an image (local image model)" title="Ask about an image"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 7"/></svg></button>
           <textarea id="chatText" rows="1" placeholder="Ask a question…" aria-label="Message" enterkeyhint="send"></textarea>
+          <!-- 8.10: the voice-conversation button lives in Chat only (it used to float over every page) -->
+        <button type="button" class="voice-fab" id="voiceFab" aria-label="Talk with Abhi (voice conversation)" title="Talk with Abhi">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </button>
           <button type="submit" class="icon-btn send" aria-label="Send"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
         </form>
       </section>
@@ -306,6 +390,9 @@
         <nav class="study-nav" role="tablist" aria-label="Study sections">
           <button type="button" class="chip" role="tab" data-sv="today" aria-selected="true">Today</button>
           <button type="button" class="chip" role="tab" data-sv="courses" aria-selected="false">Courses</button>
+          <button type="button" class="chip" role="tab" data-sv="custom" aria-selected="false">Custom</button>
+          <button type="button" class="chip" role="tab" data-sv="mcqs" aria-selected="false">Course MCQs</button>
+          <button type="button" class="chip" role="tab" data-sv="progress" aria-selected="false">Progress</button>
           <button type="button" class="chip" role="tab" data-sv="plan" aria-selected="false">Interview plan</button>
           <button type="button" class="chip" role="tab" data-sv="stories" aria-selected="false">STAR stories</button>
           <button type="button" class="chip" role="tab" data-sv="mock" aria-selected="false">Mock interview</button>
@@ -315,6 +402,9 @@
         <p id="studyWhere" class="muted small study-where"></p>
         <div id="sv-today" class="study-view"></div>
         <div id="sv-courses" class="study-view hidden"></div>
+        <div id="sv-custom" class="study-view hidden"></div>
+        <div id="sv-mcqs" class="study-view hidden"></div>
+        <div id="sv-progress" class="study-view hidden"></div>
         <div id="sv-course" class="study-view hidden"></div>
         <div id="sv-lesson" class="study-view hidden"></div>
         <div id="sv-plan" class="study-view hidden"></div>
@@ -342,13 +432,7 @@
     <!-- Footer -->
     <footer class="footer glass">
       <span class="status"><span class="dot" id="statusDot"></span><span id="statusText">Connecting…</span></span>
-      <!-- Voice button lives in the footer so it never covers content -->
-      <button class="voice-fab" id="voiceFab" aria-label="Voice command">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-          <line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
-        </svg>
-      </button>
+
       <span class="muted" id="clock"></span>
     </footer>
   </div>
@@ -386,6 +470,24 @@
     <div class="sheet glass" role="dialog" aria-label="Settings">
       <h2>Settings</h2>
       <!-- Settings is the one place for AI, models, performance and system configuration; each opens its existing page -->
+      <!-- 8.12: Appearance (theme, accent, layout, text size, motion, Home); the sections below are shown as categories -->
+      <h3 class="set-h">Appearance</h3>
+      <div class="appearance" id="appearanceBox">
+        <div class="ap-row"><span class="ap-k">Theme</span><div class="seg" id="apTheme" role="radiogroup" aria-label="Theme">
+          <button type="button" data-v="system" role="radio">System</button><button type="button" data-v="light" role="radio">Light</button><button type="button" data-v="dark" role="radio">Dark</button></div></div>
+        <div class="ap-row"><span class="ap-k">Accent colour</span><div class="swatches" id="apAccent" role="radiogroup" aria-label="Accent colour">
+          <button type="button" data-v="blue" role="radio" aria-label="Abhify blue" style="--sw:#2F6BFF"></button><button type="button" data-v="violet" role="radio" aria-label="Violet" style="--sw:#7C4DFF"></button>
+          <button type="button" data-v="teal" role="radio" aria-label="Teal" style="--sw:#14A3AE"></button><button type="button" data-v="green" role="radio" aria-label="Green" style="--sw:#43A047"></button>
+          <button type="button" data-v="amber" role="radio" aria-label="Amber" style="--sw:#E08A14"></button><button type="button" data-v="rose" role="radio" aria-label="Rose" style="--sw:#E0457B"></button></div></div>
+        <div class="ap-row"><span class="ap-k">Layout</span><div class="seg" id="apDensity" role="radiogroup" aria-label="Layout density">
+          <button type="button" data-v="comfortable" role="radio">Comfortable</button><button type="button" data-v="compact" role="radio">Compact</button></div></div>
+        <div class="ap-row"><span class="ap-k">Text size</span><div class="seg" id="apText" role="radiogroup" aria-label="Text size">
+          <button type="button" data-v="s" role="radio">Small</button><button type="button" data-v="m" role="radio">Default</button><button type="button" data-v="l" role="radio">Large</button><button type="button" data-v="xl" role="radio">Largest</button></div></div>
+        <div class="ap-preview" aria-hidden="true"><b>Preview</b><p>Abhi answers look like this, with <code>code</code> and a <a>link</a>.</p><span class="ap-chip">Accent</span></div>
+        <label class="field check"><input type="checkbox" id="apMotion"><span>Reduce animations (also follows your system setting)</span></label>
+        <label class="field check"><input type="checkbox" id="apContrast"><span>High contrast: stronger text, borders and focus rings (also follows your system setting)</span></label>
+        <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="apHome">Customize Home…</button></div>
+      </div>
       <h3 class="set-h">AI &amp; models</h3>
       <div class="row">
         <button class="btn btn-ghost" data-settings-go="models">🔧 AI models</button>
@@ -395,11 +497,19 @@
       <div class="row answer-style">
         <label class="field">Detail<select id="setDetail" class="select"><option value="auto">Auto</option><option value="concise">Concise</option><option value="detailed">Detailed</option></select></label>
         <label class="field">Technical depth<select id="setDepth" class="select"><option value="auto">Auto</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="expert">Expert</option></select></label>
+        <label class="field">Personality<select id="setPersona" class="select"><option value="assistant">Assistant (default)</option><option value="friend">Friend: warm, casual, your language</option></select></label>
         <label class="field">Explanation style<select id="setStyle" class="select"><option value="auto">Auto</option><option value="direct">Direct</option><option value="steps">Step by step</option><option value="examples">Examples first</option></select></label>
       </div>
       <label class="field">Preferred language <span class="muted small">(empty = the language you write in)</span>
         <input id="setLanguage" maxlength="30" autocomplete="off" placeholder="e.g. Hindi"></label>
       <p class="muted small">Added to every desktop answer. Auto adds nothing. The chat mode (Coding, Learning, Career, Research, Quick answer, Deep think, Planning, Creative) is chosen next to the model in chat; it never changes the model.</p>
+      <div id="adaptiveBox"><h3 class="set-h">Adaptive AI</h3>
+        <label class="field check"><input type="checkbox" id="prefAdaptiveModel"><span>Pick the best model for each question</span></label>
+        <p class="muted small">When a chat uses the default model: a quick question can go to your fastest model, and a detailed one (coding, research, a long question) to your largest model that is still fast enough here. Only models with speeds measured on this computer are chosen; each answer says which model answered and why. A model you pick for a chat is never changed. Off by default.</p>
+        <label class="field check"><input type="checkbox" id="prefAdaptiveCtx"><span>Size the context to the model</span></label>
+        <p class="muted small">Lets a model read longer chats and documents (8k or 16k tokens instead of the default) when it supports that and enough memory is free. Uses more memory. Off by default.</p>
+        <label class="field check"><input type="checkbox" id="prefOnlineFallback"><span>Fall back to online when the model on this computer can't answer</span></label>
+        <p class="muted small">If the local model is missing, not running or fails before it writes anything, an online provider you connected (AI providers) answers instead, and the answer says so. Needs "Use online AI providers" in the Privacy Center. Never for project chats; memories, documents and local records are never sent. Off by default.</p></div>
       <h3 class="set-h">AI providers</h3>
       <p class="muted small">Ollama runs on this computer. Optionally add Google Gemini, Groq, OpenRouter or your own OpenAI-compatible server.</p>
       <div class="row"><button type="button" class="btn btn-ghost" data-open-providers>AI providers…</button></div>
@@ -407,6 +517,14 @@
       <p class="muted small hidden" id="liveSettingsOff">Live information is set up on the computer running Abhify.AI (Settings there).</p>
       <div id="liveSettings" class="live-settings">
         <label class="field check"><input type="checkbox" id="rtEnabled"><span>Look up current information before answering (news, releases, weather, exchange rates, your projects and tasks, this computer's status). Sources are shown under the answer.</span></label>
+        <label class="field">Online search
+          <select id="rtConsent" class="select">
+            <option value="ask">Ask every time</option>
+            <option value="auto">Automatic</option>
+            <option value="local_only">Local only</option>
+          </select>
+          <small class="muted">Ask every time: shows where it goes and the exact words first. Automatic: public questions are looked up without asking. Local only: nothing is looked up online. Private or unclear questions always stay on this computer (AI Privacy Firewall).</small>
+        </label>
         <label class="field">General web search
           <select id="rtProvider" class="select">
             <option value="ddgs">DuckDuckGo (default, no key)</option>
@@ -416,11 +534,37 @@
           </select>
           <small class="muted" id="rtProviderInfo"></small>
         </label>
+        <label class="field" id="rtDdgsWrap">Services DuckDuckGo search may ask
+          <select id="rtDdgs" class="select">
+            <option value="auto">All its services</option>
+            <option value="duckduckgo">DuckDuckGo only</option>
+          </select>
+          <small class="muted">The DuckDuckGo option uses the ddgs library. "All its services" sends your search words to Wikipedia, Grokipedia, Google, Startpage, Yahoo, DuckDuckGo, Mojeek and Brave. "DuckDuckGo only" may find nothing when DuckDuckGo limits automated searches.</small>
+        </label>
+        <label class="field">Search time limit
+          <select id="rtTimeout" class="select"><option value="0">Default (6 s)</option><option value="4">4 s</option><option value="10">10 s</option><option value="15">15 s</option></select></label>
+        <label class="field">Web results to read
+          <select id="rtResults" class="select"><option value="3">3</option><option value="5">5 (default)</option><option value="8">8</option><option value="10">10</option></select></label>
         <label class="field check"><input type="checkbox" id="rtWeather"><span>Weather <small class="muted">· sends the place name to Open-Meteo (CC BY 4.0)</small></span></label>
         <label class="field">Place for weather <span class="muted small">(a town or city; no device location is used)</span>
           <input id="rtPlace" maxlength="80" autocomplete="off" placeholder="e.g. Pune"></label>
         <label class="field check"><input type="checkbox" id="rtFx"><span>Exchange rates <small class="muted">· uses Frankfurter / ECB daily reference rates (published once per working day, not live prices)</small></span></label>
         <ul class="rt-status" id="rtStatus" aria-live="polite" aria-label="Live sources"></ul>
+      </div>
+      <h3 class="set-h">AI Privacy Firewall</h3>
+      <div id="privacyFirewall" class="pf-box">
+        <ul class="pf-rules">
+          <li><b>Privacy Firewall</b><span class="pf-on">Always ON</span></li>
+          <li><b>Default AI processing</b><span>Local</span></li>
+          <li><b>Online AI access</b><span id="pfOnline">…</span></li>
+          <li><b>Private memories, documents, files and earlier messages</b><span>Never sent online</span></li>
+          <li><b>Uncertain content</b><span>Always local</span></li>
+          <li><b>Online fallback and search</b><span>A fresh privacy check every time</span></li>
+        </ul>
+        <p class="small muted" id="pfNote">Every online request (AI providers, web and news search, weather) is checked on this device first. Only your current message can be sent, and only when it contains nothing personal or unclear; your name, contacts, projects, files and anything from your memories or documents keep the whole request local. The check is deterministic: no AI decides it. No checker can promise to find every personal detail, so anything unclear stays local.</p>
+        <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="pfTest">Test Privacy Firewall</button><button type="button" class="btn btn-ghost btn-sm" id="pfRefresh">Recent decisions</button></div>
+        <p class="small" id="pfTestOut" role="status" aria-live="polite"></p>
+        <div id="pfActivity" class="pf-activity"></div>
       </div>
       <h3 class="set-h">System &amp; your data</h3>
       <div class="row">
@@ -429,14 +573,36 @@
         <button class="btn btn-ghost" id="openPrivacy">🔒 Privacy Center</button>
         <button class="btn btn-ghost personal" id="openKnowledge">📚 Knowledge folder</button>
       </div>
+      <div class="card hidden" id="webBackupBox"><p class="small"><b>Backup of this browser</b>: everything this app keeps in this browser, encrypted with your passphrase, in a file you save. Downloaded AI models are not included.</p>
+        <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="webBackupExport">Save a backup…</button><label class="btn btn-ghost btn-sm">Restore a backup…<input type="file" id="webBackupFile" accept=".json,application/json" class="sr-only"></label></div>
+        <p class="muted small">Restoring first saves a backup of what is in this browser now, then puts the backup's settings back and adds its chats and memories.</p></div>
+      <!-- 10.4.0-dev.3 (owner-approved): Privacy & Security > Personal Recovery Kit (recovery-kit-ui.js) -->
+      <h3 class="set-h" id="rkHead">Privacy &amp; Security: Personal Recovery Kit</h3>
+      <div class="card" id="rkCard" aria-labelledby="rkHead">
+        <p class="small">A folder you keep on <span id="rkWhere">a USB drive or disk you choose</span>. It brings your data back after a reinstall or on a new device, with only your Recovery Key. Nothing goes online.</p>
+        <details class="rk-three"><summary class="small">Three different things</summary>
+          <ul class="small">
+            <li><b>The backup file</b> (.abk): your data, locked. Useless without the key.</li>
+            <li><b>Your Recovery Key</b>: the only way to unlock it. Write it down, print it or save it in a password manager. <b>Keep it apart from the backup.</b> Abhify.AI can't show it again or recover it.</li>
+            <li><b>The Recovery Guide</b> (.txt): instructions. Safe to read; it contains no secrets.</li>
+          </ul></details>
+        <p class="small muted" id="rkLast" aria-live="polite"></p>
+        <div class="row-tight rk-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-rk-open="create">Create Personal Backup</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-rk-open="restore">Restore Personal Backup</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-rk-open="info">View Backup Information</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-rk-open="verify">Verify Backup Integrity</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-rk-open="guide">Export Recovery Guide</button>
+        </div>
+      </div>
       <h3 class="set-h">General</h3>
       <label class="field">Your name
         <input id="setName" maxlength="24" autocomplete="nickname">
       </label>
       <label class="field">Where the AI runs
         <select id="setEngine" class="select">
-          <option value="pc">My computer (the Abhify.AI app) · all features</option>
-          <option value="device">This device · Abhify Lite, no computer needed</option>
+          <option value="pc">My computer · all features</option>
+          <option value="device">This device · Abhify Lite</option>
         </select>
         <small class="muted" id="deviceInfo"></small><div id="deviceFacts" aria-live="polite"></div>
       </label>
@@ -456,6 +622,10 @@
         <input id="setToken" type="password" placeholder="Paste the token shown on your computer" autocomplete="off">
         <small class="muted">Leave empty to use the server this app was loaded from.</small>
       </label>
+      <div class="row">
+        <button class="btn btn-ghost" id="testApi">Test connection</button>
+        <span class="muted small" id="testResult"></span>
+      </div>
       <h3 class="set-h" id="aiPersonalization">AI personalization</h3>
       <p class="muted small">Stored on this installation only. Your other Abhify.AI apps keep their own name, voice and settings.</p>
       <div class="pers" id="persIdentity">
@@ -473,7 +643,9 @@
       </div>
       <div class="pers" id="persVoice">
         <h4>Voice &amp; speech</h4>
-        <div class="vcats" id="voiceCats" role="group" aria-label="Voice style"></div>
+        <div class="vcats hidden" id="voiceCats" role="group" aria-label="Voice style"></div>
+        <!-- 8.12 (owner): your voices: star the ones you like; only starred voices are listed (Show all to add more) -->
+        <div id="voiceFavs" class="voice-favs" aria-live="polite"></div>
         <small class="muted" id="voiceStyleNote"></small>
         <small class="err hidden" id="voiceUnavailable">Read aloud isn't available in this browser (no speech voices).</small>
         <label class="field">Language <select id="setTtsLang"></select></label>
@@ -485,6 +657,17 @@
         <label class="field">Pitch <span class="muted small" id="ttsPitchVal">1.00</span><input type="range" id="setTtsPitch" min="0.3" max="1.7" step="0.05">
           <small class="muted">Pitch and volume are adjustable with the Custom style. Pitch changes how high the voice sounds; it doesn't turn one voice into another.</small></label>
         <label class="field">Volume <span class="muted small" id="ttsVolVal">100%</span><input type="range" id="setTtsVolume" min="0.2" max="1" step="0.05"></label>
+        <div id="naturalVoice" class="natural-voice">
+          <h4>Natural voice <span class="tag">on this computer</span></h4>
+          <p class="muted small">A human-sounding voice (Piper) that runs on this computer: the text never leaves it. Download the voices you want; nothing downloads until you tap Download.</p>
+          <label class="field check"><input type="checkbox" id="nvOn"><span>Use the natural voice for answers and read-aloud</span></label>
+          <div class="row">
+            <label class="field">Voice<select id="nvGender" class="select"><option value="female">Female</option><option value="male">Male</option><option value="jarvis">Calm UK male (Jarvis-like style)</option></select></label>
+            <label class="field">Language<select id="nvLang" class="select"><option value="auto">Same as the answer (Hindi or English)</option><option value="hi">Hindi</option><option value="en">English</option></select></label>
+          </div>
+          <div id="nvList" class="list small" aria-live="polite"></div>
+          <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="nvTest">▶ Test the voice</button><span class="small muted" id="nvMsg"></span></div>
+        </div>
         <label class="field">Read answers aloud
           <select id="setSpeak">
             <option value="voice">Answers to spoken questions</option>
@@ -501,6 +684,14 @@
         <p class="muted small hidden" id="wakeUnsupported"></p>
         <div id="wakeBody">
           <p class="small" id="wakeState">Checking…</p>
+          <!-- 8.11: the wake word engine: the built-in Windows recognizer, or Vosk (offline, downloaded on request) -->
+          <label class="field">Engine <select id="wakeEngine"><option value="windows">Windows speech recognizer (built in)</option><option value="vosk">Vosk (offline; one-time download of about 53 MB)</option></select></label>
+          <div id="wakeVosk" class="hidden">
+            <p class="small" id="wakeVoskState"></p>
+            <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="wakeVoskDl">Download Vosk</button>
+              <button type="button" class="btn btn-ghost btn-sm hidden" id="wakeVoskRm">Remove Vosk</button></div>
+            <small class="muted" id="wakeVoskHeard"></small>
+          </div>
           <label class="field check"><input type="checkbox" id="wakeEnabled"><span>Listen for <b id="wakePhrases">“Hey Abhify”</b> while an Abhify.AI window is open and visible</span></label>
           <button type="button" class="btn btn-primary btn-sm hidden" id="wakeResume">Turn the wake phrase on again</button>
           <label class="field check"><input type="checkbox" id="wakeUseName" checked><span>Use the assistant's name ("Hey …" / "Hello …")</span></label>
@@ -510,6 +701,7 @@
           <small class="err" id="wakeWhy"></small>
           <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="wakeTest">Test my wake phrase</button></div>
           <p class="small" id="wakeTestOut" aria-live="polite"></p>
+          <p class="muted small">Vosk: the engine (from pypi.org) and the small English model (from alphacephei.com) are downloaded only when you press Download, and each file's SHA-256 is checked. While it listens, this window sends its microphone sound (echo cancellation on) to Abhify.AI on this computer, where Vosk listens only for the wake phrase; the sound is not saved or sent anywhere. Names the model doesn't know are listened for by a sound-alike spelling (for example Abhi as "abby").</p>
           <p class="muted small">Privacy: off by default. Recognition runs offline with the Windows speech recognizer on this computer; no audio is sent anywhere or saved. It listens only while an Abhify.AI window is visible (Windows shows its microphone indicator), pauses after each activation, and after an app update it waits until you turn it on again. The microphone button always works as push-to-talk. Unusual names may not be recognised; use "Test my wake phrase".</p>
         </div>
       </div>
@@ -523,6 +715,10 @@
           <small class="muted" id="voiceEngineStatus"></small>
           <small class="muted hidden" id="voiceBrowserNote">Your voice recordings go to the browser maker's speech service. Choose "On this computer" to keep them here.</small>
         </label>
+        <label class="field" id="whisperModelField">Speech model (on this computer)
+          <select id="setWhisperModel"></select>
+          <small class="muted">Your phone uses its own online recognizer. On this computer, "More accurate" understands accents and names much better than "Standard", and still works offline. A model is downloaded only when you press Download.</small>
+        </label>
         <div class="row"><button type="button" class="btn btn-ghost hidden" id="voiceSetDl">Download</button></div>
         <label class="field">Microphone
           <select id="setMic"><option value="">System default microphone</option></select>
@@ -531,14 +727,24 @@
         <div class="mic-test"><button type="button" class="btn btn-ghost btn-sm" id="micTest">🎙 Test microphone</button>
           <div class="mic-meter" aria-hidden="true"><span id="micTestBar"></span></div>
           <small class="muted" id="micTestOut" role="status" aria-live="polite"></small></div>
+        <label class="field">Language you speak
+          <select id="setSpeechLang"><option value="auto">Automatic</option><option value="en">English</option><option value="hi">Hindi (हिन्दी)</option><option value="hinglish">Hinglish (experimental)</option></select>
+          <small class="muted">For the microphone in Chat, Voice-first mode and Study. Automatic uses your browser's language (or lets this computer's speech model detect it). Hinglish (experimental): Hindi and English mixed, kept as you said it (not translated); on this computer it works best with the "More accurate" model.</small>
+        </label>
+        <label class="field">Push-to-talk shortcut
+          <select id="setPttKey"><option value="ctrl+shift+space">Hold Ctrl + Shift + Space</option><option value="ctrl+alt+space">Hold Ctrl + Alt + Space</option><option value="">Off</option></select>
+          <small class="muted">Hold the keys while you speak, release to finish. Works while an Abhify.AI window has focus; the microphone is used only while you hold them. You can also press and hold the microphone button in Chat.</small>
+        </label>
+        <details class="vocab-details" id="vocabDetails"><summary>My words (personal vocabulary)</summary><div id="vocabBox" aria-live="polite"></div></details>
+        <details class="vocab-details" id="benchDetails"><summary>Record benchmark clips (to measure recognition)</summary><div id="benchBox"></div></details>
         <label class="field check">
           <input type="checkbox" id="setHandsFree">
           <span>Hands-free conversation: after an answer is read aloud, listen again (until you press Stop)</span>
         </label>
-      </div>
-      <div class="row">
-        <button class="btn btn-ghost" id="testApi">Test connection</button>
-        <span class="muted small" id="testResult"></span>
+        <label class="field check">
+          <input type="checkbox" id="setBargeIn" checked>
+          <span>Interrupt by speaking: in a voice conversation, start talking while Abhi speaks and it stops and listens (echo cancellation on; only the sound level is measured, nothing is recorded)</span>
+        </label>
       </div>
       <h3 class="set-h">Application</h3>
       <div class="row">
@@ -570,6 +776,15 @@
 
   <!-- 7.0 Model Library: the chat models installed in Ollama, downloads (only after you confirm), removal -->
   <!-- 7.1 AI providers (cloud, optional) -->
+  <!-- 10.4.0-dev.3: Personal Recovery Kit wizards (recovery-kit-ui.js) -->
+  <div class="sheet-backdrop as-page hidden" id="rkSheet">
+    <div class="sheet glass sheet-tall" role="dialog" aria-labelledby="rkTitle">
+      <div class="lib-head"><div><h2 id="rkTitle">Personal Recovery Kit</h2>
+        <p class="muted small">Your data, your drive, your key. Nothing here goes online.</p></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="rkClose">Close</button></div>
+      <div id="rkBody" aria-live="polite"></div>
+    </div>
+  </div>
   <div class="sheet-backdrop as-page hidden" id="dataSyncSheet">
     <div class="sheet glass sheet-tall" role="dialog" aria-labelledby="dataSyncTitle">
       <div class="lib-head"><div><h2 id="dataSyncTitle">Data &amp; Sync</h2>
@@ -593,8 +808,28 @@
         <p class="muted small" id="modelLibStatus">Models installed in Ollama on this computer.</p></div>
         <button type="button" class="btn btn-ghost btn-sm" id="modelLibRefresh">Refresh</button></div>
       <div id="modelLibList" class="list" aria-live="polite"></div>
+      <details class="task-advice" id="taskAdvice"><summary>Best installed model for each task</summary>
+        <p class="muted small">Worked out on this computer from the models you have, their known strengths and what fits here. Nothing switches or downloads by itself: press Use to choose one for the current chat.</p>
+        <div id="taskAdviceBody" class="list" aria-live="polite"></div></details>
+      <h3 class="set-h">Discover models</h3>
+      <div id="hubCats" class="hub-cats" aria-live="polite"></div>
+      <div class="row-tight hub-filters">
+        <input id="hubSearch" class="input grow" type="search" placeholder="Search by name, family, use or licence" aria-label="Search models">
+        <div class="chips" role="group" aria-label="Filter models">
+          <button type="button" class="chip" data-hub-f="fits" aria-pressed="false">Fits this computer</button>
+          <button type="button" class="chip" data-hub-f="coding" aria-pressed="false">Coding</button>
+          <button type="button" class="chip" data-hub-f="reasoning" aria-pressed="false">Reasoning</button>
+          <button type="button" class="chip" data-hub-f="multilingual" aria-pressed="false">Languages</button>
+          <button type="button" class="chip" data-hub-f="small" aria-pressed="false">Small (≤ 3B)</button>
+        </div>
+      </div>
+      <details class="hub-online"><summary class="small">Search online (Hugging Face, community models)</summary>
+        <p class="muted small">Read-only search of Hugging Face's public GGUF models. They are community uploads, not verified by Abhify; sizes and checksums come from Hugging Face, and memory needs are estimates. Your search words pass the AI Privacy Firewall. Nothing downloads without your confirmation (Ollama checks each file's digest).</p>
+        <form class="row" id="hubOnlineForm"><input id="hubOnlineQ" class="input grow" type="search" maxlength="80" placeholder="e.g. qwen 2.5 coder, gemma, phi" aria-label="Search Hugging Face models"><button class="btn btn-ghost btn-sm" type="submit">Search online</button></form>
+        <div id="hubOnline" class="list" aria-live="polite"></div>
+      </details>
       <h3 class="set-h">Available to download</h3>
-      <p class="muted small">Checked against this computer's memory, GPU and free disk. Sizes and licences come from the Ollama registry. Nothing downloads without your confirmation.</p>
+      <p class="muted small">Checked against this computer's memory, GPU and free disk. Sizes, licences and checksums come from the Ollama registry; traits are what the publishers report, and memory needs are estimates, not measurements on this computer. Nothing downloads without your confirmation.</p>
       <div id="modelLibAvail" class="list" aria-live="polite"></div>
       <h3 class="eyebrow-h">Download a model</h3>
       <form class="row" id="modelLibPull">
@@ -623,6 +858,14 @@
       <h2>🧠 Memory &amp; history</h2>
       <p class="muted small">Stored only on this computer. Abhify.AI never saves memories by itself: add them here or say "remember that…" in chat.</p>
       <label class="field check"><input type="checkbox" id="prefMemory"><span>Use long-term memory in answers</span></label>
+      <label class="field check"><input type="checkbox" id="prefEarlierChats"><span>Use my earlier chats as context <small class="muted">(relevant parts of your other chats, on this device only; listed under each answer)</small></span></label>
+      <label class="field">Suggest reviewing memories never used in an answer after
+        <select id="prefUnusedReview" class="select">
+          <option value="0">Off</option><option value="30">30 days</option><option value="60">60 days</option>
+          <option value="90">90 days</option><option value="180">180 days</option>
+        </select>
+        <small class="muted">Only a suggestion: nothing is deleted.</small>
+      </label>
       <label class="field check"><input type="checkbox" id="prefHistory"><span>Save chat history</span></label>
       <label class="field">Delete chat history older than
         <select id="prefRetention" class="select">
@@ -661,11 +904,15 @@
       <p class="muted small break" id="dataRoot">–</p>
       <div class="row">
         <button class="btn btn-ghost" id="backupNow">💾 Backup now</button>
-        <a class="btn btn-ghost link-as-btn" id="exportBackup" href="#" download>⬇ Export</a>
+        <button type="button" class="btn btn-ghost" id="exportBackup">⬇ Export</button>
         <label class="btn btn-ghost link-as-btn" for="restoreFile">♻ Restore…</label>
-        <input type="file" id="restoreFile" accept=".zip" hidden>
+        <input type="file" id="restoreFile" accept=".abz,.zip" hidden>
       </div>
+      <!-- 10.1: backups are encrypted with your passphrase; restoring shows what the file holds before anything changes -->
+      <div id="backupPanel" class="card hidden" aria-live="polite"></div>
       <div id="backupList" class="list small"></div>
+      <h3 class="set-h">🗄 Storage</h3>
+      <div id="storageInfo" class="list small" aria-live="polite"></div>
       <div class="row">
         <button class="btn btn-ghost" id="moveData">📁 Move data folder…</button>
         <button class="btn btn-ghost" id="rerunSetup">🔧 Run setup again</button>
@@ -681,7 +928,7 @@
   <div class="launcher hidden" id="launcher" role="dialog" aria-label="Go to" aria-modal="false">
     <div class="launch-head"><div class="orb still" style="--orb:34px" aria-hidden="true"><svg class="core" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="core-glow" cx="60" cy="60" r="58"/><g class="core-r3"><circle class="core-dots" cx="60" cy="60" r="54"/></g><g class="core-r2"><circle class="core-dots" cx="60" cy="60" r="46"/></g><g class="core-r1"><circle class="core-dots" cx="60" cy="60" r="38.5"/></g><g class="core-face"><circle class="core-sphere" cx="60" cy="60" r="30"/><path class="core-a1" d="M50 76 L60 44"/><path class="core-a2" d="M60 44 L70 76"/><path class="core-swoosh" d="M43 71 Q60 82 79 62"/></g></svg></div>
       <div><b>Abhify.AI</b><br><small class="muted" id="launchStatus"></small></div></div>
-    <div class="launch-group" role="group" aria-label="Workspace"><h4>Workspace</h4><div class="launch-grid"><button type="button" class="launch-item" data-go="home" data-acc="chat"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.69l5 4.5V18h-2v-6H9v6H7v-7.81l5-4.5M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3z"/></svg><span>Home</span></button><button type="button" class="launch-item" data-go="chat" data-acc="chat"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H5.17L4 17.17V4m0-2c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2H4zm2 10h8v2H6v-2zm0-3h12v2H6V9zm0-3h12v2H6V6z"/></svg><span>Chat</span></button><button type="button" class="launch-item" data-go="study" data-acc="study"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/></svg><span>Study</span></button><button type="button" class="launch-item" data-go="news" data-acc="docs"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,5c-1.11-0.35-2.33-0.5-3.5-0.5c-1.95,0-4.05,0.4-5.5,1.5c-1.45-1.1-3.55-1.5-5.5-1.5S2.45,4.9,1,6v14.65 c0,0.25,0.25,0.5,0.5,0.5c0.1,0,0.15-0.05,0.25-0.05C3.1,20.45,5.05,20,6.5,20c1.95,0,4.05,0.4,5.5,1.5c1.35-0.85,3.8-1.5,5.5-1.5 c1.65,0,3.35,0.3,4.75,1.05c0.1,0.05,0.15,0.05,0.25,0.05c0.25,0,0.5-0.25,0.5-0.5V6C22.4,5.55,21.75,5.25,21,5z M21,18.5 c-1.1-0.35-2.3-0.5-3.5-0.5c-1.7,0-4.15,0.65-5.5,1.5V8c1.35-0.85,3.8-1.5,5.5-1.5c1.2,0,2.4,0.15,3.5,0.5V18.5z"/><path d="M17.5,10.5c0.88,0,1.73,0.09,2.5,0.26V9.24C19.21,9.09,18.36,9,17.5,9c-1.7,0-3.24,0.29-4.5,0.83v1.66 C14.13,10.85,15.7,10.5,17.5,10.5z"/><path d="M13,12.49v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26V11.9c-0.79-0.15-1.64-0.24-2.5-0.24 C15.8,11.66,14.26,11.96,13,12.49z"/><path d="M17.5,14.33c-1.7,0-3.24,0.29-4.5,0.83v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26v-1.52 C19.21,14.41,18.36,14.33,17.5,14.33z"/></svg><span>News</span></button><button type="button" class="launch-item" data-go="documents" data-acc="know"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg><span>Knowledge</span></button><button type="button" class="launch-item" data-go="memory" data-acc="memory"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.82,7.22l-1,0.4c-0.21-0.16-0.43-0.29-0.67-0.39L14,6.17C13.98,6.07,13.9,6,13.8,6h-1.6c-0.1,0-0.18,0.07-0.19,0.17 l-0.15,1.06c-0.24,0.1-0.47,0.23-0.67,0.39l-1-0.4c-0.09-0.03-0.2,0-0.24,0.09l-0.8,1.38c-0.05,0.09-0.03,0.2,0.05,0.26l0.85,0.66 C10.02,9.73,10,9.87,10,10c0,0.13,0.01,0.26,0.03,0.39l-0.84,0.66c-0.08,0.06-0.1,0.17-0.05,0.25l0.8,1.39 c0.05,0.09,0.15,0.12,0.25,0.09l0.99-0.4c0.21,0.16,0.43,0.29,0.68,0.39L12,13.83c0.02,0.1,0.1,0.17,0.2,0.17h1.6 c0.1,0,0.18-0.07,0.2-0.17l0.15-1.06c0.24-0.1,0.47-0.23,0.67-0.39l0.99,0.4c0.09,0.04,0.2,0,0.24-0.09l0.8-1.39 c0.05-0.09,0.03-0.19-0.05-0.25l-0.83-0.66C15.99,10.26,16,10.13,16,10c0-0.14-0.01-0.27-0.03-0.39l0.85-0.66 c0.08-0.06,0.1-0.17,0.05-0.26l-0.8-1.38C16.02,7.22,15.91,7.19,15.82,7.22z M13,11.43c-0.79,0-1.43-0.64-1.43-1.43 S12.21,8.57,13,8.57s1.43,0.64,1.43,1.43S13.79,11.43,13,11.43z"/><path d="M19.94,9.06c-0.43-3.27-3.23-5.86-6.53-6.05C13.27,3,13.14,3,13,3C9.47,3,6.57,5.61,6.08,9l-1.93,3.48 C3.74,13.14,4.22,14,5,14h1v2c0,1.1,0.9,2,2,2h1v3h7v-4.68C18.62,15.07,20.35,12.24,19.94,9.06z M14.89,14.63L14,15.05V19h-3v-3H8 v-4H6.7l1.33-2.33C8.21,7.06,10.35,5,13,5c2.76,0,5,2.24,5,5C18,12.09,16.71,13.88,14.89,14.63z"/></svg><span>Memory</span></button><button type="button" class="launch-item" data-go="projects" data-acc="know"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2zm10 14H4V8h16v10zm-8-8h6v2h-6zm0 3h6v2h-6zM6 10h4v5H6z"/></svg><span>Projects</span></button><button type="button" class="launch-item" data-go="tasks" data-acc="chat"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22,5.18L10.59,16.6l-4.24-4.24l1.41-1.41l2.83,2.83l10-10L22,5.18z M19.79,10.22C19.92,10.79,20,11.39,20,12 c0,4.42-3.58,8-8,8s-8-3.58-8-8c0-4.42,3.58-8,8-8c1.58,0,3.04,0.46,4.28,1.25l1.44-1.44C16.1,2.67,14.13,2,12,2C6.48,2,2,6.48,2,12 c0,5.52,4.48,10,10,10s10-4.48,10-10c0-1.19-0.22-2.33-0.6-3.39L19.79,10.22z"/></svg><span>AI tasks</span></button></div></div><div class="launch-group" role="group" aria-label="Plan &amp; Abhi"><h4>Plan &amp; Abhi</h4><div class="launch-grid"><button type="button" class="launch-item" data-go="overview" data-acc="chat"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Abhi overview</span></button><button type="button" class="launch-item" data-go="calendar" data-acc="study"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Calendar</span></button><button type="button" class="launch-item" data-go="focus" data-acc="study"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span>Focus</span></button><button type="button" class="launch-item" data-go="goals" data-acc="study"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="5"/></svg><span>Goals &amp; habits</span></button><button type="button" class="launch-item" data-go="skills" data-acc="study"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Skills &amp; jobs</span></button><button type="button" class="launch-item" data-go="research" data-acc="docs"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M8 11h6"/></svg><span>Research</span></button><button type="button" class="launch-item" data-go="actions" data-acc="chat"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>Abhi actions</span></button><button type="button" class="launch-item" data-go="voicefirst" data-acc="chat"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Voice-first mode</span></button><button type="button" class="launch-item" data-go="vision" data-acc="docs"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 7"/></svg><span>Ask about an image</span></button></div></div><div class="launch-group" role="group" aria-label="Study practice"><h4>Study practice</h4><div class="launch-grid"><button type="button" class="launch-item" data-go="interview" data-acc="career"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 1 9l4 2.18v6L12 21l7-3.82v-6l2-1.09V17h2V9L12 3zm6.82 6L12 12.72 5.18 9 12 5.28 18.82 9zM17 15.99l-5 2.73-5-2.73v-3.72L12 15l5-2.73v3.72z"/></svg><span>Question Bank</span></button><button type="button" class="launch-item" data-go="mcq" data-acc="study"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></svg><span>MCQs</span></button></div></div><div class="launch-group" role="group" aria-label="AI System"><h4>AI System</h4><div class="launch-grid"><button type="button" class="launch-item" data-go="models" data-acc="system"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z"/></svg><span>AI models</span></button><button type="button" class="launch-item" data-go="performance" data-acc="study"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6h-6z"/></svg><span>Performance</span></button><button type="button" class="launch-item" data-go="system" data-acc="system"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 15v4H5v-4h14m1-2H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1v-6c0-.55-.45-1-1-1zM7 18.5c-.82 0-1.5-.67-1.5-1.5s.68-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM19 5v4H5V5h14m1-2H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1V4c0-.55-.45-1-1-1zM7 8.5c-.82 0-1.5-.67-1.5-1.5S6.18 5.5 7 5.5s1.5.68 1.5 1.5S7.83 8.5 7 8.5z"/></svg><span>System &amp; data</span></button></div></div><div class="launch-group" role="group" aria-label="Application"><h4>Application</h4><div class="launch-grid"><button type="button" class="launch-item" data-go="settings" data-acc="system"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.43 12.98c.04-.32.07-.64.07-.98 0-.34-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.09-.16-.26-.25-.44-.25-.06 0-.12.01-.17.03l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65C14.46 2.18 14.25 2 14 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1c-.06-.02-.12-.03-.18-.03-.17 0-.34.09-.43.25l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.07.65-.07.98 0 .33.03.66.07.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.09.16.26.25.44.25.06 0 .12-.01.17-.03l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.06.02.12.03.18.03.17 0 .34-.09.43-.25l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zm-1.98-1.71c.04.31.05.52.05.73 0 .21-.02.43-.05.73l-.14 1.13.89.7 1.08.84-.7 1.21-1.27-.51-1.04-.42-.9.68c-.43.32-.84.56-1.25.73l-1.06.43-.16 1.13-.2 1.35h-1.4l-.19-1.35-.16-1.13-1.06-.43c-.43-.18-.83-.41-1.23-.71l-.91-.7-1.06.43-1.27.51-.7-1.21 1.08-.84.89-.7-.14-1.13c-.03-.31-.05-.54-.05-.74s.02-.43.05-.73l.14-1.13-.89-.7-1.08-.84.7-1.21 1.27.51 1.04.42.9-.68c.43-.32.84-.56 1.25-.73l1.06-.43.16-1.13.2-1.35h1.39l.19 1.35.16 1.13 1.06.43c.43.18.83.41 1.23.71l.91.7 1.06-.43 1.27-.51.7 1.21-1.07.85-.89.7.14 1.13zM12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg><span>Settings</span></button></div></div>
+    <div class="launch-group" role="group" aria-label="Workspace"><h4>Workspace</h4><div class="launch-grid"><button type="button" class="launch-item" data-go="home" data-acc="chat"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.69l5 4.5V18h-2v-6H9v6H7v-7.81l5-4.5M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3z"/></svg><span>Home</span></button><button type="button" class="launch-item" data-go="chat" data-acc="chat"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H5.17L4 17.17V4m0-2c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2H4zm2 10h8v2H6v-2zm0-3h12v2H6V9zm0-3h12v2H6V6z"/></svg><span>Chat</span></button><button type="button" class="launch-item" data-go="study" data-acc="study"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/></svg><span>Study</span></button><button type="button" class="launch-item" data-go="news" data-acc="docs"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,5c-1.11-0.35-2.33-0.5-3.5-0.5c-1.95,0-4.05,0.4-5.5,1.5c-1.45-1.1-3.55-1.5-5.5-1.5S2.45,4.9,1,6v14.65 c0,0.25,0.25,0.5,0.5,0.5c0.1,0,0.15-0.05,0.25-0.05C3.1,20.45,5.05,20,6.5,20c1.95,0,4.05,0.4,5.5,1.5c1.35-0.85,3.8-1.5,5.5-1.5 c1.65,0,3.35,0.3,4.75,1.05c0.1,0.05,0.15,0.05,0.25,0.05c0.25,0,0.5-0.25,0.5-0.5V6C22.4,5.55,21.75,5.25,21,5z M21,18.5 c-1.1-0.35-2.3-0.5-3.5-0.5c-1.7,0-4.15,0.65-5.5,1.5V8c1.35-0.85,3.8-1.5,5.5-1.5c1.2,0,2.4,0.15,3.5,0.5V18.5z"/><path d="M17.5,10.5c0.88,0,1.73,0.09,2.5,0.26V9.24C19.21,9.09,18.36,9,17.5,9c-1.7,0-3.24,0.29-4.5,0.83v1.66 C14.13,10.85,15.7,10.5,17.5,10.5z"/><path d="M13,12.49v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26V11.9c-0.79-0.15-1.64-0.24-2.5-0.24 C15.8,11.66,14.26,11.96,13,12.49z"/><path d="M17.5,14.33c-1.7,0-3.24,0.29-4.5,0.83v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26v-1.52 C19.21,14.41,18.36,14.33,17.5,14.33z"/></svg><span>News</span></button><button type="button" class="launch-item" data-go="documents" data-acc="know"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg><span>Knowledge</span></button><button type="button" class="launch-item" data-go="memory" data-acc="memory"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.82,7.22l-1,0.4c-0.21-0.16-0.43-0.29-0.67-0.39L14,6.17C13.98,6.07,13.9,6,13.8,6h-1.6c-0.1,0-0.18,0.07-0.19,0.17 l-0.15,1.06c-0.24,0.1-0.47,0.23-0.67,0.39l-1-0.4c-0.09-0.03-0.2,0-0.24,0.09l-0.8,1.38c-0.05,0.09-0.03,0.2,0.05,0.26l0.85,0.66 C10.02,9.73,10,9.87,10,10c0,0.13,0.01,0.26,0.03,0.39l-0.84,0.66c-0.08,0.06-0.1,0.17-0.05,0.25l0.8,1.39 c0.05,0.09,0.15,0.12,0.25,0.09l0.99-0.4c0.21,0.16,0.43,0.29,0.68,0.39L12,13.83c0.02,0.1,0.1,0.17,0.2,0.17h1.6 c0.1,0,0.18-0.07,0.2-0.17l0.15-1.06c0.24-0.1,0.47-0.23,0.67-0.39l0.99,0.4c0.09,0.04,0.2,0,0.24-0.09l0.8-1.39 c0.05-0.09,0.03-0.19-0.05-0.25l-0.83-0.66C15.99,10.26,16,10.13,16,10c0-0.14-0.01-0.27-0.03-0.39l0.85-0.66 c0.08-0.06,0.1-0.17,0.05-0.26l-0.8-1.38C16.02,7.22,15.91,7.19,15.82,7.22z M13,11.43c-0.79,0-1.43-0.64-1.43-1.43 S12.21,8.57,13,8.57s1.43,0.64,1.43,1.43S13.79,11.43,13,11.43z"/><path d="M19.94,9.06c-0.43-3.27-3.23-5.86-6.53-6.05C13.27,3,13.14,3,13,3C9.47,3,6.57,5.61,6.08,9l-1.93,3.48 C3.74,13.14,4.22,14,5,14h1v2c0,1.1,0.9,2,2,2h1v3h7v-4.68C18.62,15.07,20.35,12.24,19.94,9.06z M14.89,14.63L14,15.05V19h-3v-3H8 v-4H6.7l1.33-2.33C8.21,7.06,10.35,5,13,5c2.76,0,5,2.24,5,5C18,12.09,16.71,13.88,14.89,14.63z"/></svg><span>Memory</span></button><button type="button" class="launch-item" data-go="projects" data-acc="know"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2zm10 14H4V8h16v10zm-8-8h6v2h-6zm0 3h6v2h-6zM6 10h4v5H6z"/></svg><span>Projects</span></button><button type="button" class="launch-item" data-go="tasks" data-acc="chat"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22,5.18L10.59,16.6l-4.24-4.24l1.41-1.41l2.83,2.83l10-10L22,5.18z M19.79,10.22C19.92,10.79,20,11.39,20,12 c0,4.42-3.58,8-8,8s-8-3.58-8-8c0-4.42,3.58-8,8-8c1.58,0,3.04,0.46,4.28,1.25l1.44-1.44C16.1,2.67,14.13,2,12,2C6.48,2,2,6.48,2,12 c0,5.52,4.48,10,10,10s10-4.48,10-10c0-1.19-0.22-2.33-0.6-3.39L19.79,10.22z"/></svg><span>AI tasks</span></button></div></div><div class="launch-group" role="group" aria-label="Plan &amp; Abhi"><h4>Plan &amp; Abhi</h4><div class="launch-grid"><button type="button" class="launch-item" data-go="overview" data-acc="chat"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Abhi overview</span></button><button type="button" class="launch-item" data-go="agents" data-acc="chat"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-3 2.2-5 5-5s5 2 5 5M11 20c0-3 2.2-5 5-5s5 2 5 5"/></svg><span>Agents</span></button><button type="button" class="launch-item" data-go="calendar" data-acc="study"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Calendar</span></button><button type="button" class="launch-item" data-go="focus" data-acc="study"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span>Focus</span></button><button type="button" class="launch-item" data-go="goals" data-acc="study"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="5"/></svg><span>Goals &amp; habits</span></button><button type="button" class="launch-item" data-go="skills" data-acc="study"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Skills &amp; jobs</span></button><button type="button" class="launch-item" data-go="research" data-acc="docs"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M8 11h6"/></svg><span>Research</span></button><button type="button" class="launch-item" data-go="actions" data-acc="chat"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>Abhi actions</span></button><button type="button" class="launch-item" data-go="running" data-acc="chat"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Running now</span></button><button type="button" class="launch-item" data-go="voicefirst" data-acc="chat"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Voice-first mode</span></button><button type="button" class="launch-item" data-go="vision" data-acc="docs"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 7"/></svg><span>Ask about an image</span></button><button type="button" class="launch-item" data-go="transcripts" data-acc="docs"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h16M4 18h8"/></svg><span>Transcripts</span></button><button type="button" class="launch-item" data-go="chart" data-acc="docs"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Chart this</span></button></div></div><div class="launch-group" role="group" aria-label="Study practice"><h4>Study practice</h4><div class="launch-grid"><button type="button" class="launch-item" data-go="interview" data-acc="career"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 1 9l4 2.18v6L12 21l7-3.82v-6l2-1.09V17h2V9L12 3zm6.82 6L12 12.72 5.18 9 12 5.28 18.82 9zM17 15.99l-5 2.73-5-2.73v-3.72L12 15l5-2.73v3.72z"/></svg><span>Question Bank</span></button><button type="button" class="launch-item" data-go="mcq" data-acc="study"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></svg><span>MCQs</span></button></div></div><div class="launch-group" role="group" aria-label="AI System"><h4>AI System</h4><div class="launch-grid"><button type="button" class="launch-item" data-go="models" data-acc="system"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z"/></svg><span>AI models</span></button><button type="button" class="launch-item" data-go="performance" data-acc="study"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6h-6z"/></svg><span>Performance</span></button><button type="button" class="launch-item" data-go="system" data-acc="system"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 15v4H5v-4h14m1-2H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1v-6c0-.55-.45-1-1-1zM7 18.5c-.82 0-1.5-.67-1.5-1.5s.68-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM19 5v4H5V5h14m1-2H4c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h16c.55 0 1-.45 1-1V4c0-.55-.45-1-1-1zM7 8.5c-.82 0-1.5-.67-1.5-1.5S6.18 5.5 7 5.5s1.5.68 1.5 1.5S7.83 8.5 7 8.5z"/></svg><span>System &amp; data</span></button><button type="button" class="launch-item" data-go="integrations" data-acc="system"><svg class="ico ico-line" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h8M8 12h8M8 17h5"/><rect x="3" y="3" width="18" height="18" rx="3"/></svg><span>Integrations</span></button></div></div><div class="launch-group" role="group" aria-label="Application"><h4>Application</h4><div class="launch-grid"><button type="button" class="launch-item" data-go="settings" data-acc="system"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.43 12.98c.04-.32.07-.64.07-.98 0-.34-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.09-.16-.26-.25-.44-.25-.06 0-.12.01-.17.03l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65C14.46 2.18 14.25 2 14 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1c-.06-.02-.12-.03-.18-.03-.17 0-.34.09-.43.25l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.07.65-.07.98 0 .33.03.66.07.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.09.16.26.25.44.25.06 0 .12-.01.17-.03l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.06.02.12.03.18.03.17 0 .34-.09.43-.25l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zm-1.98-1.71c.04.31.05.52.05.73 0 .21-.02.43-.05.73l-.14 1.13.89.7 1.08.84-.7 1.21-1.27-.51-1.04-.42-.9.68c-.43.32-.84.56-1.25.73l-1.06.43-.16 1.13-.2 1.35h-1.4l-.19-1.35-.16-1.13-1.06-.43c-.43-.18-.83-.41-1.23-.71l-.91-.7-1.06.43-1.27.51-.7-1.21 1.08-.84.89-.7-.14-1.13c-.03-.31-.05-.54-.05-.74s.02-.43.05-.73l.14-1.13-.89-.7-1.08-.84.7-1.21 1.27.51 1.04.42.9-.68c.43-.32.84-.56 1.25-.73l1.06-.43.16-1.13.2-1.35h1.39l.19 1.35.16 1.13 1.06.43c.43.18.83.41 1.23.71l.91.7 1.06-.43 1.27-.51.7 1.21-1.07.85-.89.7.14 1.13zM12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg><span>Settings</span></button></div></div>
     <p class="muted small launch-hint">Esc to close · Ctrl+K for commands and search</p>
   </div>
 
@@ -712,6 +959,9 @@
         </div>
       </div>
       <div id="taskView" class="hidden" aria-live="polite"></div>
+      <h3>Routines</h3>
+      <p class="muted small">A routine repeats a task you set up on your schedule, while Abhify is open on this computer. Open a finished task and choose “Repeat as routine”.</p>
+      <div class="list" id="routineList"></div>
       <h3>Recent tasks</h3>
       <div class="list" id="taskHistory"></div>
     </div>
@@ -772,6 +1022,16 @@
       <div id="actionsBody" aria-live="polite"></div>
     </div>
   </div>
+  <!-- 9.7 Agent Workspace: agents, active workflows, approvals, history and reports -->
+  <div class="sheet-backdrop as-page hidden" id="workspaceSheet">
+    <div class="sheet glass sheet-tall" role="dialog" aria-label="Agents">
+      <div class="task-top"><h2>Agents</h2><button class="btn btn-ghost btn-sm" id="workspaceClose">Done</button></div>
+      <p class="muted small">Agents plan first, ask before anything that goes online or saves, and never delete, send or spend. <span id="workspaceWhere"></span></p>
+      <div class="row-tight" id="workspaceTabs" role="tablist" aria-label="Agent workspace views"><button type="button" class="btn btn-ghost btn-sm" role="tab" data-tab="agents" aria-selected="true">Agents</button><button type="button" class="btn btn-ghost btn-sm" role="tab" data-tab="active" aria-selected="false">Active</button><button type="button" class="btn btn-ghost btn-sm" role="tab" data-tab="approvals" aria-selected="false">Approvals</button><button type="button" class="btn btn-ghost btn-sm" role="tab" data-tab="history" aria-selected="false">History</button><button type="button" class="btn btn-ghost btn-sm" role="tab" data-tab="reports" aria-selected="false">Reports</button></div>
+      <div id="workspaceBody" aria-live="polite"></div>
+    </div>
+  </div>
+
   <!-- 8.0 Abhi overview: Today, monthly review, goals, skills, research and Abhi actions in one place (read-only) -->
   <div class="sheet-backdrop as-page hidden" id="osSheet">
     <div class="sheet glass sheet-tall" role="dialog" aria-label="Abhi overview">
@@ -781,18 +1041,58 @@
     </div>
   </div>
   <!-- 7.9 Ask about an image: a local image model (Windows app; optional download) -->
+  <div class="sheet-backdrop as-page hidden" id="intgSheet">
+    <div class="sheet glass sheet-tall" role="dialog" aria-modal="true" aria-label="Integrations">
+      <div class="task-top"><h2>Integrations</h2><button class="btn btn-ghost btn-sm" id="intgClose">Done</button></div>
+      <p class="muted small">Every outside connection this app can make, whether it is on, what leaves the device and how to turn it off. There are no plugins: nothing else can connect.</p>
+      <div id="intgList"></div>
+      <h3 class="set-h">Activity <span class="muted small">(no text, addresses or keys are recorded)</span></h3>
+      <div id="intgLog" class="small"></div>
+    </div>
+  </div>
+  <div class="sheet-backdrop as-page hidden" id="runningSheet">
+    <div class="sheet glass sheet-tall" role="dialog" aria-modal="true" aria-label="Running now">
+      <div class="task-top"><h2>Running now</h2><button class="btn btn-ghost btn-sm" id="runningClose">Done</button></div>
+      <p class="muted small" id="runningIntro"></p>
+      <div id="runningList" class="list small" aria-live="polite"></div>
+    </div>
+  </div>
+  <div class="sheet-backdrop as-page hidden" id="chartSheet">
+    <div class="sheet glass sheet-tall" role="dialog" aria-label="Chart this">
+      <div class="task-top"><h2>Chart this</h2><button class="btn btn-ghost btn-sm" id="chartClose">Done</button></div>
+      <p class="muted small">Turn a table into a bar, line or pie chart on this device. Nothing is stored or sent anywhere, and no AI model is used.</p>
+      <div class="row-tight"><label class="btn btn-ghost btn-sm">Choose a file…<input type="file" id="chartFile" class="sr-only"></label><span class="muted small" id="chartFileHint"></span></div>
+      <label class="field">Or paste a table (from a spreadsheet, a web page or text read from an image)<textarea class="input" id="chartPaste" rows="4" placeholder="Month, Sales&#10;Jan, 1250&#10;Feb, 1400"></textarea></label>
+      <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="chartUse">Chart the pasted table</button></div>
+      <div class="chips" id="chartKinds" role="group" aria-label="Chart type"><button type="button" class="chip active" data-ch="kind" data-kind="">Automatic</button><button type="button" class="chip" data-ch="kind" data-kind="bar">Bar</button><button type="button" class="chip" data-ch="kind" data-kind="line">Line</button><button type="button" class="chip" data-ch="kind" data-kind="pie">Pie</button></div>
+      <div id="chartOut" aria-live="polite"></div>
+    </div>
+  </div>
+  <div class="sheet-backdrop as-page hidden" id="transcriptsSheet">
+    <div class="sheet glass sheet-tall" role="dialog" aria-label="Transcripts">
+      <div class="task-top"><h2>Transcripts</h2><button class="btn btn-ghost btn-sm" id="trClose">Done</button></div>
+      <p class="muted small" id="trIntro"></p>
+      <div id="trPerm"></div>
+      <div class="row-tight"><label class="btn btn-ghost btn-sm">Add a subtitle or transcript file…<input type="file" id="trFile" accept=".srt,.vtt,.txt,.md,text/plain,text/vtt,text/markdown" class="sr-only"></label>
+        <button type="button" class="btn btn-ghost btn-sm" id="trTranscribe">Transcribe audio or video…</button></div>
+      <div id="trList" class="list small"></div>
+      <div id="trView"></div>
+    </div>
+  </div>
   <div class="sheet-backdrop as-page hidden" id="visionSheet">
     <div class="sheet glass sheet-tall" role="dialog" aria-label="Ask about an image">
       <div class="task-top"><h2>Ask about an image</h2><button class="btn btn-ghost btn-sm" id="visionClose">Done</button></div>
-      <p class="muted small">An image model on this computer looks at the picture. The image isn't stored and is never sent online.</p>
+      <p class="muted small">An image model on this computer looks at the picture, or Windows' own text recognition reads the text in it. The image isn't stored and is never sent online.</p>
       <div id="visionBody">
         <section aria-label="Image models"><h3 class="set-h">Image model</h3><div id="visionModels"></div></section>
         <section aria-label="Your image"><h3 class="set-h">Your image</h3>
           <input type="file" id="visionFile" accept="image/png,image/jpeg,image/webp" class="hidden" aria-label="Choose an image">
-          <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="visionPick">Choose an image…</button><span class="muted small">JPEG, PNG or WebP, up to 8 MB</span></div>
+          <div class="row-tight"><button type="button" class="btn btn-ghost btn-sm" id="visionPick">Choose an image…</button><span class="muted small">JPEG, PNG or WebP, up to 8 MB. You can also paste a screenshot (Ctrl+V) or drop an image here.</span></div>
           <div id="visionPreview"></div>
           <label class="field">Question<textarea class="input" id="visionQ" rows="2" maxlength="1000" placeholder="What is in this picture? / What does this screenshot say?"></textarea></label>
-          <button type="button" class="btn btn-primary btn-sm" id="visionAsk" disabled>Ask</button>
+          <div class="row-tight"><button type="button" class="btn btn-primary btn-sm" id="visionAsk" disabled>Ask</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="visionRead" disabled>Read the text</button>
+            <label class="small muted">Text language <select class="input" style="width:auto" id="visionLang" aria-label="Text language"><option value="auto">Automatic</option></select></label></div>
           <div id="visionAnswer" aria-live="polite"></div></section>
       </div>
     </div>
@@ -862,14 +1162,36 @@
 
   <!-- Performance (dev.8): real samples of this computer and Ollama, every 3 s while open -->
   <div class="sheet-backdrop as-page hidden" id="perfSheet">
-    <div class="sheet glass sheet-tall" role="dialog" aria-label="Performance">
-      <h2>📈 Performance</h2>
-      <p class="muted small">Measured on this computer: CPU and memory by the system, GPU by nvidia-smi, loaded models and answer speed by Ollama. Sampled every 3 seconds only while this page is open.</p>
-      <div class="perf-grid" id="perfStats" aria-live="polite"><div class="skeleton" style="height:96px"></div></div>
-      <h3>Models in memory</h3>
-      <div class="list" id="perfLoaded"></div>
-      <h3>Last answer</h3>
-      <div id="perfLast" class="muted small">No answer yet since the backend started.</div>
+    <div class="sheet glass sheet-tall" role="dialog" aria-label="Performance Center">
+      <h2>📈 Performance Center</h2>
+      <p class="muted small" id="perfIntro">Measured on this device. Nothing is sent anywhere.</p>
+      <div class="row-tight"><button type="button" class="btn btn-sm" id="perfRefresh">Refresh</button><span class="muted small" id="perfWhen" aria-live="polite"></span></div>
+      <h3>This app</h3>
+      <div class="perf-grid" id="perfApp"></div>
+      <h3>Response times of this computer's app</h3>
+      <div class="list" id="perfApi"></div>
+      <div data-perf-desktop>
+        <h3>This computer <span class="muted small">(live, every 3 seconds)</span></h3>
+        <p class="muted small">CPU and memory by the system, GPU by nvidia-smi, loaded models and answer speed by Ollama. Sampled every 3 seconds only while this page is open.</p>
+        <div class="perf-grid" id="perfStats" aria-live="polite"><div class="skeleton" style="height:96px"></div></div>
+        <div class="perf-grid" id="perfComputer"></div>
+        <h3>AI model</h3>
+        <p class="muted small" id="perfActive"></p>
+        <h3>Models in memory</h3>
+        <div class="list" id="perfLoaded"></div>
+        <h3>Last answer</h3>
+        <div id="perfLast" class="muted small">No answer yet since the backend started.</div>
+        <h3>Speed by model</h3>
+        <div id="perfSpeed" class="list"></div>
+        <p class="muted small">Average over the last 50 answers of each model on this computer (Ollama's own numbers). Only numbers are kept, never what was asked.
+          <button type="button" class="btn btn-ghost btn-sm" id="perfSpeedClear">Reset</button></p>
+      </div>
+      <h3>This browser window</h3>
+      <div class="perf-grid" id="perfBrowser"></div>
+      <h3>History on this device</h3>
+      <div class="list" id="perfHistory"></div>
+      <p class="muted small">Kept only in this app on this device (the newest 400 measurements); never sent or synced.
+        <button type="button" class="btn btn-ghost btn-sm" id="perfHistClear">Clear history</button></p>
       <div class="row end"><button class="btn btn-primary" id="perfClose">Done</button></div>
     </div>
   </div>
@@ -877,6 +1199,7 @@
   <div class="sheet-backdrop as-page hidden" id="knowledgeSheet">
     <div class="sheet glass sheet-tall" role="dialog" aria-label="Knowledge folder">
       <h2>📚 Knowledge folder</h2>
+      <nav class="chips knowledge-hub" id="knowledgeHub" aria-label="Everything you keep"><span class="muted small">Also in Knowledge:</span><button type="button" class="chip" data-hub="transcripts">Transcripts</button><button type="button" class="chip" data-hub="research">Research</button><button type="button" class="chip" data-hub="memory">Memory</button><button type="button" class="chip" data-hub="projects">Projects</button><button type="button" class="chip" data-hub="overview">Connections</button></nav>
       <p class="muted small">Put PDFs, notes (.txt / .md) and Python files in this folder; Abhify.AI indexes them on this computer so the chat can answer from them. Passwords, keys, .env files, databases and hidden folders are always skipped.</p>
       <div class="row">
         <span class="grow small break" id="kFolder">–</span>
@@ -901,13 +1224,23 @@
         <span class="muted small" id="kListInfo"></span>
       </div>
       <div id="kFiles" class="list small"></div>
+        <div id="kUploadJobs" aria-live="polite"></div>
         <div id="kUploads"></div>
+      <section id="mediaBox" aria-label="Transcribe audio or video"><h3 class="set-h">Transcribe audio or video</h3>
+        <p class="muted small">Turn a recording, or the sound of a video, into text with the speech model on this computer. The file isn't kept or sent anywhere. If a video has a subtitle file (.srt or .vtt), add that in Transcripts instead: it's faster and exact.</p>
+        <div class="row-tight"><label class="field">Language<select id="mediaLang"><option value="">Detect automatically</option><option value="en">English</option><option value="hi">Hindi (हिन्दी)</option></select></label></div>
+        <label class="field check"><input type="checkbox" id="mediaScenes"><span>Videos: also find the scenes (where the picture changes), with their times</span></label>
+        <label class="field check"><input type="checkbox" id="mediaDescribe" disabled><span>…and describe each scene in one line with the image model on this computer (slow: a few seconds per scene, at most 40)</span></label>
+        <div class="row-tight"><label class="btn btn-ghost btn-sm">Choose a file…<input type="file" id="mediaFile" accept="audio/*,video/*,.mkv,.m4a,.opus" class="sr-only"></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="mediaOpenLib">Open Transcripts</button></div>
+        <div id="mediaOut" aria-live="polite"></div></section>
       <div class="row end"><button class="btn btn-primary" data-close="knowledgeSheet">Done</button></div>
     </div>
   </div>
 
   <div class="toast hidden" id="toast" role="status"></div>
 
+  <pre id="rkPrint" class="rk-print" aria-hidden="true"></pre>
   <script src="mock-data.js"></script>
   <script src="app.js"></script>
   <script src="study-ui.js"></script>

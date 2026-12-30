@@ -140,6 +140,405 @@
           {"id": "behav-close-1", "title": "Questions to ask the interviewer"},
           {"id": "behav-close-2", "title": "Salary expectations and negotiation"}]}
       ]
+    },
+    {
+      "id": "genai", "title": "Generative & Agentic AI Engineer", "summary": "LLMs, prompt engineering, RAG, vector databases, AI agents and frameworks, MCP, LLMOps and evaluation for GenAI engineering roles.", "icon": "🧠",
+      "modules": [
+        {"id": "genai-py", "title": "Python for AI engineering", "skills": ["Python", "FastAPI", "REST APIs"], "lessons": [
+          {"id": "genai-py-1", "title": "Modern Python for AI apps: type hints, async and Pydantic"},
+          {"id": "genai-py-2", "title": "Building REST APIs with FastAPI"},
+          {"id": "genai-py-3", "title": "Calling LLM APIs: streaming, retries, timeouts and rate limits"}]},
+        {"id": "genai-llm", "title": "LLM foundations", "skills": ["Large Language Models", "Generative AI", "Transformers"], "lessons": [
+          {"id": "genai-llm-1", "title": "Tokens, context windows, temperature and top-p"},
+          {"id": "genai-llm-2", "title": "Transformers and attention: what matters for LLM apps"},
+          {"id": "genai-llm-3", "title": "Choosing a model: OpenAI, Azure OpenAI, Claude, Gemini and open-source LLMs"},
+          {"id": "genai-llm-4", "title": "Running open-source LLMs locally (Ollama, Hugging Face)"}]},
+        {"id": "genai-prompt", "title": "Prompt engineering", "skills": ["Prompt Engineering", "Large Language Models"], "lessons": [
+          {"id": "genai-prompt-1", "title": "System prompts, few-shot examples and step-by-step reasoning"},
+          {"id": "genai-prompt-2", "title": "Structured output (JSON) and function / tool calling"},
+          {"id": "genai-prompt-3", "title": "Prompt injection, guardrails and safe outputs"}]},
+        {"id": "genai-rag", "title": "RAG pipelines", "skills": ["RAG", "LangChain", "Natural Language Processing"], "lessons": [
+          {"id": "genai-rag-1", "title": "Embeddings and semantic similarity"},
+          {"id": "genai-rag-2", "title": "Loading and chunking documents"},
+          {"id": "genai-rag-3", "title": "Building a RAG pipeline end to end"},
+          {"id": "genai-rag-4", "title": "Better retrieval: hybrid search, reranking and query rewriting"},
+          {"id": "genai-rag-5", "title": "LlamaIndex: indexes, retrievers and query engines"},
+          {"id": "genai-rag-6", "title": "Evaluating RAG: faithfulness, relevance and context recall"}]},
+        {"id": "genai-vec", "title": "Vector databases", "skills": ["RAG", "Machine Learning"], "lessons": [
+          {"id": "genai-vec-1", "title": "How vector indexes work: HNSW, IVF and quantisation"},
+          {"id": "genai-vec-2", "title": "FAISS: a local vector index library"},
+          {"id": "genai-vec-3", "title": "ChromaDB for prototypes and local apps"},
+          {"id": "genai-vec-4", "title": "Pinecone: a managed vector database"},
+          {"id": "genai-vec-5", "title": "Weaviate and Milvus: self-hosted vector search at scale"},
+          {"id": "genai-vec-6", "title": "Choosing a vector database: filtering, scale and cost"}]},
+        {"id": "genai-agent", "title": "Agentic AI architectures", "skills": ["Large Language Models", "Generative AI"], "lessons": [
+          {"id": "genai-agent-1", "title": "What makes an agent: the ReAct loop, tools, memory and planning"},
+          {"id": "genai-agent-2", "title": "Single-agent vs multi-agent architectures"},
+          {"id": "genai-agent-3", "title": "Autonomous agents: reliability, loops and human-in-the-loop"},
+          {"id": "genai-agent-4", "title": "Agent memory: short-term state and long-term knowledge"}]},
+        {"id": "genai-fw", "title": "AI agent frameworks", "skills": ["LangChain", "Python", "Large Language Models"], "lessons": [
+          {"id": "genai-fw-1", "title": "LangChain: models, prompts, tools and retrievers"},
+          {"id": "genai-fw-2", "title": "LangGraph: stateful agent graphs and checkpoints"},
+          {"id": "genai-fw-3", "title": "CrewAI: role-based agent crews"},
+          {"id": "genai-fw-4", "title": "AutoGen: conversational multi-agent systems"},
+          {"id": "genai-fw-5", "title": "Semantic Kernel: plugins, planners and enterprise integration"},
+          {"id": "genai-fw-6", "title": "Comparing agent frameworks: when to use which"}]},
+        {"id": "genai-mcp", "title": "MCP and AI tooling", "skills": ["Large Language Models", "REST APIs", "Python"], "lessons": [
+          {"id": "genai-mcp-1", "title": "Model Context Protocol: hosts, clients and servers"},
+          {"id": "genai-mcp-2", "title": "MCP tools, resources and prompts"},
+          {"id": "genai-mcp-3", "title": "Building an MCP server in Python"},
+          {"id": "genai-mcp-4", "title": "Connecting MCP servers to agents safely"}]},
+        {"id": "genai-ops", "title": "Deploying LLM apps (LLMOps)", "skills": ["MLOps", "Docker", "Kubernetes", "CI/CD", "Git", "Microservices", "Model Deployment"], "lessons": [
+          {"id": "genai-ops-1", "title": "Microservice design for AI applications"},
+          {"id": "genai-ops-2", "title": "Git workflows for AI projects"},
+          {"id": "genai-ops-3", "title": "Containerising an LLM app with Docker"},
+          {"id": "genai-ops-4", "title": "Deploying and scaling on Kubernetes"},
+          {"id": "genai-ops-5", "title": "CI/CD for AI: prompt and evaluation regression tests"}]},
+        {"id": "genai-cloud", "title": "Cloud AI platforms", "skills": ["Azure", "AWS", "Google Cloud"], "lessons": [
+          {"id": "genai-cloud-1", "title": "Azure OpenAI and Azure AI services"},
+          {"id": "genai-cloud-2", "title": "AWS Bedrock and SageMaker"},
+          {"id": "genai-cloud-3", "title": "Google Cloud Vertex AI and Gemini"}]},
+        {"id": "genai-obs", "title": "AI observability and evaluation", "skills": ["MLOps", "Large Language Models"], "lessons": [
+          {"id": "genai-obs-1", "title": "Tracing LLM apps (LangSmith, Langfuse, OpenTelemetry)"},
+          {"id": "genai-obs-2", "title": "Evaluating LLM output: test sets, metrics and LLM-as-judge"},
+          {"id": "genai-obs-3", "title": "Monitoring cost, latency and quality in production"}]},
+        {"id": "genai-ft", "title": "Fine-tuning and model optimisation", "skills": ["Hugging Face", "Deep Learning", "Transformers"], "lessons": [
+          {"id": "genai-ft-1", "title": "Prompting vs RAG vs fine-tuning: when to use which"},
+          {"id": "genai-ft-2", "title": "Parameter-efficient fine-tuning: LoRA and QLoRA"},
+          {"id": "genai-ft-3", "title": "Quantisation and distillation for faster, cheaper models"},
+          {"id": "genai-ft-4", "title": "Fast serving: vLLM, batching and caching"}]},
+        {"id": "genai-ml", "title": "ML, deep learning and NLP refresher", "skills": ["Machine Learning", "Deep Learning", "Natural Language Processing"], "lessons": [
+          {"id": "genai-ml-1", "title": "Core machine learning concepts for interviews"},
+          {"id": "genai-ml-2", "title": "Neural networks and how they are trained"},
+          {"id": "genai-ml-3", "title": "Classic NLP tasks: classification, NER and summarisation"}]},
+        {"id": "genai-apps", "title": "Build it: chatbots, assistants and enterprise search", "skills": ["Generative AI", "RAG", "Large Language Models"], "lessons": [
+          {"id": "genai-apps-1", "title": "An AI chatbot with conversation memory"},
+          {"id": "genai-apps-2", "title": "An AI assistant that uses tools"},
+          {"id": "genai-apps-3", "title": "Enterprise search over company documents, with permissions"},
+          {"id": "genai-apps-4", "title": "System design interview: an LLM application at scale"}]}
+      ]
+    },
+    {
+      "id": "agents", "title": "AI Agents in Practice", "hidden": true, "outline_by": "abhify", "summary": "Hands-on courses: prompt engineering, data and PDFs for AI, RAG, MCP and tool use, LangGraph, CrewAI, agent harnesses, production agents, and Java / Spring AI apps, with e-commerce projects.", "icon": "🛠️",
+      "modules": [
+        {"id": "agt-prompt", "title": "Prompt Engineering 101", "skills": ["Prompt Engineering", "Large Language Models"], "lessons": [
+          {"id": "agt-prompt-1", "title": "How LLMs read prompts: tokens, context and instructions"},
+          {"id": "agt-prompt-2", "title": "Clear instructions: role, task, context and output format"},
+          {"id": "agt-prompt-3", "title": "Zero-shot and few-shot prompting"},
+          {"id": "agt-prompt-4", "title": "Step-by-step reasoning and breaking a task into parts"},
+          {"id": "agt-prompt-5", "title": "Structured output: JSON and schemas"},
+          {"id": "agt-prompt-6", "title": "Prompt templates and variables"},
+          {"id": "agt-prompt-7", "title": "Prompting for summaries, extraction and classification"},
+          {"id": "agt-prompt-8", "title": "Reducing hallucinations: grounding and saying \"I don't know\""},
+          {"id": "agt-prompt-9", "title": "Prompt injection and writing safe prompts"},
+          {"id": "agt-prompt-10", "title": "Testing and improving prompts systematically"}]},
+        {"id": "agt-pydata", "title": "Python, Pandas, ML and GenAI for data work", "skills": ["Python", "Pandas", "Machine Learning"], "lessons": [
+          {"id": "agt-pydata-1", "title": "Python essentials for data work"},
+          {"id": "agt-pydata-2", "title": "Pandas: loading, cleaning and transforming data"},
+          {"id": "agt-pydata-3", "title": "Exploring and visualising data"},
+          {"id": "agt-pydata-4", "title": "Machine learning basics with scikit-learn"},
+          {"id": "agt-pydata-5", "title": "Evaluating models: train/test split and metrics"},
+          {"id": "agt-pydata-6", "title": "Using LLMs on data: summarising and extracting from text"},
+          {"id": "agt-pydata-7", "title": "Asking questions of a table in plain language (LLM + Pandas)"},
+          {"id": "agt-pydata-8", "title": "Mini project: from raw data to insights with ML and GenAI"}]},
+        {"id": "agt-backend", "title": "AI for backend developers", "skills": ["Backend Development", "REST APIs", "Large Language Models"], "lessons": [
+          {"id": "agt-backend-1", "title": "LLMs from a backend developer's view: APIs, tokens, latency and cost"},
+          {"id": "agt-backend-2", "title": "Calling LLM APIs well: streaming, retries, timeouts and idempotency"},
+          {"id": "agt-backend-3", "title": "Structured output and validating model responses"},
+          {"id": "agt-backend-4", "title": "Adding semantic search with embeddings to an existing service"},
+          {"id": "agt-backend-5", "title": "Caching, rate limiting and queueing AI requests"},
+          {"id": "agt-backend-6", "title": "Testing, logging and securing AI endpoints"}]},
+        {"id": "agt-pdf", "title": "PDFs to AI-ready data (OpenDataLoader PDF)", "skills": ["Python", "RAG", "Natural Language Processing"], "lessons": [
+          {"id": "agt-pdf-1", "title": "Why PDFs are hard for AI: layout, reading order, tables and scanned pages"},
+          {"id": "agt-pdf-2", "title": "OpenDataLoader PDF: converting PDFs to Markdown and JSON"},
+          {"id": "agt-pdf-3", "title": "Keeping structure: headings, tables, lists and page positions"},
+          {"id": "agt-pdf-4", "title": "Chunking parsed PDFs for RAG with page and section details"},
+          {"id": "agt-pdf-5", "title": "Checking accuracy, speed and privacy of local PDF parsing"}]},
+        {"id": "agt-rag", "title": "RAG agents for e-commerce", "skills": ["RAG", "Large Language Models", "Python"], "lessons": [
+          {"id": "agt-rag-1", "title": "RAG for online stores: catalogues, FAQs, policies and reviews"},
+          {"id": "agt-rag-2", "title": "Preparing product data: structured fields plus descriptions"},
+          {"id": "agt-rag-3", "title": "Embeddings and indexing a product catalogue"},
+          {"id": "agt-rag-4", "title": "Hybrid search: keywords, vectors and filters (price, size, stock)"},
+          {"id": "agt-rag-5", "title": "Understanding vague shopper questions and rewriting queries"},
+          {"id": "agt-rag-6", "title": "Reranking results and recommending products"},
+          {"id": "agt-rag-7", "title": "Agentic RAG: deciding when and where to search"},
+          {"id": "agt-rag-8", "title": "Answering policy questions with citations"},
+          {"id": "agt-rag-9", "title": "Keeping the index fresh: price and stock updates"},
+          {"id": "agt-rag-10", "title": "Evaluating retrieval and answer quality"}]},
+        {"id": "agt-mcp", "title": "MCP and tool use for e-commerce", "skills": ["Large Language Models", "REST APIs", "Python"], "lessons": [
+          {"id": "agt-mcp-1", "title": "Tool calling: how a model chooses and calls functions"},
+          {"id": "agt-mcp-2", "title": "Designing good tools: names, schemas and descriptions"},
+          {"id": "agt-mcp-3", "title": "Model Context Protocol: hosts, clients and servers"},
+          {"id": "agt-mcp-4", "title": "Building an MCP server for products and orders"},
+          {"id": "agt-mcp-5", "title": "MCP resources and prompts for catalogue data"},
+          {"id": "agt-mcp-6", "title": "Connecting an MCP server to an agent or desktop app"},
+          {"id": "agt-mcp-7", "title": "Authentication and permissions for store tools"},
+          {"id": "agt-mcp-8", "title": "Safe actions: confirmations for payments, refunds and cancellations"},
+          {"id": "agt-mcp-9", "title": "Handling tool errors, timeouts and partial results"},
+          {"id": "agt-mcp-10", "title": "Testing and monitoring tool use"}]},
+        {"id": "agt-langgraph", "title": "LangGraph for e-commerce", "skills": ["LangChain", "Python", "Large Language Models"], "lessons": [
+          {"id": "agt-langgraph-1", "title": "LangGraph basics: state, nodes and edges"},
+          {"id": "agt-langgraph-2", "title": "Modelling a shopping assistant as a graph"},
+          {"id": "agt-langgraph-3", "title": "Tool nodes: product search, stock and order lookup"},
+          {"id": "agt-langgraph-4", "title": "Conditional routing: detecting intent and branching"},
+          {"id": "agt-langgraph-5", "title": "Memory and checkpoints across a customer session"},
+          {"id": "agt-langgraph-6", "title": "Human in the loop: approving refunds and order changes"},
+          {"id": "agt-langgraph-7", "title": "Subgraphs and a supervisor for several agents"},
+          {"id": "agt-langgraph-8", "title": "Streaming answers and intermediate steps to the app"},
+          {"id": "agt-langgraph-9", "title": "Errors, retries and fallbacks in a graph"},
+          {"id": "agt-langgraph-10", "title": "Testing and deploying a LangGraph store agent"}]},
+        {"id": "agt-crewai", "title": "CrewAI: e-commerce agent teams", "skills": ["Python", "Large Language Models", "Generative AI"], "lessons": [
+          {"id": "agt-crewai-1", "title": "CrewAI concepts: agents, tasks, crews and processes"},
+          {"id": "agt-crewai-2", "title": "Designing roles: researcher, catalogue writer and support agent"},
+          {"id": "agt-crewai-3", "title": "Writing clear agent goals and task descriptions"},
+          {"id": "agt-crewai-4", "title": "Giving agents tools: web search, product data and custom tools"},
+          {"id": "agt-crewai-5", "title": "Sequential and hierarchical processes"},
+          {"id": "agt-crewai-6", "title": "A crew that writes and enriches product descriptions"},
+          {"id": "agt-crewai-7", "title": "A crew that sorts and answers customer support requests"},
+          {"id": "agt-crewai-8", "title": "Memory, knowledge and sharing context between agents"},
+          {"id": "agt-crewai-9", "title": "Controlling cost, loops and output quality"},
+          {"id": "agt-crewai-10", "title": "Flows: combining crews into a production pipeline"}]},
+        {"id": "agt-harness", "title": "Agent harnesses for developers", "skills": ["Large Language Models", "Python", "Generative AI"], "lessons": [
+          {"id": "agt-harness-1", "title": "What an agent harness is: the loop around the model"},
+          {"id": "agt-harness-2", "title": "The agent loop: context, tool calls, results and stopping"},
+          {"id": "agt-harness-3", "title": "Context engineering: what goes into each turn"},
+          {"id": "agt-harness-4", "title": "Tools for coding agents: reading, searching, editing and running code"},
+          {"id": "agt-harness-5", "title": "Permissions and sandboxing: what the agent may do"},
+          {"id": "agt-harness-6", "title": "Long tasks: planning, to-do lists and summarising old context"},
+          {"id": "agt-harness-7", "title": "Sub-agents and parallel work"},
+          {"id": "agt-harness-8", "title": "Hooks, rule files and project instructions"},
+          {"id": "agt-harness-9", "title": "Working well with coding agents: reviewing diffs and tests"},
+          {"id": "agt-harness-10", "title": "Building a minimal agent harness yourself"}]},
+        {"id": "agt-prod", "title": "Production AI agents", "skills": ["MLOps", "Model Deployment", "Large Language Models"], "lessons": [
+          {"id": "agt-prod-1", "title": "From prototype to production: what changes"},
+          {"id": "agt-prod-2", "title": "Reliable agent design: planner, executor and checks"},
+          {"id": "agt-prod-3", "title": "Guardrails: input checks, output validation and policies"},
+          {"id": "agt-prod-4", "title": "Prompt injection and tool safety"},
+          {"id": "agt-prod-5", "title": "State, memory and long-running tasks"},
+          {"id": "agt-prod-6", "title": "Observability: tracing every step and tool call"},
+          {"id": "agt-prod-7", "title": "Evaluating agents: task success, test sets and regressions"},
+          {"id": "agt-prod-8", "title": "Cost and latency: caching, model routing and smaller models"},
+          {"id": "agt-prod-9", "title": "Deploying agents: containers, queues and scaling"},
+          {"id": "agt-prod-10", "title": "Handling incidents: fallbacks, kill switches and handing over to a human"}]},
+        {"id": "agt-coach", "title": "Build an AI interview coach", "skills": ["Large Language Models", "Prompt Engineering", "Backend Development"], "lessons": [
+          {"id": "agt-coach-1", "title": "Designing an interview coach: roles, question bank and feedback loop"},
+          {"id": "agt-coach-2", "title": "Generating questions from a job description and a resume"},
+          {"id": "agt-coach-3", "title": "Running a mock interview as a conversation with state"},
+          {"id": "agt-coach-4", "title": "Scoring answers with a rubric: STAR, depth and correctness"},
+          {"id": "agt-coach-5", "title": "Voice in and out: speech-to-text and text-to-speech"},
+          {"id": "agt-coach-6", "title": "Feedback reports and progress across sessions"},
+          {"id": "agt-coach-7", "title": "Grounding questions in real material with RAG"},
+          {"id": "agt-coach-8", "title": "Deploying it: API, cost limits and keeping candidate data private"}]},
+        {"id": "agt-springai", "title": "Spring AI for e-commerce", "skills": ["Java", "Spring Boot", "Large Language Models"], "lessons": [
+          {"id": "agt-springai-1", "title": "Spring AI overview: ChatClient, models and configuration"},
+          {"id": "agt-springai-2", "title": "Prompts, templates and structured output into Java records"},
+          {"id": "agt-springai-3", "title": "Function calling with Spring beans: catalogue and orders"},
+          {"id": "agt-springai-4", "title": "Embeddings and vector stores in Spring AI"},
+          {"id": "agt-springai-5", "title": "RAG with Spring AI advisors for product questions"},
+          {"id": "agt-springai-6", "title": "Chat memory for shopping conversations"},
+          {"id": "agt-springai-7", "title": "Observing, testing and evaluating Spring AI apps"},
+          {"id": "agt-springai-8", "title": "Deploying a Spring Boot AI service"}]},
+        {"id": "agt-fullstack", "title": "Full-stack AI agents with Java and Spring", "skills": ["Java", "Spring Boot", "React"], "lessons": [
+          {"id": "agt-fullstack-1", "title": "Architecture: a React front end, a Spring Boot back end and an LLM"},
+          {"id": "agt-fullstack-2", "title": "Building the agent API with Spring Boot"},
+          {"id": "agt-fullstack-3", "title": "Tool calling and the agent loop in Java"},
+          {"id": "agt-fullstack-4", "title": "Streaming answers to the browser (SSE and WebSockets)"},
+          {"id": "agt-fullstack-5", "title": "Building the chat interface in React"},
+          {"id": "agt-fullstack-6", "title": "Saving conversations and memory in a database"},
+          {"id": "agt-fullstack-7", "title": "Sign-in and securing the agent"},
+          {"id": "agt-fullstack-8", "title": "Docker and deploying the full stack"}]}
+      ]
+    },
+    {
+      "id": "agt-prompt", "title": "Prompt Engineering 101", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "Prompt Engineering 101", "cut_off": false, "lessons": 10, "tag": "AI", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Write prompts that get reliable answers: instructions, examples, output formats and testing.", "icon": "✍️",
+      "modules": [
+        {"id": "agt-prompt", "title": "Prompt Engineering 101", "skills": ["Prompt Engineering", "Large Language Models"], "lessons": [
+          {"id": "agt-prompt-1", "title": "How LLMs read prompts: tokens, context and instructions"},
+          {"id": "agt-prompt-2", "title": "Clear instructions: role, task, context and output format"},
+          {"id": "agt-prompt-3", "title": "Zero-shot and few-shot prompting"},
+          {"id": "agt-prompt-4", "title": "Step-by-step reasoning and breaking a task into parts"},
+          {"id": "agt-prompt-5", "title": "Structured output: JSON and schemas"},
+          {"id": "agt-prompt-6", "title": "Prompt templates and variables"},
+          {"id": "agt-prompt-7", "title": "Prompting for summaries, extraction and classification"},
+          {"id": "agt-prompt-8", "title": "Reducing hallucinations: grounding and saying \"I don't know\""},
+          {"id": "agt-prompt-9", "title": "Prompt injection and writing safe prompts"},
+          {"id": "agt-prompt-10", "title": "Testing and improving prompts systematically"}]}
+      ]
+    },
+    {
+      "id": "agt-pydata", "title": "Python, Pandas, ML & GenAI fo…", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "Python, Pandas, ML & GenAI fo…", "cut_off": true, "lessons": 8, "tag": "Data", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Python, Pandas, classic ML and GenAI for everyday data work, step by step.", "icon": "🐍",
+      "modules": [
+        {"id": "agt-pydata", "title": "Python, Pandas, ML and GenAI for data work", "skills": ["Python", "Pandas", "Machine Learning"], "lessons": [
+          {"id": "agt-pydata-1", "title": "Python essentials for data work"},
+          {"id": "agt-pydata-2", "title": "Pandas: loading, cleaning and transforming data"},
+          {"id": "agt-pydata-3", "title": "Exploring and visualising data"},
+          {"id": "agt-pydata-4", "title": "Machine learning basics with scikit-learn"},
+          {"id": "agt-pydata-5", "title": "Evaluating models: train/test split and metrics"},
+          {"id": "agt-pydata-6", "title": "Using LLMs on data: summarising and extracting from text"},
+          {"id": "agt-pydata-7", "title": "Asking questions of a table in plain language (LLM + Pandas)"},
+          {"id": "agt-pydata-8", "title": "Mini project: from raw data to insights with ML and GenAI"}]}
+      ]
+    },
+    {
+      "id": "agt-backend", "title": "AI for Backend Developers", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "AI for Backend Developers", "cut_off": false, "lessons": 6, "tag": "Backend", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Add AI features to backend services: APIs, embeddings, caching and cost.", "icon": "🖥️",
+      "modules": [
+        {"id": "agt-backend", "title": "AI for backend developers", "skills": ["Backend Development", "REST APIs", "Large Language Models"], "lessons": [
+          {"id": "agt-backend-1", "title": "LLMs from a backend developer's view: APIs, tokens, latency and cost"},
+          {"id": "agt-backend-2", "title": "Calling LLM APIs well: streaming, retries, timeouts and idempotency"},
+          {"id": "agt-backend-3", "title": "Structured output and validating model responses"},
+          {"id": "agt-backend-4", "title": "Adding semantic search with embeddings to an existing service"},
+          {"id": "agt-backend-5", "title": "Caching, rate limiting and queueing AI requests"},
+          {"id": "agt-backend-6", "title": "Testing, logging and securing AI endpoints"}]}
+      ]
+    },
+    {
+      "id": "agt-pdf", "title": "OpenDataLoader PDF", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "OpenDataLoader PDF", "cut_off": false, "lessons": 5, "tag": "AI/ML", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Turn PDFs into clean, AI-ready data with OpenDataLoader PDF.", "icon": "📄",
+      "modules": [
+        {"id": "agt-pdf", "title": "PDFs to AI-ready data (OpenDataLoader PDF)", "skills": ["Python", "RAG", "Natural Language Processing"], "lessons": [
+          {"id": "agt-pdf-1", "title": "Why PDFs are hard for AI: layout, reading order, tables and scanned pages"},
+          {"id": "agt-pdf-2", "title": "OpenDataLoader PDF: converting PDFs to Markdown and JSON"},
+          {"id": "agt-pdf-3", "title": "Keeping structure: headings, tables, lists and page positions"},
+          {"id": "agt-pdf-4", "title": "Chunking parsed PDFs for RAG with page and section details"},
+          {"id": "agt-pdf-5", "title": "Checking accuracy, speed and privacy of local PDF parsing"}]}
+      ]
+    },
+    {
+      "id": "agt-rag", "title": "RAG Agents for E-commerce", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "RAG Agents for E-commerce", "cut_off": false, "lessons": 10, "tag": "AI", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Build RAG agents that answer from a product catalogue and order data.", "icon": "🔎",
+      "modules": [
+        {"id": "agt-rag", "title": "RAG agents for e-commerce", "skills": ["RAG", "Large Language Models", "Python"], "lessons": [
+          {"id": "agt-rag-1", "title": "RAG for online stores: catalogues, FAQs, policies and reviews"},
+          {"id": "agt-rag-2", "title": "Preparing product data: structured fields plus descriptions"},
+          {"id": "agt-rag-3", "title": "Embeddings and indexing a product catalogue"},
+          {"id": "agt-rag-4", "title": "Hybrid search: keywords, vectors and filters (price, size, stock)"},
+          {"id": "agt-rag-5", "title": "Understanding vague shopper questions and rewriting queries"},
+          {"id": "agt-rag-6", "title": "Reranking results and recommending products"},
+          {"id": "agt-rag-7", "title": "Agentic RAG: deciding when and where to search"},
+          {"id": "agt-rag-8", "title": "Answering policy questions with citations"},
+          {"id": "agt-rag-9", "title": "Keeping the index fresh: price and stock updates"},
+          {"id": "agt-rag-10", "title": "Evaluating retrieval and answer quality"}]}
+      ]
+    },
+    {
+      "id": "agt-mcp", "title": "MCP & Tool Use for E-commerce", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "MCP & Tool Use for E-commerce", "cut_off": false, "lessons": 10, "tag": "AI", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Give agents tools with MCP: product search, orders, payments and safe confirmations.", "icon": "🧰",
+      "modules": [
+        {"id": "agt-mcp", "title": "MCP and tool use for e-commerce", "skills": ["Large Language Models", "REST APIs", "Python"], "lessons": [
+          {"id": "agt-mcp-1", "title": "Tool calling: how a model chooses and calls functions"},
+          {"id": "agt-mcp-2", "title": "Designing good tools: names, schemas and descriptions"},
+          {"id": "agt-mcp-3", "title": "Model Context Protocol: hosts, clients and servers"},
+          {"id": "agt-mcp-4", "title": "Building an MCP server for products and orders"},
+          {"id": "agt-mcp-5", "title": "MCP resources and prompts for catalogue data"},
+          {"id": "agt-mcp-6", "title": "Connecting an MCP server to an agent or desktop app"},
+          {"id": "agt-mcp-7", "title": "Authentication and permissions for store tools"},
+          {"id": "agt-mcp-8", "title": "Safe actions: confirmations for payments, refunds and cancellations"},
+          {"id": "agt-mcp-9", "title": "Handling tool errors, timeouts and partial results"},
+          {"id": "agt-mcp-10", "title": "Testing and monitoring tool use"}]}
+      ]
+    },
+    {
+      "id": "agt-langgraph", "title": "LangGraph for E-commerce", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "LangGraph for E-commerce", "cut_off": false, "lessons": 10, "tag": "AI", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Model a shopping assistant as a LangGraph graph with tools, routing and memory.", "icon": "🕸️",
+      "modules": [
+        {"id": "agt-langgraph", "title": "LangGraph for e-commerce", "skills": ["LangChain", "Python", "Large Language Models"], "lessons": [
+          {"id": "agt-langgraph-1", "title": "LangGraph basics: state, nodes and edges"},
+          {"id": "agt-langgraph-2", "title": "Modelling a shopping assistant as a graph"},
+          {"id": "agt-langgraph-3", "title": "Tool nodes: product search, stock and order lookup"},
+          {"id": "agt-langgraph-4", "title": "Conditional routing: detecting intent and branching"},
+          {"id": "agt-langgraph-5", "title": "Memory and checkpoints across a customer session"},
+          {"id": "agt-langgraph-6", "title": "Human in the loop: approving refunds and order changes"},
+          {"id": "agt-langgraph-7", "title": "Subgraphs and a supervisor for several agents"},
+          {"id": "agt-langgraph-8", "title": "Streaming answers and intermediate steps to the app"},
+          {"id": "agt-langgraph-9", "title": "Errors, retries and fallbacks in a graph"},
+          {"id": "agt-langgraph-10", "title": "Testing and deploying a LangGraph store agent"}]}
+      ]
+    },
+    {
+      "id": "agt-crewai", "title": "CrewAI: E-commerce Agent Te…", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "CrewAI: E-commerce Agent Te…", "cut_off": true, "lessons": 10, "tag": "AI", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Build a team of CrewAI agents that research, write and check e-commerce content.", "icon": "👥",
+      "modules": [
+        {"id": "agt-crewai", "title": "CrewAI: e-commerce agent teams", "skills": ["Python", "Large Language Models", "Generative AI"], "lessons": [
+          {"id": "agt-crewai-1", "title": "CrewAI concepts: agents, tasks, crews and processes"},
+          {"id": "agt-crewai-2", "title": "Designing roles: researcher, catalogue writer and support agent"},
+          {"id": "agt-crewai-3", "title": "Writing clear agent goals and task descriptions"},
+          {"id": "agt-crewai-4", "title": "Giving agents tools: web search, product data and custom tools"},
+          {"id": "agt-crewai-5", "title": "Sequential and hierarchical processes"},
+          {"id": "agt-crewai-6", "title": "A crew that writes and enriches product descriptions"},
+          {"id": "agt-crewai-7", "title": "A crew that sorts and answers customer support requests"},
+          {"id": "agt-crewai-8", "title": "Memory, knowledge and sharing context between agents"},
+          {"id": "agt-crewai-9", "title": "Controlling cost, loops and output quality"},
+          {"id": "agt-crewai-10", "title": "Flows: combining crews into a production pipeline"}]}
+      ]
+    },
+    {
+      "id": "agt-harness", "title": "Agent Harnesses for Developers", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "Agent Harnesses for Developers", "cut_off": false, "lessons": 10, "tag": "AI", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Run, test and observe agents with harnesses: loops, evals, traces and guardrails.", "icon": "🧪",
+      "modules": [
+        {"id": "agt-harness", "title": "Agent harnesses for developers", "skills": ["Large Language Models", "Python", "Generative AI"], "lessons": [
+          {"id": "agt-harness-1", "title": "What an agent harness is: the loop around the model"},
+          {"id": "agt-harness-2", "title": "The agent loop: context, tool calls, results and stopping"},
+          {"id": "agt-harness-3", "title": "Context engineering: what goes into each turn"},
+          {"id": "agt-harness-4", "title": "Tools for coding agents: reading, searching, editing and running code"},
+          {"id": "agt-harness-5", "title": "Permissions and sandboxing: what the agent may do"},
+          {"id": "agt-harness-6", "title": "Long tasks: planning, to-do lists and summarising old context"},
+          {"id": "agt-harness-7", "title": "Sub-agents and parallel work"},
+          {"id": "agt-harness-8", "title": "Hooks, rule files and project instructions"},
+          {"id": "agt-harness-9", "title": "Working well with coding agents: reviewing diffs and tests"},
+          {"id": "agt-harness-10", "title": "Building a minimal agent harness yourself"}]}
+      ]
+    },
+    {
+      "id": "agt-prod", "title": "Production AI Agents", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "Production AI Agents", "cut_off": false, "lessons": 10, "tag": "AI", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Take agents to production: reliability, security, cost, monitoring and rollouts.", "icon": "🚀",
+      "modules": [
+        {"id": "agt-prod", "title": "Production AI agents", "skills": ["MLOps", "Model Deployment", "Large Language Models"], "lessons": [
+          {"id": "agt-prod-1", "title": "From prototype to production: what changes"},
+          {"id": "agt-prod-2", "title": "Reliable agent design: planner, executor and checks"},
+          {"id": "agt-prod-3", "title": "Guardrails: input checks, output validation and policies"},
+          {"id": "agt-prod-4", "title": "Prompt injection and tool safety"},
+          {"id": "agt-prod-5", "title": "State, memory and long-running tasks"},
+          {"id": "agt-prod-6", "title": "Observability: tracing every step and tool call"},
+          {"id": "agt-prod-7", "title": "Evaluating agents: task success, test sets and regressions"},
+          {"id": "agt-prod-8", "title": "Cost and latency: caching, model routing and smaller models"},
+          {"id": "agt-prod-9", "title": "Deploying agents: containers, queues and scaling"},
+          {"id": "agt-prod-10", "title": "Handling incidents: fallbacks, kill switches and handing over to a human"}]}
+      ]
+    },
+    {
+      "id": "agt-coach", "title": "Build an AI Interview Coach wit…", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "Build an AI Interview Coach wit…", "cut_off": true, "lessons": 8, "tag": "Backend", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Build an AI interview coach end to end, from questions to scoring and feedback.", "icon": "🎤",
+      "modules": [
+        {"id": "agt-coach", "title": "Build an AI interview coach", "skills": ["Large Language Models", "Prompt Engineering", "Backend Development"], "lessons": [
+          {"id": "agt-coach-1", "title": "Designing an interview coach: roles, question bank and feedback loop"},
+          {"id": "agt-coach-2", "title": "Generating questions from a job description and a resume"},
+          {"id": "agt-coach-3", "title": "Running a mock interview as a conversation with state"},
+          {"id": "agt-coach-4", "title": "Scoring answers with a rubric: STAR, depth and correctness"},
+          {"id": "agt-coach-5", "title": "Voice in and out: speech-to-text and text-to-speech"},
+          {"id": "agt-coach-6", "title": "Feedback reports and progress across sessions"},
+          {"id": "agt-coach-7", "title": "Grounding questions in real material with RAG"},
+          {"id": "agt-coach-8", "title": "Deploying it: API, cost limits and keeping candidate data private"}]}
+      ]
+    },
+    {
+      "id": "agt-springai", "title": "Spring AI for E-Commerce", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "Spring AI for E-Commerce", "cut_off": false, "lessons": 8, "tag": "AI", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Spring AI for e-commerce: chat, RAG and tool calling in Java.", "icon": "🌱",
+      "modules": [
+        {"id": "agt-springai", "title": "Spring AI for e-commerce", "skills": ["Java", "Spring Boot", "Large Language Models"], "lessons": [
+          {"id": "agt-springai-1", "title": "Spring AI overview: ChatClient, models and configuration"},
+          {"id": "agt-springai-2", "title": "Prompts, templates and structured output into Java records"},
+          {"id": "agt-springai-3", "title": "Function calling with Spring beans: catalogue and orders"},
+          {"id": "agt-springai-4", "title": "Embeddings and vector stores in Spring AI"},
+          {"id": "agt-springai-5", "title": "RAG with Spring AI advisors for product questions"},
+          {"id": "agt-springai-6", "title": "Chat memory for shopping conversations"},
+          {"id": "agt-springai-7", "title": "Observing, testing and evaluating Spring AI apps"},
+          {"id": "agt-springai-8", "title": "Deploying a Spring Boot AI service"}]}
+      ]
+    },
+    {
+      "id": "agt-fullstack", "title": "Full-Stack AI Agents: Java, Spr…", "group": "AI Agents in Practice", "outline_by": "abhify", "catalogue": {"title": "Full-Stack AI Agents: Java, Spr…", "cut_off": true, "lessons": 8, "tag": "Backend", "source": "Course catalogue screenshot you supplied (resources.criodo.com), 2026-12-28"}, "summary": "Full-stack AI agents with Java, Spring and a web front end, deployed with Docker.", "icon": "🧩",
+      "modules": [
+        {"id": "agt-fullstack", "title": "Full-stack AI agents with Java and Spring", "skills": ["Java", "Spring Boot", "React"], "lessons": [
+          {"id": "agt-fullstack-1", "title": "Architecture: a React front end, a Spring Boot back end and an LLM"},
+          {"id": "agt-fullstack-2", "title": "Building the agent API with Spring Boot"},
+          {"id": "agt-fullstack-3", "title": "Tool calling and the agent loop in Java"},
+          {"id": "agt-fullstack-4", "title": "Streaming answers to the browser (SSE and WebSockets)"},
+          {"id": "agt-fullstack-5", "title": "Building the chat interface in React"},
+          {"id": "agt-fullstack-6", "title": "Saving conversations and memory in a database"},
+          {"id": "agt-fullstack-7", "title": "Sign-in and securing the agent"},
+          {"id": "agt-fullstack-8", "title": "Docker and deploying the full stack"}]}
+      ]
     }
   ],
   "competencies": [

@@ -26,9 +26,17 @@ export const CELLS = {
   'search.semantic.local': ['windows', 'android', 'web'],
   'actions.propose.local': ['windows', 'android', 'web'],   // 7.8: Abhi may propose actions
   'actions.suggest.local': ['windows', 'android', 'web'],   // 8.0: the local AI may suggest one action
+  'media.ocr.local': ['windows'],                           // 9.9: Windows OCR (text in images, scanned PDF pages)
+  'media.transcripts.local': ['windows', 'android', 'web'],  // 9.9 (D7): keep transcripts you save (text and times only)
+  'search.transcripts.local': ['windows', 'android', 'web'],  // 9.9 dev.4 (D11)
+  'live.info.online': ['android'],   // 10.0 dev.4 (D10)
+  'search.image_text.local': ['windows'],  // 9.9 dev.4 (D11)
+  'search.video_scenes.local': ['windows'],  // 9.9 dev.4 (D11)
 };
 
 export const LABELS = {
+  'search.transcripts.local': { module: 'Search', title: 'Search my transcripts', detail: "Lets the search box find lines in the transcripts kept in this browser, with their times. Needs \"Search my chats, memories and Study\" too. Off: transcripts aren't searched." },
+  'media.transcripts.local': { module: 'Audio and video', title: 'Keep transcripts you save', detail: 'Transcripts you add from a subtitle or text file (text and times only) stay in Transcripts in this browser, with sections, search and export. Off: a transcript is shown once and not kept; saved ones stay until you delete them.' },
   'assistant.memories.local': { module: 'Assistant', title: 'Your saved memories', detail: 'Relevant memories are added to the Assistant\'s prompt in this browser.' },
   'assistant.preferences.local': { module: 'Assistant', title: 'Your name', detail: 'The Assistant may address you by the name in Settings.' },
   'study.memories.local': { module: 'Study', title: 'Memories you tick for a course', detail: 'Only the goals and notes you tick in a course\'s Personal context are used, for that course only.' },
@@ -60,7 +68,8 @@ export function migrate(platform, existing, legacy = {}) {
     else if (cell === 'assistant.chat_history.online') out[cell] = 'online_history' in legacy ? Boolean(legacy.online_history) : Boolean(existing);
     else if (cell === 'assistant.preferences.online') out[cell] = Boolean(existing);
     else if (cell === 'providers.access.online') out[cell] = platform === 'android' ? Boolean(legacy.online_ai_allowed) : (existing ? true : null);
-    else if (cell === 'voice.recognition.online' || cell === 'search.semantic.local' || cell === 'actions.propose.local' || cell === 'actions.suggest.local') out[cell] = null;
+    else if (cell === 'voice.recognition.online' || cell === 'search.semantic.local' || cell === 'actions.propose.local' || cell === 'actions.suggest.local' || cell === 'media.ocr.local' || cell === 'media.transcripts.local' || cell === 'search.transcripts.local' || cell === 'search.image_text.local' || cell === 'search.video_scenes.local') out[cell] = null;
+    else if (cell === 'live.info.online') out[cell] = existing ? (legacy.rt_enabled ?? true) : null;   // 10.0 dev.4 (D10)
     else if (cell === 'backup.cloud.online') out[cell] = existing ? Boolean(legacy.drive_connected) : false;
     else out[cell] = true;
   }

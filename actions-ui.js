@@ -123,6 +123,14 @@ const local = {
     try { ref = await this.run(p); } catch (e) { this.log(p.action, 'failed'); throw e; }
     return { done: true, entry: this.log(p.action, 'done', ref), preview: p.preview };
   },
+  /** 9.7: one item you approved, word for word, in an Agent workflow. Owner decision: the workflow yes is the permission, so
+   *  the action switches aren't checked; done through the same code and logged with Undo, like any action. */
+  async runForAgent(action, params) {
+    if (!ac.ACTIONS[action] || !ac.ACTIONS[action].platforms.includes('web')) throw new Error("That isn't available in the Web app.");
+    let ref;
+    try { ref = await this.run({ action, params }); } catch (e) { this.log(action, 'failed'); throw e; }
+    return this.log(action, 'done', ref);
+  },
   decline(id) { const p = this.pending.get(id); this.pending.delete(id); if (!p) throw new Error('This proposal expired.'); return { entry: this.log(p.action, 'declined') }; },
   async reverse(e) {
     const ref = e.ref;
@@ -285,6 +293,9 @@ export async function openActions() {
   $('#actionsWhere').textContent = web() ? 'Everything stays in this browser on this device.' : 'Everything stays on this computer.';
   render();
 }
+
+/** 9.7: the activity list (action, status, time; never any content), read-only, for the Agent Workspace's History. */
+export const activityLog = () => A.log();
 
 /* Test hooks (the Node harness): the Web app's local engine only. */
 export const _local = local;
